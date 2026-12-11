@@ -39,7 +39,7 @@
 | `powerPct` | 0–100 | power in % of rated (default 80) |
 | `speed` | number | simulated seconds per second (default 60; 900 shows a day pass) |
 | `openBreakers` | `["SWG.f1"]` | breakers open on this slide; closed again on the next |
-| `event` | `frequency-drop` | grid frequency dip 1.5 s after the slide opens |
+| `event` | `frequency-drop`, `earth-fault` | 1.5 s after the slide opens: a grid frequency dip, or an earth fault on a feeder cable (needs a `grounding-transformer`; the neutral resistor limits the current, the feeder relay trips about 3 s later) |
 | `live` | `auto`, `station`, `equipment`, `part`, `none`, or keys `P Q pf soc energy losses frequency clock target` | live value card (`part`: the focused sub-device; `auto` picks it for a sub-device focus) |
 | `labels`, `flow`, `data`, `autoRotate` | true/false | labels, power-flow dots (off by default on sub-device close-ups), EMS data links, slow rotation |
 | `lod` | `auto`, `high`, `medium`, `low` | level of detail |

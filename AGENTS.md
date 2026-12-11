@@ -36,4 +36,5 @@ Full workflow and rules (including when to show whole units, inside views, explo
 - Equipment lives in modules: `src/equipment/grid/`, `src/equipment/storage/`. New domains (substation, solar, wind) get their own folder and are added to `MODULES` in `src/equipment/index.js`.
 - Colours: DC orange `#ff8a3d`, AC ≤ 1 kV cyan `#2fbaff`, 1–52 kV violet `#b08cff`, > 52 kV pink `#ff6b8b`, data green `#4ee08a`.
 - After changes: `npm run build && npm test`. For visual checks: `node tools/deck-shot.mjs <html> <prefix> 1,2,3` (headless Chrome).
+- Demo gallery (GitHub Pages, `demos/`): `npm run build && npm run demos`, then `node tools/demo-thumbs.mjs --all` for the pictures. The demo pages load `../dist/power-grid-deck.min.js`, so rebuild them when the deck format changes.
 - Keep tool names (`pgl_*`) and the deck/layout formats backward compatible; add fields instead of renaming them.

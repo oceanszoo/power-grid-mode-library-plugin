@@ -337,6 +337,7 @@ export class Station extends EventTarget {
       ports,
       parts: e.parts.map((x) => ({ id: x.id, ref: `${e.id}:${x.id}`, name: x.name, group: x.group, count: x.copies.length, path: x.path })),
       partsMode: this.parts.modeOf(e.id),
+      open: !!def.open,
       issues: this.issues.filter((i) => (i.ids || []).includes(e.id)),
     };
   }

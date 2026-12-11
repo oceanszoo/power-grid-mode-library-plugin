@@ -19,6 +19,7 @@ export default defineEquipment({
     feeders: { default: 2, min: 1, max: 30, integer: true, label: 'Storage feeder panels' },
     aux: { default: true, options: [true, false], label: 'Auxiliary transformer panel' },
     pt: { default: true, options: [true, false], label: 'Voltage transformer (PT) panel' },
+    gnd: { default: false, options: [true, false], label: 'Grounding transformer panel' },
     incomers: { default: 1, options: [1, 2], label: 'Grid line panels' },
     voltage: { default: 35000, min: 3000, max: 52000, unit: 'V', label: 'Rated voltage' },
     busbarCurrent: { default: 1250, min: 400, max: 4000, unit: 'A', label: 'Busbar rated current' },
@@ -28,6 +29,7 @@ export default defineEquipment({
     const panels = [];
     for (let i = 1; i <= p.feeders; i++) panels.push({ id: 'f' + i, name: 'F' + i, kind: 'feeder' });
     if (p.aux) panels.push({ id: 'aux', name: 'AUX', kind: 'feeder' });
+    if (p.gnd) panels.push({ id: 'gnd', name: 'GND', kind: 'feeder' });
     if (p.pt) panels.push({ id: 'pt', name: 'PT', kind: 'pt' });
     for (let i = 1; i <= p.incomers; i++) panels.push({ id: p.incomers > 1 ? 'line' + i : 'line', name: p.incomers > 1 ? 'LINE ' + i : 'LINE', kind: 'line' });
     const w = p.voltage > 24000 ? 1.4 : 0.9;
@@ -42,7 +44,7 @@ export default defineEquipment({
     ratedCurrent: x.kind === 'line' ? p.busbarCurrent : p.feederCurrent,
     position: [0.2, 0.3, zOf(p, p.panels.indexOf(x))],
     normal: [0, -1, 0],
-    optional: x.id === 'aux',
+    optional: x.id === 'aux' || x.id === 'gnd',
   })),
   breakers: (p) => p.panels.filter((x) => x.kind !== 'pt').map((x) => x.id),
   view: [-1, 0.5, 0.75],
@@ -55,7 +57,9 @@ export default defineEquipment({
       if (x.kind === 'pt') continue;
       const f = s.ports?.[x.id];
       const closed = station ? station.sim.isBreakerClosed(inst.id, x.id) : true;
-      rows.push([`Panel ${x.name}`, (closed ? 'closed' : 'OPEN') + (f ? ` · ${fmt(Math.abs(f.I), 1)} A` : '')]);
+      const ef = station?.sim.earthFault;
+      const trip = ef && ef.id === inst?.id && ef.port === x.id ? (ef.tripped ? ' · tripped (earth fault)' : ' · EARTH FAULT') : '';
+      rows.push([`Panel ${x.name}`, (closed ? 'closed' : 'OPEN') + (f ? ` · ${fmt(Math.abs(f.I), 1)} A` : '') + trip]);
     }
     return rows;
   },
@@ -165,7 +169,11 @@ function partsOf(p) {
         const x = p.panels[i];
         if (x.kind === 'pt') return [['Function', 'Bus voltage, under / over voltage (27/59)'], ['Bus voltage', s.energized === false ? '0 kV' : fmtVoltage(p.voltage)]];
         const c = closed(inst, station, x);
-        return [['Functions', x.kind === 'line' ? '50/51, 50N/51N, 87L (line)' : '50/51, 50N/51N'], ['Overcurrent pick-up', fmt(rated(x) * 1.2, 0) + ' A'], ['Status', c ? 'healthy, breaker closed' : 'breaker OPEN']];
+        const ef = station?.sim.earthFault;
+        const mine = ef && inst && ef.id === inst.id && ef.port === x.id;
+        const status = mine ? (ef.tripped ? 'TRIPPED by earth fault (51N)' : `EARTH FAULT: I0 = ${fmt(ef.current, 0)} A, trip in ${fmt(Math.max(0, ef.tripAfter - ef.t), 1)} s`) : c ? 'healthy, breaker closed' : 'breaker OPEN';
+        const fn = x.id === 'gnd' ? '50/51, neutral overcurrent (51N, backup)' : x.kind === 'line' ? '50/51, 50N/51N, 87L (line)' : '50/51, 50N/51N';
+        return [['Functions', fn], ['Overcurrent pick-up', fmt(rated(x) * 1.2, 0) + ' A'], ['Earth-fault pick-up (51N)', '40 A'], ['Status', status]];
       },
     },
   ];

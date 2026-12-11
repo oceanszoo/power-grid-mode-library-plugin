@@ -1,0 +1,125 @@
+// Builds the demo gallery in demos/ (served by GitHub Pages from the repository root).
+// Usage: npm run build && node tools/build-demos.mjs && node tools/demo-thumbs.mjs --all
+// The demo pages load the runtime from ../dist/, so they stay small and always match dist/.
+// demos/sample-lecture-one-file.html has the runtime inside: it works offline after download.
+import fs from 'node:fs';
+import path from 'node:path';
+import '../src/equipment/index.js';
+import { designStation, listEquipmentTypes, resolveParams, resolveParts } from '../src/core/index.js';
+import { defaultDeck, equipmentDeck } from '../src/agent/deck.js';
+import { exportDeck } from '../src/agent/export.js';
+import { stationFor } from '../src/agent/tools.js';
+import { VERSION } from '../src/index.js';
+
+const root = path.resolve(new URL('..', import.meta.url).pathname);
+const out = path.join(root, 'demos');
+fs.mkdirSync(path.join(out, 'equipment'), { recursive: true });
+for (const dir of [out, path.join(out, 'equipment')]) for (const f of fs.readdirSync(dir)) if (f.endsWith('.html')) fs.rmSync(path.join(dir, f));
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const linked = (depth) => ({ mode: 'cdn', cdnBase: '../'.repeat(depth) + 'dist/' });
+const report = [];
+
+// whole stations
+const stations = [
+  { file: 'sample-lecture.html', title: 'Inside a 20 MW / 40 MWh storage station', spec: { powerMW: 20, energyMWh: 40, gridKV: 110, svgMvar: 5, architecture: 'pcs-string' }, text: 'The full lecture: batteries, PCS, transformers, 35 kV switchgear, grounding transformer with an earth fault, 110 kV switchyard bay, SVG, protection, DC system, EMS and grid services.' },
+  { file: 'large-station.html', title: 'A 100 MW / 200 MWh storage station at 220 kV', spec: { powerMW: 100, energyMWh: 200, gridKV: 220, svgMvar: 20 }, text: 'A large site: 20 medium-voltage skids and 40 battery containers, one 35 kV switchgear, a 220 kV switchyard bay and a 20 Mvar SVG.' },
+  { file: 'dc-coupled-station.html', title: 'A DC-coupled 10 MW / 20 MWh station', spec: { powerMW: 10, energyMWh: 20, gridKV: 110, architecture: 'dc-coupled' }, text: 'Battery containers feed DC combiner cabinets, two PCS units convert to AC, then the same 35 kV and 110 kV grid side.' },
+];
+const stationCards = [];
+for (const s of stations) {
+  const d = designStation(s.spec);
+  if (!d.check?.ok && d.check?.errors) throw new Error(`${s.file}: ${JSON.stringify(d.check.errors)}`);
+  const deck = defaultDeck(d.layout, { title: s.title });
+  const r = exportDeck(d.layout, deck, { file: path.join(out, s.file), title: s.title, ...linked(1) });
+  if (r.issues.length) throw new Error(`${s.file}: ${r.issues.join('; ')}`);
+  report.push(`${s.file}: ${r.slides} slides, ${(r.bytes / 1024).toFixed(0)} KB`);
+  stationCards.push({ href: s.file, title: s.title, text: s.text, meta: `${r.slides} slides`, thumb: s.file.replace('.html', '.jpg') });
+  if (s.file === 'sample-lecture.html') {
+    const one = exportDeck(d.layout, deck, { file: path.join(out, 'sample-lecture-one-file.html'), title: s.title });
+    report.push(`sample-lecture-one-file.html: ${(one.bytes / 1024).toFixed(0)} KB (runtime inside)`);
+  }
+}
+
+// one lecture per equipment type
+const groups = new Map();
+for (const def of listEquipmentTypes()) {
+  const d = stationFor(def.type);
+  const deck = equipmentDeck(d.layout, d.focus, { title: def.name });
+  const file = `equipment/${def.type}.html`;
+  const r = exportDeck(d.layout, deck, { file: path.join(out, file), title: def.name, ...linked(2) });
+  if (r.issues.length) throw new Error(`${file}: ${r.issues.join('; ')}`);
+  const parts = resolveParts(def, resolveParams(def, {}));
+  report.push(`${file}: ${r.slides} slides, ${parts.length} sub-devices`);
+  const cat = def.category || 'other';
+  if (!groups.has(cat)) groups.set(cat, []);
+  groups.get(cat).push({ href: file, title: def.name, text: parts.map((p) => p.name).slice(0, 7).join(' · ') + (parts.length > 7 ? ' …' : ''), meta: `${r.slides} slides · ${parts.length} sub-devices`, thumb: `equipment/${def.type}.jpg`, type: def.type });
+}
+
+const examples = fs.readdirSync(path.join(root, 'examples')).filter((f) => /^\d+-.*\.html$/.test(f)).map((f) => {
+  const html = fs.readFileSync(path.join(root, 'examples', f), 'utf8');
+  const t = /<title>([^<]*)<\/title>/.exec(html)?.[1] || f;
+  return { href: `../examples/${f}`, title: t.replace(/^power-grid-library\s*·\s*/, '') };
+});
+
+const card = (c) => `<a class="card" href="${esc(c.href)}"><div class="thumb"><img src="${esc(c.thumb)}" alt="" loading="lazy" onerror="this.remove()"></div><div class="body"><h3>${esc(c.title)}</h3><p>${esc(c.text)}</p><span class="meta">${esc(c.meta)}</span></div></a>`;
+const CATS = { storage: 'Energy storage', conversion: 'Power conversion', transformation: 'Transformers', switching: 'Switchgear and switchyard', protection: 'Grounding and protection', grid: 'Grid connection', auxiliary: 'Auxiliary and DC supply', control: 'Control (EMS)' };
+const catName = (c) => CATS[c] || c[0].toUpperCase() + c.slice(1);
+const catOrder = (c) => { const i = Object.keys(CATS).indexOf(c); return i < 0 ? 99 : i; };
+
+const index = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>power-grid-library demos</title>
+<meta name="description" content="Interactive three.js lectures about battery energy storage stations, made by power-grid-library ${VERSION}.">
+<style>
+:root{--bg:#0f161a;--card:#172127;--line:#26343c;--text:#e8eef1;--dim:#9db0ba;--accent:#2fbaff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1180px;margin:0 auto;padding:40px 24px 64px}
+h1{font-size:34px;line-height:1.15;margin:0 0 10px}h2{font-size:21px;margin:44px 0 6px}.lead{color:var(--dim);max-width:760px;margin:0}
+.sub{color:var(--dim);margin:0 0 18px}a{color:var(--accent)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:18px}
+.card{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;color:inherit;text-decoration:none;transition:border-color .15s,transform .15s}
+.card:hover,.card:focus-visible{border-color:var(--accent);transform:translateY(-2px)}
+.thumb{aspect-ratio:16/9;background:#1d2a31 linear-gradient(135deg,#1d2a31,#14202a)}.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.body{padding:14px 16px 16px;display:flex;flex-direction:column;gap:6px;flex:1}.body h3{margin:0;font-size:17px}.body p{margin:0;color:var(--dim);font-size:14px;flex:1}
+.meta{font-size:13px;color:var(--accent)}
+.big{grid-column:span 2}@media(max-width:640px){.big{grid-column:auto}}
+.note{margin-top:14px;font-size:14px;color:var(--dim)}ul.ex{columns:2;padding-left:20px;color:var(--dim)}
+footer{margin-top:56px;color:var(--dim);font-size:14px;border-top:1px solid var(--line);padding-top:18px}
+code{background:#1d2a31;padding:1px 6px;border-radius:5px;font-size:14px}
+</style>
+</head>
+<body>
+<main>
+<h1>power-grid-library demos</h1>
+<p class="lead">Lecture decks made by the library: a live three.js model of a battery energy storage station on every slide, with electrical values from the simulation. Use the arrow keys or the Next button, click any equipment for its live values, and press <code>N</code> for speaker notes.</p>
+
+<h2>Whole stations</h2>
+<p class="sub">Each deck was made from one line of text, such as "20 MW / 40 MWh at 110 kV".</p>
+<div class="grid">
+${stationCards.map((c, i) => card(c).replace('class="card"', i === 0 ? 'class="card big"' : 'class="card"')).join('\n')}
+</div>
+<p class="note">Want one file for a lecture without internet? Download <a href="sample-lecture-one-file.html" download>sample-lecture-one-file.html</a> (about 1 MB, everything inside).</p>
+
+${[...groups].sort((a, b) => catOrder(a[0]) - catOrder(b[0])).map(([cat, list]) => `<h2>${esc(catName(cat))}</h2>
+<p class="sub">One device in depth: the whole unit, the inside view, the exploded view, then a slide for each sub-device.</p>
+<div class="grid">
+${list.map(card).join('\n')}
+</div>`).join('\n\n')}
+
+<h2>Code examples</h2>
+<p class="sub">Small pages that use the library directly (they load three.js from jsDelivr).</p>
+<ul class="ex">
+${examples.map((e) => `<li><a href="${esc(e.href)}">${esc(e.title)}</a></li>`).join('\n')}
+</ul>
+
+<footer>power-grid-library ${VERSION} · MIT licence · <a href="https://github.com/oceanszoo/power-grid-mode-library-plugin">source on GitHub</a> · rebuilt with <code>node tools/build-demos.mjs</code></footer>
+</main>
+</body>
+</html>
+`;
+fs.writeFileSync(path.join(out, 'index.html'), index);
+console.log(report.join('\n'));
+console.log(`demos/index.html: ${stationCards.length} stations, ${[...groups.values()].flat().length} equipment lectures, ${examples.length} code examples`);

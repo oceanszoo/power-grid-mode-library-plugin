@@ -28,6 +28,7 @@ Usage
 Design options
   --power MW  --energy MWh  --hours h  --grid-kv kV  --mv-kv kV  --arch auto|mv-skid|pcs-string|dc-coupled
   --pcs MW  --containers n  --chemistry LFP|NMC|NaIon  --svg Mvar  --hz 50|60  --name "Name"  --spec '{json}'
+  --no-hv-bay  --grounding auto|resistor|none  --no-grounding  --no-protection  --no-dc
 
 Examples
   power-grid lecture "20 MW / 40 MWh storage station, 110 kV grid, with a 5 Mvar SVG" -o lecture.html
@@ -45,7 +46,7 @@ function parseArgs(argv) {
     else if (a.startsWith('--')) {
       const [k, v] = a.slice(2).split('=');
       if (v !== undefined) opt[k] = v;
-      else if (i + 1 < argv.length && !argv[i + 1].startsWith('--') && !['viewer', 'cdn', 'md', 'json'].includes(k)) opt[k] = argv[++i];
+      else if (i + 1 < argv.length && !argv[i + 1].startsWith('--') && !['viewer', 'cdn', 'md', 'json', 'no-hv-bay', 'no-grounding', 'no-protection', 'no-dc'].includes(k)) opt[k] = argv[++i];
       else opt[k] = true;
     } else pos.push(a);
   }
@@ -58,6 +59,11 @@ const NUMERIC = new Set(['powerMW', 'energyMWh', 'durationH', 'gridKV', 'mvKV', 
 function specFrom(opt) {
   const spec = opt.spec ? JSON.parse(opt.spec) : {};
   for (const [f, k] of Object.entries(SPEC_FLAGS)) if (opt[f] !== undefined) spec[k] = NUMERIC.has(k) ? Number(opt[f]) : opt[f];
+  if (opt['no-hv-bay']) spec.hvBay = false;
+  if (opt.grounding !== undefined) spec.grounding = opt.grounding === true ? 'resistor' : opt.grounding;
+  if (opt['no-grounding']) spec.grounding = 'none';
+  if (opt['no-protection']) spec.protection = false;
+  if (opt['no-dc']) spec.dcSystem = false;
   return spec;
 }
 

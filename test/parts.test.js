@@ -159,3 +159,34 @@ test('tool pgl_equipment_lecture', { skip: !fs.existsSync(RUNTIME_PATH) && 'run 
   const c = tb.run('pgl_check_deck', { layout_id: r.layout_id, deck: { slides: [{ title: 'x', focus: 'SWG:relay#2', live: 'part' }] } });
   assert.equal(c.ok, true);
 });
+
+test('switchyard bay, grounding, protection and DC system are designed and work', () => {
+  const { layout } = designStation({ powerMW: 20, energyMWh: 40, gridKV: 110, svgMvar: 5, architecture: 'pcs-string' });
+  const types = new Set(layout.equipment.map((e) => e.type));
+  for (const t of ['hv-bay', 'grounding-transformer', 'protection-panels', 'dc-system']) assert.ok(types.has(t), `designed station has ${t}`);
+  const mt = layout.equipment.find((e) => e.type === 'transformer' && e.params?.hvVoltage === 110000);
+  assert.equal(mt?.params?.vectorGroup, 'YNd11');
+  const small = designStation({ powerMW: 5, energyMWh: 10, gridKV: 35 }).layout;
+  assert.ok(!small.equipment.some((e) => e.type === 'hv-bay' || e.type === 'grounding-transformer'), 'no HV bay or GT without a main transformer');
+  const off = designStation({ powerMW: 20, gridKV: 110, hvBay: false, grounding: 'none', protection: false, dcSystem: false }).layout;
+  assert.ok(!off.equipment.some((e) => ['hv-bay', 'grounding-transformer', 'protection-panels', 'dc-system'].includes(e.type)), 'extras can be turned off');
+
+  const sim = new Simulator(new StationModel(layout));
+  sim.Ptarget = 0.8;
+  run(sim, 5);
+  sim.triggerEarthFault({ tripAfter: 0 });
+  const ef = sim.earthFault;
+  assert.ok(ef && ef.gt && ef.current === 400, 'earth fault limited to 400 A by the resistor');
+  run(sim, 0.2);
+  assert.ok(ef.tripped, 'feeder relay trips');
+  assert.equal(sim.isBreakerClosed(ef.id, ef.port), false);
+  sim.clearEarthFault();
+  assert.equal(sim.earthFault, null);
+  assert.equal(sim.isBreakerClosed(ef.id, ef.port), true, 'the breaker closes again');
+
+  const deck = defaultDeck(layout);
+  assert.ok(deck.slides.some((s) => s.event === 'earth-fault'), 'the lecture has an earth-fault slide');
+  assert.deepEqual(checkDeck(deck, layout), []);
+  const bad = { ...deck, slides: [{ title: 'x', event: 'earth-fault' }] };
+  assert.ok(checkDeck(bad, off).some((m) => /earth/i.test(m)), 'earth-fault needs a grounding transformer');
+});

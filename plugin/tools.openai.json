@@ -126,6 +126,27 @@
                 "type": "boolean",
                 "description": "Add an EMS / SCADA cabinet. Default true."
               },
+              "hvBay": {
+                "type": "boolean",
+                "description": "Add an outdoor HV switchyard bay (SF6 breaker, disconnectors, CTs, CVTs, arresters) between the main transformer and the grid line. Default true when the grid voltage is above 52 kV."
+              },
+              "grounding": {
+                "type": "string",
+                "enum": [
+                  "auto",
+                  "resistor",
+                  "none"
+                ],
+                "description": "MV system grounding. resistor: a grounding (zig-zag) transformer with a neutral resistor on its own switchgear panel, needed because the main transformer MV winding is delta. auto (default): resistor when there is a main transformer."
+              },
+              "protection": {
+                "type": "boolean",
+                "description": "Add the protection, metering and dispatch panels. Default true."
+              },
+              "dcSystem": {
+                "type": "boolean",
+                "description": "Add the station DC power system (chargers, battery, DC feeders) for relays and breaker coils. Default true."
+              },
               "fence": {
                 "type": "boolean",
                 "description": "Draw a fence around the site. Default true from 20 MW."
@@ -305,6 +326,27 @@
           "ems": {
             "type": "boolean",
             "description": "Add an EMS / SCADA cabinet. Default true."
+          },
+          "hvBay": {
+            "type": "boolean",
+            "description": "Add an outdoor HV switchyard bay (SF6 breaker, disconnectors, CTs, CVTs, arresters) between the main transformer and the grid line. Default true when the grid voltage is above 52 kV."
+          },
+          "grounding": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "resistor",
+              "none"
+            ],
+            "description": "MV system grounding. resistor: a grounding (zig-zag) transformer with a neutral resistor on its own switchgear panel, needed because the main transformer MV winding is delta. auto (default): resistor when there is a main transformer."
+          },
+          "protection": {
+            "type": "boolean",
+            "description": "Add the protection, metering and dispatch panels. Default true."
+          },
+          "dcSystem": {
+            "type": "boolean",
+            "description": "Add the station DC power system (chargers, battery, DC feeders) for relays and breaker coils. Default true."
           },
           "fence": {
             "type": "boolean",
@@ -659,6 +701,27 @@
               "ems": {
                 "type": "boolean",
                 "description": "Add an EMS / SCADA cabinet. Default true."
+              },
+              "hvBay": {
+                "type": "boolean",
+                "description": "Add an outdoor HV switchyard bay (SF6 breaker, disconnectors, CTs, CVTs, arresters) between the main transformer and the grid line. Default true when the grid voltage is above 52 kV."
+              },
+              "grounding": {
+                "type": "string",
+                "enum": [
+                  "auto",
+                  "resistor",
+                  "none"
+                ],
+                "description": "MV system grounding. resistor: a grounding (zig-zag) transformer with a neutral resistor on its own switchgear panel, needed because the main transformer MV winding is delta. auto (default): resistor when there is a main transformer."
+              },
+              "protection": {
+                "type": "boolean",
+                "description": "Add the protection, metering and dispatch panels. Default true."
+              },
+              "dcSystem": {
+                "type": "boolean",
+                "description": "Add the station DC power system (chargers, battery, DC feeders) for relays and breaker coils. Default true."
               },
               "fence": {
                 "type": "boolean",
