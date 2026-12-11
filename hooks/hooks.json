@@ -3,7 +3,7 @@
   "hooks": {
     "PostToolUse": [
       {
-        "matcher": "^(Bash|Write|Edit|MultiEdit)$|pgl_(build_lecture|export_html|equipment_lecture)$",
+        "matcher": "^(Bash|Write|Edit|MultiEdit)$|pgl_(build_lecture|export_html|equipment_lecture|equipment_intro)$",
         "hooks": [
           { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/plugin/claude-code/self-check-hook.mjs", "post"], "timeout": 300, "statusMessage": "power-grid self-check" }
         ]

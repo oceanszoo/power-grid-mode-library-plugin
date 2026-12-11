@@ -4,11 +4,12 @@
  * Run "power-grid help" for the commands.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { resolve, join } from 'node:path';
 import { createToolbox, toolDefinitions, openAITools, anthropicTools, mcpTools } from '../src/agent/tools.js';
 import { catalogMarkdown } from '../src/agent/catalog.js';
 import { startMcpServer } from '../src/agent/mcp.js';
 import { rulesMarkdown } from '../src/core/rules.js';
+import { setupHooks, SETUP_AGENTS } from '../src/agent/setup.js';
 
 const HELP = `power-grid: plain text → three.js storage station → HTML lecture
 
@@ -28,6 +29,10 @@ Usage
   power-grid tools   [--format openai|anthropic|mcp]
   power-grid run     <tool name> '<json arguments>'
   power-grid mcp     (MCP server on stdio; files go to $PGL_OUT or ./power-grid-out)
+  power-grid reply   "<the user's own words>"   (after a build: the user answered, go on)
+  power-grid status  [--json]                   (is a build waiting for the user?)
+  power-grid setup   claude|codex|cursor|gemini (hooks for that agent in this project)
+  power-grid hook    <agent> <event>            (the hook itself, run by the agent)
 
 Design options
   --power MW  --energy MWh  --hours h  --grid-kv kV  --mv-kv kV  --arch auto|mv-skid|pcs-string|dc-coupled
@@ -40,6 +45,12 @@ Self-check
   slides, and every slide in a headless browser (when Playwright is installed; --no-render-check skips it).
   The report goes to stderr (stdout stays JSON); the exit code is 1 when a check fails.
   An AI agent must show the report and ask the user before the next step.
+
+Permission gate
+  When an agent (no terminal) builds a file, the next command that writes, designs or exports
+  exits with code 3 until the user has answered: the agent shows the report, asks, and passes the
+  user's words on with power-grid reply "...". Agents with hooks (power-grid setup) do this by
+  themselves. A person at a terminal is never blocked. PGL_PERMISSION_GATE=on|strict|off.
 
 Examples
   power-grid lecture "20 MW / 40 MWh storage station, 110 kV grid, with a 5 Mvar SVG" -o lecture.html
@@ -92,26 +103,42 @@ function report(r) {
 }
 const brief = (sc) => sc && { ok: sc.ok, passed: sc.passed, failed: sc.failed, warnings: sc.warnings, skipped: sc.skipped, screenshots: sc.screenshots };
 
+/** A person at a terminal is not gated; an agent (no terminal) is, unless PGL_PERMISSION_GATE says otherwise. */
+const cliGate = () => process.env.PGL_PERMISSION_GATE || (process.stdin.isTTY ? 'off' : 'on');
+
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
   const { pos, opt } = parseArgs(rest);
-  const tb = createToolbox({ outDir: process.cwd(), anyPath: true });
+  if (cmd === 'hook') {
+    const { runHook } = await import('../plugin/hooks/agent-hook.mjs');
+    let input = {};
+    try { input = JSON.parse(readFileSync(0, 'utf8') || '{}'); } catch { input = {}; }
+    const res = await runHook(pos[0] || 'claude', pos[1] || 'post', input).catch((e) => { process.stderr.write(`power-grid hook: ${e.message}\n`); return null; });
+    if (res) process.stdout.write(JSON.stringify(res));
+    return;
+  }
+  const tbRaw = createToolbox({ outDir: process.cwd(), anyPath: true, gate: cliGate(), gateStore: join(process.cwd(), '.power-grid', 'permission.json') });
+  // a blocked tool stops the command with exit code 3 and tells the agent what to do
+  const tb = { ...tbRaw, run: (name, args) => { const r = tbRaw.run(name, args); if (r?.blocked) { const e = new Error(r.error); e.blocked = r; throw e; } return r; } };
+  const gateNote = (r) => { if (r?.permission?.gate) process.stderr.write(`\nPermission: the next power-grid command that writes is blocked until the user has answered. Ask the user, then: power-grid reply "<their words>"\n`); };
   const mode = opt.cdn ? 'cdn' : undefined;
   switch (cmd) {
     case 'lecture': {
       const text = pos.join(' ');
       const spec = specFrom(opt);
       const r = tb.run('pgl_build_lecture', { ...(text ? { text } : {}), ...(Object.keys(spec).length ? { spec } : {}), ...meta(opt), file: opt.o, mode, ...checkOpts(opt) });
-      print({ file: r.file, layout_file: r.layout_file, slides: r.slides, bytes: r.bytes, station: r.station, check: { ok: r.check.ok, errors: r.check.errors, warnings: r.check.warnings }, self_check: brief(r.self_check), design_notes: r.design_notes, read_from_text: r.read_from_text?.found });
+      print({ file: r.file, layout_file: r.layout_file, slides: r.slides, bytes: r.bytes, station: r.station, check: { ok: r.check.ok, errors: r.check.errors, warnings: r.check.warnings }, self_check: brief(r.self_check), design_notes: r.design_notes, read_from_text: r.read_from_text?.found, permission: r.permission });
       report(r);
+      gateNote(r);
       break;
     }
     case 'equipment': {
       if (!pos[0]) throw new Error('Give an equipment type, e.g. "power-grid equipment pcs". Types: see "power-grid catalog".');
       const spec = specFrom(opt);
       const r = tb.run('pgl_equipment_lecture', { type: pos[0], ...(opt.params ? { params: JSON.parse(opt.params) } : {}), ...(Object.keys(spec).length ? { spec } : {}), ...(opt['max-parts'] ? { max_parts: Number(opt['max-parts']) } : {}), ...meta(opt), file: opt.o, mode, ...checkOpts(opt) });
-      print({ file: r.file, slides: r.slides, bytes: r.bytes, focus: r.focus, parts: r.parts, check: { ok: r.check.ok, errors: r.check.errors, warnings: r.check.warnings }, self_check: brief(r.self_check), deck_issues: r.deck_issues });
+      print({ file: r.file, slides: r.slides, bytes: r.bytes, focus: r.focus, parts: r.parts, check: { ok: r.check.ok, errors: r.check.errors, warnings: r.check.warnings }, self_check: brief(r.self_check), deck_issues: r.deck_issues, permission: r.permission });
       report(r);
+      gateNote(r);
       break;
     }
     case 'intro': {
@@ -121,6 +148,7 @@ async function main() {
       print(rest);
       process.stderr.write(`${r.check.ok ? 'PASS' : 'FAIL'}: intro check${r.check.issues.length ? '\n  ' + r.check.issues.join('\n  ') : ''}\n${ask}\n`);
       if (!r.check.ok) process.exitCode = 1;
+      gateNote(r);
       break;
     }
     case 'design': {
@@ -149,6 +177,7 @@ async function main() {
       const { self_check: sc, ask_user: _ask, ...rest } = r;
       print({ ...rest, self_check: brief(sc) });
       report(r);
+      gateNote(r);
       break;
     }
     case 'self-check':
@@ -185,6 +214,26 @@ async function main() {
     case 'mcp':
       startMcpServer();
       return;
+    case 'reply': {
+      const text = pos.join(' ').trim();
+      if (!text) throw new Error('Give the user\'s own words: power-grid reply "Looks good, now translate the slides".');
+      // typed at a terminal by a person: that is the user's answer itself
+      const r = process.stdin.isTTY ? tbRaw.userReplied(text) : tbRaw.run('pgl_user_reply', { reply: text });
+      print(r);
+      break;
+    }
+    case 'status': {
+      const s = tbRaw.permission();
+      if (opt.json) print({ mode: tbRaw.gate.mode, waiting: s });
+      else print(s ? `Waiting for the user: ${s.files.join(', ')} was built and checked (${s.summary || (s.ok ? 'PASS' : 'FAIL')}). Ask the user, then: power-grid reply "<their words>"` : `No build is waiting for the user (gate: ${tbRaw.gate.mode}).`);
+      break;
+    }
+    case 'setup': {
+      if (!pos[0]) throw new Error(`Name the agent: power-grid setup ${SETUP_AGENTS.join('|')}`);
+      const r = setupHooks(pos[0], opt.dir ? resolve(opt.dir) : process.cwd());
+      print(r);
+      break;
+    }
     case undefined:
     case 'help':
     case '--help':
@@ -198,6 +247,12 @@ async function main() {
 }
 
 main().catch((e) => {
+  if (e.blocked) {
+    process.stderr.write(e.message + '\n');
+    print({ blocked: true, permission: e.blocked.permission });
+    process.exitCode = 3;
+    return;
+  }
   process.stderr.write('Error: ' + e.message + '\n');
   process.exitCode = 1;
 });

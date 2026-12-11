@@ -56,7 +56,9 @@ Every tool that writes a lecture (`pgl_build_lecture`, `pgl_export_html`, `pgl_e
 | Control | G1–G2 | EMS linked to every PCS; the MV network is grounded |
 | Simulation, slides | S1, D1–D2, R1 | the station delivers its power; slides point at real things and are readable; every slide renders in a headless browser (screenshots in `<lecture>.check/`) |
 
-The full list with reasons is in `reference/rules.md` (or `power-grid rules`). Run it again yourself after any hand edit: `pgl_self_check({ "file": "lecture.html" })` or `node bin/power-grid.js self-check lecture.html` (exit code 1 when a rule fails).
+The full list with reasons is in `reference/rules.md` (or `power-grid rules`).
+
+The stop is enforced by a permission gate. Every build result has a `permission` block (`question`, `options`); until the user answers, tools that write, design or export return `"blocked": true` (reading and checking still work). When the MCP client can show forms, the server asks the user itself and the result has `user_answer`: do what it says. Otherwise show the report, ask the `question`, end your turn, and when the user has answered call `pgl_user_reply({ "reply": "<their words>" })` (CLI: `power-grid reply "<their words>"`). Never pass your own decision as the reply. Run it again yourself after any hand edit: `pgl_self_check({ "file": "lecture.html" })` or `node bin/power-grid.js self-check lecture.html` (exit code 1 when a rule fails).
 
 Then **stop**:
 

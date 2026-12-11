@@ -11,6 +11,8 @@ import { createMcpHandler } from '../src/agent/mcp.js';
 
 // the browser part of the self-check is tested on its own (PGL_TEST_RENDER=1); keep the suite fast
 if (!process.env.PGL_TEST_RENDER) process.env.PGL_RENDER_CHECK = '0';
+// these tests build several files in a row; the permission gate has its own tests (permission.test.js)
+process.env.PGL_PERMISSION_GATE = 'off';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pgl-'));

@@ -839,6 +839,27 @@
   {
     "type": "function",
     "function": {
+      "name": "pgl_user_reply",
+      "description": "Passes on the user's answer after a build. Every tool that writes a lecture or an intro page closes a permission gate: then only reading and checking tools run until the user has seen the check result and answered. Call this ONLY with the user's own words from their latest message (not your summary, never your own decision), then do what they asked. Example: { \"reply\": \"Looks good, now translate the slides to Chinese\" }.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "reply": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The user's answer, word for word."
+          }
+        },
+        "required": [
+          "reply"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
       "name": "pgl_plan_svg",
       "description": "Draws a top-view site plan of the station as an SVG file (footprints by role, cables by voltage, ids, scale bar). Good for a quick look without a browser.",
       "parameters": {

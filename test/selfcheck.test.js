@@ -14,6 +14,8 @@ import { defaultDeck } from '../src/agent/deck.js';
 
 // the browser part (R1) runs only with PGL_TEST_RENDER=1 (it takes about 15 s)
 if (!process.env.PGL_TEST_RENDER) process.env.PGL_RENDER_CHECK = '0';
+// these tests build several files in a row; the permission gate has its own tests (permission.test.js)
+process.env.PGL_PERMISSION_GATE = 'off';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pgl-selfcheck-'));
@@ -186,7 +188,7 @@ test('Claude Code hook: self-check after a build, then only reading and asking u
   const file = path.join(tmp, 'hook.html');
   exportDeck(layout, defaultDeck(layout), { file });
   const session = 'test-' + process.pid;
-  const run = (m, input, env = {}) => spawnSync(process.execPath, [hook, m], { input: JSON.stringify({ session_id: session, cwd: tmp, ...input }), encoding: 'utf8', env: { ...process.env, ...env } });
+  const run = (m, input, env = {}) => spawnSync(process.execPath, [hook, m], { input: JSON.stringify({ session_id: session, cwd: tmp, ...input }), encoding: 'utf8', env: { ...process.env, PGL_PERMISSION_GATE: 'on', ...env } });
   const toolResponse = [{ type: 'text', text: JSON.stringify({ file, slides: 20 }) }];
   const post = run('post', { hook_event_name: 'PostToolUse', tool_name: 'mcp__power-grid__pgl_export_html', tool_input: {}, tool_response: toolResponse });
   assert.equal(post.status, 0, post.stderr);

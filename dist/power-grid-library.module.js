@@ -1,4 +1,4 @@
-/*! power-grid-library 0.7.0 | MIT License */
+/*! power-grid-library 0.8.0 | MIT License */
 var __defProp = Object.defineProperty;
 var __export = (target, all) => {
   for (var name in all)
@@ -9841,7 +9841,7 @@ function buildEquipmentModel(type, params = {}, level = "high", o = {}) {
 }
 
 // src/core/version.js
-var VERSION = "0.7.0";
+var VERSION = "0.8.0";
 export {
   Builder,
   CHEMISTRIES,

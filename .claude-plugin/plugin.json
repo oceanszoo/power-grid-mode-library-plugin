@@ -1,7 +1,7 @@
 {
   "name": "power-grid-library",
   "displayName": "Power grid library",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Plain text to a three.js battery energy storage station and a slide-style HTML lecture. After every lecture is built, a test-like self-check runs (equipment only from the library, connection rules, power path, simulation, slides, rendering) and Claude waits for your permission before the next step.",
   "author": { "name": "oceanszoo", "url": "https://github.com/oceanszoo" },
   "homepage": "https://github.com/oceanszoo/power-grid-mode-library-plugin",

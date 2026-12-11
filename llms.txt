@@ -4,7 +4,7 @@
 
 Fast path: `node bin/power-grid.js lecture "20 MW / 40 MWh, 110 kV, with SVG" -o lecture.html` (after `npm install && npm run build`). MCP server: `node bin/power-grid-mcp.js`. One device in depth: `node bin/power-grid.js equipment pcs -o pcs-lecture.html`. How its parameters shape the grid (intro page with interactive diagrams, no 3D): `node bin/power-grid.js intro pcs -o pcs-intro.html`. Tools: pgl_build_lecture, pgl_equipment_lecture, pgl_equipment_intro, pgl_design_storage_station, pgl_default_deck, pgl_check_deck, pgl_export_html, pgl_self_check, pgl_check_layout, pgl_catalog, pgl_schema, pgl_plan_svg.
 
-After a lecture HTML is built, a test-like self-check runs (equipment only from the library, connection rules, power path battery → PCS → transformer → switchgear → grid, simulation, slides, rendering; pass / fail per rule). The agent must then show the report to the user and ask for permission before any next step. `node bin/power-grid.js self-check lecture.html` runs it again.
+After a lecture HTML is built, a test-like self-check runs (equipment only from the library, connection rules, power path battery → PCS → transformer → switchgear → grid, simulation, slides, rendering; pass / fail per rule). The agent must then show the report to the user and ask for permission before any next step; a permission gate enforces it (write tools answer "blocked", CLI exit code 3) until the user's words come back through an MCP form, the host program, a hook, or pgl_user_reply / `power-grid reply "<their words>"`. Hooks for Claude Code, Codex, Cursor and Gemini CLI: `node bin/power-grid.js setup <agent>`. `node bin/power-grid.js self-check lecture.html` runs the check again.
 
 ## Docs
 

@@ -18,3 +18,5 @@ export { deckHTML, exportDeck, exportViewer, viewerDeck, runtimeSource, RUNTIME_
 export { selfCheck, selfCheckSummary, formatReport, readLectureHTML, ASK_USER } from './selfcheck.js';
 export { createToolbox, toolDefinitions, anthropicTools, openAITools, mcpTools, stationFor } from './tools.js';
 export { equipmentIntro, introIndex, introData, checkIntro, INTRO_TYPES } from './intro/page.js';
+export { createGate, askBlock, fileStore, memoryStore, gateMode, READ_ONLY_TOOLS, NEXT_STEPS } from './permission.js';
+export { setupHooks, SETUP_AGENTS } from './setup.js';

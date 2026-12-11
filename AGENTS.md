@@ -39,7 +39,16 @@ node bin/power-grid.js self-check lecture.html     # or a layout .json
 
 Then STOP: show the user the report (failed rules first, then warnings, and the screenshots in `lecture.check/`), ask which next step they want, and wait for the answer. Do not fix, rebuild or publish anything before the user gives permission. Never add equipment, meshes or scripts that do not come from the library.
 
-Claude Code: install this repository as a plugin (`/plugin marketplace add oceanszoo/power-grid-mode-library-plugin`, then `/plugin install power-grid-library@power-grid-library`). Its hooks run the self-check after every build and allow only reading and asking until the user writes again.
+This is enforced. After a build the CLI closes a permission gate in `.power-grid/`: the next command that writes, designs or exports exits with **code 3** ("Blocked: … needs the user's permission"). Reading and checking (`self-check`, `check`, `catalog`, `status`) still work. When the user has answered, pass on their own words, then continue:
+
+```bash
+node bin/power-grid.js reply "<the user's answer, word for word>"
+node bin/power-grid.js status                      # is a build waiting for the user?
+```
+
+Never call `reply` with your own decision or before the user wrote. Agents with hooks do this by themselves: `node bin/power-grid.js setup codex` (or `cursor`, `gemini`, `claude`) installs a hook that checks every build, blocks other actions until the user writes, and passes the user's message on.
+
+Claude Code: install this repository as a plugin (`/plugin marketplace add oceanszoo/power-grid-mode-library-plugin`, then `/plugin install power-grid-library@power-grid-library`). Its hooks run the self-check after every build and allow only reading and asking until the user writes again. Codex, Cursor, Gemini CLI: `node bin/power-grid.js setup <agent>` in the project.
 
 Full workflow and rules (including when to show whole units, inside views, exploded views or one sub-device): `skills/power-grid-library/SKILL.md`. Deck fields: `skills/power-grid-library/reference/deck.md`. Equipment types and ports: `skills/power-grid-library/reference/catalog.md`.
 
@@ -49,7 +58,7 @@ Full workflow and rules (including when to show whole units, inside views, explo
 - Sub-devices: each equipment file has `parts: (p) => [...]` (id, name, group, description, `at`/`rot` per copy, `size`, `build(ctx, p, i)`, `live(state, p, inst, station, i)`, `specs(p, i)` (rating plate, 3–6 rows from the parameters), optional `path`, `breaker`, `explode`, `view`). Inside `build`, `ctx.mark(text, x, y, z)` names a piece for the yellow callouts (keep at least 3 per sub-device at the high level; `ctx.quiet(fn)` hides the callouts of shared models drawn inside a bigger one). Shared sub-device models are in `src/equipment/subparts.js`; `test/parts.test.js` checks that every sub-device has a rating plate, callouts and valid live rows. Keep part ids stable: decks refer to them (`"P1:igbt"`).
 - Equipment lives in modules: `src/equipment/grid/`, `src/equipment/storage/`. New domains (substation, solar, wind) get their own folder and are added to `MODULES` in `src/equipment/index.js`.
 - Colours: DC orange `#ff8a3d`, AC ≤ 1 kV cyan `#2fbaff`, 1–52 kV violet `#b08cff`, > 52 kV pink `#ff6b8b`, data green `#4ee08a`.
-- Station rules live in `src/core/rules.js` (`STATION_RULES`, `runStationRules`); the self-check in `src/agent/selfcheck.js` and `src/agent/render-check.mjs`; the Claude Code hook in `plugin/claude-code/self-check-hook.mjs` (`hooks/hooks.json`, `.claude-plugin/`). Add a rule there, with a test in `test/selfcheck.test.js`; `npm run build` regenerates `reference/rules.md`.
+- Station rules live in `src/core/rules.js` (`STATION_RULES`, `runStationRules`); the self-check in `src/agent/selfcheck.js` and `src/agent/render-check.mjs`; the permission gate in `src/agent/permission.js` (used by the toolbox, the MCP server with its elicitation form, the CLI); the hook for Claude Code, Codex, Cursor and Gemini CLI in `plugin/hooks/agent-hook.mjs` (`hooks/hooks.json`, `.claude-plugin/`, `src/agent/setup.js` writes the other agents' hook files); `test/permission.test.js` covers every entry point. Add a rule there, with a test in `test/selfcheck.test.js`; `npm run build` regenerates `reference/rules.md`.
 - After changes: `npm run build && npm test` (`PGL_TEST_RENDER=1 npm test` also runs the browser test). For visual checks: `node tools/deck-shot.mjs <html> <prefix> 1,2,3` (headless Chrome).
 - Demo gallery (GitHub Pages, `demos/`): `npm run build && npm run demos`, then `node tools/demo-thumbs.mjs --all` for the pictures. The demo pages load `../dist/power-grid-deck.min.js`, so rebuild them when the deck format changes.
 - Intro pages: content in `src/agent/intro/storage.js` and `grid.js` (one function per type: `role`, `node`, `main[]`, `parts{}` with an entry for EVERY sub-device id, variants included), diagram templates in `kit.js`, browser drawing in `runtime.js` (must not import anything), page and `checkIntro` in `page.js`. A new equipment type or sub-device needs intro content, or `test/intro.test.js` fails. Formulas are JS expressions of `t` (axis) and `x` (slider) with the numbers baked in.
