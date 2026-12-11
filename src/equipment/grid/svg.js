@@ -1,6 +1,6 @@
 import { defineEquipment } from '../../core/registry.js';
 import { fmt, fmtVoltage, SQRT3 } from '../../core/units.js';
-import { electronicsCabinet, fanUnit } from '../subparts.js';
+import { electronicsCabinet, fanUnit, airCoreReactor } from '../subparts.js';
 
 /**
  * SVG / STATCOM: static var generator. A converter without a battery that
@@ -81,42 +81,85 @@ function partsOf(p) {
   const cells = Math.max(4, Math.min(24, Math.round((p.voltage / 1000) * 0.35)));
   const amps = (s) => (Math.abs(s.Q || 0) * 1e6) / (SQRT3 * p.voltage);
   const load = (s) => Math.min(1.2, Math.abs(s.Q || 0) / p.ratedMvar);
+  const Ir = (p.ratedMvar * 1e6) / (SQRT3 * p.voltage);
+  const Zb = (p.voltage * p.voltage) / (p.ratedMvar * 1e6);
+  const Lr = (0.15 * Zb) / (2 * Math.PI * 50);
+  const cellV = Math.round(((p.voltage / SQRT3) * Math.SQRT2 * 1.1) / cells);
+  const lossKW = p.ratedMvar * 1000 * (1 - p.eta);
+  const nFans = Math.max(2, Math.round(L / 1.5));
+  const rows = Math.min(10, cells);
   return [
     {
       id: 'controller', name: 'SVG controller', group: 'control',
       description: 'Measures the grid voltage and current at high speed and decides how much reactive power to give or absorb. It follows the Q set-point or voltage target from the EMS.',
       at: [-L / 2 + 0.5, 0.3, -0.6], size: [0.7, 2.0, 0.7],
       explode: [-1.2, 0, 0],
-      build: (ctx) => electronicsCabinet(ctx, 0.7, 2.0, 0.7, { rows: 5, screen: true }),
-      live: (s) => [['Q set-point', fmt(s.Qcmd || 0, 3) + ' Mvar'], ['Q measured', fmt(s.Q || 0, 3) + ' Mvar'], ['State', !s.energized ? 'No grid voltage' : s.running ? 'Running' : 'Standby']],
+      build: (ctx) => electronicsCabinet(ctx, 0.7, 2.0, 0.7, { rows: 5, screen: true, screenName: 'Controller screen', names: ['Power supplies', 'Measurement board (fast sampling)', 'Main controller (DSP + FPGA)', 'Cell fibre interface', 'Communication (EMS, SCADA)'] }),
+      live: (s, q, inst, station) => [
+        ['Q set-point', fmt(s.Qcmd || 0, 3) + ' Mvar'],
+        ['Q measured', fmt(s.Q || 0, 3) + ' Mvar'],
+        ['Grid voltage', s.energized === false ? '0 kV' : fmtVoltage(p.voltage)],
+        ['Grid frequency', station ? fmt(station.sim.f, 3) + ' Hz' : '—'],
+        ['State', !s.energized ? 'No grid voltage' : s.running ? 'Running' : 'Standby'],
+      ],
+      specs: () => [
+        ['Response time', '< 10 ms from 0 to full output'],
+        ['Control modes', 'constant Q, voltage control, power factor control'],
+        ['Processor', 'DSP + FPGA, fibre links to every cell'],
+        ['Interfaces', 'IEC 61850 / Modbus TCP to the EMS'],
+      ],
     },
     {
       id: 'power-modules', name: 'Power module chain', group: 'conversion', path: 1,
       description: 'One cabinet per phase. Each holds a chain of H-bridge cells (IGBTs and a DC capacitor) in series, so together they reach the grid voltage without a transformer. Switching them makes a voltage that leads or lags the grid, and so gives or absorbs reactive power.',
       at: PH.map((_, i) => [x0 + span * ((i + 0.5) / 3), 0.3, -0.55]), labels: PH, size: [cw, 2.2, 0.8],
       explode: PH.map(() => [0, 0, 1.6]),
-      build: (ctx) => electronicsCabinet(ctx, cw, 2.2, 0.8, { rows: Math.min(10, cells), moduleMat: 'module' }),
-      live: (s, q, inst, station, i) => [[PH[i] + ' current', fmt(amps(s), 1) + ' A'], ['H-bridge cells in series (model)', String(cells)], ['Mode', !s.running ? 'Not switching' : (s.Q || 0) >= 0 ? 'Capacitive (gives Q)' : 'Inductive (absorbs Q)'], ['Losses, this phase', fmt((s.loss || 0) / 3, 1) + ' kW']],
+      build: (ctx) => electronicsCabinet(ctx, cw, 2.2, 0.8, { rows, moduleMat: 'module', names: ['H-bridge power cell (4 IGBTs + DC capacitor)', ...Array(Math.max(0, rows - 2)).fill(''), 'Cell bypass switch'], fiber: true }),
+      live: (s, q, inst, station, i) => [
+        [PH[i] + ' current', fmt(amps(s), 1) + ' A'],
+        ['H-bridge cells in series (model)', String(cells)],
+        ['Cell DC voltage (model)', s.energized === false ? '0 V' : fmt(cellV * 0.95, 0) + ' V'],
+        ['Mode', !s.running ? 'Not switching' : (s.Q || 0) >= 0 ? 'Capacitive (gives Q)' : 'Inductive (absorbs Q)'],
+        ['Losses, this phase', fmt((s.loss || 0) / 3, 1) + ' kW'],
+        ['Cell temperature (model)', fmt(35 + 35 * load(s) * load(s), 0) + ' °C'],
+      ],
+      specs: () => [
+        ['Topology', 'cascaded H-bridge, star connected'],
+        ['Cells per phase', `${cells} (+1 spare, bypassed when a cell fails)`],
+        ['Cell rating (model)', `1700 V IGBTs, ${cellV} V DC`],
+        ['Phase rating', fmt(p.ratedMvar / 3, 2) + ' Mvar, ' + fmt(Ir, 0) + ' A'],
+      ],
     },
     {
       id: 'cooling', name: 'Cooling fans', group: 'cooling',
       description: 'Fans under the roof pull air through the power cells. Their speed follows the losses.',
       at: [0.3, 2.45, -0.55], size: [L * 0.7, 0.3, 0.6],
       explode: [0, 1.2, 0],
-      build: (ctx) => fanUnit(ctx, L * 0.7, 0.3, 0.6, Math.max(2, Math.round(L / 1.5))),
-      live: (s) => [['Fan speed (model)', fmt(s.running ? 30 + 70 * Math.min(1, load(s)) : 0, 0) + ' %'], ['Heat removed', fmt(s.loss || 0, 1) + ' kW']],
+      build: (ctx) => fanUnit(ctx, L * 0.7, 0.3, 0.6, nFans),
+      live: (s) => [['Fan speed (model)', fmt(s.running ? 30 + 70 * Math.min(1, load(s)) : 0, 0) + ' %'], ['Heat removed', fmt(s.loss || 0, 1) + ' kW'], ['Air outlet temperature (model)', fmt(30 + 12 * Math.min(1, load(s)), 0) + ' °C']],
+      specs: () => [
+        ['Fans', `${nFans} × axial, speed controlled`],
+        ['Heat at rated output', fmt(lossKW, 0) + ' kW'],
+        ['Air flow at full speed (model)', fmt(((lossKW * 1000) / (1.2 * 1005 * 15)) * 3600, 0) + ' m³/h'],
+      ],
     },
     {
       id: 'reactor', name: 'Connection reactors', group: 'magnetic', path: 2,
       description: 'Air-core reactors outside, one per phase, between the converter and the grid. They limit the current ripple and let the converter push reactive current by setting its voltage a little above or below the grid voltage.',
       at: [-0.8, 0, 0.8].map((z) => [L / 2 + 1.6, 0.2, z]), labels: PH, size: [0.72, 1.5, 0.72],
       explode: [[0.4, 0, -1.0], [1.4, 0, 0], [0.4, 0, 1.0]],
-      build: (ctx) => {
-        ctx.bushing(0.6, 0.04, 0.09, 5, 'insulatorGrey', 0, 0, 0);
-        ctx.lathe([[0.2, 0], [0.36, 0], [0.36, 0.9], [0.2, 0.9], [0.2, 0]], 'winding', 0, 0.6, 0, { seg: 24 });
-        for (const y of [0.6, 1.5]) ctx.box(0.78, 0.04, 0.06, 'darkSteel', 0, y, 0);
-      },
-      live: (s, q, inst, station, i) => [[PH[i] + ' current', fmt(amps(s), 1) + ' A'], ['Voltage across (model)', fmt(0.15 * load(s) * (p.voltage / SQRT3 / 1000), 2) + ' kV']],
+      build: (ctx) => airCoreReactor(ctx),
+      live: (s, q, inst, station, i) => [
+        [PH[i] + ' current', fmt(amps(s), 1) + ' A'],
+        ['Voltage across (model)', fmt(0.15 * load(s) * (p.voltage / SQRT3 / 1000), 2) + ' kV'],
+        ['Losses (model)', fmt(lossKW * 0.1 * load(s) * load(s) / 3, 1) + ' kW'],
+      ],
+      specs: () => [
+        ['Inductance (model)', fmt(Lr * 1000, 1) + ' mH (0.15 pu)'],
+        ['Rated current', fmt(Ir, 0) + ' A'],
+        ['Type', 'dry air-core, aluminium winding, outdoor'],
+        ['Safety distance', 'magnetic field: keep steel and people 1.5 × diameter away'],
+      ],
     },
   ];
 }

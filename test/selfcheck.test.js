@@ -140,7 +140,7 @@ test('build tools return the self-check and the stop-and-ask rule', { skip: !has
   assert.equal(x.self_check.ok, true);
   const s = tb.run('pgl_self_check', { file: path.join(tmp, 'a.html') });
   assert.equal(s.ok, true);
-  assert.ok(s.tests.find((t) => t.id === 'R1').status === 'skip');
+  assert.equal(s.tests.find((t) => t.id === 'R1').status, process.env.PGL_TEST_RENDER ? 'pass' : 'skip');
   const bad = tb.run('pgl_self_check', { layout: chain() });
   assert.equal(bad.ok, false);
   assert.match(bad.report, /✗ P5/);

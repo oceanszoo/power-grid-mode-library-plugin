@@ -35,7 +35,7 @@ export function stationCheck(model, rawLayout) {
   const short = failed.length ? `Self-check: ${failed.length} of ${tests.length} station rules failed (${failed.map((t) => t.id).join(', ')}).` : text;
   return { ok: !failed.length, ...c, tests, text, short };
 }
-export const VERSION = '0.5.0';
+export const VERSION = '0.6.0';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const KINDS = ['title', 'split', 'full', 'text', 'explore'];
@@ -361,7 +361,7 @@ export function mountDeck(host, data, o = {}) {
       const b = st.parts.boundsOfPart(id, r.part.id, r.index, true);
       const vw = st.viewOfPart(ref);
       if (b && vw) {
-        const pad = Math.max(0.6, b.getSize(new Vector3()).length() * 0.55); // keep the neighbours (dimmed) in view
+        const pad = Math.max(0.35, b.getSize(new Vector3()).length() * 0.3); // close enough to read the callouts, neighbours (dimmed) still in view
         box = b;
         view = fitBox(b.clone().expandByScalar(pad), rect, secs, dirOf(vw));
       }
@@ -584,7 +584,8 @@ export function mountDeck(host, data, o = {}) {
     const d = ctl.station.describePart(ref);
     if (!d) return '';
     const rows = d.live || [];
-    return `<h4><span>${esc(d.equipment)} · ${esc(d.title)} <span class="pgl-pill pgl-grp">${esc(d.group)}</span></span>${closable ? '<button type="button" aria-label="Close" data-close>×</button>' : ''}</h4>${withText && d.description ? `<p class="pgl-pdesc">${esc(d.description)}</p>` : ''}${table(rows.slice(0, 8))}`;
+    const specs = d.specs || [];
+    return `<h4><span>${esc(d.equipment)} · ${esc(d.title)} <span class="pgl-pill pgl-grp">${esc(d.group)}</span></span>${closable ? '<button type="button" aria-label="Close" data-close>×</button>' : ''}</h4>${withText && d.description ? `<p class="pgl-pdesc">${esc(d.description)}</p>` : ''}${table(rows.slice(0, 8))}${specs.length ? `<div class="pgl-csub">Rating plate</div>${table(specs.slice(0, 6))}` : ''}`;
   }
 
   function renderLive(force) {

@@ -150,8 +150,44 @@ export class PartsView {
       pl.label.hidden = !!h && pl.part.id !== h.part;
       pl.at = h && pl.part.id === h.part && h.index != null ? pl.items.find((it) => it.i === h.index) || pl.mid : pl.mid;
     }
+    this._setMarks(v);
     v.box.visible = !!h;
     this._place(v);
+  }
+
+  /**
+   * Callouts: when one sub-device is highlighted, its named pieces (the
+   * points its build function marked with ctx.mark) get small labels.
+   */
+  _setMarks(v) {
+    const L = this.station.labels;
+    if (!L) return;
+    for (const m of v.markLabels) L.remove(m.label.id);
+    v.markLabels = [];
+    if (!v.highlight || this.marksOff) return;
+    const pl = v.partLabels.find((x) => x.part.id === v.highlight.part);
+    const it = pl?.at;
+    if (!it || !it.marks?.length) return;
+    it.marks.forEach((m, k) => {
+      const id = `${partRef(v.id, it.part.id, it.part.copies.length > 1 ? it.i : null)}@${k}`;
+      const label = L.add({ id, position: [0, 0, 0], title: m.text, text: () => '', className: 'pgl-label pgl-mark-label', mark: true });
+      v.markLabels.push({ it, at: new THREE.Vector3(...m.at), label });
+    });
+  }
+
+  /** Named pieces (callouts) of one sub-device copy: [{ text, at }] in the copy's own frame. */
+  marksOf(id, partId, index = 0) {
+    const e = this.station.model.get(id);
+    const part = e?.part(partId);
+    if (!part || !part.build) return [];
+    const level = part.copies.length > 8 ? 'medium' : 'high';
+    return this._baked(e, part, Math.min(index || 0, part.copies.length - 1), level).marks || [];
+  }
+
+  /** Turns the callouts of highlighted sub-devices on or off (default on). */
+  setMarksVisible(on) {
+    this.marksOff = !on;
+    for (const v of this.views.values()) this._setMarks(v), this._place(v);
   }
 
   _baked(e, part, i, level) {
@@ -165,7 +201,7 @@ export class PartsView {
       bl.root.traverse((o) => { if (o.geometry && !baked.some((x) => x.geometry === o.geometry)) o.geometry.dispose(); });
       const box = new THREE.Box3();
       for (const x of baked) { x.geometry.computeBoundingBox(); box.union(x.geometry.boundingBox); }
-      b = { baked, box };
+      b = { baked, box, marks: bl.marks() };
       this._cache.set(k, b);
     }
     return b;
@@ -235,14 +271,14 @@ export class PartsView {
           const len = Math.hypot(dx, dz);
           ex = len > 0.1 * maxDim || up > 0 ? [dx * 0.8, Math.max(0, up) * 0.8, dz * 0.8] : [0, 0.3 * e.size[1] + 0.3, 0];
         }
-        items.push({ part, i, copy, obj, meshes, box: b.box, base: new THREE.Vector3(...copy.at), ex: new THREE.Vector3(...ex), on: true, ref: obj.name });
+        items.push({ part, i, copy, obj, meshes, box: b.box, marks: b.marks, base: new THREE.Vector3(...copy.at), ex: new THREE.Vector3(...ex), on: true, ref: obj.name });
       });
     }
     const box = new THREE.Box3Helper(new THREE.Box3(), 0xffd34d);
     box.visible = false;
     this.object.add(box);
     this.object.add(group);
-    const v = { id: e.id, e, key, group, shellGhost, items, box, mode: 'inside', factor: 0, target: 0, amount: 1, highlight: null, labels: [], partLabels: [] };
+    const v = { id: e.id, e, key, group, shellGhost, items, box, mode: 'inside', factor: 0, target: 0, amount: 1, highlight: null, labels: [], partLabels: [], markLabels: [] };
     this._addLabels(v);
     this.views.set(e.id, v);
     return v;
@@ -269,6 +305,7 @@ export class PartsView {
 
   _remove(v) {
     if (this.station.labels) for (const id of v.labels) this.station.labels.remove(id);
+    if (this.station.labels) for (const m of v.markLabels) this.station.labels.remove(m.label.id);
     v.group.removeFromParent();
     v.box.removeFromParent();
     v.box.geometry.dispose();
@@ -291,6 +328,7 @@ export class PartsView {
       const wb = this._box.copy(pl.at.box).applyMatrix4(pl.at.obj.matrixWorld);
       pl.label.v.set((wb.min.x + wb.max.x) / 2, wb.max.y + 0.12, (wb.min.z + wb.max.z) / 2);
     }
+    for (const m of v.markLabels) m.label.v.copy(m.at).applyMatrix4(m.it.obj.matrixWorld);
     if (v.highlight && !hb.isEmpty()) v.box.box.copy(hb.expandByScalar(0.04));
     v.shellGhost.visible = true;
   }

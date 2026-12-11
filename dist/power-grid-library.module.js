@@ -1,4 +1,4 @@
-/*! power-grid-library 0.5.0 | MIT License */
+/*! power-grid-library 0.6.0 | MIT License */
 var __defProp = Object.defineProperty;
 var __export = (target, all) => {
   for (var name in all)
@@ -137,7 +137,8 @@ function resolveParts(def, p) {
       path: x.path || 0,
       breaker: x.breaker || null,
       build: x.build || null,
-      live: x.live || null
+      live: x.live || null,
+      specs: typeof x.specs === "function" ? x.specs : Array.isArray(x.specs) ? () => x.specs : null
     });
   });
 }
@@ -198,6 +199,25 @@ function fmtPower(mw, unit = "W") {
 }
 var clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 var lerp = (a, b, k2) => a + (b - a) * k2;
+function stdAmps(x) {
+  const r10 = [1, 1.25, 1.6, 2, 2.5, 3.15, 4, 5, 6.3, 8];
+  const v = Math.max(1, x);
+  let dec = Math.pow(10, Math.floor(Math.log10(v)));
+  for (; ; ) {
+    for (const k2 of r10) if (k2 * dec >= v - 1e-9) return Math.round(k2 * dec);
+    dec *= 10;
+  }
+}
+function umOf(v) {
+  const table = [[1e3, 1e3], [1100, 1200], [3300, 3600], [6600, 7200], [10500, 12e3], [11e3, 12e3], [15e3, 17500], [2e4, 24e3], [33e3, 36e3], [35e3, 40500], [66e3, 72500], [11e4, 126e3], [132e3, 145e3], [22e4, 252e3], [33e4, 363e3], [5e5, 55e4], [765e3, 8e5]];
+  for (const [n, um] of table) if (v <= n * 1.02) return um;
+  return Math.round(v * 1.05);
+}
+function bilOf(um) {
+  const table = [[1200, 0], [3600, 40], [7200, 60], [12e3, 75], [17500, 95], [24e3, 125], [36e3, 170], [40500, 185], [72500, 325], [126e3, 450], [145e3, 550], [252e3, 950], [363e3, 1175], [55e4, 1550], [8e5, 2100]];
+  for (const [u, b] of table) if (um <= u) return b;
+  return Math.round(um / 1e3 * 2.7);
+}
 
 // src/equipment/parts.js
 import * as THREE from "three";
@@ -302,11 +322,13 @@ function cabinetDoors(ctx, o) {
 var subparts_exports = {};
 __export(subparts_exports, {
   airBreaker: () => airBreaker,
+  airCoreReactor: () => airCoreReactor,
   arresterOnSupport: () => arresterOnSupport,
   batteryCabinet: () => batteryCabinet,
   batteryRack: () => batteryRack,
   breakerDrive: () => breakerDrive,
   busbar3: () => busbar3,
+  cableTermination: () => cableTermination,
   capacitorBank: () => capacitorBank,
   conservator: () => conservator,
   core3: () => core3,
@@ -322,9 +344,11 @@ __export(subparts_exports, {
   gpsAntenna: () => gpsAntenna,
   hvDisconnector: () => hvDisconnector,
   igbtStack: () => igbtStack,
+  insulatorDiscString: () => insulatorDiscString,
   insulatorString: () => insulatorString,
   kiosk: () => kiosk,
   networkBox: () => networkBox,
+  postInsulator: () => postInsulator,
   radiatorBank: () => radiatorBank,
   reactor3: () => reactor3,
   relayPanel: () => relayPanel,
@@ -334,93 +358,222 @@ __export(subparts_exports, {
   support: () => support,
   surgeArrester: () => surgeArrester,
   tapChanger: () => tapChanger,
+  transformerBushing: () => transformerBushing,
   upsCabinet: () => upsCabinet,
   vcbTruck: () => vcbTruck,
   vtSet: () => vtSet,
   winding: () => winding
 });
 var T = (ctx) => ctx.THREE;
-function batteryRack(ctx, w, h, d, modules = 8) {
+var PHASE_MATS = ["phaseA", "phaseB", "phaseC"];
+var TAU = Math.PI * 2;
+function torus(ctx, R, r, mat, x, y, z, o = {}) {
+  return ctx.mesh(new (T(ctx)).TorusGeometry(R, r, Math.max(4, ctx.seg(o.rs || 8)), ctx.seg(o.ts || 24)), mat, x, y, z, o);
+}
+function ratingPlate(ctx, lines, w, h, x, y, z, ry = 0) {
+  if (!ctx.high || !lines || !lines.length) return null;
+  return ctx.plate(lines, w, h, x, y, z, ry, { bg: "#e9ebe8", fg: "#1d2329" });
+}
+function batteryRack(ctx, w, h, d, modules = 8, o = {}) {
+  const fz = d / 2;
   for (const x of [-w / 2 + 0.025, w / 2 - 0.025]) for (const z of [-d / 2 + 0.025, d / 2 - 0.025]) ctx.box(0.05, h, 0.05, "dark", x, h / 2, z);
+  if (!ctx.low) for (const z of [-d / 2 + 0.025, d / 2 - 0.025]) {
+    ctx.box(w, 0.05, 0.05, "dark", 0, 0.025, z);
+    ctx.box(w, 0.04, 0.05, "dark", 0, h - 0.02, z);
+  }
+  ctx.mark("Rack frame", -w / 2 + 0.025, h * 0.45, fz);
   const swH = 0.28;
   const bmuH = 0.16;
-  ctx.rbox(w - 0.08, swH, d - 0.08, "dark", 0, swH / 2 + 0.02, 0, { r: 0.01 });
-  ctx.box(0.06, 0.1, 0.02, "red", w * 0.25, swH / 2 + 0.02, d / 2 - 0.03);
+  const ys = swH / 2 + 0.02;
+  ctx.rbox(w - 0.08, swH, d - 0.08, "dark", 0, ys, 0, { r: 0.01 });
+  ctx.box(0.06, 0.1, 0.02, "red", w * 0.25, ys, fz - 0.03);
+  if (!ctx.low) {
+    ctx.cyl(0.022, 0.022, 0.1, "porcelainWhite", -w * 0.3, ys + 0.02, fz - 0.07, { rz: Math.PI / 2, seg: 10 });
+    for (const dx of [-0.055, 0.055]) ctx.box(0.02, 0.05, 0.03, "copper", -w * 0.3 + dx, ys + 0.02, fz - 0.07);
+    for (const x of [-w * 0.1, w * 0.06]) {
+      ctx.box(0.07, 0.11, 0.05, "black", x, ys + 0.01, fz - 0.07);
+      ctx.box(0.05, 0.02, 6e-3, "terminal", x, ys + 0.045, fz - 0.044);
+    }
+    torus(ctx, 0.022, 0.01, "darkSteel", w * 0.37, ys + 0.03, fz - 0.06);
+    ctx.cyl(0.022, 0.022, 0.12, "cableDC", w * 0.28, 0.1, -d / 2 - 0.03, { rx: Math.PI / 2, seg: 10 });
+    ctx.cyl(0.022, 0.022, 0.12, "black", w * 0.38, 0.1, -d / 2 - 0.03, { rx: Math.PI / 2, seg: 10 });
+  }
+  ctx.mark("Switch box: fuse, contactors, current sensor", -w * 0.02, ys, fz - 0.04);
   const mh = (h - swH - bmuH - 0.12) / modules;
+  const y0 = swH + 0.06;
+  const kMid = Math.floor(modules / 2);
   for (let k2 = 0; k2 < modules; k2++) {
-    const y = swH + 0.06 + mh * (k2 + 0.5);
+    const y = y0 + mh * (k2 + 0.5);
     ctx.rbox(w - 0.1, mh - 0.025, d - 0.1, "module", 0, y, 0, { r: 8e-3 });
-    ctx.box(w * 0.5, mh * 0.35, 6e-3, "dark", -w * 0.12, y, d / 2 - 0.047);
+    ctx.box(w * 0.5, mh * 0.35, 6e-3, "dark", -w * 0.12, y, fz - 0.047);
     if (!ctx.low) {
-      ctx.box(0.025, 0.025, 0.012, "red", w / 2 - 0.12, y + mh * 0.18, d / 2 - 0.045);
-      ctx.box(0.025, 0.025, 0.012, "black", w / 2 - 0.12, y - mh * 0.18, d / 2 - 0.045);
+      ctx.box(0.025, 0.025, 0.012, "red", w / 2 - 0.12, y + mh * 0.18, fz - 0.045);
+      ctx.box(0.025, 0.025, 0.012, "black", w / 2 - 0.12, y - mh * 0.18, fz - 0.045);
+      ctx.box(0.018, mh * 0.45, 0.02, "handle", -w / 2 + 0.075, y, fz - 0.04);
+      ctx.box(0.03, 0.02, 0.012, "terminal", w * 0.13 + 0.03, y + mh * 0.12, fz - 0.045);
+      if (k2 < modules - 1) ctx.box(0.012, mh * 0.64, 6e-3, "copper", w / 2 - 0.12, y + mh * 0.5, fz - 0.036);
+    }
+    if (ctx.high) {
+      ctx.box(w * 0.12, mh * 0.2, 3e-3, "dial", -w * 0.3, y + mh * 0.05, fz - 0.0425);
+      ctx.row(4, w * 0.05, 4e-3, 4e-3, "black", -w * 0.18, y - mh * 0.09, fz - 0.042, [w * 0.065, 0, 0]);
+    }
+    if (k2 === kMid) {
+      ctx.mark(o.cells ? `Battery module (${o.cells} cells)` : "Battery module", -w * 0.12, y, fz - 0.04);
+      ctx.mark("Module terminals and series link", w / 2 - 0.12, y + mh * 0.5, fz - 0.03);
     }
   }
+  if (!ctx.low) ctx.box(8e-3, mh * modules, 8e-3, "black", -w / 2 + 0.1, y0 + mh * modules / 2, fz - 0.034);
+  ctx.mark("Daisy-chain BMS cable", -w / 2 + 0.1, y0 + mh * 1.5, fz - 0.03);
   const yb = h - bmuH / 2 - 0.03;
   ctx.rbox(w - 0.08, bmuH, d - 0.08, "dark", 0, yb, 0, { r: 0.01 });
-  ctx.box(w * 0.3, bmuH * 0.5, 6e-3, "screenGreen", -w * 0.15, yb, d / 2 - 0.037);
-  if (!ctx.low) for (let k2 = 0; k2 < 3; k2++) ctx.box(0.015, 0.015, 8e-3, "led", w * 0.12 + k2 * 0.035, yb, d / 2 - 0.037);
-  if (ctx.high) ctx.box(0.02, h - swH - bmuH - 0.2, 0.03, "copper", w / 2 - 0.06, swH + (h - swH - bmuH) / 2, d / 2 - 0.06);
+  ctx.box(w * 0.3, bmuH * 0.5, 6e-3, "screenGreen", -w * 0.15, yb, fz - 0.037);
+  if (!ctx.low) {
+    for (let k2 = 0; k2 < 3; k2++) ctx.box(0.015, 0.015, 8e-3, k2 === 2 ? "ledAmber" : "led", w * 0.12 + k2 * 0.035, yb + bmuH * 0.15, fz - 0.037);
+    ctx.row(3, 0.03, 0.025, 0.015, "terminal", w * 0.12, yb - bmuH * 0.22, fz - 0.035, [0.04, 0, 0]);
+  }
+  ctx.mark("Rack BMS unit (BMU)", -w * 0.15, yb, fz - 0.035);
+  if (ctx.high) ctx.box(0.02, h - swH - bmuH - 0.2, 0.03, "copper", w / 2 - 0.06, swH + (h - swH - bmuH) / 2, fz - 0.06);
+  ratingPlate(ctx, o.plate, w * 0.32, 0.05, w * 0.15, swH - 0.04, fz - 0.039);
 }
 function electronicsCabinet(ctx, w, h, d, o = {}) {
+  const fz = d / 2;
   ctx.rbox(w, h, 0.03, "dark", 0, h / 2, -d / 2 + 0.015, { r: 5e-3 });
   for (const x of [-w / 2 + 0.015, w / 2 - 0.015]) ctx.box(0.03, h, d, "dark", x, h / 2, 0);
   ctx.box(w, 0.04, d, "dark", 0, h - 0.02, 0);
   ctx.box(w, 0.06, d, "dark", 0, 0.03, 0);
   const rows = o.rows || 6;
   const top = o.screen ? h - 0.42 : h - 0.12;
-  const rh = (top - 0.16) / rows;
+  const base = ctx.low ? 0.12 : 0.28;
+  const rh = (top - base - 0.04) / rows;
   for (let k2 = 0; k2 < rows; k2++) {
-    const y = 0.12 + rh * (k2 + 0.5);
+    const y = base + rh * (k2 + 0.5);
     ctx.box(w - 0.08, rh * 0.8, d - 0.1, o.moduleMat || "darkSteel", 0, y, -0.02);
-    ctx.box(w - 0.1, rh * 0.55, 5e-3, k2 % 3 === 1 ? "pcb" : "black", 0, y, d / 2 - 0.07);
-    if (!ctx.low) for (let j = 0; j < 4; j++) ctx.box(0.012, 0.012, 8e-3, j % 2 ? "led" : "screenGreen", -w / 2 + 0.08 + j * 0.03, y + rh * 0.2, d / 2 - 0.065);
+    ctx.box(w - 0.1, rh * 0.55, 5e-3, k2 % 3 === 1 ? "pcb" : "black", 0, y, fz - 0.07);
+    if (!ctx.low) {
+      for (let j = 0; j < 4; j++) ctx.box(0.012, 0.012, 8e-3, j % 2 ? "led" : "screenGreen", -w / 2 + 0.08 + j * 0.03, y + rh * 0.2, fz - 0.065);
+      for (const sx of [-1, 1]) ctx.box(0.012, rh * 0.5, 0.02, "handle", sx * (w / 2 - 0.06), y, fz - 0.06);
+      ctx.row(3, 0.022, 0.016, 0.01, "black", w * 0.1, y - rh * 0.12, fz - 0.066, [0.03, 0, 0]);
+    }
+    if (ctx.high && k2 % 3 === 1) ctx.row(4, 0.035, rh * 0.16, 6e-3, "black", -w * 0.22, y - rh * 0.06, fz - 0.064, [0.05, 0, 0]);
+    if (o.names && o.names[k2]) ctx.mark(o.names[k2], -w * 0.05, y, fz - 0.06);
   }
+  if (!ctx.low) {
+    ctx.box(w - 0.1, 0.05, 0.05, "terminal", 0, 0.1, fz - 0.1);
+    ctx.box(w - 0.1, 0.035, 0.01, "steel", 0, 0.2, fz - 0.11);
+    const nt = Math.max(6, Math.round(w * 0.55 / 0.016));
+    ctx.row(nt, 0.012, 0.05, 0.05, "terminal", -w / 2 + 0.07, 0.2, fz - 0.08, [w * 0.55 / nt, 0, 0]);
+    ctx.row(3, 0.018, 0.07, 0.05, "porcelainWhite", w * 0.2, 0.2, fz - 0.08, [0.03, 0, 0]);
+    if (o.fiber !== false) ctx.box(6e-3, top - 0.12, 6e-3, "fiber", w * 0.36, (top + 0.12) / 2, fz - 0.052);
+  }
+  ctx.mark("Terminal blocks and breakers", -w * 0.15, 0.2, fz - 0.05);
+  if (o.fiber !== false) ctx.mark("Fibre-optic links", w * 0.36, top * 0.6, fz - 0.05);
   if (o.screen) {
-    ctx.rbox(w * 0.7, 0.26, 0.03, "dark", 0, h - 0.24, d / 2 - 0.06, { r: 8e-3 });
-    ctx.box(w * 0.62, 0.2, 6e-3, "screen", 0, h - 0.24, d / 2 - 0.042);
+    ctx.rbox(w * 0.7, 0.26, 0.03, "dark", 0, h - 0.24, fz - 0.06, { r: 8e-3 });
+    ctx.box(w * 0.62, 0.2, 6e-3, "screen", 0, h - 0.24, fz - 0.042);
+    ctx.mark(o.screenName || "Touch screen (HMI)", 0, h - 0.24, fz - 0.04);
   }
 }
-function dcSwitch(ctx, w, h, d) {
+function dcSwitch(ctx, w, h, d, o = {}) {
+  const fz = d / 2;
+  if (!ctx.low) ctx.box(w, h, 0.012, "darkSteel", 0, h / 2, -d / 2 + 6e-3);
   ctx.rbox(w, h * 0.45, d, "dark", 0, h * 0.55, 0, { r: 0.01 });
-  ctx.cyl(0.05, 0.05, 0.03, "black", 0, h * 0.62, d / 2 + 0.015, { rx: Math.PI / 2, seg: 16 });
-  ctx.box(0.16, 0.03, 0.03, "red", 0, h * 0.62, d / 2 + 0.04);
+  ctx.cyl(0.05, 0.05, 0.03, "black", 0, h * 0.62, fz + 0.015, { rx: Math.PI / 2, seg: 16 });
+  ctx.box(0.16, 0.03, 0.03, "red", 0, h * 0.62, fz + 0.04);
+  if (!ctx.low) {
+    ctx.box(0.03, 0.018, 4e-3, "led", -0.09, h * 0.62 + 0.07, fz + 3e-3);
+    ctx.box(0.03, 0.018, 4e-3, "red", 0.09, h * 0.62 + 0.07, fz + 3e-3);
+    ctx.row(6, 6e-3, 0.05, d * 0.7, "black", -w * 0.3, h * 0.775 + 0.025, 0, [w * 0.12, 0, 0]);
+    ctx.box(0.05, h * 0.2, d * 0.6, "terminal", w / 2 + 0.025, h * 0.6, 0);
+  }
+  ctx.mark("Rotary handle (ON / OFF)", 0, h * 0.62, fz + 0.04);
+  ctx.mark("Arc chutes", -w * 0.15, h * 0.8, 0);
+  ctx.mark("Auxiliary contacts", w / 2 + 0.05, h * 0.6, 0);
   for (const x of [-w * 0.25, w * 0.25]) {
     ctx.cyl(0.035, 0.035, h * 0.28, "porcelainWhite", x, h * 0.18, 0, { seg: 12 });
     for (const y of [0.03, h * 0.33]) ctx.box(0.07, 0.025, 0.05, "copper", x, y, 0);
+    if (!ctx.low) {
+      ctx.box(0.02, 0.02, 0.01, "red", x, h * 0.2, 0.038);
+      ctx.box(0.05, 0.03, 0.012, "copper", x, h * 0.045, 0.03);
+      ctx.cyl(0.018, 0.018, d * 0.45, x < 0 ? "cableDC" : "black", x, 0.03, -d * 0.25, { rx: Math.PI / 2, seg: 10 });
+    }
   }
+  ctx.mark("DC fuses (+ and \u2212)", -w * 0.25, h * 0.18, 0.04);
+  ctx.mark("Cable lugs", w * 0.25, 0.04, 0.04);
   ctx.box(0.03, h * 0.3, 0.03, "cableDC", -w * 0.25, h * 0.92, -d * 0.2);
+  ratingPlate(ctx, o.plate, w * 0.4, 0.06, w * 0.18, h * 0.45, fz + 2e-3);
 }
-function capacitorBank(ctx, w, h, d, n = 3) {
+function capacitorBank(ctx, w, h, d, n = 3, o = {}) {
   ctx.box(w, 0.03, d, "darkSteel", 0, 0.015, 0);
   const rows = 2;
   const r = Math.min(w / (n * 2.3), d / (rows * 2.3));
+  const ch = h - 0.1;
   for (let i = 0; i < n; i++) for (let j = 0; j < rows; j++) {
     const x = -w / 2 + (i + 0.5) * (w / n);
     const z = -d / 2 + (j + 0.5) * (d / rows);
-    ctx.cyl(r, r, h - 0.1, "capacitor", x, 0.03 + (h - 0.1) / 2, z, { seg: 18 });
+    ctx.cyl(r, r, ch, "capacitor", x, 0.03 + ch / 2, z, { seg: 18 });
     ctx.cyl(r * 0.96, r * 0.96, 0.02, "steel", x, h - 0.06, z, { seg: 18 });
+    if (!ctx.low) ctx.cyl(r * 1.01, r * 1.01, ch * 0.22, "module", x, 0.03 + ch * 0.55, z, { seg: 18 });
   }
+  const zf = -d / 2 + 1.5 * (d / rows) + r;
+  ctx.mark("Film capacitor", -w / 2 + 0.5 * (w / n), 0.03 + ch * 0.35, zf);
   ctx.box(w * 0.96, 0.012, d * 0.9, "copper", 0, h - 0.04, 0);
   ctx.box(w * 0.96, 6e-3, d * 0.9, "black", 0, h - 0.03, 0);
   ctx.box(w * 0.96, 0.012, d * 0.9, "copper", 0, h - 0.02, 0);
+  ctx.mark("Laminated busbar (DC+ / DC\u2212, insulated)", 0, h - 0.03, d * 0.45);
+  if (!ctx.low) {
+    ctx.box(0.06, 0.08, 0.012, "copper", -w * 0.2, h - 0.08, d * 0.45 + 8e-3);
+    ctx.box(0.06, 0.08, 0.012, "copper", w * 0.2, h - 0.07, d * 0.45 + 0.02);
+    ctx.box(w * 0.96, 0.02, 8e-3, "steel", 0, 0.03 + ch * 0.3, zf + 4e-3);
+    for (const sx of [-1, 1]) ctx.box(0.08, 0.02, 0.02, "porcelainWhite", sx * w * 0.3, h - 4e-3, 0);
+  }
+  ctx.mark("Busbar terminals", w * 0.2, h - 0.08, d * 0.45 + 0.03);
+  ctx.mark("Clamp band", w * 0.3, 0.03 + ch * 0.3, zf + 0.01);
+  ctx.mark("Discharge resistors", -w * 0.3, h + 0.01, 0);
+  ratingPlate(ctx, o.plate, w * 0.4, 0.05, 0, 0.015, d / 2 + 1e-3);
 }
 function igbtStack(ctx, w, h, d, legs = 3) {
   const lw = w / legs;
+  const zm = -d / 2 + 0.29;
+  const xs = [];
   for (let i = 0; i < legs; i++) {
     const x = -w / 2 + lw * (i + 0.5);
+    xs.push(x);
     ctx.box(lw - 0.03, h * 0.86, 0.03, "heatsink", x, h * 0.45, -d / 2 + 0.25);
     const nf = ctx.high ? 9 : 5;
     ctx.row(nf, 6e-3, h * 0.86, 0.2, "heatsink", x - (lw - 0.06) / 2, h * 0.45, -d / 2 + 0.12, [(lw - 0.06) / (nf - 1), 0, 0]);
     for (const y of [h * 0.68, h * 0.28]) {
-      ctx.rbox(lw * 0.62, h * 0.24, 0.05, "dark", x, y, -d / 2 + 0.29, { r: 6e-3 });
-      if (!ctx.low) for (const dx of [-0.25, 0, 0.25]) ctx.cyl(0.012, 0.012, 0.025, "copper", x + dx * lw * 0.6, y + h * 0.06, -d / 2 + 0.325, { rx: Math.PI / 2, seg: 8 });
-      ctx.box(lw * 0.5, h * 0.12, 0.012, "pcb", x, y - h * 0.05, -d / 2 + 0.33);
+      ctx.rbox(lw * 0.62, h * 0.24, 0.05, "dark", x, y, zm, { r: 6e-3 });
+      if (!ctx.low) {
+        for (const dx of [-0.25, 0, 0.25]) ctx.cyl(0.012, 0.012, 0.025, "copper", x + dx * lw * 0.6, y + h * 0.06, zm + 0.035, { rx: Math.PI / 2, seg: 8 });
+        for (const dy of [-0.1, 0.1]) ctx.row(2, 0.012, 0.012, 6e-3, "steel", x - lw * 0.26, y + h * dy, zm + 0.028, [lw * 0.52, 0, 0]);
+      }
+      ctx.box(lw * 0.5, h * 0.12, 0.012, "pcb", x, y - h * 0.05, zm + 0.04);
+      if (ctx.high) {
+        ctx.row(3, 0.02, 0.014, 6e-3, "black", x - lw * 0.16, y - h * 0.05, zm + 0.049, [lw * 0.12, 0, 0]);
+        ctx.box(0.022, 0.018, 0.01, "yellow", x + lw * 0.19, y - h * 0.05, zm + 0.05);
+      }
     }
-    ctx.box(0.04, h * 0.16, 0.02, "copper", x, h * 0.92, -d / 2 + 0.3);
+    ctx.box(0.04, h * 0.16, 0.02, "copper", x, h * 0.92, zm + 0.01);
+    if (!ctx.low) {
+      ctx.box(0.08, 0.05, 0.05, "dark", x, h * 0.88, zm + 0.01);
+      ctx.box(6e-3, h * 0.77, 6e-3, "fiber", x + lw * 0.27, h * 0.615, zm + 0.055);
+      ctx.box(lw * 0.4, 0.05, 0.035, "capacitor", x, h * 0.49 + 0.035, -d / 2 + 0.44);
+    }
+    if (ctx.high) ctx.plate(["UVW"[i] || String(i + 1)], 0.045, 0.035, x + 0.045, h * 0.97, zm + 0.021, 0, { bg: "#1d2329", fg: "#fff", center: true, border: false });
   }
   ctx.box(w - 0.04, 0.012, 0.12, "copper", 0, h * 0.49, -d / 2 + 0.36);
   ctx.box(w - 0.04, 0.012, 0.12, "copper", 0, h * 0.47, -d / 2 + 0.36);
+  if (!ctx.low) ctx.box(w - 0.02, 6e-3, 0.13, "black", 0, h * 0.48, -d / 2 + 0.36);
+  const x1 = xs[Math.min(1, legs - 1)];
+  const x2 = xs[legs - 1];
+  ctx.mark("IGBT module (upper switch)", xs[0], h * 0.74, zm + 0.04);
+  ctx.mark("IGBT module (lower switch)", xs[0], h * 0.34, zm + 0.04);
+  ctx.mark("Gate driver board", x1, h * 0.63, zm + 0.05);
+  ctx.mark("Heat sink fins", x2, h * 0.1, -d / 2 + 0.12);
+  ctx.mark("Laminated DC busbar", -w * 0.38, h * 0.48, -d / 2 + 0.42);
+  ctx.mark("Snubber capacitor", x1, h * 0.53, -d / 2 + 0.46);
+  ctx.mark("Current sensor (Hall effect)", x2, h * 0.88, zm + 0.04);
+  ctx.mark("Fibre-optic gate signals", xs[0] + lw * 0.27, h * 0.96, zm + 0.06);
 }
 function reactor3(ctx, w, h, d, o = {}) {
   ctx.box(w, 0.06, d, "darkSteel", 0, 0.03, 0);
@@ -428,133 +581,430 @@ function reactor3(ctx, w, h, d, o = {}) {
   const coreW = pitch * 0.32;
   ctx.box(w * 0.92, h * 0.1, coreW, "laminate", 0, 0.06 + h * 0.05, 0);
   ctx.box(w * 0.92, h * 0.1, coreW, "laminate", 0, h - h * 0.05, 0);
+  const r = Math.min(pitch * 0.46, d * 0.46);
+  const cy = 0.06 + h * 0.13;
+  const chh = h * 0.7;
+  const xs = [];
   for (let i = 0; i < 3; i++) {
     const x = -w / 2 + pitch * (i + 0.5);
+    xs.push(x);
     ctx.box(coreW, h * 0.8, coreW, "laminate", x, h / 2 + 0.03, 0);
-    const r = Math.min(pitch * 0.46, d * 0.46);
-    ctx.lathe([[coreW * 0.75, 0], [r, 0], [r, h * 0.7], [coreW * 0.75, h * 0.7], [coreW * 0.75, 0]], o.coil || "winding", x, 0.06 + h * 0.13, 0, { seg: 24 });
+    ctx.lathe([[coreW * 0.75, 0], [r, 0], [r, chh], [coreW * 0.75, chh], [coreW * 0.75, 0]], o.coil || "winding", x, cy, 0, { seg: 24 });
+    if (!ctx.low) {
+      for (const dx of [-0.4, 0.4]) ctx.box(0.03, 0.08, 0.015, "copper", x + dx * r, cy + chh + 0.03, r * 0.6);
+      for (let k2 = 1; k2 < 4; k2++) ctx.lathe([[r * 0.999, 0], [r * 1.008, 0], [r * 1.008, 6e-3], [r * 0.999, 6e-3], [r * 0.999, 0]], "darkSteel", x, cy + chh * k2 / 4, 0, { seg: 24 });
+    }
+    if (ctx.high) for (let a = 0; a < 8; a++) {
+      const t = a / 8 * TAU;
+      ctx.box(0.012, chh * 0.96, 0.012, "pressboard", x + Math.cos(t) * r, cy + chh / 2, Math.sin(t) * r);
+    }
   }
+  if (!ctx.low) {
+    for (const y of [0.06 + h * 0.05, h - h * 0.05]) for (const sz of [-1, 1]) ctx.box(w * 0.95, h * 0.09, 0.02, "dark", 0, y, sz * (coreW / 2 + 0.012));
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) ctx.cyl(8e-3, 8e-3, h * 0.9, "steel", sx * (w / 2 - 5e-3), h * 0.5, sz * (coreW / 2 + 0.03), { seg: 8 });
+    ctx.box(0.02, 0.03, 0.02, "black", xs[1] + r * 0.7, cy + chh * 0.6, r * 0.72);
+  }
+  ctx.mark("Laminated iron core", xs[1] - pitch * 0.5, h - h * 0.05, coreW / 2 + 0.02);
+  ctx.mark("Phase coil", xs[0], cy + chh * 0.5, r);
+  ctx.mark("Cooling ducts and spacers", xs[2], cy + chh * 0.25, r);
+  ctx.mark("Core clamp and tie rods", w / 2, 0.06 + h * 0.05, coreW / 2 + 0.03);
+  ctx.mark("Coil terminals", xs[1] - 0.4 * r, cy + chh + 0.06, r * 0.6);
+  ctx.mark("Temperature sensor (PT100)", xs[1] + r * 0.7, cy + chh * 0.6, r * 0.75);
   if (o.caps) {
-    for (let i = 0; i < 3; i++) ctx.cyl(0.05, 0.05, h * 0.35, "capacitor", -w / 2 + pitch * (i + 0.5), 0.06 + h * 0.175, d / 2 + 0.07, { seg: 14 });
+    for (let i = 0; i < 3; i++) {
+      const x = xs[i];
+      ctx.cyl(0.05, 0.05, h * 0.35, "capacitor", x, 0.06 + h * 0.175, d / 2 + 0.07, { seg: 14 });
+      if (!ctx.low) {
+        ctx.cyl(0.012, 0.012, 0.03, "steel", x - 0.02, 0.06 + h * 0.35 + 0.015, d / 2 + 0.07, { seg: 8 });
+        ctx.cyl(0.012, 0.012, 0.03, "steel", x + 0.02, 0.06 + h * 0.35 + 0.015, d / 2 + 0.07, { seg: 8 });
+      }
+    }
+    ctx.mark("Filter capacitors", xs[0], 0.06 + h * 0.2, d / 2 + 0.12);
   }
 }
-function airBreaker(ctx, w, h, d) {
+function airBreaker(ctx, w, h, d, o = {}) {
+  const fz = d * 0.3 + 0.03;
   ctx.rbox(w, h * 0.7, d * 0.8, "dark", 0, h * 0.4, -d * 0.1, { r: 0.012 });
   ctx.rbox(w * 0.8, h * 0.45, 0.03, "black", 0, h * 0.42, d * 0.3 + 0.015, { r: 8e-3 });
   ctx.box(0.06, 0.1, 0.03, "yellow", -w * 0.2, h * 0.5, d * 0.3 + 0.04);
   ctx.box(0.05, 0.05, 0.02, "red", w * 0.2, h * 0.55, d * 0.3 + 0.035);
   ctx.box(0.05, 0.05, 0.02, "screenGreen", w * 0.2, h * 0.4, d * 0.3 + 0.035);
   for (const x of [-w * 0.3, 0, w * 0.3]) for (const y of [h * 0.18, h * 0.66]) ctx.box(0.05, 0.03, d * 0.4, "copper", x, y, -d * 0.55);
+  if (!ctx.low) {
+    ctx.rbox(w * 0.3, h * 0.13, 0.02, "darkSteel", -w * 0.12, h * 0.28, fz + 0.01, { r: 5e-3 });
+    ctx.box(w * 0.13, h * 0.05, 4e-3, "screenGreen", -w * 0.17, h * 0.29, fz + 0.021);
+    ctx.row(3, 0.016, 0.016, 6e-3, "dial", -w * 0.06, h * 0.27, fz + 0.021, [0.025, 0, 0]);
+    ctx.row(5, w * 0.1, 0.01, d * 0.6, "black", -w * 0.32, h * 0.755, -d * 0.1, [w * 0.16, 0, 0]);
+    for (const sx of [-1, 1]) ctx.box(0.02, 0.04, d * 0.9, "steel", sx * (w / 2 + 0.01), h * 0.1, -d * 0.1);
+    ctx.cyl(0.015, 0.015, 0.01, "steel", 0, h * 0.12, d * 0.3 + 5e-3, { rx: Math.PI / 2, seg: 10 });
+    ctx.box(0.04, 0.02, 4e-3, "dial", w * 0.2, h * 0.62, fz + 2e-3);
+  }
+  ctx.mark("Electronic trip unit", -w * 0.12, h * 0.28, fz + 0.02);
+  ctx.mark("ON / OFF push buttons", w * 0.2, h * 0.47, fz + 0.01);
+  ctx.mark("Spring charging handle", -w * 0.2, h * 0.52, fz + 0.03);
+  ctx.mark("Arc chutes", 0, h * 0.76, -d * 0.1);
+  ctx.mark("Main contacts (to the busbars)", w * 0.3, h * 0.66, -d * 0.6);
+  ctx.mark("Withdrawable cradle", w / 2 + 0.01, h * 0.1, d * 0.2);
+  ratingPlate(ctx, o.plate, w * 0.3, 0.05, w * 0.2, h * 0.27, fz + 2e-3);
 }
 function fanUnit(ctx, w, h, d, n = 2) {
   ctx.rbox(w, h, d, "dark", 0, h / 2, 0, { r: 0.01 });
   const r = Math.min(w / n, h) * 0.38;
+  const xs = [];
   for (let i = 0; i < n; i++) {
     const x = -w / 2 + (i + 0.5) * (w / n);
+    xs.push(x);
     ctx.cyl(r, r, 0.02, "vent", x, h / 2, d / 2 + 0.01, { rx: Math.PI / 2, seg: 20 });
     ctx.cyl(r * 0.25, r * 0.25, 0.03, "black", x, h / 2, d / 2 + 0.02, { rx: Math.PI / 2, seg: 12 });
+    if (!ctx.low) for (let b = 0; b < 5; b++) {
+      const a = b / 5 * TAU;
+      ctx.box(r * 0.6, r * 0.22, 4e-3, "darkSteel", x + Math.cos(a) * r * 0.55, h / 2 + Math.sin(a) * r * 0.55, d / 2 + 0.024, { rz: a + 0.35 });
+    }
+    if (ctx.high) for (const k2 of [0.5, 0.78, 1]) torus(ctx, r * k2, 3e-3, "steel", x, h / 2, d / 2 + 0.034, { rs: 4 });
   }
+  if (!ctx.low) {
+    ctx.box(Math.min(0.14, w * 0.3), 0.03, d * 0.5, "darkSteel", w / 2 - 0.1, h + 0.015, 0);
+    ctx.box(w * 0.8, 0.012, 0.012, "black", 0, h + 6e-3, -d * 0.3);
+  }
+  const xf = xs[Math.min(1, n - 1)];
+  ctx.mark("Fan impeller", xs[0] + r * 0.55, h / 2 + r * 0.2, d / 2 + 0.03);
+  ctx.mark("Finger guard", xf - r * 0.7, h / 2 - r * 0.7, d / 2 + 0.035);
+  ctx.mark("Fan motor (hub)", xf, h / 2, d / 2 + 0.035);
+  ctx.mark("Speed controller", w / 2 - 0.1, h + 0.03, 0);
 }
-function vcbTruck(ctx, w, h, d) {
+function vcbTruck(ctx, w, h, d, o = {}) {
+  const fz = d / 2;
   ctx.box(w, 0.06, d, "darkSteel", 0, 0.09, 0);
   for (const x of [-w / 2 + 0.05, w / 2 - 0.05]) for (const z of [-d / 2 + 0.08, d / 2 - 0.08]) ctx.cyl(0.05, 0.05, 0.04, "black", x, 0.05, z, { rz: Math.PI / 2, seg: 14 });
-  ctx.rbox(w, h * 0.42, 0.18, "dark", 0, 0.12 + h * 0.21, d / 2 - 0.09, { r: 0.01 });
-  ctx.box(0.05, 0.05, 0.02, "screenGreen", -w * 0.25, 0.12 + h * 0.3, d / 2 + 5e-3);
-  ctx.box(0.05, 0.05, 0.02, "red", -w * 0.1, 0.12 + h * 0.3, d / 2 + 5e-3);
-  ctx.box(w * 0.3, 0.06, 0.01, "porcelainWhite", w * 0.15, 0.12 + h * 0.15, d / 2 + 1e-3);
+  const ym = 0.12 + h * 0.21;
+  ctx.rbox(w, h * 0.42, 0.18, "dark", 0, ym, fz - 0.09, { r: 0.01 });
+  ctx.box(0.05, 0.05, 0.02, "screenGreen", -w * 0.25, 0.12 + h * 0.3, fz + 5e-3);
+  ctx.box(0.05, 0.05, 0.02, "red", -w * 0.1, 0.12 + h * 0.3, fz + 5e-3);
+  ctx.box(w * 0.3, 0.06, 0.01, "porcelainWhite", w * 0.15, 0.12 + h * 0.15, fz + 1e-3);
+  if (!ctx.low) {
+    ctx.box(0.05, 0.025, 6e-3, "dial", w * 0.3, 0.12 + h * 0.33, fz + 3e-3);
+    ctx.box(0.05, 0.03, 6e-3, "yellow", w * 0.3, 0.12 + h * 0.27, fz + 3e-3);
+    ctx.cyl(0.018, 0.018, 0.01, "steel", -w * 0.3, 0.12 + h * 0.15, fz + 5e-3, { rx: Math.PI / 2, seg: 12 });
+    ctx.cyl(0.012, 0.012, 0.06, "steel", 0, 0.16, fz + 0.03, { rx: Math.PI / 2, seg: 8 });
+    ctx.box(0.12, 0.05, 0.06, "black", -w * 0.25, 0.12 + h * 0.42 + 0.025, fz - 0.1);
+    ctx.cyl(0.012, 0.012, h * 0.25, "black", -w * 0.25, 0.12 + h * 0.42 + 0.05 + h * 0.125, fz - 0.1, { seg: 8 });
+    ctx.cyl(0.04, 0.04, 0.12, "darkSteel", w / 2 - 0.08, ym, fz - 0.24, { rz: Math.PI / 2, seg: 14 });
+  }
+  if (ctx.high) for (let k2 = 0; k2 < 6; k2++) torus(ctx, 0.03, 5e-3, "steel", -w / 2 + 0.08, 0.16 + k2 * 0.028, fz - 0.24, { rx: Math.PI / 2, rs: 4, ts: 14 });
+  ratingPlate(ctx, o.plate, w * 0.3, 0.06, w * 0.15, 0.12 + h * 0.15, fz + 7e-3);
+  const xs = [];
   for (let i = 0; i < 3; i++) {
     const x = -w / 2 + (i + 0.5) * (w / 3);
-    ctx.cyl(0.055, 0.06, h * 0.55, "epoxy", x, 0.12 + h * 0.42 + h * 0.275, -0.02, { seg: 16 });
+    xs.push(x);
+    const py = 0.12 + h * 0.42 + h * 0.275;
+    ctx.cyl(0.055, 0.06, h * 0.55, "epoxy", x, py, -0.02, { seg: 16 });
+    if (!ctx.low) for (let k2 = 0; k2 < 4; k2++) torus(ctx, 0.062, 8e-3, "epoxy", x, py - h * 0.2 + k2 * h * 0.13, -0.02, { rx: Math.PI / 2, rs: 6, ts: 16 });
     for (const y of [0.12 + h * 0.55, 0.12 + h * 0.88]) {
       ctx.cyl(0.02, 0.02, d * 0.5, "copper", x, y, -d * 0.27, { rx: Math.PI / 2, seg: 10 });
       ctx.cyl(0.035, 0.035, 0.05, "epoxy", x, y, -d / 2 + 0.03, { rx: Math.PI / 2, seg: 12 });
+      if (!ctx.low) ctx.cyl(0.03, 0.03, 0.06, "copper", x, y, -d / 2 - 0.02, { rx: Math.PI / 2, seg: 12 });
     }
   }
+  ctx.mark("Vacuum interrupter (in epoxy pole)", xs[1], 0.12 + h * 0.7, 0.05);
+  ctx.mark("Tulip contacts", xs[0], 0.12 + h * 0.88, -d / 2 - 0.04);
+  ctx.mark("Spring operating mechanism", -w * 0.15, ym, fz);
+  ctx.mark("Operations counter", w * 0.3, 0.12 + h * 0.33, fz + 0.01);
+  ctx.mark("Secondary plug (control wiring)", -w * 0.25, 0.12 + h * 0.42 + 0.06, fz - 0.07);
+  ctx.mark("Racking truck", w / 2 - 0.05, 0.08, fz - 0.08);
 }
 function ctSet(ctx, w, h, d) {
   const g = T(ctx);
+  const R = Math.min(w / 8, d / 3);
+  const rr = Math.min(w / 18, 0.035);
+  const xs = [];
   for (let i = 0; i < 3; i++) {
     const x = -w / 2 + (i + 0.5) * (w / 3);
+    xs.push(x);
     ctx.cyl(0.018, 0.018, h, "copper", x, h / 2, 0, { seg: 10 });
-    ctx.mesh(new g.TorusGeometry(Math.min(w / 8, d / 3), Math.min(w / 18, 0.035), 8, ctx.seg(20)), "epoxy", x, h * 0.55, 0, { rx: Math.PI / 2 });
+    ctx.mesh(new g.TorusGeometry(R, rr, 8, ctx.seg(20)), "epoxy", x, h * 0.55, 0, { rx: Math.PI / 2 });
+    if (!ctx.low) {
+      ctx.mesh(new g.TorusGeometry(R, rr * 0.8, 8, ctx.seg(20)), "darkSteel", x, h * 0.38, 0, { rx: Math.PI / 2 });
+      ctx.box(0.05, 0.04, 0.03, "black", x, h * 0.47, R + rr + 0.012);
+    }
+    if (ctx.high) ctx.box(6e-3, h * 0.4, 6e-3, "black", x + 0.015, h * 0.25, R + rr + 0.02);
   }
+  if (!ctx.low) ctx.box(w, 0.02, d * 0.8, "steel", 0, h * 0.28, 0);
+  ctx.mark("Protection core (5P20)", xs[0], h * 0.55, R + rr);
+  ctx.mark("Metering core (0.5S)", xs[0], h * 0.38, R + rr);
+  ctx.mark("Primary conductor", xs[1], h * 0.9, 0.02);
+  ctx.mark("Secondary terminals S1 / S2", xs[2], h * 0.47, R + rr + 0.03);
+  ctx.mark("Mounting plate", w * 0.42, h * 0.28, d * 0.4);
 }
-function relayUnit(ctx, w, h, d) {
+function relayUnit(ctx, w, h, d, o = {}) {
+  const fz = d / 2;
   ctx.rbox(w, h, d, "dark", 0, h / 2, 0, { r: 8e-3 });
-  ctx.box(w * 0.6, h * 0.35, 5e-3, "screenGreen", -w * 0.08, h * 0.65, d / 2 + 2e-3);
-  if (!ctx.low) for (let k2 = 0; k2 < 6; k2++) ctx.box(0.01, 0.01, 6e-3, k2 < 2 ? "led" : "red", w * 0.36, h * 0.85 - k2 * h * 0.11, d / 2 + 3e-3);
-  for (let k2 = 0; k2 < 4; k2++) ctx.box(0.025, 0.02, 8e-3, "black", -w * 0.3 + k2 * w * 0.18, h * 0.22, d / 2 + 4e-3);
+  ctx.box(w * 0.6, h * 0.35, 5e-3, "screenGreen", -w * 0.08, h * 0.65, fz + 2e-3);
+  if (!ctx.low) for (let k2 = 0; k2 < 6; k2++) ctx.box(0.01, 0.01, 6e-3, k2 < 2 ? "led" : k2 === 2 ? "ledAmber" : "red", w * 0.36, h * 0.85 - k2 * h * 0.11, fz + 3e-3);
+  for (let k2 = 0; k2 < 4; k2++) ctx.box(0.025, 0.02, 8e-3, "black", -w * 0.3 + k2 * w * 0.18, h * 0.22, fz + 4e-3);
+  if (!ctx.low) {
+    ctx.box(w * 0.66, h * 0.41, 3e-3, "black", -w * 0.08, h * 0.65, fz + 5e-4);
+    ctx.row(4, 0.025, 0.02, 8e-3, "darkSteel", -w * 0.3, h * 0.34, fz + 4e-3, [w * 0.18, 0, 0]);
+    ctx.box(0.02, 0.01, 6e-3, "steel", w * 0.36, h * 0.12, fz + 3e-3);
+    for (const y of [h * 0.75, h * 0.35]) ctx.row(5, w * 0.12, h * 0.12, 0.03, "terminal", -w * 0.36, y, -d / 2 - 0.015, [w * 0.18, 0, 0]);
+  }
+  if (ctx.high) ctx.box(0.035, h * 0.6, 2e-3, "dial", w * 0.29, h * 0.6, fz + 2e-3);
+  ctx.mark(o.display || "Display (measured values)", -w * 0.08, h * 0.65, fz + 5e-3);
+  ctx.mark(o.leds || "Trip and alarm LEDs", w * 0.36, h * 0.75, fz + 5e-3);
+  ctx.mark("Keypad", -w * 0.03, h * 0.22, fz + 8e-3);
+  ctx.mark("Front port (USB)", w * 0.36, h * 0.12, fz + 5e-3);
+  ctx.mark("Rear terminals (CT, VT, trip)", 0, h * 0.75, -d / 2 - 0.03);
 }
-function vtSet(ctx, w, h, d) {
+function vtSet(ctx, w, h, d, o = {}) {
+  const xs = [];
   for (let i = 0; i < 3; i++) {
     const x = -w / 2 + (i + 0.5) * (w / 3);
+    xs.push(x);
     ctx.rbox(w / 3 - 0.06, h * 0.6, d, "epoxy", x, h * 0.3, 0, { r: 0.02 });
     ctx.cyl(0.025, 0.025, h * 0.3, "porcelainWhite", x, h * 0.75, 0, { seg: 10 });
+    if (!ctx.low) {
+      for (const y of [h * 0.6 + 0.012, h * 0.9 - 0.012]) ctx.cyl(0.03, 0.03, 0.024, "copper", x, y, 0, { seg: 10 });
+      ctx.box(w / 3 * 0.4, h * 0.12, 0.02, "black", x, h * 0.15, d / 2 + 0.01);
+      ctx.box(0.02, 0.02, 0.02, "earthGreen", x + w / 3 * 0.3, h * 0.05, d / 2 + 0.01);
+    }
+    ratingPlate(ctx, o.plate, w / 3 * 0.5, h * 0.08, x, h * 0.42, d / 2 + 2e-3);
   }
+  ctx.mark("Cast-resin voltage transformer", xs[0], h * 0.35, d / 2);
+  ctx.mark("HV fuse", xs[1], h * 0.75, 0.03);
+  ctx.mark("Primary terminal", xs[2], h * 0.9, 0.03);
+  ctx.mark("Secondary terminal box (100 V)", xs[1], h * 0.15, d / 2 + 0.02);
+  ctx.mark("Earthing terminal", xs[2] + w / 3 * 0.3, h * 0.05, d / 2 + 0.02);
 }
 function busbar3(ctx, w, h, L) {
-  for (let i = 0; i < 3; i++) ctx.box(0.012, h * 0.5, L, "copper", -w / 2 + (i + 0.5) * (w / 3), h * 0.5, 0);
+  const xs = [0, 1, 2].map((i) => -w / 2 + (i + 0.5) * (w / 3));
+  for (const x of xs) ctx.box(0.012, h * 0.5, L, "copper", x, h * 0.5, 0);
   const n = Math.max(2, Math.round(L / 1.4));
+  const z0 = -L / 2 + 0.5 * (L / n);
   for (let k2 = 0; k2 < n; k2++) {
     const z = -L / 2 + (k2 + 0.5) * (L / n);
     ctx.box(w, 0.04, 0.06, "epoxy", 0, h * 0.2, z);
-    for (let i = 0; i < 3; i++) ctx.cyl(0.015, 0.02, h * 0.15, "epoxy", -w / 2 + (i + 0.5) * (w / 3), h * 0.27, z, { seg: 8 });
+    for (const x of xs) ctx.cyl(0.015, 0.02, h * 0.15, "epoxy", x, h * 0.27, z, { seg: 8 });
   }
+  const nj = Math.max(1, Math.round(L / 1.2) - 1);
+  const zj = -L / 2 + L / (nj + 1);
+  if (!ctx.low) {
+    xs.forEach((x, i) => {
+      for (const sz of [-1, 1]) ctx.box(0.016, h * 0.5 + 4e-3, 0.08, PHASE_MATS[i], x, h * 0.5, sz * (L / 2 - 0.06));
+      for (let j = 0; j < nj; j++) ctx.box(0.028, h * 0.4, 0.07, "copper", x, h * 0.5, -L / 2 + (j + 1) * L / (nj + 1));
+    });
+  }
+  if (ctx.high) xs.forEach((x) => {
+    for (let j = 0; j < nj; j++) ctx.row(2, 0.034, 0.014, 0.014, "steel", x, h * 0.42, -L / 2 + (j + 1) * L / (nj + 1) - 0.02, [0, 0.16 * h, 0]);
+  });
+  ctx.mark("Copper bars (phase A, B, C)", xs[0], h * 0.75, z0 + L / n * 0.5);
+  ctx.mark("Epoxy support insulator", xs[1], h * 0.22, z0);
+  ctx.mark("Bolted joint", xs[2], h * 0.6, zj);
+  ctx.mark("Phase colour marking", xs[0], h * 0.5, L / 2 - 0.06);
 }
 function core3(ctx, limbW, h, pitch) {
   const yoke = limbW * 1.1;
-  ctx.box(limbW, yoke, pitch * 2 + limbW * 1.6, "laminate", 0, yoke / 2, 0);
-  ctx.box(limbW, yoke, pitch * 2 + limbW * 1.6, "laminate", 0, h - yoke / 2, 0);
+  const len = pitch * 2 + limbW * 1.6;
+  ctx.box(limbW, yoke, len, "laminate", 0, yoke / 2, 0);
+  ctx.box(limbW, yoke, len, "laminate", 0, h - yoke / 2, 0);
   for (const z of [-pitch, 0, pitch]) ctx.box(limbW, h - 2 * yoke, limbW, "laminate", 0, h / 2, z);
-  if (!ctx.low) for (const y of [yoke / 2, h - yoke / 2]) for (const sx of [-1, 1]) ctx.box(0.03, yoke * 1.1, pitch * 2 + limbW * 1.7, "dark", sx * (limbW / 2 + 0.02), y, 0);
+  if (!ctx.low) {
+    for (const y of [yoke / 2, h - yoke / 2]) for (const sx of [-1, 1]) ctx.box(0.03, yoke * 1.1, pitch * 2 + limbW * 1.7, "dark", sx * (limbW / 2 + 0.02), y, 0);
+    for (const z of [-pitch, 0, pitch]) for (const sx of [-1, 1]) ctx.box(limbW * 0.08, h - 2 * yoke, limbW * 0.7, "laminate", sx * (limbW / 2 + limbW * 0.04), h / 2, z);
+    for (const sx of [-1, 1]) for (const z of [-(pitch + limbW * 0.7), -pitch / 2, pitch / 2, pitch + limbW * 0.7]) ctx.cyl(8e-3, 8e-3, h - yoke, "steel", sx * (limbW / 2 + 0.035), h / 2, z, { seg: 8 });
+    ctx.box(4e-3, yoke * 0.9, 0.025, "copper", limbW / 2 + 0.04, h - yoke / 2, pitch * 0.25);
+    for (const z of [-pitch, pitch]) ctx.box(0.03, 0.08, 0.06, "dark", 0, h + 0.04, z);
+  }
+  ctx.mark("Limb (stepped silicon-steel laminations)", limbW / 2 + 0.01, h * 0.45, -pitch);
+  ctx.mark("Upper yoke", limbW / 2 + 0.01, h - yoke / 2, -pitch * 0.5);
+  ctx.mark("Core clamp", limbW / 2 + 0.035, yoke / 2, pitch * 0.5);
+  ctx.mark("Tie rod", limbW / 2 + 0.035, h * 0.4, pitch / 2);
+  ctx.mark("Core earthing strap", limbW / 2 + 0.045, h - yoke / 2, pitch * 0.25);
+  ctx.mark("Lifting lug", 0, h + 0.08, pitch);
 }
-function winding(ctx, rIn, rOut, h, mat = "winding") {
+function winding(ctx, rIn, rOut, h, mat = "winding", o = {}) {
   ctx.lathe([[rIn, 0], [rOut, 0], [rOut, h], [rIn, h], [rIn, 0]], mat, 0, 0, 0, { seg: 28 });
   if (!ctx.low) for (const y of [0.01, h - 0.01]) ctx.lathe([[rIn * 0.98, 0], [rOut * 1.02, 0], [rOut * 1.02, 0.02], [rIn * 0.98, 0.02], [rIn * 0.98, 0]], "pressboard", 0, y - 0.01, 0, { seg: 28 });
+  const cast = mat === "epoxy";
+  if (!ctx.low && !cast) {
+    const nd = ctx.high ? Math.max(6, Math.round(h / 0.07)) : Math.max(4, Math.round(h / 0.14));
+    for (let k2 = 1; k2 < nd; k2++) ctx.lathe([[rOut * 0.999, 0], [rOut * 1.006, 0], [rOut * 1.006, 6e-3], [rOut * 0.999, 6e-3], [rOut * 0.999, 0]], "darkSteel", 0, h * k2 / nd - 3e-3, 0, { seg: 28 });
+  }
+  if (ctx.high && !cast) for (let a = 0; a < 8; a++) {
+    const t = a / 8 * TAU + Math.PI / 8;
+    ctx.box(0.012, h * 0.96, 8e-3, "pressboard", Math.cos(t) * (rOut + 4e-3), h / 2, Math.sin(t) * (rOut + 4e-3), { ry: -t });
+  }
+  if (!ctx.low && o.leads !== false) ctx.box(0.015, 0.1, 0.03, "copper", (rIn + rOut) / 2, h + 0.05, 0);
+  if (!ctx.low && o.taps) for (let t = 0; t < o.taps; t++) ctx.box(0.07, 8e-3, 8e-3, "copper", rOut + 0.035, h * 0.42 + t * h * 0.035, 0);
+  ctx.mark(o.name || (cast ? "Cast-resin winding" : "Copper conductor (disc coils)"), rOut, h * 0.7, 0);
+  if (!cast) {
+    ctx.mark("Radial cooling ducts", rOut, h * 0.35, rOut * 0.2);
+    ctx.mark("Axial spacers (pressboard)", Math.cos(Math.PI / 8) * rOut, h * 0.52, Math.sin(Math.PI / 8) * rOut);
+  }
+  ctx.mark("Pressboard end ring", rOut, 0.01, rOut * 0.3);
+  if (o.leads !== false) ctx.mark("Winding lead", (rIn + rOut) / 2, h + 0.09, 0);
+  if (o.taps) ctx.mark("Tap leads (to the tap changer)", rOut + 0.07, h * 0.45, 0);
 }
 function radiatorBank(ctx, w, h, L, fins = 16) {
   const n = ctx.high ? fins : Math.max(6, Math.round(fins / 2));
   ctx.row(n, w, h * 0.82, 0.018, "tank", 0, h * 0.5, -L / 2 + L / n / 2, [0, 0, L / n]);
   for (const y of [h * 0.06, h * 0.94]) ctx.box(w * 0.4, 0.07, L, "tank", 0, y, 0);
+  if (!ctx.low) {
+    for (const y of [h * 0.06, h * 0.94]) for (const z of [-L * 0.3, L * 0.3]) {
+      ctx.cyl(0.05, 0.05, 0.05, "steel", -w / 2 - 0.025, y, z, { rz: Math.PI / 2, seg: 14 });
+      if (ctx.high) ctx.box(0.02, 0.1, 0.02, "red", -w / 2 - 0.03, y + 0.07, z);
+    }
+    ctx.cyl(0.015, 0.015, 0.04, "steel", 0, h * 0.06 - 0.055, L / 2 - 0.1, { seg: 8 });
+    ctx.cyl(0.015, 0.015, 0.04, "steel", 0, h * 0.94 + 0.055, -L / 2 + 0.1, { seg: 8 });
+    for (const z of [-L / 2 + 0.05, L / 2 - 0.05]) ctx.box(w * 0.5, 0.03, 0.03, "tank", 0, h * 0.5, z);
+  }
+  ctx.mark("Radiator panels (cooling fins)", w / 2, h * 0.55, 0);
+  ctx.mark("Top header (hot oil in)", w * 0.2, h * 0.94 + 0.04, -L * 0.15);
+  ctx.mark("Bottom header (cooled oil back)", w * 0.2, h * 0.06 - 0.04, L * 0.15);
+  ctx.mark("Shut-off valve", -w / 2 - 0.03, h * 0.94, L * 0.3);
+  ctx.mark("Drain plug", 0, h * 0.06 - 0.07, L / 2 - 0.1);
 }
 function conservator(ctx, r, len, lift = 1.5 * r) {
   ctx.cyl(r, r, len, "tank", 0, lift, 0, { rz: Math.PI / 2, seg: 24 });
   const sh = Math.max(0.05, lift - r * 0.9);
   for (const x of [-len * 0.3, len * 0.3]) ctx.box(0.06, sh, 0.06, "tank", x, sh / 2, 0);
-  ctx.box(r * 0.6, r * 0.5, r * 0.5, "dark", len * 0.15, sh * 0.5, r * 0.5);
+  const bx = len * 0.15;
+  const by = sh * 0.5;
+  ctx.box(r * 0.6, r * 0.5, r * 0.5, "dark", bx, by, r * 0.5);
   ctx.cyl(r * 0.25, r * 0.25, r * 1.2, "glass", -len * 0.42, lift - r * 1.1, r * 0.9, { seg: 12 });
+  if (!ctx.low) {
+    for (const sx of [-1, 1]) ctx.cyl(r * 1.03, r * 1.03, 0.02, "tank", sx * len / 2, lift, 0, { rz: Math.PI / 2, seg: 24 });
+    ctx.cyl(r * 0.35, r * 0.35, 0.02, "dial", len / 2 + 0.02, lift, 0, { rz: Math.PI / 2, seg: 20 });
+    ctx.box(4e-3, r * 0.3, 8e-3, "black", len / 2 + 0.032, lift + r * 0.08, 0);
+    ctx.pipe([[bx, lift - r * 0.9, 0], [bx, by + r * 0.7, 0], [bx, by + r * 0.25, r * 0.5]], r * 0.12, "tank");
+    ctx.pipe([[bx, by - r * 0.25, r * 0.5], [bx, 0.02, r * 0.5]], r * 0.12, "tank");
+    ctx.box(r * 0.25, r * 0.2, 0.01, "glass", bx, by, r * 0.755);
+    ctx.box(0.02, r * 0.35, 0.02, "red", bx + r * 0.2, by + r * 0.6, 0);
+    ctx.cyl(r * 0.26, r * 0.26, r * 0.7, "silica", -len * 0.42, lift - r * 1.1, r * 0.9, { seg: 12 });
+    ctx.cyl(r * 0.3, r * 0.3, r * 0.2, "glass", -len * 0.42, lift - r * 1.8, r * 0.9, { seg: 12 });
+    ctx.pipe([[-len * 0.42, lift - r * 0.5, r * 0.9], [-len * 0.42, lift, r * 0.9], [-len * 0.42, lift, r * 0.6]], r * 0.08, "tank");
+  }
+  ctx.mark("Conservator tank (oil expansion)", 0, lift + r * 0.3, r);
+  ctx.mark("Oil level gauge", len / 2 + 0.035, lift, 0);
+  ctx.mark("Buchholz relay (gas detector)", bx, by, r * 0.76);
+  ctx.mark("Silica-gel breather", -len * 0.42, lift - r * 1.1, r * 1.17);
+  ctx.mark("Shut-off valve", bx + r * 0.2, by + r * 0.6, 0.01);
+  ctx.mark("Pipe to the tank", bx, Math.max(0.03, by * 0.3), r * 0.62);
 }
-function tapChanger(ctx, w, h, d) {
+function tapChanger(ctx, w, h, d, o = {}) {
+  const fz = d / 2;
   ctx.rbox(w, h * 0.45, d, "dark", 0, h * 0.25, 0, { r: 0.01 });
-  ctx.box(w * 0.4, h * 0.08, 6e-3, "porcelainWhite", 0, h * 0.35, d / 2 + 2e-3);
+  ctx.box(w * 0.4, h * 0.08, 6e-3, "porcelainWhite", 0, h * 0.35, fz + 2e-3);
   ctx.cyl(0.02, 0.02, h * 0.5, "steel", 0, h * 0.72, -d * 0.2, { seg: 8 });
   ctx.cyl(d * 0.35, d * 0.35, h * 0.1, "tank", 0, h * 0.95, -d * 0.2, { seg: 16 });
+  if (!ctx.low) {
+    ctx.cyl(w * 0.12, w * 0.12, 0.01, "dial", -w * 0.2, h * 0.2, fz + 5e-3, { rx: Math.PI / 2, seg: 20 });
+    ctx.box(4e-3, w * 0.1, 4e-3, "red", -w * 0.2, h * 0.2 + w * 0.04, fz + 0.012);
+    ctx.cyl(0.02, 0.02, 0.02, "steel", w * 0.25, h * 0.14, fz + 0.01, { rx: Math.PI / 2, seg: 12 });
+    ctx.cyl(d * 0.18, d * 0.18, w * 0.25, "darkSteel", w / 2 + w * 0.125, h * 0.16, 0, { rz: Math.PI / 2, seg: 14 });
+    ctx.box(d * 0.28, d * 0.25, d * 0.28, "dark", 0, h * 0.85, -d * 0.2);
+    ctx.box(0.03, 0.03, 0.01, "black", w * 0.25, h * 0.4, fz + 5e-3);
+  }
+  if (ctx.high) {
+    for (let a = 0; a < 8; a++) ctx.box(0.015, 0.01, 0.015, "steel", Math.cos(a / 8 * TAU) * d * 0.3, h + 5e-3, -d * 0.2 + Math.sin(a / 8 * TAU) * d * 0.3);
+    ctx.plate([o.position ? "TAP " + o.position : "TAP"], w * 0.38, h * 0.07, 0, h * 0.35, fz + 6e-3, 0, { bg: "#e8e6df", fg: "#1d2329", center: true, border: false });
+  }
+  ctx.mark("Motor-drive cabinet", 0, h * 0.3, fz + 0.01);
+  ctx.mark("Position indicator", -w * 0.2, h * 0.2, fz + 0.012);
+  ctx.mark("Hand crank (emergency)", w * 0.25, h * 0.14, fz + 0.02);
+  ctx.mark("Drive motor", w / 2 + w * 0.125, h * 0.16, d * 0.18);
+  ctx.mark("Drive shaft", 0.02, h * 0.68, -d * 0.2);
+  ctx.mark("Bevel gear box", 0, h * 0.85, -d * 0.2 + d * 0.14);
+  ctx.mark(o.oltc ? "Diverter switch head (on the tank)" : "Selector head (on the tank)", 0, h, -d * 0.2 + d * 0.35);
 }
 function fuseRow(ctx, w, h, d, n) {
   ctx.box(w, 0.03, d, "darkSteel", 0, 0.015, 0);
+  const xs = [];
   for (let i = 0; i < n; i++) {
     const x = -w / 2 + (i + 0.5) * (w / n);
+    xs.push(x);
     for (const y of [0.05, h - 0.03]) ctx.box(0.05, 0.025, d * 0.7, "copper", x, y, 0);
     ctx.cyl(0.025, 0.025, h - 0.1, "porcelainWhite", x, h / 2, 0, { seg: 12 });
+    if (!ctx.low) {
+      ctx.box(0.014, 0.014, 6e-3, "red", x, h * 0.6, 0.027);
+      ctx.box(0.03, 0.015, 0.012, "steel", x, h * 0.42, 0.027);
+      if (i > 0) ctx.box(4e-3, h * 0.9, d * 0.9, "black", x - w / n / 2, h * 0.48, 0);
+    }
+    if (ctx.high) ctx.plate([n === 2 ? ["DC+", "DC\u2212"][i] : "F" + (i + 1)], Math.min(0.06, w / n * 0.7), 0.025, x, 0.015, d / 2 + 2e-3, 0, { bg: "#e9ebe8", fg: "#1d2329", center: true, border: false });
   }
+  ctx.mark("Fuse link (ceramic body)", xs[0], h * 0.5, 0.03);
+  ctx.mark("Fuse base and contacts", xs[0], 0.05, d * 0.36);
+  ctx.mark("Blown-fuse indicator", xs[n - 1], h * 0.6, 0.03);
+  if (n > 1) ctx.mark("Phase barrier", xs[1] - w / n / 2, h * 0.85, d * 0.45);
 }
 function networkBox(ctx, w, h, d) {
+  const fz = d / 2;
   ctx.rbox(w, h, d, "darkSteel", 0, h / 2, 0, { r: 4e-3 });
-  if (!ctx.low) for (let k2 = 0; k2 < 8; k2++) ctx.box(0.025, h * 0.4, 6e-3, k2 % 3 ? "black" : "led", -w * 0.4 + k2 * w * 0.1, h / 2, d / 2 + 2e-3);
+  const n = ctx.low ? 4 : 6;
+  for (let k2 = 0; k2 < n; k2++) ctx.box(0.025, h * 0.4, 6e-3, "black", -w * 0.42 + k2 * w * 0.09, h / 2, fz + 2e-3);
+  if (!ctx.low) {
+    ctx.row(n, 6e-3, 6e-3, 4e-3, "led", -w * 0.42, h * 0.82, fz + 2e-3, [w * 0.09, 0, 0]);
+    ctx.row(4, 0.018, h * 0.3, 6e-3, "steel", w * 0.15, h / 2, fz + 2e-3, [Math.max(0.022, w * 0.06), 0, 0]);
+    for (const sx of [-1, 1]) ctx.box(0.02, h, 4e-3, "darkSteel", sx * (w / 2 + 0.01), h / 2, fz - 2e-3);
+    ctx.row(2, w * 0.2, h * 0.7, 0.02, "black", -w * 0.2, h / 2, -d / 2 - 0.01, [w * 0.35, 0, 0]);
+  }
+  if (ctx.high) for (let k2 = 0; k2 < 4; k2++) {
+    const x = w * 0.15 + k2 * Math.max(0.022, w * 0.06);
+    ctx.pipe([[x, h / 2, fz + 5e-3], [x, h / 2, fz + 0.04], [x, -0.03, fz + 0.05]], 3e-3, "fiber");
+  }
+  ctx.mark("Copper ports (RJ45)", -w * 0.3, h / 2, fz + 5e-3);
+  ctx.mark("Fibre ports (station ring)", w * 0.24, h / 2, fz + 5e-3);
+  ctx.mark("Port status LEDs", -w * 0.42, h * 0.82, fz + 4e-3);
+  ctx.mark("Dual power supplies", -w * 0.05, h / 2, -d / 2 - 0.02);
 }
 function upsCabinet(ctx, w, h, d) {
+  const fz = d / 2;
   ctx.rbox(w, h, d, "dark", 0, h / 2, 0, { r: 0.01 });
-  for (let k2 = 0; k2 < 3; k2++) ctx.box(w - 0.08, h * 0.16, 0.01, "black", 0, h * 0.18 + k2 * h * 0.2, d / 2 + 4e-3);
-  ctx.box(w * 0.4, h * 0.08, 6e-3, "screen", 0, h * 0.85, d / 2 + 4e-3);
+  for (let k2 = 0; k2 < 3; k2++) ctx.box(w - 0.08, h * 0.16, 0.01, "black", 0, h * 0.18 + k2 * h * 0.2, fz + 4e-3);
+  ctx.box(w * 0.4, h * 0.08, 6e-3, "screen", 0, h * 0.85, fz + 4e-3);
+  if (!ctx.low) {
+    const bw = (w - 0.16) / 4;
+    for (let k2 = 0; k2 < 2; k2++) {
+      ctx.row(4, bw - 0.015, h * 0.12, 0.012, "darkSteel", -w / 2 + 0.08 + bw / 2, h * 0.18 + k2 * h * 0.2, fz + 0.01, [bw, 0, 0]);
+      if (ctx.high) ctx.row(4, 0.012, 0.01, 6e-3, "red", -w / 2 + 0.08 + bw * 0.3, h * 0.18 + k2 * h * 0.2 + h * 0.05, fz + 0.019, [bw, 0, 0]);
+    }
+    ctx.box(w - 0.12, h * 0.12, 8e-3, "vent", 0, h * 0.58, fz + 0.01, { uv: [2, 1] });
+    ctx.row(4, 0.02, 0.015, 6e-3, "black", -w * 0.12, h * 0.78, fz + 4e-3, [0.03, 0, 0]);
+    ctx.row(3, 0.012, 0.012, 6e-3, "led", w * 0.3, h * 0.88, fz + 4e-3, [0, -0.025, 0]);
+    for (let k2 = 0; k2 < 3; k2++) ctx.cyl(0.02, 0.02, 0.015, "black", -w * 0.25 + k2 * w * 0.25, h * 0.71, fz + 8e-3, { rx: Math.PI / 2, seg: 12 });
+  }
+  ctx.mark("Control display", 0, h * 0.85, fz + 8e-3);
+  ctx.mark("Input / output / bypass switches", -w * 0.25, h * 0.71, fz + 0.016);
+  ctx.mark("Rectifier and inverter module", 0, h * 0.58, fz + 0.015);
+  ctx.mark("Battery blocks (12 V)", 0, h * 0.38, fz + 0.016);
 }
 function gpsAntenna(ctx, h) {
   ctx.cyl(0.02, 0.025, h, "steel", 0, h / 2, 0, { seg: 8 });
   ctx.lathe([[1e-3, 0], [0.06, 0], [0.06, 0.04], [0.04, 0.08], [1e-3, 0.09]], "porcelainWhite", 0, h, 0, { seg: 16 });
+  if (!ctx.low) {
+    ctx.box(0.08, 0.02, 0.08, "steel", 0, 0.01, 0);
+    ctx.box(8e-3, h, 8e-3, "black", 0.03, h / 2, 0);
+    ctx.box(0.05, 0.06, 0.03, "dark", 0.06, 0.05, 0);
+  }
+  ctx.mark("GNSS antenna (GPS / BeiDou)", 0, h + 0.07, 0.06);
+  ctx.mark("Coaxial cable", 0.03, h * 0.55, 8e-3);
+  ctx.mark("Lightning protector", 0.06, 0.05, 0.02);
 }
 function surgeArrester(ctx, h) {
   ctx.box(0.2, 0.05, 0.2, "galvanized", 0, 0.025, 0);
   ctx.bushing(h - 0.1, 0.04, 0.09, Math.max(4, Math.round(h * 6)), "polymer", 0, 0.05, 0);
   ctx.box(0.08, 0.1, 0.05, "dark", 0.12, 0.2, 0);
+  if (!ctx.low) {
+    ctx.cyl(0.06, 0.07, 0.04, "insulatorGrey", 0, 0.07, 0, { seg: 14 });
+    ctx.cyl(0.05, 0.05, 0.02, "galvanized", 0, h - 0.04, 0, { seg: 14 });
+    ctx.box(0.1, 0.012, 0.03, "aluminium", 0.05, h - 0.025, 0);
+    ctx.cyl(0.03, 0.03, 6e-3, "dial", 0.12, 0.2, 0.028, { rx: Math.PI / 2, seg: 14 });
+    ctx.box(0.015, 0.1, 4e-3, "copper", 0.12, 0.1, 0.02);
+    if (h > 1.4) torus(ctx, 0.2 + h * 0.03, 0.02, "aluminium", 0, h - 0.15, 0, { rx: Math.PI / 2 });
+  }
+  ctx.mark("Metal-oxide varistors (inside the housing)", 0, h * 0.55, 0.09);
+  ctx.mark("Line terminal", 0.08, h - 0.02, 0.02);
+  ctx.mark("Surge counter", 0.12, 0.2, 0.032);
+  ctx.mark("Earth connection", 0.12, 0.07, 0.025);
+  if (h > 1.4) ctx.mark("Grading ring", 0, h - 0.15, 0.2 + h * 0.03);
 }
 function disconnector(ctx, span, h) {
   for (const z of [-span / 2, span / 2]) {
@@ -564,15 +1014,131 @@ function disconnector(ctx, span, h) {
   ctx.box(0.04, 0.04, span, "copper", 0, h * 0.78, 0);
   ctx.box(0.15, 0.25, 0.15, "dark", 0, 0.15, 0);
   ctx.box(0.03, h * 0.5, 0.03, "red", 0.2, h * 0.3, span / 2);
+  if (!ctx.low) {
+    ctx.box(0.12, 0.06, span + 0.3, "galvanized", 0, 0.03, 0);
+    ctx.box(0.1, 0.1, 0.08, "copper", 0, h * 0.78, span / 2);
+    ctx.box(0.08, 0.08, 0.1, "galvanized", 0, h * 0.78, -span / 2);
+    ctx.box(0.02, 0.02, span / 2, "steel", 0.05, 0.2, -span / 4);
+    ctx.box(0.05, 0.05, 0.05, "copper", 0.16, h * 0.56, span / 2);
+  }
+  if (ctx.high) ctx.bar([0, h * 0.78, span / 2], [0.12, h * 0.95, span / 2 + 0.06], 8e-3, "steel");
+  ctx.mark("Post insulator", 0.09, h * 0.4, -span / 2);
+  ctx.mark("Main blade", 0, h * 0.78 + 0.03, 0);
+  ctx.mark("Fixed contact", 0.05, h * 0.78, span / 2);
+  ctx.mark("Earthing blade", 0.2, h * 0.3, span / 2);
+  ctx.mark("Operating mechanism", 0.075, 0.15, 0.08);
 }
 function insulatorString(ctx, l, discs) {
   ctx.bushing(l, 0.025, 0.1, discs, "insulatorGrey", 0, 0, 0);
   ctx.box(0.06, 0.06, 0.06, "galvanized", 0, l, 0);
 }
+function insulatorDiscString(ctx, l, n) {
+  if (ctx.low) ctx.bushing(l, 0.03, 0.12, n, "insulatorGrey", 0, 0, 0);
+  else {
+    const s = l / n;
+    for (let k2 = 0; k2 < n; k2++) {
+      const y = k2 * s;
+      ctx.lathe([[1e-3, s * 0.22], [0.12, s * 0.3], [0.125, s * 0.38], [0.05, s * 0.55], [0.03, s * 0.62], [1e-3, s * 0.62]], "insulatorGrey", 0, y, 0, { seg: 20 });
+      ctx.cyl(0.03, 0.035, s * 0.42, "galvanized", 0, y + s * 0.62 + s * 0.17, 0, { seg: 10 });
+    }
+    ctx.box(0.06, 0.08, 0.06, "galvanized", 0, l + 0.02, 0);
+    ctx.box(0.12, 0.05, 0.06, "galvanized", 0, -0.02, 0);
+    ctx.cyl(0.015, 0.015, 0.7, "wire", 0, -0.05, 0, { rz: Math.PI / 2, seg: 10 });
+  }
+  if (ctx.high) {
+    ctx.bar([0, l - 0.05, 0], [0.25, l - 0.2, 0], 8e-3, "galvanized");
+    ctx.bar([0, 0.02, 0], [0.25, 0.18, 0], 8e-3, "galvanized");
+  }
+  ctx.mark(`Cap-and-pin insulator discs (${n})`, 0, l * 0.55, 0.13);
+  ctx.mark("Arcing horns", 0.25, 0.18, 0);
+  ctx.mark("Suspension clamp", 0, -0.02, 0.04);
+  ctx.mark("Line conductor", 0.3, -0.05, 0.016);
+  ctx.mark("Top fitting (to the gantry)", 0, l + 0.04, 0.04);
+}
+function transformerBushing(ctx, h, rb, rs, n, mat = "porcelainBrown", o = {}) {
+  ctx.bushing(h, rb, rs, n, mat, 0, 0, 0);
+  if (!ctx.low) {
+    ctx.cyl(rs * 1.25, rs * 1.25, 0.03, "tank", 0, 0.015, 0, { seg: 20 });
+    ctx.cyl(rb * 0.45, rb * 0.45, 0.08, "copper", 0, h + 0.04, 0, { seg: 10 });
+    ctx.box(rb * 1.8, 0.02, rb * 0.9, "aluminium", rb * 0.6, h + 0.07, 0);
+    if (o.oil) {
+      ctx.cyl(rb * 1.35, rb * 1.35, 0.1, "steel", 0, h - 0.05, 0, { seg: 16 });
+      ctx.box(rb * 0.7, 0.05, 0.01, "glass", 0, h - 0.05, rb * 1.35 + 5e-3);
+      ctx.cyl(0.015, 0.015, 0.04, "steel", rs * 1.25 + 0.02, 0.05, 0, { rz: Math.PI / 2, seg: 8 });
+    }
+  }
+  if (ctx.high) for (let a = 0; a < 6; a++) ctx.box(0.015, 0.012, 0.015, "steel", Math.cos(a / 6 * TAU) * rs * 1.1, 0.036, Math.sin(a / 6 * TAU) * rs * 1.1);
+  ctx.mark(mat === "polymer" ? "Composite sheds" : "Porcelain sheds", 0, h * 0.5, rs);
+  ctx.mark("Mounting flange", 0, 0.02, rs * 1.25);
+  ctx.mark("Line terminal (stud and palm)", rb * 0.6, h + 0.08, rb * 0.5);
+  if (o.oil) {
+    ctx.mark("Oil level window", 0, h - 0.05, rb * 1.35 + 0.01);
+    ctx.mark("Test tap", rs * 1.25 + 0.04, 0.05, 0);
+  }
+}
+function postInsulator(ctx, h, rb, rs, n, mat = "insulatorGrey") {
+  ctx.bushing(h, rb, rs, n, mat, 0, 0, 0);
+  if (!ctx.low) {
+    ctx.cyl(rb * 1.4, rb * 1.7, 0.04, "galvanized", 0, 0.02, 0, { seg: 12 });
+    ctx.box(rb * 2.5, 0.04, rb * 2.5, "galvanized", 0, h + 0.02, 0);
+    ctx.cyl(0.012, 0.012, 0.6, "wire", 0, h + 0.05, 0, { rz: Math.PI / 2, seg: 8 });
+  }
+  ctx.mark("Insulator sheds", 0, h * 0.5, rs);
+  ctx.mark("Conductor clamp", 0, h + 0.03, rb * 1.3);
+  ctx.mark("Line conductor", 0.25, h + 0.05, 0.014);
+  ctx.mark("Steel pin (to the cross-arm)", 0, 0.02, rb * 1.7);
+}
+function cableTermination(ctx, h) {
+  ctx.bushing(h, 0.025, 0.06, 3, "polymer", 0, 0, 0);
+  if (!ctx.low) {
+    ctx.cyl(0.03, 0.03, 0.4, "cableMV", 0, -0.2, 0, { seg: 12 });
+    ctx.cyl(0.036, 0.03, 0.06, "black", 0, 0.03, 0, { seg: 12 });
+    ctx.box(0.05, 0.03, 0.02, "copper", 0, h + 0.015, 0);
+    ctx.box(6e-3, 0.12, 6e-3, "copper", 0.034, -0.03, 0);
+  }
+  ctx.mark("Composite sheds", 0, h * 0.6, 0.06);
+  ctx.mark("Stress cone (field control)", 0, 0.04, 0.037);
+  ctx.mark("Cable lug", 0, h + 0.02, 0.012);
+  ctx.mark("Earth screen connection", 0.035, -0.04, 5e-3);
+  ctx.mark("MV cable (from the switchgear)", 0, -0.25, 0.031);
+}
+function airCoreReactor(ctx) {
+  const yc = 0.6;
+  const hc = 0.9;
+  if (ctx.low) ctx.bushing(0.6, 0.04, 0.09, 5, "insulatorGrey", 0, 0, 0);
+  else for (let k2 = 0; k2 < 3; k2++) {
+    const a = k2 / 3 * TAU + Math.PI / 6;
+    ctx.bushing(0.6, 0.03, 0.07, 5, "insulatorGrey", Math.cos(a) * 0.22, 0, Math.sin(a) * 0.22);
+  }
+  if (ctx.low) ctx.lathe([[0.2, 0], [0.36, 0], [0.36, hc], [0.2, hc], [0.2, 0]], "winding", 0, yc, 0, { seg: 24 });
+  else {
+    ctx.lathe([[0.2, 0], [0.27, 0], [0.27, hc], [0.2, hc], [0.2, 0]], "winding", 0, yc, 0, { seg: 24 });
+    ctx.lathe([[0.29, 0], [0.36, 0], [0.36, hc], [0.29, hc], [0.29, 0]], "winding", 0, yc, 0, { seg: 24 });
+    for (const y of [yc, yc + hc]) for (let k2 = 0; k2 < 6; k2++) {
+      const a = k2 / 6 * TAU;
+      ctx.box(0.4, 0.035, 0.05, "aluminium", Math.cos(a) * 0.2, y, Math.sin(a) * 0.2, { ry: -a });
+    }
+    ctx.box(0.12, 0.03, 0.06, "aluminium", 0.43, yc + hc, 0);
+    ctx.box(0.12, 0.03, 0.06, "aluminium", -0.43, yc, 0);
+  }
+  if (ctx.high) for (const f of [0.25, 0.5, 0.75]) torus(ctx, 0.362, 6e-3, "darkSteel", 0, yc + hc * f, 0, { rx: Math.PI / 2, ts: 32 });
+  if (ctx.low) for (const y of [yc, yc + hc]) ctx.box(0.78, 0.04, 0.06, "darkSteel", 0, y, 0);
+  ctx.mark("Aluminium winding (epoxy-impregnated)", 0, yc + hc * 0.55, 0.36);
+  ctx.mark("Cooling duct between layers", 0, yc + hc + 0.02, 0.28);
+  ctx.mark("Spider arms", 0.3, yc + hc, 0.17);
+  ctx.mark("Support insulators", 0.19, 0.3, 0.11);
+  ctx.mark("Terminal", 0.47, yc + hc + 0.02, 0);
+}
 function support(ctx, h, w = 0.22) {
   ctx.box(w, h, w, "galvanized", 0, h / 2, 0);
   ctx.box(w * 2.2, 0.05, w * 2.2, "galvanized", 0, h - 0.025, 0);
-  if (!ctx.low) ctx.box(w * 2.6, 0.12, w * 2.6, "concrete", 0, 0.06, 0);
+  if (!ctx.low) {
+    ctx.box(w * 2.6, 0.12, w * 2.6, "concrete", 0, 0.06, 0);
+    ctx.box(w * 1.6, 0.03, w * 1.6, "galvanized", 0, 0.135, 0);
+    ctx.box(0.012, h * 0.5, 4e-3, "earthGreen", w / 2 + 3e-3, h * 0.25, w * 0.3);
+  }
+  if (ctx.high) for (const sx of [-1, 1]) for (const sz of [-1, 1]) ctx.cyl(0.012, 0.012, 0.05, "steel", sx * w * 0.65, 0.17, sz * w * 0.65, { seg: 6 });
+  ctx.mark("Steel support column", w / 2, h * 0.4, w / 2);
 }
 function sf6Pole(ctx, hs, hi) {
   support(ctx, hs, 0.24);
@@ -587,7 +1153,18 @@ function sf6Pole(ctx, hs, hi) {
   const y2 = y1 + 0.1 + h2;
   ctx.cyl(0.2, 0.2, 0.16, "galvanized", 0, y2 + 0.08, 0, { seg: 16 });
   ctx.box(0.3, 0.05, 0.12, "copper", -0.25, y2 + 0.08, 0);
-  if (!ctx.low) ctx.box(0.1, 0.12, 0.06, "dark", 0, hs + 0.2, 0.23);
+  if (!ctx.low) {
+    ctx.box(0.1, 0.12, 0.06, "dark", 0, hs + 0.2, 0.23);
+    ctx.cyl(0.04, 0.04, 0.015, "dial", 0, hs + 0.22, 0.267, { rx: Math.PI / 2, seg: 16 });
+    ctx.cyl(0.012, 0.012, 0.05, "copper", 0.13, hs + 0.08, 0.22, { rx: Math.PI / 2, seg: 8 });
+    torus(ctx, 0.205, 0.018, "aluminium", 0, y2 + 0.08, 0, { rx: Math.PI / 2 });
+  }
+  if (ctx.high) for (let a = 0; a < 8; a++) ctx.box(0.02, 0.015, 0.02, "steel", Math.cos(a / 8 * TAU) * 0.15, y1 + 0.1, Math.sin(a / 8 * TAU) * 0.15);
+  ctx.mark("Interrupter (SF6 gas chamber)", 0, y1 + 0.1 + h2 * 0.5, 0.2);
+  ctx.mark("Support insulator (operating rod inside)", 0, hs + 0.32 + h1 * 0.5, 0.17);
+  ctx.mark("Terminal pads", 0.36, y1 + 0.05, 0.06);
+  ctx.mark("SF6 density monitor", 0, hs + 0.22, 0.28);
+  ctx.mark("Linkage housing", 0.15, hs + 0.3, 0.2);
   return y2 + 0.16;
 }
 function breakerDrive(ctx, hs, ph) {
@@ -596,9 +1173,20 @@ function breakerDrive(ctx, hs, ph) {
     ctx.box(0.2, 0.08, 0.01, "red", -0.12, 1.5, 0.586);
     ctx.box(0.2, 0.08, 0.01, "screenGreen", 0.12, 1.5, 0.586);
     ctx.handle(0.24, 1.2, 0.585);
+    ctx.box(0.1, 0.05, 0.01, "yellow", -0.12, 1.36, 0.588);
+    ctx.box(0.08, 0.03, 0.01, "dial", 0.12, 1.36, 0.588);
+    ctx.cyl(0.025, 0.025, 0.015, "black", 0, 1.62, 0.59, { rx: Math.PI / 2, seg: 12 });
+    ctx.row(3, 0.04, 0.04, 0.04, "black", -0.15, 0.76, 0.36, [0.15, 0, 0]);
+    ctx.box(0.12, 0.12, 0.12, "galvanized", 0, hs + 0.16, 0.36);
   }
   ctx.box(0.05, hs - 1.7, 0.05, "steel", 0, (hs + 1.7) / 2 - 0.05, 0.36);
   ctx.box(0.06, 0.06, 2 * ph, "steel", 0, hs + 0.16, 0.24);
+  ctx.mark("Spring operating mechanism", 0, 1.1, 0.59);
+  ctx.mark("Open / close buttons", 0, 1.5, 0.595);
+  ctx.mark("Spring charged indicator", -0.12, 1.36, 0.595);
+  ctx.mark("Operations counter", 0.12, 1.36, 0.595);
+  ctx.mark("Vertical drive rod", 0.03, (hs + 1.7) / 2, 0.36);
+  ctx.mark("Linkage to the three poles", 0, hs + 0.2, 0.24 + ph * 0.5);
 }
 function ctHead(ctx, hs, hp) {
   support(ctx, hs, 0.22);
@@ -607,13 +1195,28 @@ function ctHead(ctx, hs, hp) {
   const y = hs + 0.25 + hp;
   ctx.cyl(0.24, 0.24, 0.62, "tank", 0, y + 0.22, 0, { rz: Math.PI / 2, seg: 20 });
   for (const sx of [-1, 1]) ctx.box(0.12, 0.05, 0.1, "copper", sx * 0.37, y + 0.24, 0);
-  if (!ctx.low) ctx.cyl(0.06, 0.06, 0.1, "glass", 0, y + 0.5, 0, { seg: 10 });
+  if (!ctx.low) {
+    ctx.cyl(0.06, 0.06, 0.1, "glass", 0, y + 0.5, 0, { seg: 10 });
+    ctx.box(0.25, 0.2, 0.06, "dark", 0, hs + 0.125, 0.28);
+    ctx.box(0.06, 0.04, 0.02, "copper", 0.2, hs + 0.05, 0.26);
+    ctx.cyl(0.2, 0.2, 0.04, "tank", 0, y + 0, 0, { seg: 16 });
+  }
+  if (ctx.high) for (const sx of [-1, 1]) ctx.plate([sx < 0 ? "P1" : "P2"], 0.08, 0.04, sx * 0.37, y + 0.33, 0.05, 0, { bg: "#e9ebe8", fg: "#1d2329", center: true, border: false });
+  ctx.mark("Head tank (secondary cores inside)", 0, y + 0.22, 0.25);
+  ctx.mark("Primary terminals P1 / P2", 0.42, y + 0.26, 0.06);
+  ctx.mark("Porcelain insulator (oil-filled)", 0, hs + 0.25 + hp * 0.5, 0.18);
+  ctx.mark("Oil level window", 0, y + 0.5, 0.07);
+  ctx.mark("Secondary terminal box", 0, hs + 0.125, 0.31);
   return y + 0.46;
 }
 function cvtColumn(ctx, hs, hc) {
   support(ctx, hs, 0.2);
   ctx.rbox(0.55, 0.55, 0.45, "tank", 0, hs + 0.275, 0, { r: 0.03 });
-  if (!ctx.low) ctx.box(0.22, 0.22, 0.04, "dark", 0, hs + 0.25, 0.24);
+  if (!ctx.low) {
+    ctx.box(0.22, 0.22, 0.04, "dark", 0, hs + 0.25, 0.24);
+    ctx.box(0.06, 0.1, 0.01, "glass", 0.2, hs + 0.42, 0.23);
+    ctx.cyl(0.03, 0.03, 0.12, "porcelainWhite", 0.33, hs + 0.35, 0, { rz: Math.PI / 2, seg: 10 });
+  }
   const n = Math.max(4, Math.round(hc * 7));
   ctx.bushing(hc / 2, 0.09, 0.16, Math.round(n / 2), "porcelainBrown", 0, hs + 0.55, 0);
   ctx.cyl(0.14, 0.14, 0.06, "galvanized", 0, hs + 0.55 + hc / 2, 0, { seg: 16 });
@@ -621,6 +1224,13 @@ function cvtColumn(ctx, hs, hc) {
   const y = hs + 0.58 + hc;
   ctx.cyl(0.16, 0.16, 0.1, "galvanized", 0, y + 0.05, 0, { seg: 16 });
   ctx.box(0.06, 0.2, 0.06, "copper", 0, y + 0.2, 0);
+  if (!ctx.low) torus(ctx, 0.2, 0.018, "aluminium", 0, y + 0.05, 0, { rx: Math.PI / 2 });
+  ctx.mark("Upper capacitor stack", 0, hs + 0.58 + hc * 0.75, 0.16);
+  ctx.mark("Lower capacitor stack", 0, hs + 0.55 + hc * 0.25, 0.16);
+  ctx.mark("Electromagnetic unit (EMU)", -0.15, hs + 0.42, 0.23);
+  ctx.mark("Secondary terminal box", 0, hs + 0.25, 0.26);
+  ctx.mark("Carrier (HF) terminal", 0.39, hs + 0.35, 0);
+  ctx.mark("Line terminal", 0, y + 0.22, 0.03);
   return y + 0.3;
 }
 function hvDisconnector(ctx, hs, span, hp, o = {}) {
@@ -634,10 +1244,25 @@ function hvDisconnector(ctx, hs, span, hp, o = {}) {
   ctx.box(span, 0.05, 0.06, "copper", 0, yb, 0);
   for (const x of [-span / 2, span / 2]) ctx.box(0.16, 0.08, 0.14, "galvanized", x, yb, 0);
   ctx.box(0.3, 0.45, 0.25, "cabinet", 0, 1, 0.25);
+  let ex = 0;
   if (o.earth !== false) {
-    const ex = (o.earth === "left" ? -1 : 1) * span / 2;
+    ex = (o.earth === "left" ? -1 : 1) * span / 2;
     ctx.box(0.05, hp * 0.9, 0.05, "red", ex + Math.sign(ex) * 0.22, hs + 0.26 + hp * 0.45, 0);
   }
+  if (!ctx.low) {
+    ctx.box(0.12, 0.1, 0.1, "copper", 0, yb, 0);
+    ctx.box(span, 0.03, 0.03, "steel", 0, hs + 0.2, 0.12);
+    if (hs > 1.3) ctx.box(0.03, hs - 1.07, 0.03, "steel", 0, (hs + 1.385) / 2, 0.2);
+    ctx.box(0.02, 0.1, 0.02, "handle", 0.1, 1, 0.385);
+    if (o.earth !== false) ctx.box(0.06, 0.08, 0.06, "copper", ex + Math.sign(ex) * 0.16, yb - 0.05, 0);
+  }
+  if (ctx.high) ctx.row(4, 0.012, 0.08, 0.02, "copper", -0.03, yb + 0.07, 0, [0.02, 0, 0]);
+  ctx.mark("Rotating post insulator", -span / 2, hs + 0.26 + hp * 0.5, 0.12);
+  ctx.mark("Main blade (centre break)", -span / 4, yb + 0.03, 0.04);
+  ctx.mark("Contact jaw", 0, yb + 0.05, 0.06);
+  if (o.earth !== false) ctx.mark("Earthing blade", ex + Math.sign(ex) * 0.22, hs + 0.26 + hp * 0.45, 0.03);
+  ctx.mark("Motor drive box", 0, 1, 0.38);
+  ctx.mark("Base frame", span / 4, hs + 0.08, 0.08);
   return yb + 0.04;
 }
 function arresterOnSupport(ctx, hs, ha) {
@@ -646,55 +1271,109 @@ function arresterOnSupport(ctx, hs, ha) {
   return hs + ha + 0.05;
 }
 function kiosk(ctx, w, h, d) {
+  const fz = d / 2;
   ctx.box(w + 0.1, 0.15, d + 0.1, "concrete", 0, 0.075, 0);
   ctx.rbox(w, h, d, "cabinet", 0, 0.15 + h / 2, 0, { r: 0.02 });
   if (!ctx.low) {
     ctx.box(w * 0.9, 0.04, d + 0.06, "cabinet", 0, 0.17 + h, 0);
-    ctx.handle(w * 0.36, 0.15 + h * 0.5, d / 2 + 1e-3);
-    ctx.box(w * 0.3, 0.05, 0.01, "screenGreen", -w * 0.2, 0.15 + h * 0.8, d / 2 + 6e-3);
+    ctx.handle(w * 0.36, 0.15 + h * 0.5, fz + 1e-3);
+    ctx.box(w * 0.3, 0.05, 0.01, "screenGreen", -w * 0.2, 0.15 + h * 0.8, fz + 6e-3);
+    ctx.box(w * 0.5, h * 0.2, 6e-3, "dial", -w * 0.12, 0.15 + h * 0.62, fz + 4e-3);
+    ctx.box(w * 0.4, 8e-3, 8e-3, "black", -w * 0.12, 0.15 + h * 0.62, fz + 8e-3);
+    ctx.row(3, 0.022, 0.022, 0.01, "red", -w * 0.3, 0.15 + h * 0.62, fz + 0.01, [w * 0.18, 0, 0]);
+    ctx.cyl(0.025, 0.025, 0.015, "black", -w * 0.25, 0.15 + h * 0.42, fz + 8e-3, { rx: Math.PI / 2, seg: 12 });
+    ctx.box(0.03, 0.03, 0.012, "screenGreen", -w * 0.08, 0.15 + h * 0.42, fz + 6e-3);
+    ctx.box(0.03, 0.03, 0.012, "red", w * 0.05, 0.15 + h * 0.42, fz + 6e-3);
+    ctx.row(3, 0.03, 0.04, 0.04, "black", w / 2 + 0.015, 0.25, -d * 0.25, [0, 0, d * 0.25]);
+    ctx.box(w * 0.4, h * 0.08, 6e-3, "vent", 0, 0.15 + h * 0.12, fz + 4e-3, { uv: [2, 1] });
   }
+  ctx.mark("Mimic diagram with position lamps", -w * 0.12, 0.15 + h * 0.66, fz + 0.01);
+  ctx.mark("Local / remote switch", -w * 0.25, 0.15 + h * 0.42, fz + 0.016);
+  ctx.mark("Open / close buttons", 0, 0.15 + h * 0.36, fz + 0.012);
+  ctx.mark("Terminals inside (CT / VT wiring)", w * 0.2, 0.15 + h * 0.5, fz);
+  ctx.mark("Cable glands", w / 2 + 0.03, 0.25, 0);
+  ctx.mark("Heater vent", 0, 0.15 + h * 0.12, fz + 8e-3);
 }
 function resistorCage(ctx, w, h, d) {
   for (const x of [-w / 2 + 0.05, w / 2 - 0.05]) for (const z of [-d / 2 + 0.05, d / 2 - 0.05]) ctx.box(0.06, 0.45, 0.06, "galvanized", x, 0.225, z);
   ctx.box(w, 0.05, d, "galvanized", 0, 0.475, 0);
-  ctx.box(w, h, d, "vent", 0, 0.5 + h / 2, 0, { uv: [3, 4] });
+  const yc = 0.5 + h / 2;
+  if (ctx.low) ctx.box(w, h, d, "vent", 0, yc, 0, { uv: [3, 4] });
+  else {
+    ctx.box(w, h, 0.01, "vent", 0, yc, -d / 2 + 5e-3, { uv: [3, 4] });
+    for (const sx of [-1, 1]) ctx.box(0.01, h, d, "vent", sx * (w / 2 - 5e-3), yc, 0, { uv: [4, 4] });
+    ctx.row(9, 8e-3, h, 8e-3, "galvanized", -w / 2 + w / 10, yc, d / 2 - 4e-3, [w / 10, 0, 0]);
+    ctx.box(w, 0.03, 0.02, "galvanized", 0, 0.5 + h * 0.5, d / 2 - 6e-3);
+  }
   ctx.box(w + 0.06, 0.06, d + 0.06, "galvanized", 0, 0.5 + h + 0.03, 0);
   if (!ctx.low) {
-    for (let k2 = 0; k2 < 4; k2++) ctx.box(w * 0.8, 0.05, d * 0.7, "heatsink", 0, 0.65 + k2 * (h - 0.3) / 3, 0);
+    for (let k2 = 0; k2 < 4; k2++) {
+      const y = 0.65 + k2 * (h - 0.3) / 3;
+      ctx.box(w * 0.8, 0.05, d * 0.7, "heatsink", 0, y, 0);
+      if (ctx.high) ctx.row(7, w * 0.8, 0.012, 0.01, "steel", 0, y + 0.032, -d * 0.3, [0, 0, d * 0.1]);
+      for (const sx of [-1, 1]) ctx.cyl(0.02, 0.02, 0.07, "porcelainWhite", sx * w * 0.43, y, 0, { seg: 8 });
+    }
+    ctx.box(0.02, h - 0.3, 0.02, "steel", w * 0.38, 0.65 + (h - 0.3) / 2, d * 0.3);
     ctx.bushing(0.35, 0.03, 0.07, 3, "insulatorGrey", 0, 0.5 + h + 0.06, 0);
+    ctx.box(0.08, 0.015, 0.04, "aluminium", 0, 0.5 + h + 0.42, 0);
+    ctx.box(0.06, 0.04, 0.02, "copper", w / 2 - 0.08, 0.5, d / 2 + 0.02);
+    ctx.box(0.015, 0.45, 4e-3, "earthGreen", w / 2 - 0.08, 0.25, d / 2 + 0.03);
   }
+  ctx.mark("Stainless-steel resistor grids", 0, 0.65 + (h - 0.3) / 3, d * 0.36);
+  ctx.mark("Grid insulators", w * 0.43, 0.65, 0.04);
+  ctx.mark("Neutral bushing (cable from the transformer)", 0, 0.5 + h + 0.25, 0.07);
+  ctx.mark("Earth terminal", w / 2 - 0.08, 0.5, d / 2 + 0.03);
+  ctx.mark("Ventilated enclosure", -w / 2, 0.5 + h * 0.7, d * 0.3);
 }
 function relayPanel(ctx, w, h, d, o = {}) {
+  const fz = d / 2;
   ctx.rbox(w, h, d, "cabinet", 0, h / 2, 0, { r: 0.015 });
-  if (!ctx.low) ctx.box(w * 0.86, h * 0.86, 0.01, "steel", 0, h * 0.5, d / 2 + 1e-3);
+  if (!ctx.low) ctx.box(w * 0.86, h * 0.86, 0.01, "steel", 0, h * 0.5, fz + 1e-3);
   const devices = o.devices || 4;
   for (let k2 = 0; k2 < devices; k2++) {
     const y = h * 0.82 - k2 * (h * 0.6) / Math.max(1, devices);
-    ctx.box(w * 0.7, h * 0.09, 0.02, "dark", 0, y, d / 2 + 5e-3);
+    ctx.box(w * 0.7, h * 0.09, 0.02, "dark", 0, y, fz + 5e-3);
     if (!ctx.low) {
-      ctx.box(w * 0.18, h * 0.04, 0.01, o.screen === k2 ? "screenGreen" : "screen", -w * 0.18, y, d / 2 + 0.018);
-      ctx.row(3, 0.02, 0.02, 0.01, "led", w * 0.08, y + h * 0.015, d / 2 + 0.018, [0.04, 0, 0]);
+      ctx.box(w * 0.18, h * 0.04, 0.01, o.screen === k2 ? "screenGreen" : "screen", -w * 0.18, y, fz + 0.018);
+      ctx.row(3, 0.02, 0.02, 0.01, "led", w * 0.08, y + h * 0.015, fz + 0.018, [0.04, 0, 0]);
+      ctx.row(4, 0.016, 0.016, 8e-3, "black", w * 0.05, y - h * 0.022, fz + 0.018, [0.025, 0, 0]);
     }
+    if (ctx.high) ctx.box(0.012, 0.012, 8e-3, "ledRed", w * 0.28, y + h * 0.015, fz + 0.018);
+    if (o.names && o.names[k2]) ctx.mark(o.names[k2], -w * 0.18, y, fz + 0.025);
   }
   if (!ctx.low) {
     doorFrame(ctx, w, h, d);
-    ctx.handle(w * 0.4, h * 0.5, d / 2 + 0.035);
-    for (let k2 = 0; k2 < 6; k2++) ctx.box(0.05, 0.05, 0.01, k2 % 3 === 0 ? "red" : "black", -w * 0.3 + k2 * 0.1, h * 0.15, d / 2 + 6e-3);
+    ctx.handle(w * 0.4, h * 0.5, fz + 0.035);
+    for (let k2 = 0; k2 < 6; k2++) ctx.box(0.05, 0.05, 0.01, k2 % 3 === 0 ? "red" : "black", -w * 0.3 + k2 * 0.1, h * 0.15, fz + 6e-3);
+    ctx.row(10, 0.012, 0.05, 0.03, "terminal", -w * 0.38, h * 0.08, fz + 0.016, [0.018, 0, 0]);
+    ctx.row(4, 0.02, 0.06, 0.04, "porcelainWhite", w * 0.12, h * 0.08, fz + 0.02, [0.03, 0, 0]);
   }
+  ctx.mark("Test switches (isolate the relay for testing)", -w * 0.3 + 0.25, h * 0.15, fz + 0.015);
+  ctx.mark("Terminal blocks and MCBs", 0, h * 0.08, fz + 0.035);
 }
 function batteryCabinet(ctx, w, h, d, shelves = 5) {
+  const fz = d / 2;
   ctx.rbox(w, h, d, "cabinet", 0, h / 2, 0, { r: 0.015 });
+  const sh = (h - 0.35) / shelves;
   if (!ctx.low) {
-    ctx.box(w * 0.86, h * 0.9, 0.01, "steel", 0, h * 0.5, d / 2 + 1e-3);
-    const sh = (h - 0.35) / shelves;
+    ctx.box(w * 0.86, h * 0.9, 0.01, "steel", 0, h * 0.5, fz + 1e-3);
     for (let k2 = 0; k2 < shelves; k2++) {
       const y = 0.15 + k2 * sh;
-      ctx.box(w * 0.84, 0.025, 0.08, "darkSteel", 0, y, d / 2 + 0.04);
-      ctx.row(5, w * 0.15, sh * 0.72, 0.07, "black", -w * 0.34, y + 0.0125 + sh * 0.36, d / 2 + 0.04, [w * 0.17, 0, 0]);
-      ctx.row(5, 0.025, 0.02, 0.01, "red", -w * 0.37, y + sh * 0.72 + 0.02, d / 2 + 0.08, [w * 0.17, 0, 0]);
+      ctx.box(w * 0.84, 0.025, 0.08, "darkSteel", 0, y, fz + 0.04);
+      ctx.row(5, w * 0.15, sh * 0.72, 0.07, "black", -w * 0.34, y + 0.0125 + sh * 0.36, fz + 0.04, [w * 0.17, 0, 0]);
+      ctx.row(5, 0.025, 0.02, 0.01, "red", -w * 0.37, y + sh * 0.72 + 0.02, fz + 0.08, [w * 0.17, 0, 0]);
+      ctx.row(5, 0.025, 0.02, 0.01, "black", -w * 0.31, y + sh * 0.72 + 0.02, fz + 0.08, [w * 0.17, 0, 0]);
+      ctx.row(4, w * 0.1, 0.012, 0.012, "copper", -w * 0.255, y + sh * 0.72 + 0.032, fz + 0.085, [w * 0.17, 0, 0]);
+      if (ctx.high) ctx.row(5, 0.03, 0.02, 8e-3, "pcb", -w * 0.34, y + sh * 0.5, fz + 0.08, [w * 0.17, 0, 0]);
     }
+    ctx.box(w * 0.3, 0.12, 0.05, "dark", 0, h - 0.12, fz + 0.03);
+    ctx.box(0.03, 0.06, 0.02, "red", w * 0.08, h - 0.12, fz + 0.06);
     doorFrame(ctx, w, h, d);
   }
+  ctx.mark("2 V VRLA cell", -w * 0.34, 0.15 + sh * 0.45, fz + 0.08);
+  ctx.mark("Intercell connector", -w * 0.255, 0.15 + sh * 0.72 + 0.04, fz + 0.09);
+  ctx.mark("Cell voltage monitor", -w * 0.17, 0.15 + sh * 1.5, fz + 0.085);
+  ctx.mark("Battery fuse switch", 0, h - 0.12, fz + 0.06);
 }
 function doorFrame(ctx, w, h, d) {
   const z = d / 2 + 0.025;
@@ -826,7 +1505,19 @@ function neutralDevice(ctx) {
   ctx.bushing(0.45, 0.03, 0.07, 3, "insulatorGrey", 0.08, 1.18, 0);
   ctx.box(0.25, 0.025, 0.025, "steel", 0.08, 1.7, 0);
   ctx.box(0.025, 0.25, 0.025, "steel", 0.2, 1.82, 0);
-  ctx.within(ctx.group(0.36, 1.18, 0), () => surgeArrester(ctx, 0.75));
+  ctx.within(ctx.group(0.36, 1.18, 0), () => ctx.quiet(() => surgeArrester(ctx, 0.75)));
+  if (!ctx.low) {
+    ctx.pipe([[-0.3, 2.25, 0.08], [-0.3, 2.4, 0.08], [0.36, 2.4, 0]], 0.012, "wire");
+    ctx.box(0.03, 1.1, 6e-3, "earthGreen", 0.42, 0.55, 0.05);
+    ctx.box(0.02, 0.4, 0.02, "steel", -0.3, 1, 0.15);
+    ctx.box(0.08, 0.1, 0.05, "dark", 0.48, 1.38, 0);
+  }
+  ctx.mark("Neutral disconnector (earths the star point)", -0.3, 1.9, 0.1);
+  ctx.mark("Disconnector drive", -0.3, 0.75, 0.23);
+  ctx.mark("Rod gap (spark gap)", 0.16, 1.75, 0.03);
+  ctx.mark("Neutral surge arrester", 0.36, 1.6, 0.09);
+  ctx.mark("Earthing conductor", 0.42, 0.4, 0.06);
+  ctx.mark("Steel frame", -0.42, 0.5, 0.05);
 }
 var PHASES = ["Phase A", "Phase B", "Phase C"];
 var k = (s) => Math.max(0, s.loading || 0);
@@ -836,6 +1527,35 @@ var on = (s) => s.energized !== false;
 var oilTop = (s) => 25 + 40 * Math.pow(k(s), 1.6);
 function tapKind(p) {
   return p.hvVoltage > 52e3 || p.ratedMVA >= 20 ? "oltc" : "detc";
+}
+function transformerRatings(p) {
+  const e = elecOf(p);
+  const vg = String(p.vectorGroup || "Dyn11");
+  const hvStar = /^y/i.test(vg);
+  const lvStar = /^y/.test(vg.replace(/^[A-Z]+/, ""));
+  const voltsPerTurn = 0.45 * Math.sqrt(p.ratedMVA * 1e3);
+  const hvPhaseV = hvStar ? p.hvVoltage / SQRT3 : p.hvVoltage;
+  const lvPhaseV = lvStar ? p.lvVoltage / SQRT3 : p.lvVoltage;
+  const Ihv = p.ratedMVA * 1e6 / (SQRT3 * p.hvVoltage);
+  const Ilv = p.ratedMVA * 1e6 / (SQRT3 * p.lvVoltage);
+  const umHV = umOf(p.hvVoltage);
+  const umLV = umOf(p.lvVoltage);
+  return {
+    e,
+    hvStar,
+    lvStar,
+    voltsPerTurn,
+    nHV: Math.round(hvPhaseV / voltsPerTurn),
+    nLV: Math.max(1, Math.round(lvPhaseV / voltsPerTurn)),
+    Ihv,
+    Ilv,
+    umHV,
+    umLV,
+    bilHV: bilOf(umHV),
+    bilLV: bilOf(umLV),
+    coreKg: e.noLoadKW * 1e3 / 1.3,
+    oilT: 0.9 * Math.pow(p.ratedMVA, 0.75) + 0.3
+  };
 }
 function partsOf(p) {
   const s = p.s;
@@ -851,7 +1571,8 @@ function partsOf(p) {
   const yoke = limbW * 1.1;
   const wY = coreY + yoke + 0.03 * s;
   const wH = coreH - 2 * yoke - 0.06 * s;
-  const e = elecOf(p);
+  const R = transformerRatings(p);
+  const e = R.e;
   const rk = Math.max(0.6, Math.min(1, s)) * Math.max(1, s * 0.7);
   const hvH = p.hvH;
   const lvH = 0.3 * Math.max(0.6, s);
@@ -864,6 +1585,10 @@ function partsOf(p) {
   const split = p.lvWindings === 2;
   const oltc = tapKind(p) === "oltc";
   const fans = p.cooling !== "ONAN";
+  const condenser = p.hvVoltage > 52e3;
+  const nFin = Math.round(24 * s);
+  const tapStep = oltc ? 0.0125 : 0.025;
+  const wTemp = (st, extra) => oilTop(st) + extra * Math.pow(k(st), 1.6);
   return [
     {
       id: "core",
@@ -875,7 +1600,20 @@ function partsOf(p) {
       size: [limbW, coreH, 1.2 * s + limbW * 1.6],
       explode: [0, 0, 0],
       build: (ctx) => core3(ctx, limbW, coreH, 0.6 * s),
-      live: (st) => [["Flux density (model)", on(st) ? "1.7 T peak" : "0 T (not energised)"], ["No-load (iron) losses", fmt(on(st) ? e.noLoadKW : 0, 1) + " kW"], ["Magnetising current", fmt(on(st) ? e.i0 * 100 : 0, 1) + " % of rated"]]
+      live: (st) => [
+        ["Flux density (model)", on(st) ? "1.7 T peak" : "0 T (not energised)"],
+        ["No-load (iron) losses", fmt(on(st) ? e.noLoadKW : 0, 1) + " kW"],
+        ["Magnetising current", fmt(on(st) ? e.i0 * 100 : 0, 1) + " % of rated"],
+        ["Core temperature (model)", fmt(on(st) ? oilTop(st) + 8 : 20, 0) + " \xB0C"],
+        ["Hum (model)", on(st) ? "100 Hz, about 60 dB(A) at 1 m" : "silent"]
+      ],
+      specs: () => [
+        ["Construction", "three-limb core, step-lap mitred joints"],
+        ["Steel", "grain-oriented silicon steel, 0.27 mm sheets"],
+        ["Flux density at rated voltage", "1.7 T"],
+        ["No-load losses", fmt(e.noLoadKW, 1) + " kW"],
+        ["Core mass (model)", fmt(R.coreKg / 1e3, 1) + " t"]
+      ]
     },
     {
       id: "lv-winding",
@@ -889,15 +1627,25 @@ function partsOf(p) {
       size: [0.38 * s, wH, 0.38 * s],
       explode: limbs.map(() => [0, 0, 0]),
       build: (ctx) => {
-        if (!split) return winding(ctx, 0.13 * s, 0.19 * s, wH);
+        const name = R.Ilv > 1500 ? "Copper foil winding" : "Copper conductor (disc coils)";
+        if (!split) return winding(ctx, 0.13 * s, 0.19 * s, wH, "winding", { name });
         const h = wH * 0.47;
-        winding(ctx, 0.13 * s, 0.19 * s, h);
-        ctx.within(ctx.group(0, wH - h, 0), () => winding(ctx, 0.13 * s, 0.19 * s, h));
+        winding(ctx, 0.13 * s, 0.19 * s, h, "winding", { name: name + " (lower half: PCS 1)" });
+        ctx.within(ctx.group(0, wH - h, 0), () => winding(ctx, 0.13 * s, 0.19 * s, h, "winding", { name: "Upper half (PCS 2)" }));
       },
       live: (st, q, inst, station, i) => [
         [PHASES[i] + " current" + (split ? " (each half)" : ""), fmt(lvAmps(st, q) / (split ? 2 : 1), 0) + " A"],
         ["Voltage (line to line)", fmtVoltage(q.lvVoltage)],
-        ["Copper losses, this phase", fmt(e.loadLossKW * k(st) * k(st) / 6, 1) + " kW"]
+        ["Current density (model)", fmt(3 * k(st), 2) + " A/mm\xB2"],
+        ["Copper losses, this phase", fmt(e.loadLossKW * k(st) * k(st) / 6, 1) + " kW"],
+        ["Winding temperature (model)", fmt(wTemp(st, 18), 0) + " \xB0C"]
+      ],
+      specs: () => [
+        ["Voltage", fmtVoltage(p.lvVoltage) + (R.lvStar ? " (star, " + fmt(p.lvVoltage / SQRT3, 0) + " V per phase)" : " (delta)")],
+        ["Rated current", fmt(R.Ilv / (split ? 2 : 1), 0) + " A" + (split ? " per half" : "")],
+        ["Turns per phase (model)", String(R.nLV) + " at " + fmt(R.voltsPerTurn, 0) + " V per turn"],
+        ["Conductor", R.Ilv > 1500 ? "copper foil, paper insulated" : "paper-insulated copper strip"],
+        ["Insulation level", "Um " + fmt(R.umLV / 1e3, 1) + " kV" + (R.bilLV ? ", BIL " + R.bilLV + " kV" : "")]
       ]
     },
     {
@@ -911,11 +1659,21 @@ function partsOf(p) {
       labels: PHASES,
       size: [0.58 * s, wH, 0.58 * s],
       explode: limbs.map(() => [0, wH + yoke + 0.15 * s, 0]),
-      build: (ctx) => winding(ctx, 0.215 * s, 0.285 * s, wH),
+      build: (ctx) => winding(ctx, 0.215 * s, 0.285 * s, wH, "winding", { taps: oltc ? 5 : 3 }),
       live: (st, q, inst, station, i) => [
         [PHASES[i] + " current", fmt(hvAmps(st, q), 1) + " A"],
         ["Voltage (line to line)", fmtVoltage(q.hvVoltage)],
-        ["Hot-spot temperature (model)", fmt(oilTop(st) + 23 * Math.pow(k(st), 1.6), 0) + " \xB0C"]
+        ["Voltage ratio", fmt(q.hvVoltage / q.lvVoltage, 2) + " : 1 (tap " + (oltc ? "9" : "3") + ")"],
+        ["Copper losses, this phase", fmt(e.loadLossKW * k(st) * k(st) / 6, 1) + " kW"],
+        ["Hot-spot temperature (model)", fmt(wTemp(st, 23), 0) + " \xB0C (limit 98 \xB0C for normal ageing)"]
+      ],
+      specs: () => [
+        ["Voltage", fmtVoltage(p.hvVoltage) + (R.hvStar ? " (star)" : " (delta)")],
+        ["Rated current", fmt(R.Ihv, 1) + " A"],
+        ["Turns per phase (model)", String(R.nHV)],
+        ["Taps", oltc ? "\xB18 \xD7 1.25 % (17 positions)" : "\xB12 \xD7 2.5 % (5 positions)"],
+        ["Insulation level", "Um " + fmt(R.umHV / 1e3, 1) + " kV, BIL " + R.bilHV + " kV"],
+        ["Load losses (all three phases)", fmt(e.loadLossKW, 1) + " kW at rated current"]
       ]
     },
     {
@@ -927,8 +1685,22 @@ function partsOf(p) {
       rot: 90,
       size: [0.3 * s, H * 0.75, 0.3 * s],
       explode: [0.9 * s, 0, -0.3 * s],
-      build: (ctx) => tapChanger(ctx, 0.3 * s, H * 0.75, 0.3 * s),
-      live: () => [["Type", oltc ? "On-load (OLTC), 17 positions" : "Off-circuit, 5 positions"], ["Position", oltc ? "9 of 17 (nominal ratio)" : "3 of 5 (nominal ratio)"], ["Range", oltc ? "\xB18 \xD7 1.25 %" : "\xB12 \xD7 2.5 %"]]
+      build: (ctx) => tapChanger(ctx, 0.3 * s, H * 0.75, 0.3 * s, { position: oltc ? "9" : "3", oltc }),
+      live: (st) => [
+        ["Type", oltc ? "On-load (OLTC), 17 positions" : "Off-circuit, 5 positions"],
+        ["Position", oltc ? "9 of 17 (nominal ratio)" : "3 of 5 (nominal ratio)"],
+        ["Range", oltc ? "\xB18 \xD7 1.25 %" : "\xB12 \xD7 2.5 %"],
+        ["One step changes the HV voltage by", fmt(p.hvVoltage * tapStep / 1e3, 2) + " kV"],
+        ["Control", oltc ? on(st) ? "automatic voltage regulator, remote" : "blocked (de-energised)" : "manual, only when switched off"],
+        ...oltc ? [["Operations counted (model)", "1 284"]] : []
+      ],
+      specs: () => [
+        ["Type", oltc ? "on-load tap changer, vacuum diverter switch" : "off-circuit tap changer (de-energised)"],
+        ["Positions", oltc ? "17 (\xB18 \xD7 1.25 %)" : "5 (\xB12 \xD7 2.5 %)"],
+        ["Rated through current", fmt(R.Ihv, 1) + " A"],
+        ["Step voltage", fmt(p.hvVoltage * tapStep, 0) + " V"],
+        ["Drive", oltc ? "motor drive, hand crank for emergencies" : "hand wheel with padlock"]
+      ]
     },
     {
       id: "hv-bushing",
@@ -941,8 +1713,20 @@ function partsOf(p) {
       labels: PHASES,
       size: [0.24 * rk, hvH, 0.24 * rk],
       explode: limbs.map(() => [0, 1.6 * s, 0]),
-      build: (ctx) => ctx.bushing(hvH, 0.06 * rk, 0.12 * rk, Math.max(4, Math.round(hvH * 9)), "porcelainBrown", 0, 0, 0),
-      live: (st, q) => [["Voltage to earth", fmtVoltage(q.hvVoltage / SQRT3)], ["Current", fmt(hvAmps(st, q), 1) + " A"]]
+      build: (ctx) => transformerBushing(ctx, hvH, 0.06 * rk, 0.12 * rk, Math.max(4, Math.round(hvH * 9)), "porcelainBrown", { oil: condenser }),
+      live: (st, q) => [
+        ["Voltage to earth", fmtVoltage(q.hvVoltage / SQRT3)],
+        ["Current", fmt(hvAmps(st, q), 1) + " A"],
+        ["Loading", fmt(hvAmps(st, q) / stdAmps(R.Ihv * 1.2) * 100, 0) + " %"],
+        ...condenser ? [["Oil level", "normal"], ["Capacitance C1 (model)", "420 pF (no change)"]] : []
+      ],
+      specs: () => [
+        ["Type", condenser ? "oil-impregnated paper (condenser) bushing" : "solid porcelain bushing"],
+        ["Rated voltage", "Um " + fmt(R.umHV / 1e3, 1) + " kV"],
+        ["Rated current", stdAmps(R.Ihv * 1.2) + " A"],
+        ["Lightning impulse (BIL)", R.bilHV + " kV"],
+        ["Creepage distance", fmt(25 * R.umHV / 1e3, 0) + " mm (25 mm per kV)"]
+      ]
     },
     {
       id: "lv-bushing",
@@ -954,8 +1738,18 @@ function partsOf(p) {
       labels: lvLabels,
       size: [0.2 * rk, lvH, 0.2 * rk],
       explode: lvZ.map(() => [0, 1.6 * s, 0]),
-      build: (ctx) => ctx.bushing(lvH, 0.06 * rk, 0.1 * rk, 2, "porcelainWhite", 0, 0, 0),
-      live: (st, q) => [["Current", fmt(lvAmps(st, q) / (split ? 2 : 1), 0) + " A"], ["Voltage to earth", fmtVoltage(q.lvVoltage / SQRT3)]]
+      build: (ctx) => transformerBushing(ctx, lvH, 0.06 * rk, 0.1 * rk, 2, "porcelainWhite"),
+      live: (st, q) => [
+        ["Current", fmt(lvAmps(st, q) / (split ? 2 : 1), 0) + " A"],
+        ["Voltage to earth", fmtVoltage(q.lvVoltage / SQRT3)],
+        ["Terminal temperature (model)", fmt(35 + 35 * k(st) * k(st), 0) + " \xB0C"]
+      ],
+      specs: () => [
+        ["Type", "porcelain bushing with copper stem"],
+        ["Rated voltage", "Um " + fmt(R.umLV / 1e3, 1) + " kV"],
+        ["Rated current", stdAmps(R.Ilv / (split ? 2 : 1) * 1.2) + " A"],
+        ["Connection", "cable lugs or flexible busbar from the PCS"]
+      ]
     },
     {
       id: "radiators",
@@ -968,10 +1762,22 @@ function partsOf(p) {
       size: [0.4 * s, H, D * 0.88],
       explode: [[-0.9 * s, 0, 0], [0.9 * s, 0, 0]],
       build: (ctx) => {
-        radiatorBank(ctx, 0.4 * s, H, D * 0.88, Math.round(24 * s));
+        radiatorBank(ctx, 0.4 * s, H, D * 0.88, nFin);
         if (fans) for (const z of [-D * 0.25, D * 0.25]) ctx.within(ctx.group(0, 0.02, z, Math.PI / 2), () => fanUnit(ctx, 0.5 * s, 0.14 * s, 0.4 * s, 1));
       },
-      live: (st) => [["Heat removed", fmt(st.loss || 0, 1) + " kW"], ["Top-oil temperature (model)", fmt(oilTop(st), 0) + " \xB0C"], ...fans ? [["Fans", k(st) > 0.7 ? "running" : "stopped (start above 70 % load)"]] : []]
+      live: (st) => [
+        ["Heat removed", fmt(st.loss || 0, 1) + " kW"],
+        ["Top-oil temperature (model)", fmt(oilTop(st), 0) + " \xB0C"],
+        ["Bottom-oil temperature (model)", fmt(oilTop(st) - 4 - 12 * k(st), 0) + " \xB0C"],
+        ["Oil flow", fans && p.cooling === "OFAF" ? "pumped" : "natural (warm oil rises)"],
+        ...fans ? [["Fans", k(st) > 0.7 ? "running" : "stopped (start above 70 % load)"]] : []
+      ],
+      specs: () => [
+        ["Cooling", p.cooling + (fans ? " (fans give about 30 % more rating)" : " (oil natural, air natural)")],
+        ["Panels", `2 banks \xD7 ${nFin} fins`],
+        ["Heat at rated load", fmt(e.noLoadKW + e.loadLossKW, 1) + " kW"],
+        ["Top-oil rise limit", "60 K above the air"]
+      ]
     },
     {
       id: "conservator",
@@ -983,7 +1789,18 @@ function partsOf(p) {
       size: [1.2 * s, 0.95 * s, 0.4 * s],
       explode: [0, 1.2 * s, 0.9 * s],
       build: (ctx) => conservator(ctx, 0.2 * s, 1.2 * s, 0.75 * s),
-      live: (st) => [["Oil level (model)", fmt(45 + 30 * Math.min(1, (oilTop(st) - 25) / 60), 0) + " %"], ["Buchholz relay", "no gas (normal)"]]
+      live: (st) => [
+        ["Oil level (model)", fmt(45 + 30 * Math.min(1, (oilTop(st) - 25) / 60), 0) + " %"],
+        ["Buchholz relay", "no gas (normal)"],
+        ["Breather silica gel", "orange (dry)"],
+        ["Oil expansion now (model)", fmt(R.oilT * 1e3 * 8e-4 * (oilTop(st) - 20), 0) + " litres"]
+      ],
+      specs: () => [
+        ["Oil in the transformer (model)", fmt(R.oilT, 1) + " t mineral oil"],
+        ["Conservator volume (model)", fmt(R.oilT * 100, 0) + " litres (about 10 %)"],
+        ["Buchholz relay", "two floats: alarm (slow gas), trip (oil surge)"],
+        ["Breather", "silica gel, orange when dry, green when wet"]
+      ]
     },
     ...neutralOf(p) ? [{
       id: "neutral-device",
@@ -995,7 +1812,13 @@ function partsOf(p) {
       explode: [0.8, 0, -0.8],
       view: [0.8, 0.5, -1],
       build: (ctx) => neutralDevice(ctx),
-      live: (st) => [["Neutral disconnector", "closed (neutral earthed)"], ["Neutral current", on(st) ? "\u2248 0 A (balanced load)" : "0 A"], ["Rod gap", "not sparked"], ["Arrester counter", "0"]]
+      live: (st) => [["Neutral disconnector", "closed (neutral earthed)"], ["Neutral current", on(st) ? "\u2248 0 A (balanced load)" : "0 A"], ["Rod gap", "not sparked"], ["Arrester counter", "0"]],
+      specs: () => [
+        ["Neutral insulation", p.hvVoltage > 2e5 ? "graded, Um 126 kV" : "graded, Um 72.5 kV"],
+        ["Neutral arrester", "Ur " + (p.hvVoltage > 2e5 ? 144 : 72) + " kV"],
+        ["Rod gap", fmt(p.hvVoltage > 2e5 ? 285 : 120, 0) + " mm"],
+        ["Disconnector", "630 A, motor or manual drive"]
+      ]
     }] : []
   ];
 }
@@ -1113,6 +1936,11 @@ function partsOf2(p) {
   const closed2 = (inst, station, x) => station && inst ? station.sim.isBreakerClosed(inst.id, x.id) : true;
   const amps2 = (s, x) => Math.abs(s.ports?.[x.id]?.I || 0);
   const busAmps = (s) => Math.hypot(s.P || 0, s.Q || 0) * 1e6 / (SQRT3 * p.voltage);
+  const um = umOf(p.voltage);
+  const kv2 = fmt(um / 1e3, 1);
+  const bil = bilOf(um);
+  const bars = p.busbarCurrent <= 1250 ? "1 \xD7 10 \xD7 100 mm" : p.busbarCurrent <= 2500 ? "2 \xD7 10 \xD7 100 mm" : "3 \xD7 10 \xD7 120 mm";
+  const ef = (station) => station?.sim.earthFault || null;
   const out = [
     {
       id: "busbar",
@@ -1124,7 +1952,23 @@ function partsOf2(p) {
       size: [0.6, 0.4, p.length - 0.1],
       explode: [0.9, 0.9, 0],
       build: (ctx) => busbar3(ctx, 0.6, 0.4, p.length - 0.1),
-      live: (s) => [["Voltage", fmtVoltage(p.voltage)], ["Busbar current", fmt(busAmps(s), 1) + " A of " + p.busbarCurrent + " A"], ["Power to grid", fmt(s.P || 0, 3) + " MW"]]
+      live: (s) => {
+        const I = busAmps(s);
+        return [
+          ["Voltage", s.energized === false ? "0 kV" : fmtVoltage(p.voltage)],
+          ["Busbar current", fmt(I, 1) + " A of " + p.busbarCurrent + " A"],
+          ["Loading", fmt(I / p.busbarCurrent * 100, 0) + " %"],
+          ["Power to grid", fmt(s.P || 0, 3) + " MW"],
+          ["Busbar temperature (model)", fmt(30 + 35 * Math.pow(I / p.busbarCurrent, 2), 0) + " \xB0C (limit 105 \xB0C)"]
+        ];
+      },
+      specs: () => [
+        ["Rated voltage", "Um " + kv2 + " kV, BIL " + bil + " kV"],
+        ["Rated current", p.busbarCurrent + " A"],
+        ["Copper per phase", bars],
+        ["Short-time withstand", "31.5 kA for 4 s, peak 80 kA"],
+        ["Phase colours", "yellow, green, red (A, B, C)"]
+      ]
     },
     {
       id: "vcb",
@@ -1138,11 +1982,30 @@ function partsOf2(p) {
       breaker: power.map((x) => x.id),
       size: [w * 0.62, 1, 0.8],
       explode: power.map(() => [-1.6, 0, 0]),
-      build: (ctx) => vcbTruck(ctx, w * 0.62, 1, 0.8),
+      build: (ctx) => vcbTruck(ctx, w * 0.62, 1, 0.8, { plate: [`VCB ${kv2} kV`, "31.5 kA"] }),
       live: (s, q, inst, station, i) => {
         const x = power[i];
         const c = closed2(inst, station, x);
-        return [["State", c ? "closed" : "OPEN"], ["Current", fmt(c ? amps2(s, x) : 0, 1) + " A"], ["Rated current", rated(x) + " A"], ["Breaking capacity", "31.5 kA"]];
+        const I = c ? amps2(s, x) : 0;
+        return [
+          ["State", c ? "closed" : "OPEN"],
+          ["Current", fmt(I, 1) + " A"],
+          ["Loading", fmt(I / rated(x) * 100, 0) + " % of " + rated(x) + " A"],
+          ["Breaking capacity", "31.5 kA"],
+          ["Closing spring", "charged"],
+          ["Operations counted (model)", String(120 + i * 37 + (c ? 0 : 1))]
+        ];
+      },
+      specs: (q, i) => {
+        const x = power[i] || power[0];
+        return [
+          ["Rated voltage", "Um " + kv2 + " kV"],
+          ["Rated current", rated(x) + " A"],
+          ["Breaking current", "31.5 kA (short circuit)"],
+          ["Operating sequence", "O \u2013 0.3 s \u2013 CO \u2013 180 s \u2013 CO"],
+          ["Opening time", "\u2248 40 ms; arc out at the next current zero"],
+          ["Mechanical life", "30 000 operations"]
+        ];
       }
     },
     {
@@ -1160,7 +2023,17 @@ function partsOf2(p) {
         const x = power[i];
         const r = ctRatio(x);
         const I = closed2(inst, station, x) ? amps2(s, x) : 0;
-        return [["Ratio", r + " / 1 A"], ["Primary current", fmt(I, 1) + " A"], ["Secondary current", fmt(I / r, 3) + " A"]];
+        return [["Ratio", r + " / 1 A"], ["Primary current", fmt(I, 1) + " A"], ["Secondary current", fmt(I / r, 3) + " A"], ["Loading", fmt(I / r * 100, 0) + " % of the rated primary"]];
+      },
+      specs: (q, i) => {
+        const x = power[i] || power[0];
+        return [
+          ["Ratio", ctRatio(x) + " / 1 A"],
+          ["Protection core", "5P20, 15 VA (accurate up to 20 \xD7 rated current)"],
+          ["Metering core", "0.5S, 10 VA"],
+          ["Thermal rating", "31.5 kA for 4 s"],
+          ["Type", "cast-resin ring type"]
+        ];
       }
     },
     {
@@ -1176,13 +2049,24 @@ function partsOf2(p) {
       build: (ctx) => relayUnit(ctx, Math.min(0.32, w * 0.32), 0.26, 0.18),
       live: (s, q, inst, station, i) => {
         const x = p.panels[i];
-        if (x.kind === "pt") return [["Function", "Bus voltage, under / over voltage (27/59)"], ["Bus voltage", s.energized === false ? "0 kV" : fmtVoltage(p.voltage)]];
+        if (x.kind === "pt") return [["Function", "Bus voltage, under / over voltage (27/59)"], ["Bus voltage", s.energized === false ? "0 kV" : fmtVoltage(p.voltage)], ["Zero-sequence voltage (59N)", ef(station) && !ef(station).tripped ? "PICK-UP: earth fault on the bus" : "\u2248 0 V"]];
         const c = closed2(inst, station, x);
-        const ef = station?.sim.earthFault;
-        const mine = ef && inst && ef.id === inst.id && ef.port === x.id;
-        const status = mine ? ef.tripped ? "TRIPPED by earth fault (51N)" : `EARTH FAULT: I0 = ${fmt(ef.current, 0)} A, trip in ${fmt(Math.max(0, ef.tripAfter - ef.t), 1)} s` : c ? "healthy, breaker closed" : "breaker OPEN";
+        const e = ef(station);
+        const mine = e && inst && e.id === inst.id && e.port === x.id;
+        const status = mine ? e.tripped ? "TRIPPED by earth fault (51N)" : `EARTH FAULT: I0 = ${fmt(e.current, 0)} A, trip in ${fmt(Math.max(0, e.tripAfter - e.t), 1)} s` : c ? "healthy, breaker closed" : "breaker OPEN";
         const fn = x.id === "gnd" ? "50/51, neutral overcurrent (51N, backup)" : x.kind === "line" ? "50/51, 50N/51N, 87L (line)" : "50/51, 50N/51N";
-        return [["Functions", fn], ["Overcurrent pick-up", fmt(rated(x) * 1.2, 0) + " A"], ["Earth-fault pick-up (51N)", "40 A"], ["Status", status]];
+        const I = c ? amps2(s, x) : 0;
+        return [["Functions", fn], ["Measured current", fmt(I, 1) + " A"], ["Overcurrent pick-up", fmt(rated(x) * 1.2, 0) + " A"], ["Earth-fault pick-up (51N)", "40 A"], ["Status", status]];
+      },
+      specs: (q, i) => {
+        const x = p.panels[i] || p.panels[0];
+        return [
+          ["Functions", x.kind === "pt" ? "27 / 59 / 59N (voltage)" : x.kind === "line" ? "50/51, 50N/51N, 87L line differential" : "50/51, 50N/51N, 46 (unbalance)"],
+          ["Inputs", "4 \xD7 CT (1 A), 4 \xD7 VT (100 V), 16 binary inputs"],
+          ["Trip output", "trip coil of the breaker, < 10 ms relay time"],
+          ["Communication", "IEC 61850 (GOOSE between panels)"],
+          ["Auxiliary supply", "220 V DC from the station battery"]
+        ];
       }
     }
   ];
@@ -1197,8 +2081,24 @@ function partsOf2(p) {
       labels: ["VTs PT"],
       size: [w * 0.6, 0.65, 0.3],
       explode: [-1.4, 0, 0],
-      build: (ctx) => vtSet(ctx, w * 0.6, 0.65, 0.3),
-      live: (s) => [["Ratio", fmt(p.voltage / 1e3, 0) + "/\u221A3 / 0.1/\u221A3 kV"], ["Bus voltage", s.energized === false ? "0 kV" : fmtVoltage(p.voltage)], ["Secondary", s.energized === false ? "0 V" : "100 V"]]
+      build: (ctx) => vtSet(ctx, w * 0.6, 0.65, 0.3, { plate: [`${fmt(p.voltage / 1e3, 0)}/\u221A3 / 0.1/\u221A3 kV`] }),
+      live: (s, q, inst, station) => {
+        const e = ef(station);
+        const efOn = e && !e.tripped;
+        return [
+          ["Ratio", fmt(p.voltage / 1e3, 0) + "/\u221A3 / 0.1/\u221A3 kV"],
+          ["Bus voltage", s.energized === false ? "0 kV" : fmtVoltage(p.voltage)],
+          ["Secondary", s.energized === false ? "0 V" : "100 V"],
+          ["Open-delta voltage (3U0)", efOn ? "\u2248 100 V: EARTH FAULT" : "\u2248 0 V (healthy)"]
+        ];
+      },
+      specs: () => [
+        ["Ratio", fmt(p.voltage / 1e3, 0) + "/\u221A3 / 0.1/\u221A3 / 0.1/3 kV"],
+        ["Accuracy", "0.5 (metering), 3P (protection)"],
+        ["Burden", "30 VA per winding"],
+        ["HV fuses", "0.5 A, current-limiting"],
+        ["Open-delta winding", "detects earth faults (3U0)"]
+      ]
     });
   }
   return out;
@@ -1259,7 +2159,14 @@ function partsOf3(p) {
   const wH = coreH - 2 * yoke - 0.06 * s;
   const hvH = 0.35 + p.hvVoltage / 1e3 * 0.015;
   const rk = Math.max(0.6, Math.min(1, s)) * Math.max(1, s * 0.7);
-  const iLV = (st) => st.energized === false ? 0 : Math.hypot(p.loadKW, p.loadKW * Math.tan(Math.acos(p.pf))) * 1e3 / (Math.sqrt(3) * p.lvVoltage);
+  const kva = Math.hypot(p.loadKW, p.loadKW * Math.tan(Math.acos(p.pf)));
+  const iLV = (st) => st.energized === false ? 0 : kva * 1e3 / (Math.sqrt(3) * p.lvVoltage);
+  const IlvR = p.ratedKVA * 1e3 / (Math.sqrt(3) * p.lvVoltage);
+  const IhvR = p.ratedKVA * 1e3 / (Math.sqrt(3) * p.hvVoltage);
+  const load = kva / p.ratedKVA;
+  const p0 = p.ratedKVA * 16e-4;
+  const pk = p.ratedKVA * 0.011;
+  const um = umOf(p.hvVoltage);
   return [
     {
       id: "core-windings",
@@ -1273,12 +2180,29 @@ function partsOf3(p) {
       explode: [0, 0, 0],
       build: (ctx) => {
         core3(ctx, limbW, coreH, pitch);
-        for (const z of [-pitch, 0, pitch]) ctx.within(ctx.group(0, yoke + 0.03 * s, z), () => {
-          winding(ctx, 0.11 * s, 0.155 * s, wH);
-          winding(ctx, 0.175 * s, 0.215 * s, wH, "epoxy");
-        });
+        let first = true;
+        for (const z of [-pitch, 0, pitch]) {
+          ctx.within(ctx.group(0, yoke + 0.03 * s, z), () => {
+            winding(ctx, 0.11 * s, 0.155 * s, wH, "winding", { name: "LV winding (inner, copper)", leads: first });
+            winding(ctx, 0.175 * s, 0.215 * s, wH, "epoxy", { name: "HV winding (outer, cast resin)", leads: false });
+          });
+          first = false;
+        }
       },
-      live: (st) => [["LV current", fmt(iLV(st), 0) + " A"], ["HV current", fmt(iLV(st) * p.lvVoltage / p.hvVoltage, 2) + " A"], ["Loading", fmt(Math.hypot(p.loadKW, p.loadKW * Math.tan(Math.acos(p.pf))) / p.ratedKVA * 100, 0) + " %"]]
+      live: (st) => [
+        ["LV current", fmt(iLV(st), 0) + " A"],
+        ["HV current", fmt(iLV(st) * p.lvVoltage / p.hvVoltage, 2) + " A"],
+        ["Loading", fmt(load * 100, 0) + " %"],
+        ["Losses (model)", fmt(st.energized === false ? 0 : p0 + pk * load * load, 2) + " kW"],
+        ["Winding temperature (model)", fmt(st.energized === false ? 20 : 40 + 60 * load * load, 0) + " \xB0C"]
+      ],
+      specs: () => [
+        ["Rating", fmt(p.ratedKVA, 0) + " kVA"],
+        ["Voltage ratio", fmtVoltage(p.hvVoltage) + " / " + fmtVoltage(p.lvVoltage)],
+        ["Vector group", "Dyn11 (neutral for 230 V single-phase loads)"],
+        ["Impedance", p.ratedKVA > 630 ? "6 %" : "4 %"],
+        ["Losses (model)", "no-load " + fmt(p0, 2) + " kW, load " + fmt(pk, 1) + " kW"]
+      ]
     },
     {
       id: "hv-bushing",
@@ -1289,8 +2213,13 @@ function partsOf3(p) {
       labels: ["Phase A", "Phase B", "Phase C"],
       size: [0.24 * rk, hvH, 0.24 * rk],
       explode: [0, 0.6 * s, 0],
-      build: (ctx) => ctx.bushing(hvH, 0.06 * rk, 0.12 * rk, Math.max(4, Math.round(hvH * 9)), "porcelainBrown", 0, 0, 0),
-      live: () => [["Voltage", fmtVoltage(p.hvVoltage)]]
+      build: (ctx) => transformerBushing(ctx, hvH, 0.06 * rk, 0.12 * rk, Math.max(4, Math.round(hvH * 9)), "porcelainBrown"),
+      live: (st) => [["Voltage", st.energized === false ? "0 kV" : fmtVoltage(p.hvVoltage)], ["Current", fmt(iLV(st) * p.lvVoltage / p.hvVoltage, 2) + " A"]],
+      specs: () => [
+        ["Rated voltage", "Um " + fmt(um / 1e3, 1) + " kV, BIL " + bilOf(um) + " kV"],
+        ["Rated current", stdAmps(IhvR * 2) + " A"],
+        ["HV fuse in the switchgear", stdAmps(IhvR * 2) + " A"]
+      ]
     },
     {
       id: "lv-box",
@@ -1303,10 +2232,41 @@ function partsOf3(p) {
       size: [0.6 * s, 0.5 * s, 0.18],
       explode: [-0.7, 0, 0],
       build: (ctx) => {
-        ctx.rbox(0.6 * s, 0.5 * s, 0.18, "dark", 0, 0.25 * s, 0, { r: 0.015 });
-        for (const x of [-0.18 * s, 0, 0.18 * s]) ctx.cyl(0.03, 0.03, 0.3 * s, "black", x, -0.15 * s, 0, { seg: 10 });
+        const bw = 0.6 * s;
+        const bh = 0.5 * s;
+        ctx.rbox(bw, bh, 0.18, "dark", 0, bh / 2, 0, { r: 0.015 });
+        const xs = [-0.18 * s, 0, 0.18 * s];
+        for (const x of xs) ctx.cyl(0.03, 0.03, 0.3 * s, "black", x, -0.15 * s, 0, { seg: 10 });
+        if (!ctx.low) {
+          ctx.box(bw * 0.9, bh * 0.85, 0.01, "darkSteel", 0, bh / 2, -0.07);
+          xs.forEach((x, i) => {
+            ctx.cyl(0.02, 0.02, bh * 0.4, "porcelainWhite", x, bh * 0.7, 0, { seg: 10 });
+            ctx.box(0.05, 0.06, 0.02, "copper", x, bh * 0.45, 0.03);
+            ctx.box(0.03, 0.02, 0.022, ["phaseA", "phaseB", "phaseC"][i], x, bh * 0.3, 0.03);
+          });
+          ctx.box(bw * 0.7, 0.025, 0.02, "terminalBlue", 0, bh * 0.15, 0.04);
+          ctx.row(4, 0.05, 0.03, 0.05, "black", -0.18 * s - 0.03, 0.015, 0, [0.12 * s, 0, 0]);
+          ctx.box(0.03, bh * 0.5, 4e-3, "earthGreen", bw / 2 - 0.04, bh * 0.4, 0.085);
+        }
+        ctx.mark("LV bushings (copper stems)", xs[0], bh * 0.75, 0.03);
+        ctx.mark("Cable lugs", xs[1], bh * 0.45, 0.05);
+        ctx.mark("Phase marking (L1, L2, L3)", xs[2], bh * 0.3, 0.05);
+        ctx.mark("Neutral bar (N)", 0, bh * 0.15, 0.06);
+        ctx.mark("Cable glands", xs[0], 0.02, 0.05);
+        ctx.mark("LV cables to the auxiliary board", xs[1], -0.25 * s, 0.03);
       },
-      live: (st) => [["Auxiliary load", fmt(st.energized === false ? 0 : p.loadKW, 0) + " kW"], ["LV current", fmt(iLV(st), 0) + " A"], ["Voltage", fmtVoltage(p.lvVoltage)]]
+      live: (st) => [
+        ["Auxiliary load", fmt(st.energized === false ? 0 : p.loadKW, 0) + " kW"],
+        ["LV current", fmt(iLV(st), 0) + " A"],
+        ["Voltage", st.energized === false ? "0 V" : fmtVoltage(p.lvVoltage)],
+        ["Power factor", fmt(p.pf, 2)]
+      ],
+      specs: () => [
+        ["Rated current", stdAmps(IlvR) + " A"],
+        ["System", "TN-S: L1, L2, L3, N and PE"],
+        ["Cables (model)", "4 \xD7 " + (IlvR > 600 ? "2 \xD7 240" : IlvR > 300 ? "240" : "120") + " mm\xB2 copper per phase group"],
+        ["Feeds", "battery cooling, PCS fans, BMS / EMS, lighting"]
+      ]
     }
   ];
 }
@@ -1451,12 +2411,26 @@ function partsOf4(p) {
       rot: -90,
       size: [W, 1.05, 0.6],
       explode: [-1, 0.4, 0],
-      build: (ctx) => electronicsCabinet(ctx, W, 1.05, 0.6, { rows: 3, screen: true }),
+      build: (ctx) => electronicsCabinet(ctx, W, 1.05, 0.6, { rows: 3, screen: true, screenName: "Operator screen", names: ["Redundant power supplies", "EMS controller (main)", "EMS controller (hot standby)"] }),
       live: (s, q, inst, station) => {
         if (!station) return [];
         const sim = station.sim;
-        return [["Strategy", getStrategy(sim.control.strategy).name], ["Target at grid connection", fmt(sim.Ptarget, 2) + " MW"], ["Measured at grid connection", fmt(sim.summary.P, 2) + " MW"], ["Control cycle (model)", "200 ms"]];
-      }
+        return [
+          ["Strategy", getStrategy(sim.control.strategy).name],
+          ["Target at grid connection", fmt(sim.Ptarget, 2) + " MW"],
+          ["Measured at grid connection", fmt(sim.summary.P, 2) + " MW"],
+          ["Error", fmt(sim.Ptarget - sim.summary.P, 3) + " MW"],
+          ["Average SOC", fmt(sim.summary.soc * 100, 1) + " %"],
+          ["PCS units controlled", String(sim.converters.length)],
+          ["Control cycle (model)", "200 ms"]
+        ];
+      },
+      specs: () => [
+        ["Hardware", "industrial controller, 1 + 1 redundant"],
+        ["Control cycle", "200 ms (fast frequency response: 20 ms)"],
+        ["Strategies", "peak shaving, time shift, frequency support, schedule, AGC"],
+        ["Interfaces", "IEC 61850 / Modbus TCP to PCS and BMS, IEC 104 to dispatch"]
+      ]
     },
     {
       id: "ups",
@@ -1468,7 +2442,18 @@ function partsOf4(p) {
       size: [W, 0.7, 0.6],
       explode: [-1, -0.1, 0],
       build: (ctx) => upsCabinet(ctx, W, 0.7, 0.6),
-      live: (s) => [["Input", s.energized === false ? "no supply, on battery" : "auxiliary supply OK"], ["Backup time (model)", "2 h"]]
+      live: (s) => [
+        ["Input", s.energized === false ? "no supply, on battery" : "auxiliary supply OK"],
+        ["Load (model)", "3.2 kW"],
+        ["Battery charge", s.energized === false ? "discharging" : "100 %"],
+        ["Backup time (model)", "2 h"]
+      ],
+      specs: () => [
+        ["Rating", "10 kVA / 9 kW"],
+        ["Topology", "online double conversion (no break on a supply failure)"],
+        ["Battery", "32 \xD7 12 V, 100 Ah VRLA blocks"],
+        ["Backup time", "about 2 h at 3 kW"]
+      ]
     }
   ];
   if (n >= 2) {
@@ -1481,12 +2466,18 @@ function partsOf4(p) {
       rot: -90,
       size: [W, 1.8, 0.6],
       explode: [-1, 0, 0.3],
-      build: (ctx) => electronicsCabinet(ctx, W, 1.8, 0.6, { rows: 7 }),
+      build: (ctx) => electronicsCabinet(ctx, W, 1.8, 0.6, { rows: 7, names: ["Power distribution", "Storage array (history)", "SCADA server A", "SCADA server B (standby)", "Front-end processor", "KVM switch", "Patch panel"] }),
       live: (s, q, inst, station) => {
         if (!station) return [];
         const sum = station.sim.summary;
-        return [["Equipment monitored", String(station.model.equipment.size)], ["Average SOC", fmt(sum.soc * 100, 1) + " %"], ["Active alarms", "0"]];
-      }
+        return [["Equipment monitored", String(station.model.equipment.size)], ["Data points (model)", String(station.model.equipment.size * 40)], ["Average SOC", fmt(sum.soc * 100, 1) + " %"], ["Active alarms", station.sim.earthFault ? "1 (earth fault)" : "0"]];
+      },
+      specs: () => [
+        ["Servers", "2, hot standby"],
+        ["History", "1 s values kept for 2 years"],
+        ["Operator stations", "2 HMI screens in the control room"],
+        ["Time stamps", "from the GPS clock, 1 ms resolution"]
+      ]
     });
   }
   if (n >= 3) {
@@ -1502,8 +2493,13 @@ function partsOf4(p) {
       labels: extra.map((i) => "Cabinet " + (i + 1)),
       size: [W, 1.8, 0.6],
       explode: extra.map(() => [-1, 0, 0.6]),
-      build: (ctx) => electronicsCabinet(ctx, W, 1.8, 0.6, { rows: 6, moduleMat: "dark" }),
-      live: (s, q, inst, station) => [["Protocols", "IEC 61850, IEC 104, Modbus TCP"], ["Link to dispatch", station ? "connected" : "\u2014"]]
+      build: (ctx) => electronicsCabinet(ctx, W, 1.8, 0.6, { rows: 6, moduleMat: "dark", names: ["Power supply", "Remote terminal unit (RTU)", "Protocol gateway (IEC 104)", "Energy meters", "Dispatch data network router", "Encryption device"] }),
+      live: (s, q, inst, station) => [["Protocols", "IEC 61850, IEC 104, Modbus TCP"], ["Link to dispatch", station ? "connected" : "\u2014"], ["Messages per second (model)", station ? "420" : "0"]],
+      specs: () => [
+        ["Protocols", "IEC 61850, IEC 60870-5-104, Modbus TCP"],
+        ["Channels", "2 independent links to dispatch (main + backup)"],
+        ["Security", "encryption device, one-way zone separation"]
+      ]
     });
   }
   out.push({
@@ -1519,8 +2515,15 @@ function partsOf4(p) {
     live: (s, q, inst, station) => {
       if (!station) return [];
       const sim = station.sim;
-      return [["Devices on the network", String(sim.converters.length + (sim.storages ? sim.storages.length : 0))], ["Link state", "all links up"]];
-    }
+      const dev = sim.converters.length + (sim.storages ? sim.storages.length : 0);
+      return [["Devices on the network", String(dev)], ["Traffic (model)", fmt(dev * 0.35, 1) + " Mbit/s"], ["Ring", "closed, redundant"], ["Link state", "all links up"]];
+    },
+    specs: () => [
+      ["Ports", "24 \xD7 copper (RJ45), 4 \xD7 fibre (SFP)"],
+      ["Topology", "redundant ring (RSTP / PRP)"],
+      ["Standard", "IEC 61850-3 substation grade"],
+      ["Firewall", "separates the station from the dispatch network"]
+    ]
   });
   out.push({
     id: "gps",
@@ -1531,7 +2534,12 @@ function partsOf4(p) {
     size: [0.12, 0.4, 0.12],
     explode: [0, 1, 0],
     build: (ctx) => gpsAntenna(ctx, 0.3),
-    live: () => [["Time sync", "locked (model)"], ["Accuracy", "better than 1 \xB5s"]]
+    live: () => [["Time sync", "locked (model)"], ["Satellites in view (model)", "11"], ["Accuracy", "better than 1 \xB5s"]],
+    specs: () => [
+      ["Receiver", "GPS + BeiDou, dual system"],
+      ["Outputs", "IRIG-B, PTP (IEEE 1588), NTP"],
+      ["Holdover", "keeps time within 10 \xB5s for 1 h without satellites"]
+    ]
   });
   return out;
 }
@@ -1641,6 +2649,12 @@ function partsOf5(p) {
   const kv2 = p.voltage / 1e3;
   const ue = fmtVoltage(p.voltage / Math.sqrt(3));
   const amps2 = (s) => fmt(Math.abs(s.I || 0), 1) + " A";
+  const um = umOf(p.voltage);
+  const umk = fmt(um / 1e3, 1);
+  const bil = bilOf(um);
+  const creep = fmt(25 * um / 1e3, 0) + " mm (25 mm per kV, medium pollution)";
+  const Isc = p.scMVA * 1e6 / (Math.sqrt(3) * p.voltage);
+  const mark = (s, station) => station?.sim.energy || null;
   const meter = {
     id: "meter",
     name: "Revenue meter",
@@ -1648,7 +2662,19 @@ function partsOf5(p) {
     path: 3,
     description: "The billing meter of the station, fed by instrument transformers at the connection point. It counts the energy exported and imported, which is what the station is paid for, and sends values to the grid operator.",
     explode: [-1, 0.4, 0],
-    live: (s, q, inst, station) => [["Active power (+ export)", fmt(s.P || 0, 3) + " MW"], ["Reactive power", fmt(s.Q || 0, 3) + " Mvar"], ["Frequency", station ? fmt(station.sim.f, 3) + " Hz" : "\u2014"], ["Accuracy class", "0.2S"]]
+    live: (s, q, inst, station) => [
+      ["Active power (+ export)", fmt(s.P || 0, 3) + " MW"],
+      ["Reactive power", fmt(s.Q || 0, 3) + " Mvar"],
+      ["Exported / imported", mark(s, station) ? fmt(station.sim.energy.exportedMWh || 0, 3) + " / " + fmt(station.sim.energy.importedMWh || 0, 3) + " MWh" : "\u2014"],
+      ["Frequency", station ? fmt(station.sim.f, 3) + " Hz" : "\u2014"],
+      ["Accuracy class", "0.2S"]
+    ],
+    specs: () => [
+      ["Accuracy", "class 0.2S (active), 2 (reactive)"],
+      ["Inputs", "3 \xD7 CT \u2026/1 A, 3 \xD7 VT \u2026/100 V"],
+      ["Registers", "import and export, kWh and kvarh, 15-minute profile"],
+      ["Communication", "to the grid operator (IEC 104 / DL/T 645)"]
+    ]
   };
   if (p.st === "pole") {
     return [
@@ -1662,8 +2688,14 @@ function partsOf5(p) {
         labels: PH,
         size: [0.12, 0.32, 0.12],
         explode: zs.map((z) => [-0.8, 0, z * 0.3]),
-        build: (ctx) => ctx.bushing(0.32, 0.025, 0.06, 3, "polymer", 0, 0, 0),
-        live: (s) => [["Current", amps2(s)], ["Voltage to earth", ue]]
+        build: (ctx) => cableTermination(ctx, 0.32),
+        live: (s) => [["Current", amps2(s)], ["Voltage to earth", ue], ["Cable loading", fmt(Math.abs(s.I || 0) / 500 * 100, 0) + " % of 500 A"]],
+        specs: () => [
+          ["Rated voltage", "Um " + umk + " kV, BIL " + bil + " kV"],
+          ["Cable (model)", "1 \xD7 300 mm\xB2 XLPE, aluminium, per phase"],
+          ["Type", "outdoor, cold-shrink, silicone sheds"],
+          ["Creepage distance", creep]
+        ]
       },
       {
         id: "surge-arrester",
@@ -1678,7 +2710,13 @@ function partsOf5(p) {
           ctx.box(0.34, 0.05, 0.05, "steel", -0.17, 0.02, 0);
           surgeArrester(ctx, 0.7);
         },
-        live: () => [["Rated voltage (model)", fmt(kv2 * 1.38 / Math.sqrt(3) * 1.25, 1) + " kV"], ["Leakage current (model)", "0.3 mA"], ["Surges counted", "0"]]
+        live: () => [["Voltage across (phase to earth)", ue], ["Leakage current (model)", "0.3 mA"], ["Surges counted", "0"]],
+        specs: () => [
+          ["Rated voltage Ur (model)", fmt(kv2 * 1.38 / Math.sqrt(3) * 1.25, 1) + " kV"],
+          ["Continuous voltage Uc (model)", fmt(kv2 * 1.1 / Math.sqrt(3) * 1.05, 1) + " kV"],
+          ["Nominal discharge current", "10 kA (8/20 \xB5s)"],
+          ["Housing", "silicone polymer, with surge counter"]
+        ]
       },
       {
         id: "insulators",
@@ -1690,21 +2728,28 @@ function partsOf5(p) {
         labels: PH,
         size: [0.18, 0.55, 0.18],
         explode: zs.map((z) => [0, 0.8, z * 0.2]),
-        build: (ctx) => ctx.bushing(0.55, 0.03, 0.09, 6, "insulatorGrey", 0, 0, 0),
-        live: (s) => [["Voltage to earth", ue], ["Line current", amps2(s)]]
+        build: (ctx) => postInsulator(ctx, 0.55, 0.03, 0.09, 6),
+        live: (s) => [["Voltage to earth", ue], ["Line current", amps2(s)], ["Leakage current (model)", "< 0.1 mA (dry)"]],
+        specs: () => [
+          ["Type", "porcelain post insulator, 6 sheds"],
+          ["Rated voltage", "Um " + umk + " kV"],
+          ["Creepage distance", creep],
+          ["Bending strength", "12.5 kN"]
+        ]
       },
       {
         ...meter,
         at: [-0.32, 1.375, 0],
         rot: -90,
         size: [0.2, 0.45, 0.3],
-        build: (ctx) => relayUnit(ctx, 0.2, 0.45, 0.3)
+        build: (ctx) => relayUnit(ctx, 0.2, 0.45, 0.3, { display: "Energy display (kWh, kvarh)", leds: "Pulse LEDs" })
       }
     ];
   }
   const W = 2 * ph + 2;
   const n = Math.max(4, Math.round(p.voltage / 15e3));
   const dh = Math.min(4.5, 2.2 + kv2 * 0.01);
+  const Ir = stdAmps(Math.max(1250, Isc / 20));
   return [
     {
       id: "disconnector",
@@ -1718,7 +2763,13 @@ function partsOf5(p) {
       size: [0.3, dh, 1.6],
       explode: zs.map((z) => [-1.5, 0, z * 0.2]),
       build: (ctx) => disconnector(ctx, 1.4, dh),
-      live: (s) => [["State", "closed"], ["Current", amps2(s)], ["Rule", "open only without load"]]
+      live: (s) => [["State", "closed"], ["Earthing blade", "open"], ["Current", amps2(s)], ["Rule", "open only without load"]],
+      specs: () => [
+        ["Rated voltage", "Um " + umk + " kV, BIL " + bil + " kV"],
+        ["Rated current", Ir + " A"],
+        ["Short-time current", fmt(Math.min(63, Math.ceil(Isc / 1e3)), 0) + " kA for 3 s"],
+        ["Earthing switch", "yes, interlocked with the main blade"]
+      ]
     },
     {
       id: "surge-arrester",
@@ -1733,7 +2784,13 @@ function partsOf5(p) {
         ctx.box(0.16, 2, 0.16, "galvanized", 0, 1, 0);
         ctx.within(ctx.group(0, 2, 0), () => surgeArrester(ctx, 0.25 * n));
       },
-      live: () => [["Rated voltage (model)", fmt(kv2 * 1.1 / Math.sqrt(3) * 1.25, 0) + " kV"], ["Leakage current (model)", "0.5 mA"], ["Surges counted", "0"]]
+      live: () => [["Voltage across (phase to earth)", ue], ["Leakage current (model)", "0.5 mA"], ["Surges counted", "0"]],
+      specs: () => [
+        ["Rated voltage Ur (model)", fmt(kv2 * 1.1 / Math.sqrt(3) * 1.25, 0) + " kV"],
+        ["Nominal discharge current", "10 kA (8/20 \xB5s)"],
+        ["Line discharge class", kv2 > 200 ? "3" : "2"],
+        ["Protects", "lightning impulse level " + bil + " kV of the station equipment"]
+      ]
     },
     {
       id: "insulators",
@@ -1745,15 +2802,21 @@ function partsOf5(p) {
       labels: PH,
       size: [0.24, n * 0.15, 0.24],
       explode: zs.map((z) => [0, 0, z * 0.25]),
-      build: (ctx) => ctx.bushing(n * 0.15, 0.03, 0.12, n, "insulatorGrey", 0, 0, 0),
-      live: (s) => [["Voltage to earth", ue], ["Line current", amps2(s)]]
+      build: (ctx) => insulatorDiscString(ctx, n * 0.15, n),
+      live: (s) => [["Voltage to earth", ue], ["Voltage per disc (model)", fmt(p.voltage / Math.sqrt(3) / n / 1e3, 1) + " kV"], ["Line current", amps2(s)]],
+      specs: () => [
+        ["Discs", `${n} \xD7 toughened glass, cap and pin`],
+        ["Rated voltage", "Um " + umk + " kV"],
+        ["Creepage distance", fmt(n * 320, 0) + " mm (" + n + " \xD7 320 mm)"],
+        ["Mechanical rating", "70 kN per disc"]
+      ]
     },
     {
       ...meter,
       at: [-0.8, 0.9, -W / 2],
       rot: -90,
       size: [0.35, 0.6, 0.5],
-      build: (ctx) => relayUnit(ctx, 0.35, 0.6, 0.5)
+      build: (ctx) => relayUnit(ctx, 0.35, 0.6, 0.5, { display: "Energy display (kWh, kvarh)", leds: "Pulse LEDs" })
     }
   ];
 }
@@ -1830,6 +2893,13 @@ function partsOf6(p) {
   const cells = Math.max(4, Math.min(24, Math.round(p.voltage / 1e3 * 0.35)));
   const amps2 = (s) => Math.abs(s.Q || 0) * 1e6 / (SQRT3 * p.voltage);
   const load = (s) => Math.min(1.2, Math.abs(s.Q || 0) / p.ratedMvar);
+  const Ir = p.ratedMvar * 1e6 / (SQRT3 * p.voltage);
+  const Zb = p.voltage * p.voltage / (p.ratedMvar * 1e6);
+  const Lr = 0.15 * Zb / (2 * Math.PI * 50);
+  const cellV = Math.round(p.voltage / SQRT3 * Math.SQRT2 * 1.1 / cells);
+  const lossKW = p.ratedMvar * 1e3 * (1 - p.eta);
+  const nFans = Math.max(2, Math.round(L / 1.5));
+  const rows = Math.min(10, cells);
   return [
     {
       id: "controller",
@@ -1839,8 +2909,20 @@ function partsOf6(p) {
       at: [-L / 2 + 0.5, 0.3, -0.6],
       size: [0.7, 2, 0.7],
       explode: [-1.2, 0, 0],
-      build: (ctx) => electronicsCabinet(ctx, 0.7, 2, 0.7, { rows: 5, screen: true }),
-      live: (s) => [["Q set-point", fmt(s.Qcmd || 0, 3) + " Mvar"], ["Q measured", fmt(s.Q || 0, 3) + " Mvar"], ["State", !s.energized ? "No grid voltage" : s.running ? "Running" : "Standby"]]
+      build: (ctx) => electronicsCabinet(ctx, 0.7, 2, 0.7, { rows: 5, screen: true, screenName: "Controller screen", names: ["Power supplies", "Measurement board (fast sampling)", "Main controller (DSP + FPGA)", "Cell fibre interface", "Communication (EMS, SCADA)"] }),
+      live: (s, q, inst, station) => [
+        ["Q set-point", fmt(s.Qcmd || 0, 3) + " Mvar"],
+        ["Q measured", fmt(s.Q || 0, 3) + " Mvar"],
+        ["Grid voltage", s.energized === false ? "0 kV" : fmtVoltage(p.voltage)],
+        ["Grid frequency", station ? fmt(station.sim.f, 3) + " Hz" : "\u2014"],
+        ["State", !s.energized ? "No grid voltage" : s.running ? "Running" : "Standby"]
+      ],
+      specs: () => [
+        ["Response time", "< 10 ms from 0 to full output"],
+        ["Control modes", "constant Q, voltage control, power factor control"],
+        ["Processor", "DSP + FPGA, fibre links to every cell"],
+        ["Interfaces", "IEC 61850 / Modbus TCP to the EMS"]
+      ]
     },
     {
       id: "power-modules",
@@ -1852,8 +2934,21 @@ function partsOf6(p) {
       labels: PH2,
       size: [cw, 2.2, 0.8],
       explode: PH2.map(() => [0, 0, 1.6]),
-      build: (ctx) => electronicsCabinet(ctx, cw, 2.2, 0.8, { rows: Math.min(10, cells), moduleMat: "module" }),
-      live: (s, q, inst, station, i) => [[PH2[i] + " current", fmt(amps2(s), 1) + " A"], ["H-bridge cells in series (model)", String(cells)], ["Mode", !s.running ? "Not switching" : (s.Q || 0) >= 0 ? "Capacitive (gives Q)" : "Inductive (absorbs Q)"], ["Losses, this phase", fmt((s.loss || 0) / 3, 1) + " kW"]]
+      build: (ctx) => electronicsCabinet(ctx, cw, 2.2, 0.8, { rows, moduleMat: "module", names: ["H-bridge power cell (4 IGBTs + DC capacitor)", ...Array(Math.max(0, rows - 2)).fill(""), "Cell bypass switch"], fiber: true }),
+      live: (s, q, inst, station, i) => [
+        [PH2[i] + " current", fmt(amps2(s), 1) + " A"],
+        ["H-bridge cells in series (model)", String(cells)],
+        ["Cell DC voltage (model)", s.energized === false ? "0 V" : fmt(cellV * 0.95, 0) + " V"],
+        ["Mode", !s.running ? "Not switching" : (s.Q || 0) >= 0 ? "Capacitive (gives Q)" : "Inductive (absorbs Q)"],
+        ["Losses, this phase", fmt((s.loss || 0) / 3, 1) + " kW"],
+        ["Cell temperature (model)", fmt(35 + 35 * load(s) * load(s), 0) + " \xB0C"]
+      ],
+      specs: () => [
+        ["Topology", "cascaded H-bridge, star connected"],
+        ["Cells per phase", `${cells} (+1 spare, bypassed when a cell fails)`],
+        ["Cell rating (model)", `1700 V IGBTs, ${cellV} V DC`],
+        ["Phase rating", fmt(p.ratedMvar / 3, 2) + " Mvar, " + fmt(Ir, 0) + " A"]
+      ]
     },
     {
       id: "cooling",
@@ -1863,8 +2958,13 @@ function partsOf6(p) {
       at: [0.3, 2.45, -0.55],
       size: [L * 0.7, 0.3, 0.6],
       explode: [0, 1.2, 0],
-      build: (ctx) => fanUnit(ctx, L * 0.7, 0.3, 0.6, Math.max(2, Math.round(L / 1.5))),
-      live: (s) => [["Fan speed (model)", fmt(s.running ? 30 + 70 * Math.min(1, load(s)) : 0, 0) + " %"], ["Heat removed", fmt(s.loss || 0, 1) + " kW"]]
+      build: (ctx) => fanUnit(ctx, L * 0.7, 0.3, 0.6, nFans),
+      live: (s) => [["Fan speed (model)", fmt(s.running ? 30 + 70 * Math.min(1, load(s)) : 0, 0) + " %"], ["Heat removed", fmt(s.loss || 0, 1) + " kW"], ["Air outlet temperature (model)", fmt(30 + 12 * Math.min(1, load(s)), 0) + " \xB0C"]],
+      specs: () => [
+        ["Fans", `${nFans} \xD7 axial, speed controlled`],
+        ["Heat at rated output", fmt(lossKW, 0) + " kW"],
+        ["Air flow at full speed (model)", fmt(lossKW * 1e3 / (1.2 * 1005 * 15) * 3600, 0) + " m\xB3/h"]
+      ]
     },
     {
       id: "reactor",
@@ -1876,12 +2976,18 @@ function partsOf6(p) {
       labels: PH2,
       size: [0.72, 1.5, 0.72],
       explode: [[0.4, 0, -1], [1.4, 0, 0], [0.4, 0, 1]],
-      build: (ctx) => {
-        ctx.bushing(0.6, 0.04, 0.09, 5, "insulatorGrey", 0, 0, 0);
-        ctx.lathe([[0.2, 0], [0.36, 0], [0.36, 0.9], [0.2, 0.9], [0.2, 0]], "winding", 0, 0.6, 0, { seg: 24 });
-        for (const y of [0.6, 1.5]) ctx.box(0.78, 0.04, 0.06, "darkSteel", 0, y, 0);
-      },
-      live: (s, q, inst, station, i) => [[PH2[i] + " current", fmt(amps2(s), 1) + " A"], ["Voltage across (model)", fmt(0.15 * load(s) * (p.voltage / SQRT3 / 1e3), 2) + " kV"]]
+      build: (ctx) => airCoreReactor(ctx),
+      live: (s, q, inst, station, i) => [
+        [PH2[i] + " current", fmt(amps2(s), 1) + " A"],
+        ["Voltage across (model)", fmt(0.15 * load(s) * (p.voltage / SQRT3 / 1e3), 2) + " kV"],
+        ["Losses (model)", fmt(lossKW * 0.1 * load(s) * load(s) / 3, 1) + " kW"]
+      ],
+      specs: () => [
+        ["Inductance (model)", fmt(Lr * 1e3, 1) + " mH (0.15 pu)"],
+        ["Rated current", fmt(Ir, 0) + " A"],
+        ["Type", "dry air-core, aluminium winding, outdoor"],
+        ["Safety distance", "magnetic field: keep steel and people 1.5 \xD7 diameter away"]
+      ]
     }
   ];
 }
@@ -1980,6 +3086,17 @@ function partsOf7(p) {
   const phaseAt = (x, y = 0) => zs.map((z) => [x, y, z]);
   const cur = (s) => fmt(amps(s, p), 1) + " A";
   const zc = -(p.ph + 1.4);
+  const um = umOf(p.voltage);
+  const umk = fmt(um / 1e3, 1);
+  const bil = bilOf(um);
+  const k2 = (s) => Math.min(1.2, amps(s, p) / p.ratedCurrent);
+  const disc = () => [
+    ["Rated voltage", "Um " + umk + " kV, BIL " + bil + " kV"],
+    ["Rated current", p.ratedCurrent + " A"],
+    ["Short-time current", p.breakingKA + " kA for 3 s"],
+    ["Type", "double-side break (centre break), horizontal"],
+    ["Drive", "motor, 220 V DC, with manual crank and interlocks"]
+  ];
   return [
     {
       id: "arrester",
@@ -1991,7 +3108,14 @@ function partsOf7(p) {
       size: [0.5, p.tops[0], 0.5],
       explode: zs.map((z) => [-1.2, 0, z * 0.2]),
       build: (ctx) => arresterOnSupport(ctx, p.hs, p.ha),
-      live: () => [["Rated voltage Ur", fmt(kv2 * 0.93, 0) + " kV"], ["Leakage current (model)", "0.4 mA (resistive 0.08 mA)"], ["Operations counted", "0"]]
+      live: (s) => [["Voltage across (phase to earth)", s.energized === false ? "0 kV" : ue], ["Leakage current (model)", "0.4 mA (resistive 0.08 mA)"], ["Operations counted", "0"]],
+      specs: () => [
+        ["Rated voltage Ur", fmt(kv2 * 0.93, 0) + " kV"],
+        ["Continuous voltage Uc", fmt(kv2 * 0.73, 0) + " kV"],
+        ["Nominal discharge current", "10 kA (8/20 \xB5s)"],
+        ["Residual voltage at 10 kA (model)", fmt(kv2 * 2.4, 0) + " kV, below the BIL " + bil + " kV"],
+        ["Housing", "silicone polymer, metal-oxide varistor column inside"]
+      ]
     },
     {
       id: "tx-disconnector",
@@ -2004,7 +3128,8 @@ function partsOf7(p) {
       size: [p.span + 0.5, p.tops[1], 0.5],
       explode: zs.map(() => [0, 0.9, 0]),
       build: (ctx) => hvDisconnector(ctx, p.hs, p.span, p.hp, { earth: "left" }),
-      live: (s, q, inst, station) => [["Disconnector", "closed"], ["Earthing switch", "open"], ["Interlock", closed(inst, station) ? "locked: the breaker is closed" : "free: the breaker is open"], ["Current", cur(s)]]
+      live: (s, q, inst, station) => [["Disconnector", "closed"], ["Earthing switch", "open"], ["Interlock", closed(inst, station) ? "locked: the breaker is closed" : "free: the breaker is open"], ["Current", cur(s)], ["Contact temperature (model)", fmt(30 + 30 * k2(s) * k2(s), 0) + " \xB0C"]],
+      specs: disc
     },
     {
       id: "breaker",
@@ -2019,7 +3144,15 @@ function partsOf7(p) {
       explode: zs.map(() => [0, 1, 0]),
       view: [0.3, 0.45, 1],
       build: (ctx) => sf6Pole(ctx, p.hs, p.hi),
-      live: (s, q, inst, station) => [["State", breakerState(inst, station)], ["Current", cur(s)], ["Rated / breaking current", `${p.ratedCurrent} A / ${p.breakingKA} kA`], ["SF6 pressure (20 \xB0C)", "0.60 MPa (alarm 0.55, lock-out 0.50)"], ["Opening time", "\u2248 30 ms"]]
+      live: (s, q, inst, station) => [["State", breakerState(inst, station)], ["Current", cur(s)], ["Loading", fmt(k2(s) * 100, 0) + " % of " + p.ratedCurrent + " A"], ["SF6 pressure (20 \xB0C)", "0.60 MPa (alarm 0.55, lock-out 0.50)"], ["Contact wear (model)", "3 % of life"], ["Opening time", "\u2248 30 ms"]],
+      specs: () => [
+        ["Rated voltage", "Um " + umk + " kV, BIL " + bil + " kV"],
+        ["Rated current", p.ratedCurrent + " A"],
+        ["Breaking current", p.breakingKA + " kA (short circuit)"],
+        ["Interrupter", "self-blast SF6, one break per pole"],
+        ["Operating sequence", "O \u2013 0.3 s \u2013 CO \u2013 3 min \u2013 CO"],
+        ["Break time", "\u2264 3 cycles (60 ms at 50 Hz)"]
+      ]
     },
     {
       id: "mechanism",
@@ -2030,7 +3163,14 @@ function partsOf7(p) {
       size: [0.7, p.hs + 0.3, 2 * p.ph],
       explode: [0, 0, 0],
       build: (ctx) => breakerDrive(ctx, p.hs, p.ph),
-      live: (s, q, inst, station) => [["Spring", "charged"], ["Position", breakerState(inst, station)], ["Control", "remote (from the protection and SCADA)"]]
+      live: (s, q, inst, station) => [["Spring", "charged"], ["Position", breakerState(inst, station)], ["Control", "remote (from the protection and SCADA)"], ["Operations counted (model)", "412"], ["Heater", "on (prevents condensation)"]],
+      specs: () => [
+        ["Type", "spring mechanism, motor charged"],
+        ["Spring charging time", "< 15 s"],
+        ["Supply", "220 V DC motor and coils"],
+        ["Coils", "1 closing, 2 trip coils (separate circuits)"],
+        ["Mechanical life", "10 000 operations"]
+      ]
     },
     {
       id: "ct",
@@ -2043,7 +3183,14 @@ function partsOf7(p) {
       size: [0.7, p.tops[3], 0.5],
       explode: zs.map(() => [0.6, 0.9, 0]),
       build: (ctx) => ctHead(ctx, p.hs, p.hct),
-      live: (s) => [["Primary current", cur(s)], ["Ratio", `${p.ctPrimary}/1 A`], ["Secondary current", fmt(amps(s, p) / p.ctPrimary, 3) + " A"], ["Cores", "5P30 (protection), 0.2S (metering)"]]
+      live: (s) => [["Primary current", cur(s)], ["Ratio", `${p.ctPrimary}/1 A`], ["Secondary current", fmt(amps(s, p) / p.ctPrimary, 3) + " A"], ["Loading", fmt(amps(s, p) / p.ctPrimary * 100, 0) + " % of the rated primary"], ["Cores", "5P30 (protection), 0.2S (metering)"]],
+      specs: () => [
+        ["Ratio", `${p.ctPrimary}/1 A (several secondary cores)`],
+        ["Protection cores", "3 \xD7 5P30, 15 VA"],
+        ["Metering core", "0.2S, 10 VA (revenue meter)"],
+        ["Insulation", "oil and paper, Um " + umk + " kV, BIL " + bil + " kV"],
+        ["Short-time current", p.breakingKA + " kA for 3 s"]
+      ]
     },
     {
       id: "line-disconnector",
@@ -2056,7 +3203,8 @@ function partsOf7(p) {
       size: [p.span + 0.5, p.tops[4], 0.5],
       explode: zs.map(() => [0, 0.9, 0]),
       build: (ctx) => hvDisconnector(ctx, p.hs, p.span, p.hp, { earth: "right" }),
-      live: (s, q, inst, station) => [["Disconnector", "closed"], ["Earthing switch", "open"], ["Line voltage", s.energized === false ? "0 kV" : fmtVoltage(p.voltage)], ["Current", cur(s)]]
+      live: (s, q, inst, station) => [["Disconnector", "closed"], ["Earthing switch", "open"], ["Line voltage", s.energized === false ? "0 kV" : fmtVoltage(p.voltage)], ["Current", cur(s)], ["Contact temperature (model)", fmt(30 + 30 * k2(s) * k2(s), 0) + " \xB0C"]],
+      specs: disc
     },
     {
       id: "cvt",
@@ -2069,7 +3217,13 @@ function partsOf7(p) {
       size: [0.6, p.tops[5], 0.5],
       explode: zs.map(() => [1.2, 0, 0]),
       build: (ctx) => cvtColumn(ctx, p.hs - 0.3, p.hcv),
-      live: (s) => [["Primary (phase to earth)", s.energized === false ? "0 kV" : ue], ["Secondary", fmt(s.energized === false ? 0 : 100 / SQRT3, 1) + " V"], ["Accuracy", "0.2 / 3P"]]
+      live: (s, q, inst, station) => [["Primary (phase to earth)", s.energized === false ? "0 kV" : ue], ["Secondary", fmt(s.energized === false ? 0 : 100 / SQRT3, 1) + " V"], ["Frequency", station ? fmt(station.sim.f, 3) + " Hz" : "\u2014"], ["Accuracy", "0.2 / 3P"]],
+      specs: () => [
+        ["Ratio", fmt(p.voltage / 1e3, 0) + "/\u221A3 / 0.1/\u221A3 kV"],
+        ["Capacitance (model)", fmt(kv2 > 200 ? 5e3 : 1e4, 0) + " pF"],
+        ["Accuracy", "0.2 (metering), 3P (protection)"],
+        ["Carrier coupling", "yes: line signals 40\u2013500 kHz"]
+      ]
     },
     {
       id: "conductors",
@@ -2089,9 +3243,22 @@ function partsOf7(p) {
           pts.push([p.xs[5] + 0.9, p.tops[5] + 0.3, z * 0.4]);
           if (ctx.low) ctx.pipe(pts.filter((_, i) => i % 2 === 0), 0.03, "wire");
           else ctx.tube(pts, 0.03, "wire", { tension: 0.3 });
+          if (!ctx.low) p.xs.forEach((x, i) => ctx.box(0.1, 0.05, 0.08, "aluminium", x, p.tops[i] + 0.1, z));
         }
+        const zl = zs[0];
+        ctx.mark("Aluminium conductor (one per phase)", (p.xs[0] + p.xs[1]) / 2, Math.min(p.tops[0], p.tops[1]) + 0.08, zl);
+        ctx.mark("Terminal clamp (bolted)", p.xs[2], p.tops[2] + 0.13, zl);
+        ctx.mark("Line entry (from the overhead line)", p.xs[0] - 0.9, p.tops[0] + 0.42, zl * 0.4);
+        ctx.mark("Exit to the station busbar", p.xs[5] + 0.9, p.tops[5] + 0.32, zs[zs.length - 1] * 0.4);
+        ctx.mark("Phase spacing " + fmt(p.ph, 1) + " m", p.xs[3], p.tops[3] + 0.15, 0);
       },
-      live: (s) => [["Current per phase", cur(s)], ["P / Q", fmt(s.P || 0, 2) + " MW / " + fmt(s.Q || 0, 2) + " Mvar"]]
+      live: (s) => [["Current per phase", cur(s)], ["P / Q", fmt(s.P || 0, 2) + " MW / " + fmt(s.Q || 0, 2) + " Mvar"], ["Conductor temperature (model)", fmt(30 + 40 * k2(s) * k2(s), 0) + " \xB0C (limit 80 \xB0C)"]],
+      specs: () => [
+        ["Conductor", p.ratedCurrent > 2e3 ? "2 \xD7 400 mm\xB2 aluminium (bundle)" : "1 \xD7 400 mm\xB2 aluminium, steel reinforced"],
+        ["Rated current", p.ratedCurrent + " A"],
+        ["Phase spacing", fmt(p.ph, 1) + " m"],
+        ["Height above ground", fmt(Math.min(...p.tops), 1) + " m and more (safety clearance)"]
+      ]
     },
     {
       id: "control-cabinet",
@@ -2102,7 +3269,13 @@ function partsOf7(p) {
       size: [0.8, 1.7, 0.5],
       explode: [0, 0, -1],
       build: (ctx) => kiosk(ctx, 0.8, 1.5, 0.5),
-      live: (s, q, inst, station) => [["Control", "remote"], ["Breaker", breakerState(inst, station)], ["Interlocks", "healthy"], ["Heater", "auto"]]
+      live: (s, q, inst, station) => [["Control", "remote"], ["Breaker", breakerState(inst, station)], ["Disconnectors", "closed, earthing switches open"], ["Interlocks", "healthy"], ["Heater", "auto"]],
+      specs: () => [
+        ["Functions", "local / remote control, interlocks, position indication"],
+        ["Supply", "220 V DC control, 230 V AC heaters and lights"],
+        ["Enclosure", "stainless steel, IP55"],
+        ["Wiring", "CT and VT terminals with test links"]
+      ]
     }
   ];
 }
@@ -2190,7 +3363,17 @@ var ctAt = (p) => [-(p.W / 2) - 0.45, 0.85, 0];
 function neutralCT(ctx) {
   ctx.box(0.05, 0.5, 0.05, "steel", -0.12, 0.25, 0);
   ctx.cyl(0.11, 0.11, 0.09, "dark", 0, 0.3, 0, { seg: 20 });
-  if (!ctx.low) ctx.box(0.06, 0.08, 0.04, "black", 0.12, 0.3, 0);
+  if (!ctx.low) {
+    ctx.box(0.06, 0.08, 0.04, "black", 0.12, 0.3, 0);
+    ctx.cyl(0.025, 0.025, 0.55, "cableMV", 0, 0.3, 0, { seg: 12 });
+    ctx.box(8e-3, 0.25, 8e-3, "black", 0.12, 0.13, 0.01);
+    ctx.box(0.06, 0.02, 0.06, "steel", -0.12, 0.01, 0);
+  }
+  if (ctx.high) ctx.plate(["CT"], 0.06, 0.03, 0, 0.3, 0.112, 0, { bg: "#e9ebe8", fg: "#1d2329", center: true, border: false });
+  ctx.mark("Ring-core CT (around the neutral cable)", 0, 0.3, 0.11);
+  ctx.mark("Neutral cable", 0, 0.55, 0.026);
+  ctx.mark("Secondary terminals (to the 51N relay)", 0.12, 0.3, 0.02);
+  ctx.mark("Mounting bracket", -0.12, 0.15, 0.03);
 }
 var PH4 = ["Phase A", "Phase B", "Phase C"];
 function partsOf8(p) {
@@ -2211,6 +3394,10 @@ function partsOf8(p) {
     const ef = fault(inst, station);
     return !!ef && !ef.tripped;
   };
+  const um = umOf(p.voltage);
+  const umk = fmt(um / 1e3, 1);
+  const In = p.ratedKVA * 1e3 / (SQRT3 * p.voltage);
+  const energyMJ = p.faultCurrentA * p.faultCurrentA * p.ohm * p.ratingSeconds / 1e6;
   return [
     {
       id: "core-windings",
@@ -2225,14 +3412,21 @@ function partsOf8(p) {
       build: (ctx) => {
         core3(ctx, limbW, coreH, pitch);
         for (const z of [-pitch, 0, pitch]) {
-          ctx.within(ctx.group(0, yoke + 0.03 * s, z), () => winding(ctx, 0.11 * s, 0.16 * s, wH * 0.48));
-          ctx.within(ctx.group(0, yoke + 0.03 * s + wH * 0.52, z), () => winding(ctx, 0.11 * s, 0.16 * s, wH * 0.48, "epoxy"));
+          ctx.within(ctx.group(0, yoke + 0.03 * s, z), () => winding(ctx, 0.11 * s, 0.16 * s, wH * 0.48, "winding", { name: "Lower half-winding (one phase)", leads: z === -pitch }));
+          ctx.within(ctx.group(0, yoke + 0.03 * s + wH * 0.52, z), () => winding(ctx, 0.11 * s, 0.16 * s, wH * 0.48, "epoxy", { name: "Upper half-winding (next phase, wound the other way)", leads: false }));
         }
       },
       live: (st, q, inst, station) => {
         const I = flowing(inst, station) ? fault(inst, station).current : 0;
-        return [["Current in each limb", fmt(I / 3, 1) + " A" + (I ? " (one third of the fault current)" : "")], ["Magnetising current (model)", st.energized === false ? "0 A" : "0.4 A"], ["Zero-sequence impedance", "low: about " + fmt(p.ohm * 0.05, 1) + " \u03A9 per phase"]];
-      }
+        return [["Current in each limb", fmt(I / 3, 1) + " A" + (I ? " (one third of the fault current)" : "")], ["Magnetising current (model)", st.energized === false ? "0 A" : "0.4 A"], ["Zero-sequence impedance", "low: about " + fmt(p.ohm * 0.05, 1) + " \u03A9 per phase"], ["Winding temperature (model)", fmt(I ? 45 + 30 * Math.min(1, (fault(inst, station).t || 0) / p.ratingSeconds) : 35, 0) + " \xB0C"]];
+      },
+      specs: () => [
+        ["Connection", "zig-zag (ZN), star point brought out"],
+        ["Continuous rating", fmt(p.ratedKVA, 0) + " kVA, " + fmt(In, 1) + " A"],
+        ["Neutral current rating", p.faultCurrentA + " A for " + p.ratingSeconds + " s"],
+        ["Zero-sequence impedance (model)", fmt(p.ohm * 0.05, 1) + " \u03A9 per phase"],
+        ["Insulation", "Um " + umk + " kV, BIL " + bilOf(um) + " kV"]
+      ]
     },
     {
       id: "hv-bushing",
@@ -2243,8 +3437,13 @@ function partsOf8(p) {
       labels: PH4,
       size: [0.24 * rk, p.hvH, 0.24 * rk],
       explode: [0, 0.6 * s, 0],
-      build: (ctx) => ctx.bushing(p.hvH, 0.06 * rk, 0.12 * rk, Math.max(4, Math.round(p.hvH * 9)), "porcelainBrown", 0, 0, 0),
-      live: (st, q, inst, station, i) => [["Voltage to earth", st.energized === false ? "0 kV" : fmtVoltage(Ue)], ["Current", fmt(flowing(inst, station) ? fault(inst, station).current / 3 : 0, 1) + " A"]]
+      build: (ctx) => transformerBushing(ctx, p.hvH, 0.06 * rk, 0.12 * rk, Math.max(4, Math.round(p.hvH * 9)), "porcelainBrown"),
+      live: (st, q, inst, station, i) => [["Voltage to earth", st.energized === false ? "0 kV" : fmtVoltage(Ue)], ["Current", fmt(flowing(inst, station) ? fault(inst, station).current / 3 : 0, 1) + " A"]],
+      specs: () => [
+        ["Rated voltage", "Um " + umk + " kV"],
+        ["Rated current", "250 A"],
+        ["Type", "porcelain, solid stem"]
+      ]
     },
     {
       id: "neutral-bushing",
@@ -2255,8 +3454,13 @@ function partsOf8(p) {
       at: [nb.x, nb.y, nb.z],
       size: [0.16, nb.h, 0.16],
       explode: [0, 0.6 * s, 0],
-      build: (ctx) => ctx.bushing(nb.h, 0.04, 0.08, 3, "porcelainBrown", 0, 0, 0),
-      live: (st, q, inst, station) => [["Neutral voltage", flowing(inst, station) ? fmt(fault(inst, station).current * p.ohm / 1e3, 1) + " kV" : "\u2248 0 kV"], ["Neutral current", fmt(neutralA(inst, station), 1) + " A"]]
+      build: (ctx) => transformerBushing(ctx, nb.h, 0.04, 0.08, 3, "porcelainBrown"),
+      live: (st, q, inst, station) => [["Neutral voltage", flowing(inst, station) ? fmt(fault(inst, station).current * p.ohm / 1e3, 1) + " kV" : "\u2248 0 kV"], ["Neutral current", fmt(neutralA(inst, station), 1) + " A"], ["State", flowing(inst, station) ? "carrying the earth-fault current" : "at earth potential"]],
+      specs: () => [
+        ["Rated voltage", "Um " + umk + " kV (the neutral can rise to the phase voltage)"],
+        ["Rated current", p.faultCurrentA + " A for " + p.ratingSeconds + " s"],
+        ["Connection", "cable to the neutral resistor through the CT"]
+      ]
     },
     {
       id: "neutral-ct",
@@ -2268,7 +3472,13 @@ function partsOf8(p) {
       size: [0.3, 0.5, 0.25],
       explode: [-0.4, 0.5, 0.6],
       build: (ctx) => neutralCT(ctx),
-      live: (st, q, inst, station) => [["Ratio", ctP + "/1 A"], ["Primary current", fmt(neutralA(inst, station), 1) + " A"], ["Secondary current", fmt(neutralA(inst, station) / ctP, 3) + " A"], ["Backup trip", "after 2.0 s"]]
+      live: (st, q, inst, station) => [["Ratio", ctP + "/1 A"], ["Primary current", fmt(neutralA(inst, station), 1) + " A"], ["Secondary current", fmt(neutralA(inst, station) / ctP, 3) + " A"], ["Backup relay (51N)", neutralA(inst, station) > 0 ? "picked up, trips after 2.0 s" : "no pick-up"], ["Backup trip", "after 2.0 s"]],
+      specs: () => [
+        ["Ratio", ctP + "/1 A"],
+        ["Core", "5P10, 10 VA"],
+        ["Relay", "neutral overcurrent 51N, 2.0 s (backup for the feeder relays)"],
+        ["Type", "ring core, low-voltage insulated (the cable carries the insulation)"]
+      ]
     },
     {
       id: "resistor",
@@ -2284,8 +3494,15 @@ function partsOf8(p) {
         const ef = fault(inst, station);
         const I = flowing(inst, station) ? ef.current : 0;
         const dT = ef ? Math.min(ef.t, ef.tripAfter) * (I || ef.tripped ? 1 : 0) * 18 : 0;
-        return [["Resistance", fmt(p.ohm, 1) + " \u03A9"], ["Current", fmt(I, 1) + " A"], ["Power", fmt(I * I * p.ohm / 1e6, 2) + " MW"], ["Grid temperature (model)", fmt(25 + dT, 0) + " \xB0C (limit 760 \xB0C)"], ["Rating", p.faultCurrentA + " A for " + p.ratingSeconds + " s"]];
-      }
+        return [["Resistance", fmt(p.ohm, 1) + " \u03A9"], ["Current", fmt(I, 1) + " A"], ["Power", fmt(I * I * p.ohm / 1e6, 2) + " MW"], ["Energy so far", fmt(ef ? I * I * p.ohm * Math.min(ef.t, ef.tripAfter) / 1e6 : 0, 1) + " MJ"], ["Grid temperature (model)", fmt(25 + dT, 0) + " \xB0C (limit 760 \xB0C)"], ["Rating", p.faultCurrentA + " A for " + p.ratingSeconds + " s"]];
+      },
+      specs: () => [
+        ["Resistance", fmt(p.ohm, 1) + " \u03A9 at 25 \xB0C"],
+        ["Rated current and time", p.faultCurrentA + " A for " + p.ratingSeconds + " s"],
+        ["Energy rating", fmt(energyMJ, 0) + " MJ"],
+        ["Material", "stainless-steel grids (AISI 304)"],
+        ["Temperature rise limit", "760 \xB0C (IEEE 32)"]
+      ]
     }
   ];
 }
@@ -2346,6 +3563,14 @@ function draw7(ctx, p) {
   if (!ctx.low) ctx.plate(["PROTECTION \xB7 METERING \xB7 DISPATCH"], 0.9, 0.1, -0.335, 2.32, 0, -Math.PI / 2, { bg: "#1d2329", fg: "#fff", center: true, border: false });
 }
 var DEVICES = { "line-protection": 3, "transformer-protection": 4, "busbar-protection": 3, "fault-recorder": 2, metering: 4, dispatch: 3 };
+var DEVICE_NAMES = {
+  "line-protection": ["Main 1: distance relay (21)", "Main 2: line differential (87L)", "Auto-reclose and breaker failure (79, 50BF)"],
+  "transformer-protection": ["Differential relay (87T)", "Backup overcurrent (50/51, 51N)", "Non-electrical trips (Buchholz, temperature)", "Tap-changer voltage regulator (90)"],
+  "busbar-protection": ["Busbar differential (87B)", "Earth-fault selection (51N per feeder)", "Breaker failure (50BF)"],
+  "fault-recorder": ["Fault recorder unit (96 channels)", "Hard disk and GPS time input"],
+  metering: ["Main meter (0.2S)", "Check meter (0.2S)", "Meter data terminal", "Power quality analyser"],
+  dispatch: ["AGC / AVC controller", "PMU (synchrophasors)", "Dispatch data router"]
+};
 function find(station) {
   const all = station ? [...station.model.equipment.values()] : [];
   const trs = all.filter((e) => e.type === "transformer");
@@ -2358,7 +3583,8 @@ function find(station) {
 }
 function partsOf9(p) {
   const at = (i) => [0, 0.16, zOf2(p, i)];
-  const cab = (id) => (ctx) => relayPanel(ctx, 0.78, 2.26, 0.6, { devices: DEVICES[id], screen: 0 });
+  const cab = (id) => (ctx) => relayPanel(ctx, 0.78, 2.26, 0.6, { devices: DEVICES[id], screen: 0, names: DEVICE_NAMES[id] });
+  const lk = fmtVoltage(p.lineVoltage);
   const common = { rot: -90, size: [0.78, 2.26, 0.6], explode: [-1.2, 0, 0] };
   const info = {
     "line-protection": {
@@ -2366,6 +3592,13 @@ function partsOf9(p) {
       group: "protection",
       path: 1,
       description: `Protects the ${fmtVoltage(p.lineVoltage)} line to the grid. Distance protection (21) measures the impedance to a fault and trips fast for faults on this line; line differential (87L) compares the currents at both ends over a fibre link. Auto-reclose closes the breaker again after a short lightning fault.`,
+      specs: () => [
+        ["Main 1", "distance protection 21, 4 zones"],
+        ["Main 2", "line differential 87L over fibre"],
+        ["Auto-reclose", "single and three pole, 1 shot"],
+        ["Trip time", "< 30 ms in zone 1"],
+        ["Line", lk + " to the grid substation"]
+      ],
       live: (s, q, inst, station) => {
         const { grid, bay } = find(station);
         const I = grid?.state.I || 0;
@@ -2378,6 +3611,12 @@ function partsOf9(p) {
       group: "protection",
       path: 2,
       description: "Differential protection (87T) adds the currents that enter and leave the transformer, corrected for the ratio and the vector group. Inside a healthy transformer they balance; a winding fault makes a difference and trips both breakers in about 30 ms. Overcurrent, Buchholz and temperature trips are the backups.",
+      specs: () => [
+        ["Main", "differential 87T, harmonic restraint for inrush"],
+        ["Backup", "overcurrent 50/51 on both sides, neutral 51N"],
+        ["Non-electrical", "Buchholz, oil and winding temperature, pressure relief"],
+        ["Trip time", "\u2248 30 ms (both breakers)"]
+      ],
       live: (s, q, inst, station) => {
         const { mt } = find(station);
         if (!mt) return [["Main transformer", "none in this station"]];
@@ -2392,6 +3631,12 @@ function partsOf9(p) {
       group: "protection",
       path: 3,
       description: "Busbar differential (87B): the current into the MV busbar must equal the current out. It also collects the earth-fault (zero-sequence) signals of the feeders, so a cable fault trips only its own feeder breaker.",
+      specs: () => [
+        ["Main", "busbar differential 87B (low impedance)"],
+        ["Earth faults", "selects the faulty feeder (51N per feeder)"],
+        ["Breaker failure", "50BF: trips the neighbours after 150 ms"],
+        ["Inputs", "CTs of every MV panel"]
+      ],
       live: (s, q, inst, station) => {
         const { swg } = find(station);
         const ef = station?.sim.earthFault;
@@ -2403,6 +3648,12 @@ function partsOf9(p) {
       name: "Fault recorder",
       group: "measurement",
       description: "Records every current and voltage thousands of times per second. When a relay picks up it keeps the waveforms from before to after the fault, so engineers can see exactly what happened and which relay acted.",
+      specs: () => [
+        ["Channels", "96 analog, 256 binary"],
+        ["Sampling", "10 kHz"],
+        ["Record", "0.5 s before to 5 s after the trigger"],
+        ["Time sync", "GPS (IRIG-B), 1 \xB5s"]
+      ],
       live: (s, q, inst, station) => {
         const sim = station?.sim;
         const ef = sim?.earthFault;
@@ -2414,6 +3665,12 @@ function partsOf9(p) {
       group: "measurement",
       path: 4,
       description: "The billing meters of the station: a main and a check meter, class 0.2S, fed by the metering cores of the CTs and VTs at the grid connection. They count the energy exported and imported; the station is paid by these numbers.",
+      specs: () => [
+        ["Meters", "main + check, class 0.2S"],
+        ["Inputs", "metering cores of the CTs and VTs at the grid connection"],
+        ["Data", "15-minute load profile to the grid operator"],
+        ["Seals", "sealed by the grid operator"]
+      ],
       live: (s, q, inst, station) => {
         const sim = station?.sim;
         const { grid } = find(station);
@@ -2425,6 +3682,12 @@ function partsOf9(p) {
       group: "communication",
       path: 5,
       description: "The link to the grid dispatch centre. AGC (automatic generation control) sends the power target, AVC (automatic voltage control) sends the reactive power or voltage target, and the PMU reports synchronised voltage and frequency 50 times per second.",
+      specs: () => [
+        ["AGC", "power target from dispatch, every 4 s"],
+        ["AVC", "reactive power / voltage target"],
+        ["PMU", "50 synchrophasors per second, GPS time"],
+        ["Channels", "dispatch data network, main + backup"]
+      ],
       live: (s, q, inst, station) => {
         const sim = station?.sim;
         const { grid } = find(station);
@@ -2497,6 +3760,16 @@ function partsOf10(p) {
   const at = (i) => [0, 0.16, zOf3(p, i)];
   const modA = Math.ceil((p.loadA + p.batteryAh * 0.1) / (p.chargerModules - 1));
   const backup = p.batteryAh * 0.8 / p.loadA;
+  const floatA = 2e-3 * p.batteryAh;
+  const boostV = p.cells * 2.35;
+  const endV = p.cells * 1.8;
+  const chargeA = p.batteryAh * 0.1;
+  const fuseA = stdAmps(Math.max(p.loadA + chargeA, p.loadA * 1.5) * 1.25);
+  const modKW = modA * boostV / 1e3;
+  const scA = Math.round(p.batteryAh * 20 / 100) * 100;
+  const rows = Math.min(p.chargerModules, 8);
+  const names = ["Charger controller", ...Array.from({ length: rows - 1 }, (_, k2) => k2 === rows - 2 ? "Spare module (N+1)" : "Rectifier module (hot-swap)")];
+  const ac = (station) => acOn(station);
   return [
     {
       id: "chargers",
@@ -2508,8 +3781,26 @@ function partsOf10(p) {
       rot: -90,
       size: [0.78, 2.26, 0.6],
       explode: [-1.2, 0, 0],
-      build: (ctx) => electronicsCabinet(ctx, 0.78, 2.26, 0.6, { rows: p.chargerModules, screen: true, moduleMat: "module" }),
-      live: (s, q, inst, station) => acOn(station) ? [["AC input", "400 V from the auxiliary supply"], ["Output", fmt(busV(p, station), 1) + " V (float, 2.25 V per cell)"], ["Output current", fmt(p.loadA + 2e-3 * p.batteryAh, 1) + " A"], ["Modules", `${p.chargerModules} \xD7 ${modA} A, one spare`]] : [["AC input", "LOST"], ["Output", "0 A (stopped)"], ["Modules", `${p.chargerModules} \xD7 ${modA} A`]]
+      build: (ctx) => {
+        electronicsCabinet(ctx, 0.78, 2.26, 0.6, { rows, screen: true, moduleMat: "module", screenName: "Charger monitoring unit", names, fiber: false });
+        if (!ctx.low) {
+          ctx.box(0.08, 0.1, 0.06, "porcelainWhite", -0.22, 0.2, 0.24);
+          ctx.box(0.08, 0.1, 0.06, "porcelainWhite", 0.22, 0.2, 0.24);
+          ctx.box(0.1, 0.02, 0.03, "copper", 0.08, 0.14, 0.25);
+        }
+        ctx.mark("AC input breaker (400 V)", -0.22, 0.24, 0.27);
+        ctx.mark("DC output breaker", 0.22, 0.24, 0.27);
+        ctx.mark("Current shunt", 0.08, 0.14, 0.27);
+      },
+      live: (s, q, inst, station) => ac(station) ? [["AC input", "400 V from the auxiliary supply"], ["Output", fmt(busV(p, station), 1) + " V (float, 2.25 V per cell)"], ["Output current", fmt(p.loadA + floatA, 1) + " A"], ["Load on each module", fmt((p.loadA + floatA) / (p.chargerModules - 1) / modA * 100, 0) + " %"], ["Modules", `${p.chargerModules} \xD7 ${modA} A, one spare`], ["Mode", "float (boost after a discharge)"]] : [["AC input", "LOST"], ["Output", "0 A (stopped)"], ["Modules", `${p.chargerModules} \xD7 ${modA} A`], ["When AC returns", `boost charge at ${fmt(boostV, 0)} V, max ${fmt(chargeA, 0)} A`]],
+      specs: () => [
+        ["Input", "3-phase 400 V AC, 50 Hz, power factor > 0.99"],
+        ["Output", `${p.voltage} V DC, ${p.chargerModules} \xD7 ${modA} A (N+1)`],
+        ["Module power", fmt(modKW, 1) + " kW each, hot-swap"],
+        ["Float / boost voltage", `${fmt(busV(p), 0)} V / ${fmt(boostV, 0)} V`],
+        ["Ripple", "< 0.5 % (battery disconnected)"],
+        ["Efficiency", "> 94 %"]
+      ]
     },
     {
       id: "battery",
@@ -2523,7 +3814,15 @@ function partsOf10(p) {
       size: [0.78, 2.26, 0.6],
       explode: [[-1.2, 0, 0], [-1.2, 0, 0]],
       build: (ctx) => batteryCabinet(ctx, 0.78, 2.26, 0.6, 5),
-      live: (s, q, inst, station, i) => acOn(station) ? [["Cells (this cabinet)", String(p.cells / 2) + " \xD7 2 V"], ["State", "float charge, full"], ["Float current", fmt(2e-3 * p.batteryAh, 2) + " A"], ["Backup time", fmt(backup, 1) + " h at " + p.loadA + " A"]] : [["Cells (this cabinet)", String(p.cells / 2) + " \xD7 2 V"], ["State", "DISCHARGING " + fmt(p.loadA, 1) + " A"], ["Cell voltage", "2.05 V"], ["Time left", fmt(backup, 1) + " h"]]
+      live: (s, q, inst, station, i) => ac(station) ? [["Cells (this cabinet)", String(p.cells / 2) + " \xD7 2 V"], ["Cabinet voltage", fmt(p.cells / 2 * 2.25, 1) + " V"], ["State", "float charge, full"], ["Float current", fmt(floatA, 2) + " A"], ["Backup time", fmt(backup, 1) + " h at " + p.loadA + " A"], ["Cell temperature (model)", "25 \xB0C"]] : [["Cells (this cabinet)", String(p.cells / 2) + " \xD7 2 V"], ["Cabinet voltage", fmt(p.cells / 2 * 2.05, 1) + " V"], ["State", "DISCHARGING " + fmt(p.loadA, 1) + " A"], ["Cell voltage", "2.05 V (end of discharge 1.80 V)"], ["Time left", fmt(backup, 1) + " h"]],
+      specs: () => [
+        ["Type", "VRLA (valve-regulated lead-acid), AGM"],
+        ["Capacity", `${p.batteryAh} Ah (C10), ${fmt(p.batteryAh * p.voltage / 1e3, 1)} kWh`],
+        ["Cells", `${p.cells} \xD7 2 V in series, ${p.cells / 2} per cabinet`],
+        ["Float / end voltage", `2.25 V / 1.80 V per cell (${fmt(busV(p), 0)} V / ${fmt(endV, 0)} V)`],
+        ["Short-circuit current", "about " + fmt(scA / 1e3, 1) + " kA"],
+        ["Design life", "12 years at 25 \xB0C"]
+      ]
     },
     {
       id: "dc-feeders",
@@ -2535,8 +3834,22 @@ function partsOf10(p) {
       rot: -90,
       size: [0.78, 2.26, 0.6],
       explode: [-1.2, 0, 0],
-      build: (ctx) => relayPanel(ctx, 0.78, 2.26, 0.6, { devices: 5, screen: 0 }),
-      live: (s, q, inst, station) => [["Bus voltage", fmt(busV(p, station), 1) + " V"], ["Load current", fmt(p.loadA, 1) + " A"], ["Circuits", "relays, trip and close coils, EMS / SCADA, lighting"], ["Feeder breakers", "all closed"]]
+      build: (ctx) => {
+        relayPanel(ctx, 0.78, 2.26, 0.6, { devices: 5, screen: 0, names: ["Bus monitor (V, A, earth fault)", "Trip circuit feeders A and B", "Close coil and motor feeders", "EMS, SCADA and telecom feeders", "Emergency lighting feeder"] });
+        if (!ctx.low) {
+          ctx.box(0.6, 0.03, 0.04, "red", 0, 2.08, 0.32);
+          ctx.box(0.6, 0.03, 0.04, "dark", 0, 2.02, 0.32);
+        }
+        ctx.mark("DC busbars (+ red, \u2212 black)", 0, 2.05, 0.35);
+      },
+      live: (s, q, inst, station) => [["Bus voltage", fmt(busV(p, station), 1) + " V"], ["Load current", fmt(p.loadA, 1) + " A"], ["Circuits", "relays, trip and close coils, EMS / SCADA, lighting"], ["Feeder breakers", "all closed"], ["Trip supply A / B", "healthy / healthy"], ["Voltage band", `${fmt(p.voltage * 0.8, 0)} \u2026 ${fmt(p.voltage * 1.1, 0)} V allowed`]],
+      specs: () => [
+        ["Busbar", `${p.voltage} V DC, ${fuseA} A`],
+        ["Outgoing circuits", "24 MCBs, 2 \u2026 32 A, DC rated, curve C"],
+        ["Battery fuse", `${fuseA} A NH gG, with a fuse monitor`],
+        ["Breaking capacity", "10 kA DC at " + p.voltage + " V"],
+        ["Trip circuits", "two independent feeders per breaker"]
+      ]
     },
     {
       id: "insulation-monitor",
@@ -2548,10 +3861,27 @@ function partsOf10(p) {
       size: [0.22, 0.16, 0.06],
       explode: [-0.9, 0.4, 0],
       build: (ctx) => {
-        ctx.box(0.22, 0.16, 0.05, "dark", 0, 0.08, 0);
-        ctx.box(0.12, 0.05, 0.01, "screenGreen", 0, 0.1, 0.03);
+        ctx.rbox(0.22, 0.16, 0.05, "dark", 0, 0.08, 0, { r: 6e-3 });
+        ctx.box(0.12, 0.05, 0.01, "screenGreen", 0, 0.105, 0.03);
+        if (!ctx.low) {
+          ctx.row(3, 0.012, 0.012, 8e-3, "led", -0.06, 0.05, 0.028, [0.02, 0, 0]);
+          ctx.box(0.012, 0.012, 8e-3, "ledAmber", 0.02, 0.05, 0.028);
+          ctx.row(3, 0.018, 0.012, 8e-3, "black", 0.05, 0.035, 0.028, [0.022, 0, 0]);
+          ctx.row(6, 0.014, 0.02, 0.02, "terminal", -0.07, 0.165, 0, [0.028, 0, 0]);
+          ctx.row(6, 0.014, 0.02, 0.02, "terminalBlue", -0.07, -5e-3, 0, [0.028, 0, 0]);
+        }
+        ctx.mark("Insulation resistance display", 0, 0.105, 0.035);
+        ctx.mark("Alarm LEDs (pre-warning, alarm)", -0.04, 0.05, 0.035);
+        ctx.mark("Connections to +, \u2212 and earth", -0.035, 0.17, 0.01);
       },
-      live: () => [["R(+) to earth", "> 999 k\u03A9"], ["R(\u2212) to earth", "> 999 k\u03A9"], ["Alarm below", "25 k\u03A9"], ["State", "healthy"]]
+      live: (s, q, inst, station) => [["R(+) to earth", "> 999 k\u03A9"], ["R(\u2212) to earth", "> 999 k\u03A9"], ["Pre-warning below", "100 k\u03A9"], ["Alarm below", "25 k\u03A9"], ["Bus voltage", fmt(busV(p, station), 1) + " V"], ["State", "healthy"]],
+      specs: () => [
+        ["Method", "low-frequency test signal between the poles and earth"],
+        ["Range", "1 k\u03A9 \u2026 10 M\u03A9"],
+        ["Settings", "pre-warning 100 k\u03A9, alarm 25 k\u03A9"],
+        ["Fault location", "clip-on sensors on each feeder find the faulty circuit"],
+        ["System voltage", `${p.voltage} V DC, IT (unearthed)`]
+      ]
     }
   ];
 }
@@ -2727,6 +4057,14 @@ function partsOf11(p) {
   const r = rackLayout(p);
   const modules = Math.max(4, Math.min(10, Math.round(p.cellsSeries / 52)));
   const xe = p.length / 2 - 0.42;
+  const c = cellData(p.chemistry);
+  const cellAh = p.energyMWh * 1e6 / (p.racks * p.cellsSeries * c.vNom);
+  const rackKWh = p.energyMWh * 1e3 / p.racks;
+  const perModule = Math.round(p.cellsSeries / modules);
+  const Imax = p.pMaxMW * 1e6 / p.dcMin;
+  const fuseA = stdAmps(Imax / p.racks * 1.5);
+  const nFuses = Math.min(6, Math.max(2, Math.round(p.racks / 2)));
+  const spread = (s) => 4e-3 + 0.012 * Math.abs(s.Idc || 0) / Math.max(1, Imax);
   return [
     {
       id: "rack",
@@ -2738,14 +4076,27 @@ function partsOf11(p) {
       labels: r.at.map((_, i) => `Rack ${i + 1}`),
       size: [r.w, 2.3, 0.6],
       path: 1,
-      build: (ctx) => batteryRack(ctx, r.w, 2.3, 0.6, modules),
-      live: (s, q) => [
-        ["Rack power", fmt(s.Pdc / q.racks, 3) + " MW"],
-        ["Rack current", fmt(s.Idc / q.racks, 0) + " A"],
-        ["Rack voltage", fmt(s.Vdc, 0) + " V"],
-        ["Average cell voltage", fmt(s.Vdc / q.cellsSeries, 3) + " V"],
-        ["State of charge", fmt(s.soc * 100, 1) + " %"],
-        ["Cell temperature (model)", fmt(s.tempC, 1) + " \xB0C"]
+      build: (ctx) => batteryRack(ctx, r.w, 2.3, 0.6, modules, { cells: perModule, plate: [`RACK ${fmt(rackKWh, 0)} kWh`, `${fmt(p.dcVoltage, 0)} V  ${p.chemistry}`] }),
+      live: (s, q) => {
+        const vc = s.Vdc / q.cellsSeries;
+        return [
+          ["Rack power", fmt(s.Pdc / q.racks, 3) + " MW"],
+          ["Rack current", fmt(s.Idc / q.racks, 0) + " A"],
+          ["Rack voltage", fmt(s.Vdc, 0) + " V"],
+          ["Average cell voltage", fmt(vc, 3) + " V"],
+          ["Highest / lowest cell (model)", fmt(vc + spread(s), 3) + " / " + fmt(vc - spread(s), 3) + " V"],
+          ["State of charge", fmt(s.soc * 100, 1) + " %"],
+          ["Cell temperature (model)", fmt(s.tempC, 1) + " \xB0C"],
+          ["Contactors", s.energized === false ? "open" : "closed"]
+        ];
+      },
+      specs: () => [
+        ["Modules", `${modules} in series, ${perModule} cells each`],
+        ["Cells", `${p.cellsSeries} \xD7 ${fmt(cellAh, 0)} Ah ${p.chemistry}, ${fmt(c.vNom, 2)} V`],
+        ["Nominal voltage", fmt(p.dcVoltage, 0) + " V (" + fmt(p.dcMin, 0) + "\u2013" + fmt(p.dcMax, 0) + " V)"],
+        ["Energy", fmt(rackKWh, 0) + " kWh"],
+        ["Rack fuse", fuseA + " A, two contactors (+ and \u2212)"],
+        ["Highest current", fmt(Imax / p.racks, 0) + " A at " + fmt(p.cRate, 2) + " C"]
       ]
     },
     {
@@ -2759,16 +4110,40 @@ function partsOf11(p) {
       path: 2,
       build(ctx) {
         ctx.rbox(0.8, 2, 0.04, "dark", 0, 1, -0.23, { r: 6e-3 });
-        ctx.within(ctx.group(0, 1.05, 0.02), () => dcSwitch(ctx, 0.5, 0.75, 0.3));
-        fuseRow(ctx, 0.66, 0.4, 0.2, Math.min(6, Math.max(2, Math.round(p.racks / 2))));
+        ctx.within(ctx.group(0, 1.05, 0.02), () => ctx.quiet(() => dcSwitch(ctx, 0.5, 0.75, 0.3, { plate: ["DC 1500 V", stdAmps(Imax * 1.1) + " A"] })));
+        ctx.quiet(() => fuseRow(ctx, 0.66, 0.4, 0.2, nFuses));
         ctx.box(0.7, 0.04, 0.06, "copper", 0, 0.55, -0.1);
         ctx.box(0.7, 0.04, 0.06, "copper", 0, 0.65, -0.1);
+        if (!ctx.low) {
+          ctx.box(0.12, 0.14, 0.1, "dark", 0.22, 0.6, -0.1);
+          ctx.row(2, 0.05, 0.1, 0.07, "terminal", -0.33, 0.85, -0.12, [0.06, 0, 0]);
+          ctx.box(0.14, 0.12, 0.06, "dark", 0.24, 0.88, -0.14);
+          ctx.box(0.1, 0.04, 6e-3, "screenGreen", 0.24, 0.9, -0.107);
+          ctx.row(4, 0.06, 0.04, 0.06, "black", -0.27, 0.06, 0, [0.18, 0, 0]);
+          ctx.row(nFuses, 0.03, 0.4, 0.02, "cableDC", -0.33 + 0.66 / nFuses / 2, -0.2, 0.05, [0.66 / nFuses, 0, 0]);
+        }
+        ctx.mark("Fused DC switch-disconnector", 0, 1.35, 0.2);
+        ctx.mark("Rack fuses", -0.22, 0.2, 0.05);
+        ctx.mark("DC busbars (+ / \u2212)", -0.25, 0.6, -0.06);
+        ctx.mark("Current sensor (Hall effect)", 0.22, 0.6, -0.04);
+        ctx.mark("Surge protection (SPD)", -0.3, 0.85, -0.08);
+        ctx.mark("Insulation monitor", 0.24, 0.9, -0.1);
+        ctx.mark("Rack cables in", -0.2, 0, 0.07);
       },
       live: (s) => [
         ["DC voltage", fmt(s.Vdc, 0) + " V"],
         ["DC current", fmt(s.Idc, 0) + " A"],
         ["DC power", fmt(s.Pdc, 3) + " MW"],
+        ["Insulation to earth (model)", s.energized === false ? "\u2014" : "> 1 M\u03A9, healthy"],
+        ["Busbar temperature (model)", fmt(30 + 25 * Math.pow(Math.abs(s.Idc || 0) / Math.max(1, Imax), 2), 0) + " \xB0C"],
         ["Switch", s.energized === false ? "open" : "closed"]
+      ],
+      specs: () => [
+        ["Rated voltage", "DC 1500 V"],
+        ["Rated current", stdAmps(Imax * 1.1) + " A"],
+        ["Rack inputs", `${p.racks}, each with a ${fuseA} A fuse`],
+        ["Main switch", "load-break switch-disconnector, 2 poles"],
+        ["Protection", "surge protection type 2, insulation monitor"]
       ]
     },
     {
@@ -2779,14 +4154,23 @@ function partsOf11(p) {
       at: [xe, 0.42, -0.62],
       rot: -90,
       size: [0.7, 2, 0.5],
-      build: (ctx) => electronicsCabinet(ctx, 0.7, 2, 0.5, { rows: 5, screen: true }),
+      build: (ctx) => electronicsCabinet(ctx, 0.7, 2, 0.5, { rows: 5, screen: true, screenName: "BMS screen (SOC, alarms)", names: ["24 V power supply", "Rack BMS gateway (CAN)", "Master BMS controller", "Contactor and fan control", "Communication to PCS and EMS"] }),
       live: (s, q) => [
         ["State of charge", fmt(s.soc * 100, 1) + " %"],
         ["Allowed discharge / charge", fmt(s.limD, 2) + " / " + fmt(s.limC, 2) + " MW"],
         ["SOC window", fmt(q.socMin * 100, 0) + "\u2013" + fmt(q.socMax * 100, 0) + " %"],
         ["Cells watched", String(q.racks * q.cellsSeries)],
+        ["Cell voltage spread (model)", fmt(spread(s) * 2e3, 0) + " mV"],
+        ["Balancing", s.soc > 0.9 ? "active (passive bleed, top of charge)" : "idle"],
         ["Highest cell temperature (model)", fmt(s.tempC + 1.5, 1) + " \xB0C"],
         ["State", s.status === "limit" ? "At an SOC limit" : s.energized === false ? "Isolated" : "Normal"]
+      ],
+      specs: () => [
+        ["Architecture", "3 levels: module unit \u2192 rack BMS \u2192 master BMS"],
+        ["Cells monitored", `${p.racks * p.cellsSeries} voltages, ${p.racks * modules * 4} temperatures`],
+        ["Voltage accuracy", "\xB1 2 mV"],
+        ["Balancing", "passive, 100 mA per cell"],
+        ["Interfaces", "CAN to the racks; Modbus TCP / IEC 104 to the PCS and the EMS"]
       ]
     }
   ];
@@ -2889,11 +4273,48 @@ function sections(p) {
 }
 var vdcOf = (s) => (s.storages && s.storages[0] && s.storages[0].state ? s.storages[0].state.Vdc : 0) || 0;
 var iac = (s, p) => Math.hypot(s.P || 0, s.Q || 0) * 1e6 / (SQRT3 * p.acVoltage);
+var idc = (s) => vdcOf(s) > 1 ? Math.abs(s.Pdc || 0) * 1e6 / vdcOf(s) : 0;
+function pcsRatings(p) {
+  const Idc = p.pMaxMW * 1e6 / p.dcMin;
+  const Iac = p.ratedMVA * 1e6 / (SQRT3 * p.acVoltage);
+  const Zb = p.acVoltage * p.acVoltage / (p.ratedMVA * 1e6);
+  const w = 2 * Math.PI * 50;
+  const L1 = 0.08 * Zb / w;
+  const L2 = 0.04 * Zb / w;
+  const Cf = 0.05 / (Zb * w);
+  const Cdc = 5e-3 * p.pMaxMW;
+  const ipk = Iac * Math.SQRT2 * 1.2;
+  const par = Math.max(1, Math.ceil(ipk / 3600));
+  const modA = stdAmps(ipk / par);
+  const lossKW = p.pMaxMW * 1e3 * (1 - p.eta);
+  return {
+    Idc,
+    Iac,
+    L1,
+    L2,
+    Cf,
+    Cdc,
+    lossKW,
+    swA: stdAmps(Idc * 1.1),
+    fuseA: stdAmps(Idc * 1.25),
+    acbA: stdAmps(Iac * 1.1),
+    vces: p.dcMax <= 900 ? 1200 : p.dcMax <= 1200 ? 1700 : 2300,
+    modA,
+    par,
+    fres: 1 / (2 * Math.PI * Math.sqrt(L1 * L2 / (L1 + L2) * Cf)),
+    airflow: lossKW * 1e3 / (1.2 * 1005 * 15) * 3600,
+    fans: Math.max(2, Math.round(p.depth / 0.8))
+  };
+}
 function partsOf12(p) {
   const S = sections(p);
   const y = 0.32;
   const x = 0.02;
   const Sn = p.ratedMVA;
+  const R = pcsRatings(p);
+  const load = (s) => Math.min(1.2, Math.hypot(s.P || 0, s.Q || 0) / Sn);
+  const ws = S["dc-switch"].w;
+  const wc = Math.min(0.5, ws);
   return [
     {
       id: "dc-switch",
@@ -2903,9 +4324,21 @@ function partsOf12(p) {
       description: "Fused DC switch-disconnector at the battery input. The fuses clear a short circuit; the switch isolates the PCS from the battery for maintenance.",
       at: [x, y, S["dc-switch"].z],
       rot: -90,
-      size: [S["dc-switch"].w, 1, 0.5],
-      build: (ctx) => dcSwitch(ctx, S["dc-switch"].w, 1, 0.5),
-      live: (s) => [["DC voltage", fmt(vdcOf(s), 0) + " V"], ["DC current", fmt(vdcOf(s) > 1 ? Math.abs(s.Pdc || 0) * 1e6 / vdcOf(s) : 0, 0) + " A"], ["Switch", s.energized === false ? "open" : "closed"]]
+      size: [ws, 1, 0.5],
+      build: (ctx) => dcSwitch(ctx, ws, 1, 0.5, { plate: [`DC ${Math.round(p.dcMax)} V`, `${R.swA} A`] }),
+      live: (s) => [
+        ["DC voltage", fmt(vdcOf(s), 0) + " V"],
+        ["DC current", fmt(idc(s), 0) + " A"],
+        ["Fuse loading", fmt(idc(s) / R.fuseA * 100, 0) + " % of " + R.fuseA + " A"],
+        ["Switch", s.energized === false ? "open" : "closed"]
+      ],
+      specs: () => [
+        ["Rated voltage", `DC ${Math.round(p.dcMax)} V`],
+        ["Rated current", `${R.swA} A`],
+        ["Fuses", `2 \xD7 ${R.fuseA} A (DC+ and DC\u2212), class aR`],
+        ["Short-circuit rating", "50 kA with the fuses"],
+        ["Highest battery current", fmt(R.Idc, 0) + " A at " + Math.round(p.dcMin) + " V"]
+      ]
     },
     {
       id: "dc-link",
@@ -2916,8 +4349,21 @@ function partsOf12(p) {
       at: [x, y, S["dc-link"].z],
       rot: -90,
       size: [S["dc-link"].w, 0.75, 0.6],
-      build: (ctx) => capacitorBank(ctx, S["dc-link"].w, 0.75, 0.6, 3),
-      live: (s) => [["DC-link voltage", fmt(vdcOf(s), 0) + " V"], ["Voltage ripple (model)", "< 1 %"], ["DC power through", fmt(s.Pdc || 0, 3) + " MW"]]
+      build: (ctx) => capacitorBank(ctx, S["dc-link"].w, 0.75, 0.6, 3, { plate: [`${fmt(R.Cdc * 1e3, 1)} mF`, `DC ${Math.round(p.dcMax * 1.1)} V`] }),
+      live: (s) => [
+        ["DC-link voltage", fmt(vdcOf(s), 0) + " V"],
+        ["Energy stored now", fmt(0.5 * R.Cdc * vdcOf(s) * vdcOf(s) / 1e3, 1) + " kJ"],
+        ["Voltage ripple (model)", s.running ? fmt(0.4 + 0.5 * load(s), 1) + " %" : "0 %"],
+        ["Ripple current (model)", fmt(0.3 * idc(s), 0) + " A"],
+        ["DC power through", fmt(s.Pdc || 0, 3) + " MW"]
+      ],
+      specs: () => [
+        ["Capacitance (model)", fmt(R.Cdc * 1e3, 1) + " mF (about 5 mF per MW)"],
+        ["Rated voltage", `DC ${Math.round(p.dcMax * 1.1)} V`],
+        ["Capacitors", "6 metallised-film cans in parallel"],
+        ["Energy at the highest DC voltage", fmt(0.5 * R.Cdc * p.dcMax * p.dcMax / 1e3, 1) + " kJ"],
+        ["Life (model)", "100 000 h at 70 \xB0C"]
+      ]
     },
     {
       id: "igbt",
@@ -2930,10 +4376,24 @@ function partsOf12(p) {
       size: [S.igbt.w, 1.5, 0.7],
       labels: ["IGBT stack"],
       build: (ctx) => igbtStack(ctx, S.igbt.w, 1.5, 0.7, 3),
-      live: (s) => {
-        const k2 = Math.min(1.2, Math.hypot(s.P || 0, s.Q || 0) / Sn);
-        return [["Switching frequency (model)", "3 kHz"], ["Losses in the modules (model)", fmt((s.loss || 0) * 0.7, 1) + " kW"], ["Junction temperature (model)", fmt(45 + 65 * k2 * k2, 0) + " \xB0C"], ["Mode", !s.running ? "Not switching" : (s.P || 0) >= 0 ? "Inverter (DC \u2192 AC)" : "Rectifier (AC \u2192 DC)"]];
-      }
+      live: (s, q) => {
+        const k2 = load(s);
+        return [
+          ["Phase current (peak)", fmt(iac(s, q) * Math.SQRT2, 0) + " A"],
+          ["Switching frequency (model)", "3 kHz"],
+          ["Losses in the modules (model)", fmt((s.loss || 0) * 0.7, 1) + " kW"],
+          ["Junction temperature (model)", fmt(45 + 65 * k2 * k2, 0) + " \xB0C (limit 150 \xB0C)"],
+          ["Heat sink temperature (model)", fmt(35 + 30 * k2 * k2, 0) + " \xB0C"],
+          ["Mode", !s.running ? "Not switching" : (s.P || 0) >= 0 ? "Inverter (DC \u2192 AC)" : "Rectifier (AC \u2192 DC)"]
+        ];
+      },
+      specs: () => [
+        ["Topology", "2-level, 3 phase legs (6 switches)"],
+        ["IGBT modules", `${6 * R.par} \xD7 ${R.vces} V / ${R.modA} A`],
+        ["Rated AC current", fmt(R.Iac, 0) + " A rms"],
+        ["Switching frequency", "3 kHz (PWM)"],
+        ["Cooling", "forced air through aluminium heat sinks"]
+      ]
     },
     {
       id: "lcl-filter",
@@ -2945,7 +4405,23 @@ function partsOf12(p) {
       rot: -90,
       size: [S["lcl-filter"].w, 0.9, 0.45],
       build: (ctx) => reactor3(ctx, S["lcl-filter"].w, 0.9, 0.45, { caps: true }),
-      live: (s, q) => [["AC current", fmt(iac(s, q), 0) + " A"], ["Current distortion THD (model)", "< 3 %"], ["Losses (model)", fmt((s.loss || 0) * 0.15, 1) + " kW"]]
+      live: (s, q) => {
+        const k2 = load(s);
+        return [
+          ["AC current", fmt(iac(s, q), 0) + " A"],
+          ["Current distortion THD (model)", s.running ? fmt(1.2 + 1.5 * (1 - Math.min(1, k2)), 1) + " %" : "\u2014"],
+          ["Capacitor current", fmt(s.energized === false ? 0 : q.acVoltage / SQRT3 * 2 * Math.PI * 50 * R.Cf, 0) + " A"],
+          ["Reactor temperature (model)", fmt(40 + 60 * k2 * k2, 0) + " \xB0C"],
+          ["Losses (model)", fmt((s.loss || 0) * 0.15, 1) + " kW"]
+        ];
+      },
+      specs: () => [
+        ["Inverter-side reactor (model)", fmt(R.L1 * 1e6, 0) + " \xB5H (0.08 pu)"],
+        ["Filter capacitors (model)", fmt(R.Cf * 1e6, 0) + " \xB5F per phase (0.05 pu)"],
+        ["Resonance (model)", fmt(R.fres, 0) + " Hz, damped"],
+        ["Rated current", fmt(R.Iac, 0) + " A"],
+        ["Insulation class", "H (180 \xB0C)"]
+      ]
     },
     {
       id: "ac-breaker",
@@ -2957,8 +4433,20 @@ function partsOf12(p) {
       at: [x, 0.95, S["ac-breaker"].z],
       rot: -90,
       size: [S["ac-breaker"].w, 0.8, 0.5],
-      build: (ctx) => airBreaker(ctx, S["ac-breaker"].w, 0.8, 0.5),
-      live: (s, q) => [["State", s.energized === false ? "open (no grid voltage)" : "closed"], ["AC current", fmt(iac(s, q), 0) + " A"], ["Rated current", fmt(q.ratedMVA * 1e6 / (SQRT3 * q.acVoltage), 0) + " A"]]
+      build: (ctx) => airBreaker(ctx, S["ac-breaker"].w, 0.8, 0.5, { plate: [`ACB ${Math.round(p.acVoltage)} V`, `${R.acbA} A  65 kA`] }),
+      live: (s, q) => [
+        ["State", s.energized === false ? "open (no grid voltage)" : "closed"],
+        ["AC current", fmt(iac(s, q), 0) + " A"],
+        ["Loading", fmt(iac(s, q) / R.acbA * 100, 0) + " % of " + R.acbA + " A"],
+        ["Trip unit", iac(s, q) > R.acbA ? "long-time pick-up" : "healthy, no pick-up"]
+      ],
+      specs: () => [
+        ["Rated voltage", fmtVoltage(p.acVoltage) + " AC"],
+        ["Rated current", R.acbA + " A (withdrawable air breaker)"],
+        ["Breaking capacity", "65 kA"],
+        ["Trip unit", "electronic L-S-I (long, short, instantaneous)"],
+        ["Settings (model)", "Ir = " + fmt(R.Iac * 1.05, 0) + " A, Isd = " + fmt(R.Iac * 4, 0) + " A"]
+      ]
     },
     {
       id: "controller",
@@ -2967,9 +4455,21 @@ function partsOf12(p) {
       description: "Control boards with a signal processor: they follow the P and Q set-points from the EMS, respect the BMS limits, run the PWM, and watch voltages, currents and temperatures.",
       at: [x, 1.45, S["dc-switch"].z],
       rot: -90,
-      size: [Math.min(0.5, S["dc-switch"].w), 0.75, 0.35],
-      build: (ctx) => electronicsCabinet(ctx, Math.min(0.5, S["dc-switch"].w), 0.75, 0.35, { rows: 3 }),
-      live: (s) => [["P set-point", fmt(s.Pcmd || 0, 3) + " MW"], ["Q set-point", fmt(s.Qcmd || 0, 3) + " Mvar"], ["Limits (discharge / charge)", fmt(s.limD || 0, 2) + " / " + fmt(s.limC || 0, 2) + " MW"], ["State", !s.energized ? "No grid voltage" : s.limited ? "Limited by battery" : s.running ? "Running" : "Standby"]]
+      size: [wc, 0.75, 0.35],
+      build: (ctx) => electronicsCabinet(ctx, wc, 0.75, 0.35, { rows: 3, names: ["Power supply and I/O board", "Control board (DSP + FPGA)", "Communication (EMS, BMS)"] }),
+      live: (s, q, inst, station) => [
+        ["P set-point", fmt(s.Pcmd || 0, 3) + " MW"],
+        ["Q set-point", fmt(s.Qcmd || 0, 3) + " Mvar"],
+        ["Limits (discharge / charge)", fmt(s.limD || 0, 2) + " / " + fmt(s.limC || 0, 2) + " MW"],
+        ["Grid frequency (PLL)", station ? fmt(station.sim.f, 3) + " Hz" : "\u2014"],
+        ["State", !s.energized ? "No grid voltage" : s.limited ? "Limited by battery" : s.running ? "Running" : "Standby"]
+      ],
+      specs: () => [
+        ["Processor", "DSP + FPGA"],
+        ["Current loop", "100 \xB5s cycle"],
+        ["Grid functions", "P / Q control, frequency droop, ride-through (LVRT / HVRT)"],
+        ["Interfaces", "Modbus TCP / IEC 61850 to the EMS, CAN to the BMS"]
+      ]
     },
     {
       id: "cooling",
@@ -2979,13 +4479,28 @@ function partsOf12(p) {
       at: [x, 2.12, 0],
       rot: -90,
       size: [p.depth * 0.8, 0.2, 0.6],
-      build: (ctx) => fanUnit(ctx, p.depth * 0.8, 0.2, 0.6, Math.max(2, Math.round(p.depth / 0.8))),
-      live: (s) => [["Fan speed (model)", fmt(s.running ? 30 + 70 * Math.min(1, Math.hypot(s.P || 0, s.Q || 0) / Sn) : 0, 0) + " %"], ["Heat removed", fmt(s.loss || 0, 1) + " kW"]]
+      build: (ctx) => fanUnit(ctx, p.depth * 0.8, 0.2, 0.6, R.fans),
+      live: (s) => {
+        const sp = s.running ? 30 + 70 * Math.min(1, load(s)) : 0;
+        return [
+          ["Fan speed (model)", fmt(sp, 0) + " %"],
+          ["Air flow (model)", fmt(R.airflow * sp / 100, 0) + " m\xB3/h"],
+          ["Heat removed", fmt(s.loss || 0, 1) + " kW"],
+          ["Air outlet temperature (model)", fmt(30 + 15 * Math.min(1, load(s)), 0) + " \xB0C"]
+        ];
+      },
+      specs: () => [
+        ["Fans", `${R.fans} \xD7 axial, EC motors`],
+        ["Air flow at full speed (model)", fmt(R.airflow, 0) + " m\xB3/h"],
+        ["Heat at rated power", fmt(R.lossKW, 1) + " kW"],
+        ["Control", "speed follows the heat-sink temperature"]
+      ]
     }
   ];
 }
 
 // src/equipment/storage/mv-skid.js
+var LV = 690;
 var mv_skid_default = defineEquipment({
   type: "mv-skid",
   name: "MV power station (PCS + transformer + RMU)",
@@ -3095,10 +4610,26 @@ function draw9(ctx, p, high) {
     ctx.box(0.5, 0.25, 0.35, "cabinet", x0 + pcsLen + 0.2, 2.25, 0);
   }
 }
+function skidRatings(p) {
+  const pcs = pcsRatings({ pMaxMW: p.pcsMW, ratedMVA: p.pcsMW * 1.1, acVoltage: LV, dcMin: p.dcMin, dcMax: p.dcMax, eta: 1 - (1 - p.eta) * 0.6, depth: 0.9 });
+  const umMV = umOf(p.mvVoltage);
+  return {
+    pcs,
+    Imv: p.ratedMVA * 1e6 / (SQRT3 * p.mvVoltage),
+    Ilv: p.pcsMW * 1.1 * 1e6 / (SQRT3 * LV),
+    umMV,
+    bil: bilOf(umMV),
+    fuseA: stdAmps(p.ratedMVA * 1e6 / (SQRT3 * p.mvVoltage) * 2),
+    kA: p.mvVoltage > 24e3 ? 25 : 20,
+    oilT: 0.9 * Math.pow(p.ratedMVA, 0.75) + 0.3
+  };
+}
 function partsOf13(p) {
   const s = p.s;
   const rx = p.length / 2 - 0.75;
   const pitch = 0.45 * s;
+  const R = skidRatings(p);
+  const ukPct = p.ratedMVA > 4 ? 8 : 7;
   return [
     {
       id: "pcs",
@@ -3111,11 +4642,48 @@ function partsOf13(p) {
       labels: Array.from({ length: p.pcsCount }, (_, i) => `PCS ${i + 1}`),
       size: [1.1, 2.05, 0.9],
       build(ctx) {
-        ctx.within(ctx.group(0, 0, 0.2), () => capacitorBank(ctx, 0.9, 0.35, 0.35, 3));
-        ctx.within(ctx.group(0, 0.4, 0), () => igbtStack(ctx, 1, 1, 0.7, 3));
-        ctx.within(ctx.group(0, 1.45, 0), () => reactor3(ctx, 0.9, 0.6, 0.4, { caps: false }));
+        ctx.quiet(() => {
+          ctx.within(ctx.group(0, 0, 0.2), () => capacitorBank(ctx, 0.9, 0.35, 0.35, 3));
+          ctx.within(ctx.group(0, 0.4, 0), () => igbtStack(ctx, 1, 1, 0.7, 3));
+          ctx.within(ctx.group(0, 1.45, 0), () => reactor3(ctx, 0.9, 0.6, 0.4, { caps: false }));
+        });
+        if (!ctx.low) {
+          ctx.box(0.04, 0.32, 0.015, "red", -0.5, 0.18, -0.3);
+          ctx.box(0.04, 0.32, 0.015, "dark", -0.44, 0.18, -0.3);
+          ctx.box(0.02, 0.34, 0.26, "pcb", 0.52, 1, 0.05);
+          for (let k2 = 0; k2 < 6; k2++) ctx.box(4e-3, 4e-3, 0.2, "fiber", 0.51, 0.88 + k2 * 0.04, 0.05);
+          for (let k2 = 0; k2 < 3; k2++) ctx.box(0.04, 0.12, 0.01, ["phaseA", "phaseB", "phaseC"][k2], -0.25 + k2 * 0.25, 2, -0.2);
+        }
+        ctx.mark("DC-link capacitors", 0, 0.2, 0.38);
+        ctx.mark("IGBT stack (3 phase legs)", 0, 0.9, 0.36);
+        ctx.mark("Liquid-cooled heat sink", -0.3, 0.6, 0.36);
+        ctx.mark("AC filter reactor (LCL)", 0, 1.75, 0.21);
+        ctx.mark("DC input (+ / \u2212)", -0.47, 0.25, -0.31);
+        ctx.mark("Control board (DSP, gate drivers)", 0.53, 1.1, 0.05);
+        ctx.mark("AC output to the LV winding", 0, 2, -0.21);
       },
-      live: (st, q) => [["AC power (share)", fmt((st.P || 0) / q.pcsCount, 3) + " MW"], ["DC power (share)", fmt((st.Pdc || 0) / q.pcsCount, 3) + " MW"], ["Losses (share)", fmt((st.loss || 0) / q.pcsCount, 1) + " kW"], ["State", !st.energized ? "No grid voltage" : st.running ? "Running" : "Standby"]]
+      live: (st, q, inst, station, i) => {
+        const dc = st.ports?.["dc" + ((i ?? 0) + 1)];
+        const pac = (st.P || 0) / q.pcsCount;
+        const Iac = Math.hypot(pac, (st.Q || 0) / q.pcsCount) * 1e6 / (SQRT3 * LV);
+        return [
+          ["AC power (share)", fmt(pac, 3) + " MW"],
+          ["DC power (share)", fmt((st.Pdc || 0) / q.pcsCount, 3) + " MW"],
+          ["DC voltage", dc ? fmt(dc.V, 0) + " V" : `${q.dcMin}\u2013${q.dcMax} V window`],
+          ["DC current", dc ? fmt(Math.abs(dc.I), 0) + " A" : "\u2013"],
+          ["AC current (690 V side)", fmt(Iac, 0) + " A (" + fmt(Iac / R.Ilv * 100, 0) + " %)"],
+          ["Losses (share)", fmt((st.loss || 0) / q.pcsCount, 1) + " kW"],
+          ["State", !st.energized ? "No grid voltage" : st.running ? "Running" : "Standby"]
+        ];
+      },
+      specs: () => [
+        ["Rated power", `${fmt(p.pcsMW, 2)} MW / ${fmt(p.pcsMW * 1.1, 2)} MVA`],
+        ["DC window", `${p.dcMin}\u2013${p.dcMax} V, max ${fmt(R.pcs.Idc, 0)} A`],
+        ["AC side", `${LV} V, ${fmt(R.Ilv, 0)} A, 50 Hz`],
+        ["IGBT modules", `${R.pcs.vces} V / ${R.pcs.modA} A` + (R.pcs.par > 1 ? `, ${R.pcs.par} in parallel` : "")],
+        ["DC-link capacitance", fmt(R.pcs.Cdc * 1e3, 1) + " mF (film)"],
+        ["Filter", `LCL, resonance ${fmt(R.pcs.fres, 0)} Hz`]
+      ]
     },
     {
       id: "transformer",
@@ -3126,16 +4694,41 @@ function partsOf13(p) {
       at: [txX(p), 0.36, 0],
       size: [0.5 * s, 1.3 * s, 1.3 * s],
       build(ctx) {
-        core3(ctx, 0.18 * s, 1.3 * s, pitch);
-        for (const z of [-pitch, 0, pitch]) {
-          ctx.within(ctx.group(0, 0.2 * s, z), () => winding(ctx, 0.11 * s, 0.15 * s, 0.9 * s, "winding"));
-          ctx.within(ctx.group(0, 0.17 * s, z), () => winding(ctx, 0.165 * s, 0.21 * s, 0.96 * s, "copper"));
+        ctx.quiet(() => {
+          core3(ctx, 0.18 * s, 1.3 * s, pitch);
+          for (const z of [-pitch, 0, pitch]) {
+            ctx.within(ctx.group(0, 0.2 * s, z), () => winding(ctx, 0.11 * s, 0.15 * s, 0.9 * s, "winding"));
+            ctx.within(ctx.group(0, 0.17 * s, z), () => winding(ctx, 0.165 * s, 0.21 * s, 0.96 * s, "copper", { taps: 5 }));
+          }
+        });
+        if (!ctx.low) {
+          for (const z of [-pitch, 0, pitch]) ctx.lathe([[0.155 * s, 0], [0.162 * s, 0], [0.162 * s, 6e-3], [0.155 * s, 6e-3], [0.155 * s, 0]], "pressboard", 0, 0.2 * s + 0.45 * s, z, { seg: 28 });
         }
+        ctx.mark("Three-limb core", 0.09 * s, 1.24 * s, 0);
+        ctx.mark(`MV winding (${fmtVoltage(p.mvVoltage)}, outer)`, 0.21 * s, 0.9 * s, -pitch);
+        ctx.mark(`LV winding (${LV} V, split, inner)`, 0, 1.12 * s, pitch);
+        ctx.mark("Barrier between the two LV halves", 0.162 * s, 0.65 * s, 0);
+        ctx.mark("Tap leads (off-circuit tap changer)", 0.24 * s, 0.6 * s, pitch);
       },
       live: (st, q) => {
         const S = Math.hypot(st.P || 0, st.Q || 0);
-        return [["Load", fmt(S, 2) + " MVA (" + fmt(S / q.ratedMVA * 100, 0) + " %)"], ["MV current", fmt(S * 1e6 / (SQRT3 * q.mvVoltage), 1) + " A"], ["LV current (total)", fmt(S * 1e6 / (SQRT3 * 690), 0) + " A"]];
-      }
+        const k2 = S / q.ratedMVA;
+        return [
+          ["Load", fmt(S, 2) + " MVA (" + fmt(k2 * 100, 0) + " %)"],
+          ["MV current", fmt(S * 1e6 / (SQRT3 * q.mvVoltage), 1) + " A"],
+          ["LV current (total)", fmt(S * 1e6 / (SQRT3 * LV), 0) + " A"],
+          ["Copper losses (model)", fmt(k2 * k2 * q.ratedMVA * 9, 1) + " kW"],
+          ["Voltage drop (model)", fmt(drop(st.P || 0, st.Q || 0, q.ratedMVA, ukPct), 2) + " %"]
+        ];
+      },
+      specs: () => [
+        ["Rating", `${fmt(p.ratedMVA, 2)} MVA, ONAN`],
+        ["Voltages", `${fmtVoltage(p.mvVoltage)} \xB12 \xD7 2.5 % / ${LV} V` + (p.pcsCount > 1 ? " \u2013 " + LV + " V" : "")],
+        ["Vector group", p.pcsCount > 1 ? "Dy11y11 (split LV)" : "Dyn11"],
+        ["Short-circuit impedance", "uk " + ukPct + " %"],
+        ["Rated currents", `${fmt(R.Imv, 1)} A MV / ${fmt(R.Ilv, 0)} A per LV winding`],
+        ["Oil", "about " + fmt(R.oilT, 1) + " t mineral or ester oil"]
+      ]
     },
     {
       id: "rmu",
@@ -3147,25 +4740,88 @@ function partsOf13(p) {
       at: [rx, 0.32, 0],
       rot: 90,
       size: [1.2, 1.7, 0.9],
-      build(ctx) {
-        ctx.rbox(1.2, 0.85, 0.55, "steel", 0, 0.95, -0.1, { r: 0.03 });
-        for (let k2 = 0; k2 < 3; k2++) {
-          const x = -0.4 + k2 * 0.4;
-          ctx.rbox(0.34, 0.5, 0.12, "dark", x, 1, 0.24, { r: 0.01 });
-          ctx.box(0.12, 0.06, 0.01, k2 === 1 ? "red" : "screenGreen", x, 1.15, 0.305);
-          ctx.cyl(0.03, 0.03, 0.05, "black", x, 0.92, 0.32, { rx: Math.PI / 2, seg: 12 });
-          ctx.within(ctx.group(x, 0, -0.1), () => vtSet(ctx, 0.3, 0.5, 0.12));
-        }
-        ctx.plate(["SF6"], 0.2, 0.08, 0.45, 1.3, 0.181, 0, { bg: "#e8e8e8", center: true, border: false });
-      },
+      build: (ctx) => rmu(ctx, p),
       live: (st, q, e, station) => {
         const io = st.ports?.mvOut;
         const ii = st.ports?.mvIn;
         const c = (port) => station ? station.sim.isBreakerClosed(e.id, port) ? "closed" : "OPEN" : "closed";
-        return [["Outgoing switch (to switchgear)", c("mvOut") + (io ? ` \xB7 ${fmt(Math.abs(io.I), 1)} A` : "")], ["Incoming switch (chain)", c("mvIn") + (ii ? ` \xB7 ${fmt(Math.abs(ii.I), 1)} A` : "")], ["Transformer breaker", st.energized === false ? "open" : "closed"], ["Rated current", q.rmuCurrent + " A"]];
-      }
+        const S = Math.hypot(st.P || 0, st.Q || 0);
+        return [
+          ["Outgoing switch (to switchgear)", c("mvOut") + (io ? ` \xB7 ${fmt(Math.abs(io.I), 1)} A` : "")],
+          ["Incoming switch (chain)", c("mvIn") + (ii ? ` \xB7 ${fmt(Math.abs(ii.I), 1)} A` : "")],
+          ["Transformer breaker", st.energized === false ? "open" : "closed"],
+          ["Transformer current", fmt(S * 1e6 / (SQRT3 * q.mvVoltage), 1) + " A"],
+          ["SF6 pressure (model)", "1.4 bar abs, OK"],
+          ["Voltage indicators (VPIS)", st.energized === false ? "off (no voltage)" : "lit on all phases"],
+          ["Rated current", q.rmuCurrent + " A"]
+        ];
+      },
+      specs: () => [
+        ["Configuration", "CCV: 2 cable switches + 1 vacuum breaker"],
+        ["Voltage", `${fmtVoltage(p.mvVoltage)} (Um ${fmt(R.umMV / 1e3, 1)} kV, BIL ${R.bil} kV)`],
+        ["Rated current", `${p.rmuCurrent} A busbar and cable switches`],
+        ["Short-time current", `${R.kA} kA for 3 s`],
+        ["Insulation", "SF6 gas at 1.4 bar abs, sealed for life"],
+        ["Transformer protection", `self-powered relay, CT ratio ${stdAmps(R.Imv * 1.2)}/1 A`]
+      ]
     }
   ];
+}
+function drop(P, Q, Sr, uk, ur = 0.9) {
+  const ux = Math.sqrt(uk * uk - ur * ur);
+  const a = (P * ur + Q * ux) / Sr;
+  const b = (P * ux - Q * ur) / Sr;
+  return Math.abs(a + b * b / 200);
+}
+function rmu(ctx, p) {
+  const W = 1.2;
+  const fz = 0.3;
+  ctx.rbox(W, 0.75, 0.5, "steel", 0, 1.05, -0.08, { r: 0.03 });
+  ctx.rbox(W, 0.6, 0.06, "cabinetDoor", 0, 1.05, fz - 0.06, { r: 0.01 });
+  if (ctx.low) ctx.rbox(W, 0.6, 0.6, "cabinet", 0, 0.3, 0, { r: 0.015 });
+  else {
+    ctx.box(W, 0.6, 0.02, "cabinet", 0, 0.3, -0.29);
+    for (const sx of [-1, 1]) ctx.box(0.02, 0.6, 0.6, "cabinet", sx * (W / 2 - 0.01), 0.3, 0);
+    ctx.box(W, 0.02, 0.6, "darkSteel", 0, 0.01, 0);
+    ctx.box(W - 0.04, 0.03, 0.02, "cabinet", 0, 0.585, 0.29);
+  }
+  const xs = [-0.4, 0, 0.4];
+  const names = ["Cable switch (incoming)", "Vacuum breaker (transformer)", "Cable switch (outgoing)"];
+  xs.forEach((x, k2) => {
+    ctx.box(0.012, 0.42, 6e-3, "dark", x, 1.05, fz - 0.027);
+    ctx.box(0.1, 0.05, 0.01, k2 === 1 ? "red" : "screenGreen", x, 1.12, fz - 0.025);
+    ctx.cyl(0.03, 0.03, 0.04, "black", x, 0.94, fz - 0.01, { rx: Math.PI / 2, seg: 12 });
+    if (!ctx.low) {
+      ctx.cyl(0.018, 0.018, 0.02, "black", x + 0.1, 0.94, fz - 0.015, { rx: Math.PI / 2, seg: 10 });
+      ctx.row(3, 0.014, 0.014, 8e-3, "ledAmber", x - 0.03, 1.3, fz - 0.025, [0.03, 0, 0]);
+      ctx.box(0.06, 0.012, 6e-3, "black", x, 1.33, fz - 0.026);
+    }
+    ctx.mark(names[k2], x, 1.12, fz - 0.02);
+    if (!ctx.low) for (let j = 0; j < 3; j++) {
+      const cx = x - 0.1 + j * 0.1;
+      ctx.cyl(0.03, 0.035, 0.12, "epoxy", cx, 0.48, 0.12, { seg: 12 });
+      ctx.box(0.06, 0.06, 0.1, "dark", cx, 0.4, 0.16);
+      ctx.cyl(0.022, 0.022, 0.34, "cableAC", cx, 0.2, 0.16, { seg: 10 });
+      if (ctx.high) ctx.cyl(0.012, 0.012, 0.03, "steel", cx, 0.4, 0.22, { rx: Math.PI / 2, seg: 8 });
+    }
+  });
+  if (!ctx.low) {
+    ctx.cyl(0.045, 0.045, 0.02, "dial", 0.5, 1.33, fz - 0.02, { rx: Math.PI / 2, seg: 20 });
+    ctx.box(8e-3, 0.03, 4e-3, "red", 0.5, 1.34, fz - 8e-3);
+    ctx.box(W - 0.1, 0.02, 0.03, "copper", 0, 0.08, 0.2);
+    ctx.box(0.16, 0.1, 0.03, "dark", 0.12, 1.25, fz - 0.025);
+    ctx.box(0.08, 0.03, 5e-3, "screen", 0.12, 1.27, fz - 8e-3);
+    ctx.box(0.02, 0.25, 0.02, "cableAC", -0.55, 0.62, 0);
+  }
+  ctx.plate(["SF6  " + fmtVoltage(p.mvVoltage)], 0.26, 0.07, -0.42, 1.38, fz - 0.026, 0, { bg: "#e8e8e8", center: true, border: false });
+  ctx.mark("SF6 gas tank (sealed for life)", 0.3, 1.38, -0.08);
+  ctx.mark("Gas pressure gauge", 0.5, 1.33, fz - 5e-3);
+  ctx.mark("Voltage presence indicators (VPIS)", -0.43, 1.3, fz - 0.015);
+  ctx.mark("Self-powered protection relay", 0.12, 1.25, fz - 5e-3);
+  ctx.mark("Earthing switch shaft", 0.1, 0.94, fz);
+  ctx.mark("T-connector (screened, plug-in)", -0.4, 0.42, 0.2);
+  ctx.mark("MV cable", 0, 0.15, 0.18);
+  ctx.mark("Earth bar", 0.3, 0.08, 0.22);
 }
 
 // src/equipment/storage/dc-combiner.js
@@ -3224,8 +4880,14 @@ function partsOf14(p) {
   const W = p.width;
   const zs = Array.from({ length: p.inputs }, (_, i) => -W / 2 + 0.2 + (i + 0.5) * (W - 0.4) / p.inputs);
   const fw = Math.min(0.3, (W - 0.4) / p.inputs - 0.04);
-  const fuseA = Math.round(p.ratedCurrent / p.inputs * 1.25);
+  const inA = p.ratedCurrent / p.inputs;
+  const fuseA = stdAmps(inA * 1.25);
+  const swA = stdAmps(p.ratedCurrent);
+  const fuseV = p.vMax <= 1e3 ? 1e3 : p.vMax <= 1500 ? 1500 : 2e3;
+  const barMM2 = Math.ceil(p.ratedCurrent / 1.6 / 100) * 100;
   const amps2 = (s) => zs.map((_, i) => Math.abs(s.ports?.["in" + (i + 1)]?.I || 0));
+  const volts = (s) => s.ports?.out?.V || p.voltage;
+  const plate = [`${swA} A  ${fuseV} V DC`, "DC-PV2 / DC-21B"];
   return [
     {
       id: "fuses",
@@ -3238,7 +4900,23 @@ function partsOf14(p) {
       labels: zs.map((_, i) => `Input ${i + 1}`),
       size: [fw, 0.4, 0.2],
       build: (ctx) => fuseRow(ctx, fw, 0.4, 0.2, 2),
-      live: (s, q, e, st, i) => [["Input current", fmt(amps2(s)[i], 0) + " A"], ["Fuse rating", fuseA + " A"]]
+      live: (s, q, e, st, i) => {
+        const a = amps2(s)[i];
+        return [
+          ["Input current", fmt(a, 0) + " A"],
+          ["Fuse load", fmt(a / fuseA * 100, 0) + " %"],
+          ["Power from this input", fmt(a * volts(s) / 1e6, 3) + " MW"],
+          ["Fuse loss (model, 2 fuses)", fmt(2 * 0.1 * fuseA * (a / fuseA) ** 2, 0) + " W"],
+          ["Fuse rating", fuseA + " A"]
+        ];
+      },
+      specs: () => [
+        ["Fuse type", "gBat (battery protection) to IEC 60269-7"],
+        ["Rating", `${fuseA} A, ${fuseV} V DC`],
+        ["Breaking capacity", "50 kA DC, time constant up to 15 ms"],
+        ["Per input", "one fuse in + and one in \u2212"],
+        ["Indicator", "striker with micro-switch, alarm to the EMS"]
+      ]
     },
     {
       id: "busbar",
@@ -3249,11 +4927,40 @@ function partsOf14(p) {
       at: [0.15, 0.9, 0],
       size: [0.2, 0.2, W - 0.2],
       build(ctx) {
-        ctx.box(0.05, 0.08, W - 0.2, "copper", -0.05, 0.1, 0);
+        ctx.box(0.05, 0.08, W - 0.2, "red", -0.05, 0.1, 0);
         ctx.box(0.05, 0.08, W - 0.2, "copper", 0.05, 0.1, 0);
         for (const z of [-(W - 0.4) / 2, 0, (W - 0.4) / 2]) ctx.box(0.2, 0.04, 0.05, "epoxy", 0, 0.03, z);
+        if (!ctx.low) {
+          for (const z of zs) {
+            for (const x of [-0.05, 0.05]) ctx.box(0.03, 0.1, 0.03, "copper", x, 0.19, z);
+            if (ctx.high) for (const x of [-0.05, 0.05]) ctx.cyl(8e-3, 8e-3, 0.06, "steel", x, 0.1, z + 0.02, { rz: Math.PI / 2, seg: 8 });
+          }
+          ctx.box(0.22, 4e-3, W - 0.2, "perspex", 0, 0.16, 0);
+        }
+        ctx.mark("Positive busbar (DC+)", -0.05, 0.14, zs[0] * 0.5);
+        ctx.mark("Negative busbar (DC\u2212)", 0.05, 0.14, -zs[0] * 0.5);
+        ctx.mark("Epoxy busbar support", 0, 0.03, (W - 0.4) / 2);
+        ctx.mark("Tap-off link from an input fuse", -0.05, 0.22, zs[zs.length - 1]);
+        ctx.mark("Clear protective cover", 0.1, 0.16, 0);
       },
-      live: (s) => [["DC power", fmt(s.P || 0, 3) + " MW"], ["Total current", fmt(amps2(s).reduce((a, b) => a + b, 0), 0) + " A"], ["Rated current", p.ratedCurrent + " A"]]
+      live: (s) => {
+        const I = amps2(s).reduce((a, b) => a + b, 0);
+        return [
+          ["DC power", fmt(s.P || 0, 3) + " MW"],
+          ["Busbar voltage", fmt(volts(s), 0) + " V"],
+          ["Total current", fmt(I, 0) + " A"],
+          ["Load", fmt(I / p.ratedCurrent * 100, 0) + " %"],
+          ["Temperature rise (model)", fmt(30 * (I / p.ratedCurrent) ** 2, 0) + " K"],
+          ["Rated current", p.ratedCurrent + " A"]
+        ];
+      },
+      specs: () => [
+        ["Rated current", p.ratedCurrent + " A continuous"],
+        ["Voltage", `${p.vMin}\u2013${p.vMax} V DC, insulation 2000 V`],
+        ["Copper", `2 \xD7 ${barMM2} mm\xB2 (+ and \u2212)`],
+        ["Short-time current", "50 kA for 1 s"],
+        ["Temperature rise", "\u2264 30 K at rated current"]
+      ]
     },
     {
       id: "dc-switch",
@@ -3264,8 +4971,23 @@ function partsOf14(p) {
       at: [0.02, 0.25, 0],
       rot: -90,
       size: [0.5, 0.6, 0.3],
-      build: (ctx) => dcSwitch(ctx, 0.5, 0.6, 0.3),
-      live: (s) => [["Switch", s.energized === false ? "open" : "closed"], ["DC power to PCS", fmt(s.P || 0, 3) + " MW"]]
+      build: (ctx) => dcSwitch(ctx, 0.5, 0.6, 0.3, { plate }),
+      live: (s) => {
+        const I = amps2(s).reduce((a, b) => a + b, 0);
+        return [
+          ["Switch", s.energized === false ? "open" : "closed"],
+          ["DC power to PCS", fmt(s.P || 0, 3) + " MW"],
+          ["Current", fmt(I, 0) + " A (" + fmt(I / swA * 100, 0) + " %)"],
+          ["Voltage across contacts", s.energized === false ? fmt(volts(s), 0) + " V" : "\u2248 0 V (closed)"]
+        ];
+      },
+      specs: () => [
+        ["Rating", `${swA} A, ${fuseV} V DC`],
+        ["Utilisation category", "DC-21B (switches load current)"],
+        ["Making capacity", "2 \xD7 rated current"],
+        ["Operation", "rotary handle, padlockable in OFF, with auxiliary contacts"],
+        ["Mechanical life", "10 000 operations"]
+      ]
     },
     {
       id: "monitor",
@@ -3275,13 +4997,33 @@ function partsOf14(p) {
       at: [-0.2, 1.7, W / 2 - 0.25],
       rot: -90,
       size: [0.3, 0.22, 0.12],
-      build: (ctx) => relayUnit(ctx, 0.3, 0.22, 0.12),
+      build: (ctx) => {
+        relayUnit(ctx, 0.3, 0.22, 0.12, { display: "Input currents and imbalance", leds: "Fuse and SPD alarm LEDs" });
+        if (!ctx.low) {
+          ctx.box(0.05, 0.09, 0.07, "porcelainWhite", 0.22, 0.05, 0);
+          ctx.box(0.03, 0.015, 5e-3, "led", 0.22, 0.07, 0.036);
+        }
+        ctx.mark("Surge protection device (SPD type 2)", 0.22, 0.07, 0.04);
+      },
       live: (s) => {
         const a = amps2(s);
         const mx = Math.max(...a);
         const mn = Math.min(...a);
-        return [["Highest / lowest input", fmt(mx, 0) + " / " + fmt(mn, 0) + " A"], ["Imbalance", mx > 1 ? fmt((mx - mn) / mx * 100, 1) + " %" : "\u2014"]];
-      }
+        const avg = a.reduce((x, y) => x + y, 0) / a.length;
+        return [
+          ["Highest / lowest input", fmt(mx, 0) + " / " + fmt(mn, 0) + " A"],
+          ["Average input", fmt(avg, 0) + " A"],
+          ["Imbalance", mx > 1 ? fmt((mx - mn) / mx * 100, 1) + " %" : "\u2014"],
+          ["Alarm above", "10 % imbalance"],
+          ["SPD state", "healthy (green window)"]
+        ];
+      },
+      specs: () => [
+        ["Measured", `${p.inputs} input currents (Hall sensors) and busbar voltage`],
+        ["Accuracy", "\xB10.5 % of reading"],
+        ["Communication", "Modbus RTU / TCP to the EMS"],
+        ["Surge protection", `type 2 SPD, Ucpv ${fuseV} V, 40 kA (8/20 \xB5s)`]
+      ]
     }
   ];
 }
@@ -5791,6 +7533,7 @@ var RECIPES = {
   wire: () => ({ color: 5922920, roughness: 0.35, metalness: 0.85 }),
   dataLink: () => ({ color: 3120730, roughness: 0.5, metalness: 0.05, emissive: 3120730, emissiveIntensity: 0.4 }),
   glass: () => ({ color: 2240568, roughness: 0.05, metalness: 0.3 }),
+  perspex: () => ({ color: 13625072, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.18, depthWrite: false, side: THREE2.DoubleSide }),
   screen: () => ({ color: 993850, roughness: 0.3, metalness: 0.2, emissive: 2789328, emissiveIntensity: 0.6 }),
   screenGreen: () => ({ color: 993850, roughness: 0.3, metalness: 0.2, emissive: 5169290, emissiveIntensity: 0.7 }),
   pole: (L) => ({ map: L.tex("pole"), roughness: 0.85, metalness: 0 }),
@@ -5809,7 +7552,20 @@ var RECIPES = {
   winding: (L) => ({ color: 12085550, roughness: 0.35, metalness: 0.8, normalMap: L.normal("brush") }),
   epoxy: () => ({ color: 9057572, roughness: 0.35, metalness: 0.05 }),
   heatsink: (L) => ({ color: 12174023, roughness: 0.35, metalness: 0.8, normalMap: L.normal("brush") }),
-  led: () => ({ color: 993818, roughness: 0.3, metalness: 0.1, emissive: 5169290, emissiveIntensity: 1.2 })
+  led: () => ({ color: 993818, roughness: 0.3, metalness: 0.1, emissive: 5169290, emissiveIntensity: 1.2 }),
+  ledRed: () => ({ color: 2756367, roughness: 0.3, metalness: 0.1, emissive: 16731486, emissiveIntensity: 1.2 }),
+  ledAmber: () => ({ color: 2760463, roughness: 0.3, metalness: 0.1, emissive: 16756782, emissiveIntensity: 1.1 }),
+  fiber: () => ({ color: 16747039, roughness: 0.5, metalness: 0.05 }),
+  terminal: () => ({ color: 12173508, roughness: 0.6, metalness: 0.05 }),
+  terminalBlue: () => ({ color: 3108800, roughness: 0.6, metalness: 0.05 }),
+  earthGreen: () => ({ color: 4168250, roughness: 0.5, metalness: 0.05 }),
+  phaseA: () => ({ color: 15254042, roughness: 0.45, metalness: 0.05 }),
+  phaseB: () => ({ color: 3120708, roughness: 0.45, metalness: 0.05 }),
+  phaseC: () => ({ color: 14165532, roughness: 0.45, metalness: 0.05 }),
+  silica: () => ({ color: 15237418, roughness: 0.8, metalness: 0 }),
+  rubber: () => ({ color: 1382170, roughness: 0.9, metalness: 0 }),
+  aluminium: (L) => ({ color: 13159888, roughness: 0.35, metalness: 0.8, normalMap: L.normal("brush") }),
+  dial: () => ({ color: 15921902, roughness: 0.4, metalness: 0.05 })
 };
 var MaterialLibrary = class {
   constructor() {
@@ -5953,7 +7709,9 @@ var Builder = class {
     this.materials = materials;
     this.level = level;
     this.root = new THREE3.Group();
+    this.base = this.root;
     this.THREE = THREE3;
+    this._marks = [];
   }
   get high() {
     return this.level === "high";
@@ -6101,6 +7859,43 @@ var Builder = class {
     const ms = [];
     for (let i = 0; i < n; i++) ms.push(new THREE3.Matrix4().makeTranslation(x + step[0] * i, y + step[1] * i, z + step[2] * i));
     return this.instanced(geo, mat, ms, o);
+  }
+  /**
+   * Names a point of the model for a callout label ("Gate driver board",
+   * "Heat sink"). Draws nothing: sub-device close-ups show these names next
+   * to the pieces they point at. Position in the current frame (like box()).
+   */
+  mark(text, x = 0, y = 0, z = 0, o = {}) {
+    if (this._quiet) return null;
+    this._marks.push({ text: String(text), p: new THREE3.Vector3(x, y, z), parent: o.parent || this.root });
+    return null;
+  }
+  /** Runs fn without recording marks (a sub-device made of smaller ones names its own pieces). */
+  quiet(fn) {
+    this._quiet = (this._quiet || 0) + 1;
+    try {
+      return fn(this);
+    } finally {
+      this._quiet--;
+    }
+  }
+  /**
+   * The points named with mark(), in the frame of the builder's root:
+   * [{ text, at: [x, y, z] }], one per name (the first point wins).
+   */
+  marks() {
+    this.base.updateMatrixWorld(true);
+    const inv = this.base.matrixWorld.clone().invert();
+    const seen = /* @__PURE__ */ new Set();
+    const out = [];
+    for (const m of this._marks) {
+      if (seen.has(m.text)) continue;
+      seen.add(m.text);
+      m.parent.updateWorldMatrix(true, false);
+      const v = m.p.clone().applyMatrix4(m.parent.matrixWorld).applyMatrix4(inv);
+      out.push({ text: m.text, at: [v.x, v.y, v.z].map((a) => Math.round(a * 1e3) / 1e3) });
+    }
+    return out;
   }
   /** Concrete foundation pad. */
   pad(w, d, h = 0.18, o = {}) {
@@ -7018,8 +8813,41 @@ var PartsView = class {
       pl.label.hidden = !!h && pl.part.id !== h.part;
       pl.at = h && pl.part.id === h.part && h.index != null ? pl.items.find((it) => it.i === h.index) || pl.mid : pl.mid;
     }
+    this._setMarks(v);
     v.box.visible = !!h;
     this._place(v);
+  }
+  /**
+   * Callouts: when one sub-device is highlighted, its named pieces (the
+   * points its build function marked with ctx.mark) get small labels.
+   */
+  _setMarks(v) {
+    const L = this.station.labels;
+    if (!L) return;
+    for (const m of v.markLabels) L.remove(m.label.id);
+    v.markLabels = [];
+    if (!v.highlight || this.marksOff) return;
+    const pl = v.partLabels.find((x) => x.part.id === v.highlight.part);
+    const it = pl?.at;
+    if (!it || !it.marks?.length) return;
+    it.marks.forEach((m, k2) => {
+      const id = `${partRef(v.id, it.part.id, it.part.copies.length > 1 ? it.i : null)}@${k2}`;
+      const label = L.add({ id, position: [0, 0, 0], title: m.text, text: () => "", className: "pgl-label pgl-mark-label", mark: true });
+      v.markLabels.push({ it, at: new THREE10.Vector3(...m.at), label });
+    });
+  }
+  /** Named pieces (callouts) of one sub-device copy: [{ text, at }] in the copy's own frame. */
+  marksOf(id, partId, index = 0) {
+    const e = this.station.model.get(id);
+    const part = e?.part(partId);
+    if (!part || !part.build) return [];
+    const level = part.copies.length > 8 ? "medium" : "high";
+    return this._baked(e, part, Math.min(index || 0, part.copies.length - 1), level).marks || [];
+  }
+  /** Turns the callouts of highlighted sub-devices on or off (default on). */
+  setMarksVisible(on2) {
+    this.marksOff = !on2;
+    for (const v of this.views.values()) this._setMarks(v), this._place(v);
   }
   _baked(e, part, i, level) {
     const perCopy = part.build.length >= 3;
@@ -7037,7 +8865,7 @@ var PartsView = class {
         x.geometry.computeBoundingBox();
         box.union(x.geometry.boundingBox);
       }
-      b = { baked, box };
+      b = { baked, box, marks: bl.marks() };
       this._cache.set(k2, b);
     }
     return b;
@@ -7104,14 +8932,14 @@ var PartsView = class {
           const len = Math.hypot(dx, dz);
           ex = len > 0.1 * maxDim || up2 > 0 ? [dx * 0.8, Math.max(0, up2) * 0.8, dz * 0.8] : [0, 0.3 * e.size[1] + 0.3, 0];
         }
-        items.push({ part, i, copy, obj, meshes, box: b.box, base: new THREE10.Vector3(...copy.at), ex: new THREE10.Vector3(...ex), on: true, ref: obj.name });
+        items.push({ part, i, copy, obj, meshes, box: b.box, marks: b.marks, base: new THREE10.Vector3(...copy.at), ex: new THREE10.Vector3(...ex), on: true, ref: obj.name });
       });
     }
     const box = new THREE10.Box3Helper(new THREE10.Box3(), 16765773);
     box.visible = false;
     this.object.add(box);
     this.object.add(group);
-    const v = { id: e.id, e, key, group, shellGhost, items, box, mode: "inside", factor: 0, target: 0, amount: 1, highlight: null, labels: [], partLabels: [] };
+    const v = { id: e.id, e, key, group, shellGhost, items, box, mode: "inside", factor: 0, target: 0, amount: 1, highlight: null, labels: [], partLabels: [], markLabels: [] };
     this._addLabels(v);
     this.views.set(e.id, v);
     return v;
@@ -7135,6 +8963,7 @@ var PartsView = class {
   }
   _remove(v) {
     if (this.station.labels) for (const id of v.labels) this.station.labels.remove(id);
+    if (this.station.labels) for (const m of v.markLabels) this.station.labels.remove(m.label.id);
     v.group.removeFromParent();
     v.box.removeFromParent();
     v.box.geometry.dispose();
@@ -7155,6 +8984,7 @@ var PartsView = class {
       const wb = this._box.copy(pl.at.box).applyMatrix4(pl.at.obj.matrixWorld);
       pl.label.v.set((wb.min.x + wb.max.x) / 2, wb.max.y + 0.12, (wb.min.z + wb.max.z) / 2);
     }
+    for (const m of v.markLabels) m.label.v.copy(m.at).applyMatrix4(m.it.obj.matrixWorld);
     if (v.highlight && !hb.isEmpty()) v.box.box.copy(hb.expandByScalar(0.04));
     v.shellGhost.visible = true;
   }
@@ -7302,7 +9132,7 @@ var Station = class _Station extends EventTarget {
     this.object.add(m);
   }
   _buildLabels(container) {
-    this.labels = new LabelLayer(container, { max: this.options.maxLabels, onClick: (id) => this.select(id) });
+    this.labels = new LabelLayer(container, { max: this.options.maxLabels, onClick: (id) => this.select(String(id).replace(/@\d+$/, "")) });
     for (const e of this.model.equipment.values()) {
       const h = e.def.labelHeight ? e.def.labelHeight(e.params) : e.center[1] + e.size[1] / 2 + 0.25;
       const c = e.toWorld([e.center[0], h, e.center[2]]);
@@ -7468,6 +9298,14 @@ var Station = class _Station extends EventTarget {
         live = [["Live values", "not available"]];
       }
     }
+    let specs = [];
+    if (part.specs) {
+      try {
+        specs = part.specs(e.params, index ?? 0) || [];
+      } catch (err) {
+        specs = [];
+      }
+    }
     const copy = part.copies[index ?? 0];
     const brk = copy?.breaker;
     return {
@@ -7486,6 +9324,8 @@ var Station = class _Station extends EventTarget {
       breaker: brk ? { port: brk, state: this.sim.isBreakerClosed(e.id, brk) ? "closed" : "open" } : null,
       status: this.statusOf(e),
       live,
+      specs,
+      marks: this.parts.marksOf(e.id, part.id, index ?? 0).map((m) => m.text),
       mode: this.parts.modeOf(e.id)
     };
   }
@@ -7693,6 +9533,9 @@ var CSS = `
 .pgl-label span{font-weight:500;color:#9fd8ff}
 .pgl-label.sel{outline:2px solid #ffd34d}
 .pgl-label.pgl-part-label{font-size:11px;font-weight:600;background:rgba(10,32,46,.86);border-color:rgba(120,200,255,.35);color:#cfeaff}
+.pgl-label.pgl-mark-label{font:600 10.5px/1.2 Barlow,"Segoe UI",Arial,sans-serif;background:rgba(14,18,22,.8);border-color:rgba(255,211,77,.5);color:#ffe9a8;padding:2px 6px;border-radius:4px}
+.pgl-label.pgl-mark-label::after{content:"";position:absolute;left:50%;top:100%;width:1px;height:8px;background:rgba(255,211,77,.8)}
+.pgl-label.pgl-mark-label::before{content:"";position:absolute;left:calc(50% - 2.5px);top:calc(100% + 7px);width:5px;height:5px;border-radius:50%;background:#ffd34d;box-shadow:0 0 0 1px rgba(0,0,0,.5)}
 .pgl-tip{font:500 13px/1.3 Barlow,"Segoe UI",Arial,sans-serif;color:#e8eef1;background:rgba(16,23,27,.9);border-radius:6px;padding:4px 8px;white-space:nowrap;z-index:5}
 `;
 var done = false;
@@ -7998,7 +9841,7 @@ function buildEquipmentModel(type, params = {}, level = "high", o = {}) {
 }
 
 // src/index.js
-var VERSION = "0.5.0";
+var VERSION = "0.6.0";
 export {
   Builder,
   CHEMISTRIES,
@@ -8033,6 +9876,7 @@ export {
   Viewer,
   bakeObject,
   bakedToGroup,
+  bilOf,
   buildEquipmentModel,
   buildPartModel,
   buildSite,
@@ -8079,10 +9923,12 @@ export {
   runStationRules,
   simplifyPath,
   sizeConnection,
+  stdAmps,
   subparts_exports as subparts,
   transformerBody,
   typeCenter,
   typeSize,
+  umOf,
   unknownLayoutFields,
   voltageClass
 };

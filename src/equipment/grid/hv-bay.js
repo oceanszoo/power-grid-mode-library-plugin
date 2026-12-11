@@ -1,5 +1,5 @@
 import { defineEquipment } from '../../core/registry.js';
-import { fmt, fmtVoltage, SQRT3 } from '../../core/units.js';
+import { fmt, fmtVoltage, SQRT3, umOf, bilOf } from '../../core/units.js';
 import { sf6Pole, breakerDrive, ctHead, cvtColumn, hvDisconnector, arresterOnSupport, kiosk, drawParts } from '../subparts.js';
 
 /**
@@ -93,6 +93,17 @@ function partsOf(p) {
   const phaseAt = (x, y = 0) => zs.map((z) => [x, y, z]);
   const cur = (s) => fmt(amps(s, p), 1) + ' A';
   const zc = -(p.ph + 1.4);
+  const um = umOf(p.voltage);
+  const umk = fmt(um / 1000, 1);
+  const bil = bilOf(um);
+  const k = (s) => Math.min(1.2, amps(s, p) / p.ratedCurrent);
+  const disc = () => [
+    ['Rated voltage', 'Um ' + umk + ' kV, BIL ' + bil + ' kV'],
+    ['Rated current', p.ratedCurrent + ' A'],
+    ['Short-time current', p.breakingKA + ' kA for 3 s'],
+    ['Type', 'double-side break (centre break), horizontal'],
+    ['Drive', 'motor, 220 V DC, with manual crank and interlocks'],
+  ];
   return [
     {
       id: 'arrester', name: 'Surge arresters', group: 'protection',
@@ -100,7 +111,14 @@ function partsOf(p) {
       at: phaseAt(p.xs[0]), labels: PH, size: [0.5, p.tops[0], 0.5],
       explode: zs.map((z) => [-1.2, 0, z * 0.2]),
       build: (ctx) => arresterOnSupport(ctx, p.hs, p.ha),
-      live: () => [['Rated voltage Ur', fmt(kv * 0.93, 0) + ' kV'], ['Leakage current (model)', '0.4 mA (resistive 0.08 mA)'], ['Operations counted', '0']],
+      live: (s) => [['Voltage across (phase to earth)', s.energized === false ? '0 kV' : ue], ['Leakage current (model)', '0.4 mA (resistive 0.08 mA)'], ['Operations counted', '0']],
+      specs: () => [
+        ['Rated voltage Ur', fmt(kv * 0.93, 0) + ' kV'],
+        ['Continuous voltage Uc', fmt(kv * 0.73, 0) + ' kV'],
+        ['Nominal discharge current', '10 kA (8/20 µs)'],
+        ['Residual voltage at 10 kA (model)', fmt(kv * 2.4, 0) + ' kV, below the BIL ' + bil + ' kV'],
+        ['Housing', 'silicone polymer, metal-oxide varistor column inside'],
+      ],
     },
     {
       id: 'tx-disconnector', name: 'Transformer disconnector and earthing switch', group: 'switching', path: 3,
@@ -108,7 +126,8 @@ function partsOf(p) {
       at: phaseAt(p.xs[1]), labels: PH, size: [p.span + 0.5, p.tops[1], 0.5],
       explode: zs.map(() => [0, 0.9, 0]),
       build: (ctx) => hvDisconnector(ctx, p.hs, p.span, p.hp, { earth: 'left' }),
-      live: (s, q, inst, station) => [['Disconnector', 'closed'], ['Earthing switch', 'open'], ['Interlock', closed(inst, station) ? 'locked: the breaker is closed' : 'free: the breaker is open'], ['Current', cur(s)]],
+      live: (s, q, inst, station) => [['Disconnector', 'closed'], ['Earthing switch', 'open'], ['Interlock', closed(inst, station) ? 'locked: the breaker is closed' : 'free: the breaker is open'], ['Current', cur(s)], ['Contact temperature (model)', fmt(30 + 30 * k(s) * k(s), 0) + ' °C']],
+      specs: disc,
     },
     {
       id: 'breaker', name: 'SF6 circuit breaker', group: 'switching', path: 2, breaker: 'tx',
@@ -117,7 +136,15 @@ function partsOf(p) {
       explode: zs.map(() => [0, 1.0, 0]),
       view: [0.3, 0.45, 1],
       build: (ctx) => sf6Pole(ctx, p.hs, p.hi),
-      live: (s, q, inst, station) => [['State', breakerState(inst, station)], ['Current', cur(s)], ['Rated / breaking current', `${p.ratedCurrent} A / ${p.breakingKA} kA`], ['SF6 pressure (20 °C)', '0.60 MPa (alarm 0.55, lock-out 0.50)'], ['Opening time', '≈ 30 ms']],
+      live: (s, q, inst, station) => [['State', breakerState(inst, station)], ['Current', cur(s)], ['Loading', fmt(k(s) * 100, 0) + ' % of ' + p.ratedCurrent + ' A'], ['SF6 pressure (20 °C)', '0.60 MPa (alarm 0.55, lock-out 0.50)'], ['Contact wear (model)', '3 % of life'], ['Opening time', '≈ 30 ms']],
+      specs: () => [
+        ['Rated voltage', 'Um ' + umk + ' kV, BIL ' + bil + ' kV'],
+        ['Rated current', p.ratedCurrent + ' A'],
+        ['Breaking current', p.breakingKA + ' kA (short circuit)'],
+        ['Interrupter', 'self-blast SF6, one break per pole'],
+        ['Operating sequence', 'O – 0.3 s – CO – 3 min – CO'],
+        ['Break time', '≤ 3 cycles (60 ms at 50 Hz)'],
+      ],
     },
     {
       id: 'mechanism', name: 'Breaker operating mechanism', group: 'control',
@@ -125,7 +152,14 @@ function partsOf(p) {
       at: [p.xs[2], 0, 0], size: [0.7, p.hs + 0.3, 2 * p.ph],
       explode: [0, 0, 0],
       build: (ctx) => breakerDrive(ctx, p.hs, p.ph),
-      live: (s, q, inst, station) => [['Spring', 'charged'], ['Position', breakerState(inst, station)], ['Control', 'remote (from the protection and SCADA)']],
+      live: (s, q, inst, station) => [['Spring', 'charged'], ['Position', breakerState(inst, station)], ['Control', 'remote (from the protection and SCADA)'], ['Operations counted (model)', '412'], ['Heater', 'on (prevents condensation)']],
+      specs: () => [
+        ['Type', 'spring mechanism, motor charged'],
+        ['Spring charging time', '< 15 s'],
+        ['Supply', '220 V DC motor and coils'],
+        ['Coils', '1 closing, 2 trip coils (separate circuits)'],
+        ['Mechanical life', '10 000 operations'],
+      ],
     },
     {
       id: 'ct', name: 'Current transformers', group: 'measurement', path: 1,
@@ -133,7 +167,14 @@ function partsOf(p) {
       at: phaseAt(p.xs[3]), labels: PH, size: [0.7, p.tops[3], 0.5],
       explode: zs.map(() => [0.6, 0.9, 0]),
       build: (ctx) => ctHead(ctx, p.hs, p.hct),
-      live: (s) => [['Primary current', cur(s)], ['Ratio', `${p.ctPrimary}/1 A`], ['Secondary current', fmt(amps(s, p) / p.ctPrimary, 3) + ' A'], ['Cores', '5P30 (protection), 0.2S (metering)']],
+      live: (s) => [['Primary current', cur(s)], ['Ratio', `${p.ctPrimary}/1 A`], ['Secondary current', fmt(amps(s, p) / p.ctPrimary, 3) + ' A'], ['Loading', fmt((amps(s, p) / p.ctPrimary) * 100, 0) + ' % of the rated primary'], ['Cores', '5P30 (protection), 0.2S (metering)']],
+      specs: () => [
+        ['Ratio', `${p.ctPrimary}/1 A (several secondary cores)`],
+        ['Protection cores', '3 × 5P30, 15 VA'],
+        ['Metering core', '0.2S, 10 VA (revenue meter)'],
+        ['Insulation', 'oil and paper, Um ' + umk + ' kV, BIL ' + bil + ' kV'],
+        ['Short-time current', p.breakingKA + ' kA for 3 s'],
+      ],
     },
     {
       id: 'line-disconnector', name: 'Line disconnector and earthing switch', group: 'switching', path: 4,
@@ -141,7 +182,8 @@ function partsOf(p) {
       at: phaseAt(p.xs[4]), labels: PH, size: [p.span + 0.5, p.tops[4], 0.5],
       explode: zs.map(() => [0, 0.9, 0]),
       build: (ctx) => hvDisconnector(ctx, p.hs, p.span, p.hp, { earth: 'right' }),
-      live: (s, q, inst, station) => [['Disconnector', 'closed'], ['Earthing switch', 'open'], ['Line voltage', s.energized === false ? '0 kV' : fmtVoltage(p.voltage)], ['Current', cur(s)]],
+      live: (s, q, inst, station) => [['Disconnector', 'closed'], ['Earthing switch', 'open'], ['Line voltage', s.energized === false ? '0 kV' : fmtVoltage(p.voltage)], ['Current', cur(s)], ['Contact temperature (model)', fmt(30 + 30 * k(s) * k(s), 0) + ' °C']],
+      specs: disc,
     },
     {
       id: 'cvt', name: 'Capacitor voltage transformers', group: 'measurement', path: 5,
@@ -149,7 +191,13 @@ function partsOf(p) {
       at: phaseAt(p.xs[5]), labels: PH, size: [0.6, p.tops[5], 0.5],
       explode: zs.map(() => [1.2, 0, 0]),
       build: (ctx) => cvtColumn(ctx, p.hs - 0.3, p.hcv),
-      live: (s) => [['Primary (phase to earth)', s.energized === false ? '0 kV' : ue], ['Secondary', fmt(s.energized === false ? 0 : 100 / SQRT3, 1) + ' V'], ['Accuracy', '0.2 / 3P']],
+      live: (s, q, inst, station) => [['Primary (phase to earth)', s.energized === false ? '0 kV' : ue], ['Secondary', fmt(s.energized === false ? 0 : 100 / SQRT3, 1) + ' V'], ['Frequency', station ? fmt(station.sim.f, 3) + ' Hz' : '—'], ['Accuracy', '0.2 / 3P']],
+      specs: () => [
+        ['Ratio', fmt(p.voltage / 1000, 0) + '/√3 / 0.1/√3 kV'],
+        ['Capacitance (model)', fmt(kv > 200 ? 5000 : 10000, 0) + ' pF'],
+        ['Accuracy', '0.2 (metering), 3P (protection)'],
+        ['Carrier coupling', 'yes: line signals 40–500 kHz'],
+      ],
     },
     {
       id: 'conductors', name: 'Bay conductors', group: 'conductor',
@@ -166,9 +214,23 @@ function partsOf(p) {
           pts.push([p.xs[5] + 0.9, p.tops[5] + 0.3, z * 0.4]);
           if (ctx.low) ctx.pipe(pts.filter((_, i) => i % 2 === 0), 0.03, 'wire');
           else ctx.tube(pts, 0.03, 'wire', { tension: 0.3 });
+          // bolted terminal clamps where the conductor lands on each device
+          if (!ctx.low) p.xs.forEach((x, i) => ctx.box(0.1, 0.05, 0.08, 'aluminium', x, p.tops[i] + 0.1, z));
         }
+        const zl = zs[0];
+        ctx.mark('Aluminium conductor (one per phase)', (p.xs[0] + p.xs[1]) / 2, Math.min(p.tops[0], p.tops[1]) + 0.08, zl);
+        ctx.mark('Terminal clamp (bolted)', p.xs[2], p.tops[2] + 0.13, zl);
+        ctx.mark('Line entry (from the overhead line)', p.xs[0] - 0.9, p.tops[0] + 0.42, zl * 0.4);
+        ctx.mark('Exit to the station busbar', p.xs[5] + 0.9, p.tops[5] + 0.32, zs[zs.length - 1] * 0.4);
+        ctx.mark('Phase spacing ' + fmt(p.ph, 1) + ' m', p.xs[3], p.tops[3] + 0.15, 0);
       },
-      live: (s) => [['Current per phase', cur(s)], ['P / Q', fmt(s.P || 0, 2) + ' MW / ' + fmt(s.Q || 0, 2) + ' Mvar']],
+      live: (s) => [['Current per phase', cur(s)], ['P / Q', fmt(s.P || 0, 2) + ' MW / ' + fmt(s.Q || 0, 2) + ' Mvar'], ['Conductor temperature (model)', fmt(30 + 40 * k(s) * k(s), 0) + ' °C (limit 80 °C)']],
+      specs: () => [
+        ['Conductor', p.ratedCurrent > 2000 ? '2 × 400 mm² aluminium (bundle)' : '1 × 400 mm² aluminium, steel reinforced'],
+        ['Rated current', p.ratedCurrent + ' A'],
+        ['Phase spacing', fmt(p.ph, 1) + ' m'],
+        ['Height above ground', fmt(Math.min(...p.tops), 1) + ' m and more (safety clearance)'],
+      ],
     },
     {
       id: 'control-cabinet', name: 'Local control cabinet', group: 'control',
@@ -176,7 +238,13 @@ function partsOf(p) {
       at: [p.xs[2], 0, zc], size: [0.8, 1.7, 0.5],
       explode: [0, 0, -1.0],
       build: (ctx) => kiosk(ctx, 0.8, 1.5, 0.5),
-      live: (s, q, inst, station) => [['Control', 'remote'], ['Breaker', breakerState(inst, station)], ['Interlocks', 'healthy'], ['Heater', 'auto']],
+      live: (s, q, inst, station) => [['Control', 'remote'], ['Breaker', breakerState(inst, station)], ['Disconnectors', 'closed, earthing switches open'], ['Interlocks', 'healthy'], ['Heater', 'auto']],
+      specs: () => [
+        ['Functions', 'local / remote control, interlocks, position indication'],
+        ['Supply', '220 V DC control, 230 V AC heaters and lights'],
+        ['Enclosure', 'stainless steel, IP55'],
+        ['Wiring', 'CT and VT terminals with test links'],
+      ],
     },
   ];
 }

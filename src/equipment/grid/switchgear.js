@@ -1,5 +1,5 @@
 import { defineEquipment } from '../../core/registry.js';
-import { fmt, fmtVoltage, SQRT3 } from '../../core/units.js';
+import { fmt, fmtVoltage, SQRT3, umOf, bilOf } from '../../core/units.js';
 import { busbar3, vcbTruck, ctSet, relayUnit, vtSet } from '../subparts.js';
 
 /**
@@ -122,6 +122,11 @@ function partsOf(p) {
   const closed = (inst, station, x) => (station && inst ? station.sim.isBreakerClosed(inst.id, x.id) : true);
   const amps = (s, x) => Math.abs(s.ports?.[x.id]?.I || 0);
   const busAmps = (s) => (Math.hypot(s.P || 0, s.Q || 0) * 1e6) / (SQRT3 * p.voltage);
+  const um = umOf(p.voltage);
+  const kv = fmt(um / 1000, 1);
+  const bil = bilOf(um);
+  const bars = p.busbarCurrent <= 1250 ? '1 × 10 × 100 mm' : p.busbarCurrent <= 2500 ? '2 × 10 × 100 mm' : '3 × 10 × 120 mm';
+  const ef = (station) => station?.sim.earthFault || null;
   const out = [
     {
       id: 'busbar', name: 'Main busbar', group: 'conductor', path: 2,
@@ -129,7 +134,23 @@ function partsOf(p) {
       at: [0.55, 2.25, 0], size: [0.6, 0.4, p.length - 0.1],
       explode: [0.9, 0.9, 0],
       build: (ctx) => busbar3(ctx, 0.6, 0.4, p.length - 0.1),
-      live: (s) => [['Voltage', fmtVoltage(p.voltage)], ['Busbar current', fmt(busAmps(s), 1) + ' A of ' + p.busbarCurrent + ' A'], ['Power to grid', fmt(s.P || 0, 3) + ' MW']],
+      live: (s) => {
+        const I = busAmps(s);
+        return [
+          ['Voltage', s.energized === false ? '0 kV' : fmtVoltage(p.voltage)],
+          ['Busbar current', fmt(I, 1) + ' A of ' + p.busbarCurrent + ' A'],
+          ['Loading', fmt((I / p.busbarCurrent) * 100, 0) + ' %'],
+          ['Power to grid', fmt(s.P || 0, 3) + ' MW'],
+          ['Busbar temperature (model)', fmt(30 + 35 * Math.pow(I / p.busbarCurrent, 2), 0) + ' °C (limit 105 °C)'],
+        ];
+      },
+      specs: () => [
+        ['Rated voltage', 'Um ' + kv + ' kV, BIL ' + bil + ' kV'],
+        ['Rated current', p.busbarCurrent + ' A'],
+        ['Copper per phase', bars],
+        ['Short-time withstand', '31.5 kA for 4 s, peak 80 kA'],
+        ['Phase colours', 'yellow, green, red (A, B, C)'],
+      ],
     },
     {
       id: 'vcb', name: 'Vacuum circuit breaker', group: 'switching', path: 1,
@@ -137,11 +158,30 @@ function partsOf(p) {
       at: power.map((x) => [-0.55, 0.92, zOf(p, x.i)]), rot: -90, labels: power.map((x) => 'Breaker ' + x.name), breaker: power.map((x) => x.id),
       size: [w * 0.62, 1.0, 0.8],
       explode: power.map(() => [-1.6, 0, 0]),
-      build: (ctx) => vcbTruck(ctx, w * 0.62, 1.0, 0.8),
+      build: (ctx) => vcbTruck(ctx, w * 0.62, 1.0, 0.8, { plate: [`VCB ${kv} kV`, '31.5 kA'] }),
       live: (s, q, inst, station, i) => {
         const x = power[i];
         const c = closed(inst, station, x);
-        return [['State', c ? 'closed' : 'OPEN'], ['Current', fmt(c ? amps(s, x) : 0, 1) + ' A'], ['Rated current', rated(x) + ' A'], ['Breaking capacity', '31.5 kA']];
+        const I = c ? amps(s, x) : 0;
+        return [
+          ['State', c ? 'closed' : 'OPEN'],
+          ['Current', fmt(I, 1) + ' A'],
+          ['Loading', fmt((I / rated(x)) * 100, 0) + ' % of ' + rated(x) + ' A'],
+          ['Breaking capacity', '31.5 kA'],
+          ['Closing spring', 'charged'],
+          ['Operations counted (model)', String(120 + i * 37 + (c ? 0 : 1))],
+        ];
+      },
+      specs: (q, i) => {
+        const x = power[i] || power[0];
+        return [
+          ['Rated voltage', 'Um ' + kv + ' kV'],
+          ['Rated current', rated(x) + ' A'],
+          ['Breaking current', '31.5 kA (short circuit)'],
+          ['Operating sequence', 'O – 0.3 s – CO – 180 s – CO'],
+          ['Opening time', '≈ 40 ms; arc out at the next current zero'],
+          ['Mechanical life', '30 000 operations'],
+        ];
       },
     },
     {
@@ -155,7 +195,17 @@ function partsOf(p) {
         const x = power[i];
         const r = ctRatio(x);
         const I = closed(inst, station, x) ? amps(s, x) : 0;
-        return [['Ratio', r + ' / 1 A'], ['Primary current', fmt(I, 1) + ' A'], ['Secondary current', fmt(I / r, 3) + ' A']];
+        return [['Ratio', r + ' / 1 A'], ['Primary current', fmt(I, 1) + ' A'], ['Secondary current', fmt(I / r, 3) + ' A'], ['Loading', fmt((I / r) * 100, 0) + ' % of the rated primary']];
+      },
+      specs: (q, i) => {
+        const x = power[i] || power[0];
+        return [
+          ['Ratio', ctRatio(x) + ' / 1 A'],
+          ['Protection core', '5P20, 15 VA (accurate up to 20 × rated current)'],
+          ['Metering core', '0.5S, 10 VA'],
+          ['Thermal rating', '31.5 kA for 4 s'],
+          ['Type', 'cast-resin ring type'],
+        ];
       },
     },
     {
@@ -167,13 +217,24 @@ function partsOf(p) {
       build: (ctx) => relayUnit(ctx, Math.min(0.32, w * 0.32), 0.26, 0.18),
       live: (s, q, inst, station, i) => {
         const x = p.panels[i];
-        if (x.kind === 'pt') return [['Function', 'Bus voltage, under / over voltage (27/59)'], ['Bus voltage', s.energized === false ? '0 kV' : fmtVoltage(p.voltage)]];
+        if (x.kind === 'pt') return [['Function', 'Bus voltage, under / over voltage (27/59)'], ['Bus voltage', s.energized === false ? '0 kV' : fmtVoltage(p.voltage)], ['Zero-sequence voltage (59N)', ef(station) && !ef(station).tripped ? 'PICK-UP: earth fault on the bus' : '≈ 0 V']];
         const c = closed(inst, station, x);
-        const ef = station?.sim.earthFault;
-        const mine = ef && inst && ef.id === inst.id && ef.port === x.id;
-        const status = mine ? (ef.tripped ? 'TRIPPED by earth fault (51N)' : `EARTH FAULT: I0 = ${fmt(ef.current, 0)} A, trip in ${fmt(Math.max(0, ef.tripAfter - ef.t), 1)} s`) : c ? 'healthy, breaker closed' : 'breaker OPEN';
+        const e = ef(station);
+        const mine = e && inst && e.id === inst.id && e.port === x.id;
+        const status = mine ? (e.tripped ? 'TRIPPED by earth fault (51N)' : `EARTH FAULT: I0 = ${fmt(e.current, 0)} A, trip in ${fmt(Math.max(0, e.tripAfter - e.t), 1)} s`) : c ? 'healthy, breaker closed' : 'breaker OPEN';
         const fn = x.id === 'gnd' ? '50/51, neutral overcurrent (51N, backup)' : x.kind === 'line' ? '50/51, 50N/51N, 87L (line)' : '50/51, 50N/51N';
-        return [['Functions', fn], ['Overcurrent pick-up', fmt(rated(x) * 1.2, 0) + ' A'], ['Earth-fault pick-up (51N)', '40 A'], ['Status', status]];
+        const I = c ? amps(s, x) : 0;
+        return [['Functions', fn], ['Measured current', fmt(I, 1) + ' A'], ['Overcurrent pick-up', fmt(rated(x) * 1.2, 0) + ' A'], ['Earth-fault pick-up (51N)', '40 A'], ['Status', status]];
+      },
+      specs: (q, i) => {
+        const x = p.panels[i] || p.panels[0];
+        return [
+          ['Functions', x.kind === 'pt' ? '27 / 59 / 59N (voltage)' : x.kind === 'line' ? '50/51, 50N/51N, 87L line differential' : '50/51, 50N/51N, 46 (unbalance)'],
+          ['Inputs', '4 × CT (1 A), 4 × VT (100 V), 16 binary inputs'],
+          ['Trip output', 'trip coil of the breaker, < 10 ms relay time'],
+          ['Communication', 'IEC 61850 (GOOSE between panels)'],
+          ['Auxiliary supply', '220 V DC from the station battery'],
+        ];
       },
     },
   ];
@@ -183,8 +244,24 @@ function partsOf(p) {
       description: 'Three voltage transformers with HV fuses in the PT panel. They step the busbar voltage down to 100 V for the relays, the meters and the EMS.',
       at: [-0.35, 0.92, zOf(p, ptPanel)], rot: -90, labels: ['VTs PT'], size: [w * 0.6, 0.65, 0.3],
       explode: [-1.4, 0, 0],
-      build: (ctx) => vtSet(ctx, w * 0.6, 0.65, 0.3),
-      live: (s) => [['Ratio', fmt(p.voltage / 1000, 0) + '/√3 / 0.1/√3 kV'], ['Bus voltage', s.energized === false ? '0 kV' : fmtVoltage(p.voltage)], ['Secondary', s.energized === false ? '0 V' : '100 V']],
+      build: (ctx) => vtSet(ctx, w * 0.6, 0.65, 0.3, { plate: [`${fmt(p.voltage / 1000, 0)}/√3 / 0.1/√3 kV`] }),
+      live: (s, q, inst, station) => {
+        const e = ef(station);
+        const efOn = e && !e.tripped;
+        return [
+          ['Ratio', fmt(p.voltage / 1000, 0) + '/√3 / 0.1/√3 kV'],
+          ['Bus voltage', s.energized === false ? '0 kV' : fmtVoltage(p.voltage)],
+          ['Secondary', s.energized === false ? '0 V' : '100 V'],
+          ['Open-delta voltage (3U0)', efOn ? '≈ 100 V: EARTH FAULT' : '≈ 0 V (healthy)'],
+        ];
+      },
+      specs: () => [
+        ['Ratio', fmt(p.voltage / 1000, 0) + '/√3 / 0.1/√3 / 0.1/3 kV'],
+        ['Accuracy', '0.5 (metering), 3P (protection)'],
+        ['Burden', '30 VA per winding'],
+        ['HV fuses', '0.5 A, current-limiting'],
+        ['Open-delta winding', 'detects earth faults (3U0)'],
+      ],
     });
   }
   return out;

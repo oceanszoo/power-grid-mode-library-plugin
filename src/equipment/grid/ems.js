@@ -89,12 +89,26 @@ function partsOf(p) {
       description: 'The computer that runs the control strategy (peak shaving, frequency support, schedule …). Every cycle it reads SOC and limits from each BMS and sends P and Q set-points to each PCS.',
       at: [0, 0.98, zc(0)], rot: -90, size: [W, 1.05, 0.6],
       explode: [-1.0, 0.4, 0],
-      build: (ctx) => electronicsCabinet(ctx, W, 1.05, 0.6, { rows: 3, screen: true }),
+      build: (ctx) => electronicsCabinet(ctx, W, 1.05, 0.6, { rows: 3, screen: true, screenName: 'Operator screen', names: ['Redundant power supplies', 'EMS controller (main)', 'EMS controller (hot standby)'] }),
       live: (s, q, inst, station) => {
         if (!station) return [];
         const sim = station.sim;
-        return [['Strategy', getStrategy(sim.control.strategy).name], ['Target at grid connection', fmt(sim.Ptarget, 2) + ' MW'], ['Measured at grid connection', fmt(sim.summary.P, 2) + ' MW'], ['Control cycle (model)', '200 ms']];
+        return [
+          ['Strategy', getStrategy(sim.control.strategy).name],
+          ['Target at grid connection', fmt(sim.Ptarget, 2) + ' MW'],
+          ['Measured at grid connection', fmt(sim.summary.P, 2) + ' MW'],
+          ['Error', fmt(sim.Ptarget - sim.summary.P, 3) + ' MW'],
+          ['Average SOC', fmt(sim.summary.soc * 100, 1) + ' %'],
+          ['PCS units controlled', String(sim.converters.length)],
+          ['Control cycle (model)', '200 ms'],
+        ];
       },
+      specs: () => [
+        ['Hardware', 'industrial controller, 1 + 1 redundant'],
+        ['Control cycle', '200 ms (fast frequency response: 20 ms)'],
+        ['Strategies', 'peak shaving, time shift, frequency support, schedule, AGC'],
+        ['Interfaces', 'IEC 61850 / Modbus TCP to PCS and BMS, IEC 104 to dispatch'],
+      ],
     },
     {
       id: 'ups', name: 'UPS', group: 'control',
@@ -102,7 +116,18 @@ function partsOf(p) {
       at: [0, 0.2, zc(0)], rot: -90, size: [W, 0.7, 0.6],
       explode: [-1.0, -0.1, 0],
       build: (ctx) => upsCabinet(ctx, W, 0.7, 0.6),
-      live: (s) => [['Input', s.energized === false ? 'no supply, on battery' : 'auxiliary supply OK'], ['Backup time (model)', '2 h']],
+      live: (s) => [
+        ['Input', s.energized === false ? 'no supply, on battery' : 'auxiliary supply OK'],
+        ['Load (model)', '3.2 kW'],
+        ['Battery charge', s.energized === false ? 'discharging' : '100 %'],
+        ['Backup time (model)', '2 h'],
+      ],
+      specs: () => [
+        ['Rating', '10 kVA / 9 kW'],
+        ['Topology', 'online double conversion (no break on a supply failure)'],
+        ['Battery', '32 × 12 V, 100 Ah VRLA blocks'],
+        ['Backup time', 'about 2 h at 3 kW'],
+      ],
     },
   ];
   if (n >= 2) {
@@ -111,12 +136,18 @@ function partsOf(p) {
       description: 'Collects every measured value, state and alarm in the station, stores the history and shows it to the operators on the HMI screens. It also talks to the grid operator’s dispatch centre.',
       at: [0, 0.2, zc(1)], rot: -90, size: [W, 1.8, 0.6],
       explode: [-1.0, 0, 0.3],
-      build: (ctx) => electronicsCabinet(ctx, W, 1.8, 0.6, { rows: 7 }),
+      build: (ctx) => electronicsCabinet(ctx, W, 1.8, 0.6, { rows: 7, names: ['Power distribution', 'Storage array (history)', 'SCADA server A', 'SCADA server B (standby)', 'Front-end processor', 'KVM switch', 'Patch panel'] }),
       live: (s, q, inst, station) => {
         if (!station) return [];
         const sum = station.sim.summary;
-        return [['Equipment monitored', String(station.model.equipment.size)], ['Average SOC', fmt(sum.soc * 100, 1) + ' %'], ['Active alarms', '0']];
+        return [['Equipment monitored', String(station.model.equipment.size)], ['Data points (model)', String(station.model.equipment.size * 40)], ['Average SOC', fmt(sum.soc * 100, 1) + ' %'], ['Active alarms', station.sim.earthFault ? '1 (earth fault)' : '0']];
       },
+      specs: () => [
+        ['Servers', '2, hot standby'],
+        ['History', '1 s values kept for 2 years'],
+        ['Operator stations', '2 HMI screens in the control room'],
+        ['Time stamps', 'from the GPS clock, 1 ms resolution'],
+      ],
     });
   }
   if (n >= 3) {
@@ -127,8 +158,13 @@ function partsOf(p) {
       description: 'Remote terminal units, energy meters and protocol gateways (IEC 61850, IEC 104, Modbus) for the grid operator and the plant owner.',
       at: extra.map((i) => [0, 0.2, zc(i)]), rot: -90, labels: extra.map((i) => 'Cabinet ' + (i + 1)), size: [W, 1.8, 0.6],
       explode: extra.map(() => [-1.0, 0, 0.6]),
-      build: (ctx) => electronicsCabinet(ctx, W, 1.8, 0.6, { rows: 6, moduleMat: 'dark' }),
-      live: (s, q, inst, station) => [['Protocols', 'IEC 61850, IEC 104, Modbus TCP'], ['Link to dispatch', station ? 'connected' : '—']],
+      build: (ctx) => electronicsCabinet(ctx, W, 1.8, 0.6, { rows: 6, moduleMat: 'dark', names: ['Power supply', 'Remote terminal unit (RTU)', 'Protocol gateway (IEC 104)', 'Energy meters', 'Dispatch data network router', 'Encryption device'] }),
+      live: (s, q, inst, station) => [['Protocols', 'IEC 61850, IEC 104, Modbus TCP'], ['Link to dispatch', station ? 'connected' : '—'], ['Messages per second (model)', station ? '420' : '0']],
+      specs: () => [
+        ['Protocols', 'IEC 61850, IEC 60870-5-104, Modbus TCP'],
+        ['Channels', '2 independent links to dispatch (main + backup)'],
+        ['Security', 'encryption device, one-way zone separation'],
+      ],
     });
   }
   out.push({
@@ -140,8 +176,15 @@ function partsOf(p) {
     live: (s, q, inst, station) => {
       if (!station) return [];
       const sim = station.sim;
-      return [['Devices on the network', String(sim.converters.length + (sim.storages ? sim.storages.length : 0))], ['Link state', 'all links up']];
+      const dev = sim.converters.length + (sim.storages ? sim.storages.length : 0);
+      return [['Devices on the network', String(dev)], ['Traffic (model)', fmt(dev * 0.35, 1) + ' Mbit/s'], ['Ring', 'closed, redundant'], ['Link state', 'all links up']];
     },
+    specs: () => [
+      ['Ports', '24 × copper (RJ45), 4 × fibre (SFP)'],
+      ['Topology', 'redundant ring (RSTP / PRP)'],
+      ['Standard', 'IEC 61850-3 substation grade'],
+      ['Firewall', 'separates the station from the dispatch network'],
+    ],
   });
   out.push({
     id: 'gps', name: 'GPS time clock', group: 'communication',
@@ -149,7 +192,12 @@ function partsOf(p) {
     at: [0.2, 2.37, zc(n - 1) - 0.15], size: [0.12, 0.4, 0.12],
     explode: [0, 1.0, 0],
     build: (ctx) => gpsAntenna(ctx, 0.3),
-    live: () => [['Time sync', 'locked (model)'], ['Accuracy', 'better than 1 µs']],
+    live: () => [['Time sync', 'locked (model)'], ['Satellites in view (model)', '11'], ['Accuracy', 'better than 1 µs']],
+    specs: () => [
+      ['Receiver', 'GPS + BeiDou, dual system'],
+      ['Outputs', 'IRIG-B, PTP (IEEE 1588), NTP'],
+      ['Holdover', 'keeps time within 10 µs for 1 h without satellites'],
+    ],
   });
   return out;
 }

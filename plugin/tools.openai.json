@@ -406,7 +406,7 @@
     "type": "function",
     "function": {
       "name": "pgl_catalog",
-      "description": "Lists the equipment types of the library (battery container, PCS, MV power station, DC combiner, transformer, switchgear, auxiliary transformer, SVG, EMS, grid) and the sub-devices (\"parts\") inside each one, e.g. pcs: dc-switch, dc-link, igbt, lcl-filter, ac-breaker, controller, cooling. With \"type\": its parameters, ports with voltages, breakers, and every sub-device with its description, so you can write a layout by hand or choose sub-device slides (focus \"P1:igbt\").",
+      "description": "Lists the equipment types of the library (battery container, PCS, MV power station, DC combiner, transformer, switchgear, auxiliary transformer, SVG, EMS, grid) and the sub-devices (\"parts\") inside each one, e.g. pcs: dc-switch, dc-link, igbt, lcl-filter, ac-breaker, controller, cooling. With \"type\": its parameters, ports with voltages, breakers, and every sub-device with its description and rating plate (specs), so you can write a layout by hand or choose sub-device slides (focus \"P1:igbt\").",
       "parameters": {
         "type": "object",
         "properties": {

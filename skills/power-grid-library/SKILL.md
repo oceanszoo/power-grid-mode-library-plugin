@@ -92,7 +92,7 @@ Every equipment type has its whole model AND its sub-device models (`pgl_catalog
 | One function in detail (IGBT switching, breaker tripping, one rack) | `focus: "<id>:<part>"` such as `"P1:igbt"`, `"pcs:igbt"`, `"SWG:vcb#1"` (copy 1), `live: "part"` |
 | Students / engineers / maintenance staff | more sub-device slides; managers / investors: mostly whole units |
 
-Sub-device slides show that sub-device's own live values (current, voltage, losses, state), hide equipment that blocks the view and dim the other parts. Use them for the few devices the audience cares about; a slide per sub-device of every unit is too much. `pgl_check_deck` rejects part ids that do not exist.
+Sub-device slides show that sub-device's own live values (current, voltage, losses, temperature, state) and its rating plate (standard ratings computed from the unit's parameters), name the pieces inside with small yellow callouts, hide equipment that blocks the view and dim the other parts. `pgl_catalog` gives each sub-device's rating plate (`specs`): use those numbers in bullets and notes instead of inventing ratings. Use them for the few devices the audience cares about; a slide per sub-device of every unit is too much. `pgl_check_deck` rejects part ids that do not exist.
 
 ## Rules
 

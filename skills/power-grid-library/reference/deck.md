@@ -46,4 +46,4 @@
 
 Breakers: switchgear panels are `f1…fN` (storage feeders; the last one feeds the SVG when there is one), `aux` and `line`; MV power stations have `mvOut` and `mvIn`; DC combiners have `in1…inN`. `pgl_catalog` lists them for each type.
 
-Sub-devices: `pgl_catalog` (or `reference/catalog.md`) lists them for each type. On every slide the viewer can click a sub-device for its card, and the card of a clicked equipment has Whole / Inside / Exploded buttons.
+Sub-devices: `pgl_catalog` (or `reference/catalog.md`) lists them for each type, with a description and a rating plate (`specs`). A sub-device slide with `live: "part"` shows the live values, then the rating plate, and names the pieces inside the highlighted sub-device with small yellow callouts (they follow `labels`; `labels: false` hides them). On every slide the viewer can click a sub-device for its card, and the card of a clicked equipment has Whole / Inside / Exploded buttons.

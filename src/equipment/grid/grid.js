@@ -1,7 +1,7 @@
 import { defineEquipment } from '../../core/registry.js';
-import { fmt, fmtVoltage } from '../../core/units.js';
+import { fmt, fmtVoltage, stdAmps, umOf, bilOf } from '../../core/units.js';
 import { lattice } from '../parts.js';
-import { surgeArrester, disconnector, relayUnit } from '../subparts.js';
+import { surgeArrester, disconnector, relayUnit, cableTermination, postInsulator, insulatorDiscString } from '../subparts.js';
 
 /**
  * Grid connection point (POI): where the station meets the utility grid.
@@ -116,11 +116,29 @@ function partsOf(p) {
   const kv = p.voltage / 1000;
   const ue = fmtVoltage(p.voltage / Math.sqrt(3));
   const amps = (s) => fmt(Math.abs(s.I || 0), 1) + ' A';
+  const um = umOf(p.voltage);
+  const umk = fmt(um / 1000, 1);
+  const bil = bilOf(um);
+  const creep = fmt((25 * um) / 1000, 0) + ' mm (25 mm per kV, medium pollution)';
+  const Isc = (p.scMVA * 1e6) / (Math.sqrt(3) * p.voltage);
+  const mark = (s, station) => station?.sim.energy || null;
   const meter = {
     id: 'meter', name: 'Revenue meter', group: 'measurement', path: 3,
     description: 'The billing meter of the station, fed by instrument transformers at the connection point. It counts the energy exported and imported, which is what the station is paid for, and sends values to the grid operator.',
     explode: [-1.0, 0.4, 0],
-    live: (s, q, inst, station) => [['Active power (+ export)', fmt(s.P || 0, 3) + ' MW'], ['Reactive power', fmt(s.Q || 0, 3) + ' Mvar'], ['Frequency', station ? fmt(station.sim.f, 3) + ' Hz' : '—'], ['Accuracy class', '0.2S']],
+    live: (s, q, inst, station) => [
+      ['Active power (+ export)', fmt(s.P || 0, 3) + ' MW'],
+      ['Reactive power', fmt(s.Q || 0, 3) + ' Mvar'],
+      ['Exported / imported', mark(s, station) ? fmt(station.sim.energy.exportedMWh || 0, 3) + ' / ' + fmt(station.sim.energy.importedMWh || 0, 3) + ' MWh' : '—'],
+      ['Frequency', station ? fmt(station.sim.f, 3) + ' Hz' : '—'],
+      ['Accuracy class', '0.2S'],
+    ],
+    specs: () => [
+      ['Accuracy', 'class 0.2S (active), 2 (reactive)'],
+      ['Inputs', '3 × CT …/1 A, 3 × VT …/100 V'],
+      ['Registers', 'import and export, kWh and kvarh, 15-minute profile'],
+      ['Communication', 'to the grid operator (IEC 104 / DL/T 645)'],
+    ],
   };
   if (p.st === 'pole') {
     return [
@@ -129,8 +147,14 @@ function partsOf(p) {
         description: 'The MV cable from the station switchgear climbs the pole and ends here. The termination controls the electric field at the cable end and joins it to the overhead line.',
         at: zs.map((z) => [-0.35, p.h - 1.25, z * 0.25]), labels: PH, size: [0.12, 0.32, 0.12],
         explode: zs.map((z) => [-0.8, 0, z * 0.3]),
-        build: (ctx) => ctx.bushing(0.32, 0.025, 0.06, 3, 'polymer', 0, 0, 0),
-        live: (s) => [['Current', amps(s)], ['Voltage to earth', ue]],
+        build: (ctx) => cableTermination(ctx, 0.32),
+        live: (s) => [['Current', amps(s)], ['Voltage to earth', ue], ['Cable loading', fmt((Math.abs(s.I || 0) / 500) * 100, 0) + ' % of 500 A']],
+        specs: () => [
+          ['Rated voltage', 'Um ' + umk + ' kV, BIL ' + bil + ' kV'],
+          ['Cable (model)', '1 × 300 mm² XLPE, aluminium, per phase'],
+          ['Type', 'outdoor, cold-shrink, silicone sheds'],
+          ['Creepage distance', creep],
+        ],
       },
       {
         id: 'surge-arrester', name: 'Surge arresters', group: 'protection',
@@ -138,26 +162,39 @@ function partsOf(p) {
         at: zs.map((z) => [0.32, p.h - 2.0, z * 0.3]), labels: PH, size: [0.25, 0.7, 0.2],
         explode: zs.map((z) => [0.9, 0, z * 0.3]),
         build: (ctx) => { ctx.box(0.34, 0.05, 0.05, 'steel', -0.17, 0.02, 0); surgeArrester(ctx, 0.7); },
-        live: () => [['Rated voltage (model)', fmt(kv * 1.38 / Math.sqrt(3) * 1.25, 1) + ' kV'], ['Leakage current (model)', '0.3 mA'], ['Surges counted', '0']],
+        live: () => [['Voltage across (phase to earth)', ue], ['Leakage current (model)', '0.3 mA'], ['Surges counted', '0']],
+        specs: () => [
+          ['Rated voltage Ur (model)', fmt(((kv * 1.38) / Math.sqrt(3)) * 1.25, 1) + ' kV'],
+          ['Continuous voltage Uc (model)', fmt(((kv * 1.1) / Math.sqrt(3)) * 1.05, 1) + ' kV'],
+          ['Nominal discharge current', '10 kA (8/20 µs)'],
+          ['Housing', 'silicone polymer, with surge counter'],
+        ],
       },
       {
         id: 'insulators', name: 'Line insulators', group: 'conductor', path: 2,
         description: 'Post insulators on the cross-arm hold the three line conductors and keep them away from the earthed pole.',
         at: zs.map((z) => [0, p.h - 0.3, z]), labels: PH, size: [0.18, 0.55, 0.18],
         explode: zs.map((z) => [0, 0.8, z * 0.2]),
-        build: (ctx) => ctx.bushing(0.55, 0.03, 0.09, 6, 'insulatorGrey', 0, 0, 0),
-        live: (s) => [['Voltage to earth', ue], ['Line current', amps(s)]],
+        build: (ctx) => postInsulator(ctx, 0.55, 0.03, 0.09, 6),
+        live: (s) => [['Voltage to earth', ue], ['Line current', amps(s)], ['Leakage current (model)', '< 0.1 mA (dry)']],
+        specs: () => [
+          ['Type', 'porcelain post insulator, 6 sheds'],
+          ['Rated voltage', 'Um ' + umk + ' kV'],
+          ['Creepage distance', creep],
+          ['Bending strength', '12.5 kN'],
+        ],
       },
       {
         ...meter,
         at: [-0.32, 1.375, 0], rot: -90, size: [0.2, 0.45, 0.3],
-        build: (ctx) => relayUnit(ctx, 0.2, 0.45, 0.3),
+        build: (ctx) => relayUnit(ctx, 0.2, 0.45, 0.3, { display: 'Energy display (kWh, kvarh)', leds: 'Pulse LEDs' }),
       },
     ];
   }
   const W = 2 * ph + 2;
   const n = Math.max(4, Math.round(p.voltage / 15000));
   const dh = Math.min(4.5, 2.2 + kv * 0.01);
+  const Ir = stdAmps(Math.max(1250, Isc / 20));
   return [
     {
       id: 'disconnector', name: 'Line disconnectors', group: 'switching', path: 1,
@@ -165,7 +202,13 @@ function partsOf(p) {
       at: zs.map((z) => [-2.2, 0, z]), rot: 90, labels: PH, size: [0.3, dh, 1.6],
       explode: zs.map((z) => [-1.5, 0, z * 0.2]),
       build: (ctx) => disconnector(ctx, 1.4, dh),
-      live: (s) => [['State', 'closed'], ['Current', amps(s)], ['Rule', 'open only without load']],
+      live: (s) => [['State', 'closed'], ['Earthing blade', 'open'], ['Current', amps(s)], ['Rule', 'open only without load']],
+      specs: () => [
+        ['Rated voltage', 'Um ' + umk + ' kV, BIL ' + bil + ' kV'],
+        ['Rated current', Ir + ' A'],
+        ['Short-time current', fmt(Math.min(63, Math.ceil(Isc / 1000)), 0) + ' kA for 3 s'],
+        ['Earthing switch', 'yes, interlocked with the main blade'],
+      ],
     },
     {
       id: 'surge-arrester', name: 'Surge arresters', group: 'protection',
@@ -176,20 +219,32 @@ function partsOf(p) {
         ctx.box(0.16, 2.0, 0.16, 'galvanized', 0, 1.0, 0);
         ctx.within(ctx.group(0, 2.0, 0), () => surgeArrester(ctx, 0.25 * n));
       },
-      live: () => [['Rated voltage (model)', fmt(kv * 1.1 / Math.sqrt(3) * 1.25, 0) + ' kV'], ['Leakage current (model)', '0.5 mA'], ['Surges counted', '0']],
+      live: () => [['Voltage across (phase to earth)', ue], ['Leakage current (model)', '0.5 mA'], ['Surges counted', '0']],
+      specs: () => [
+        ['Rated voltage Ur (model)', fmt(((kv * 1.1) / Math.sqrt(3)) * 1.25, 0) + ' kV'],
+        ['Nominal discharge current', '10 kA (8/20 µs)'],
+        ['Line discharge class', kv > 200 ? '3' : '2'],
+        ['Protects', 'lightning impulse level ' + bil + ' kV of the station equipment'],
+      ],
     },
     {
       id: 'insulators', name: 'Insulator strings', group: 'conductor', path: 2,
       description: 'Strings of ' + n + ' insulator discs hang the line conductors from the gantry beam. More discs for higher voltage.',
       at: zs.map((z) => [0, p.h - n * 0.15 - 0.3, z]), labels: PH, size: [0.24, n * 0.15, 0.24],
       explode: zs.map((z) => [0, 0, z * 0.25]),
-      build: (ctx) => ctx.bushing(n * 0.15, 0.03, 0.12, n, 'insulatorGrey', 0, 0, 0),
-      live: (s) => [['Voltage to earth', ue], ['Line current', amps(s)]],
+      build: (ctx) => insulatorDiscString(ctx, n * 0.15, n),
+      live: (s) => [['Voltage to earth', ue], ['Voltage per disc (model)', fmt(p.voltage / Math.sqrt(3) / n / 1000, 1) + ' kV'], ['Line current', amps(s)]],
+      specs: () => [
+        ['Discs', `${n} × toughened glass, cap and pin`],
+        ['Rated voltage', 'Um ' + umk + ' kV'],
+        ['Creepage distance', fmt(n * 320, 0) + ' mm (' + n + ' × 320 mm)'],
+        ['Mechanical rating', '70 kN per disc'],
+      ],
     },
     {
       ...meter,
       at: [-0.8, 0.9, -W / 2], rot: -90, size: [0.35, 0.6, 0.5],
-      build: (ctx) => relayUnit(ctx, 0.35, 0.6, 0.5),
+      build: (ctx) => relayUnit(ctx, 0.35, 0.6, 0.5, { display: 'Energy display (kWh, kvarh)', leds: 'Pulse LEDs' }),
     },
   ];
 }
