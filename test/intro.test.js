@@ -9,6 +9,8 @@ import { getEquipmentType, listEquipmentTypes, resolveParams, resolveParts } fro
 import { INTRO, INTRO_TYPES, introData, equipmentIntro, introIndex, checkIntro, evalFormula, simNadir } from '../src/agent/intro/page.js';
 import { createToolbox, toolDefinitions } from '../src/agent/tools.js';
 
+process.env.PGL_PERMISSION_GATE = 'off'; // several builds in a row; the gate has its own tests
+
 const ROOT = path.resolve(new URL('..', import.meta.url).pathname);
 
 test('every equipment type has an intro page, and every sub-device (variants too) has content', () => {

@@ -21,6 +21,7 @@ import { listEquipmentTypes, getEquipmentType } from '../core/registry.js';
 import { exportDeck, viewerDeck } from './export.js';
 import { selfCheck, selfCheckSummary } from './selfcheck.js';
 import { equipmentIntro, introIndex, checkIntro, introData, INTRO_TYPES } from './intro/page.js';
+import { createGate, askBlock, fileStore, memoryStore } from './permission.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -91,11 +92,17 @@ const slug = (s) => String(s || 'station').toLowerCase().replace(/[^a-z0-9一-�
  * @param {object} [o]
  * @param {string} [o.outDir='./power-grid-out'] folder for written files
  * @param {boolean} [o.anyPath=false] allow "file" and "layout_path" outside outDir / cwd
+ * @param {'on'|'strict'|'off'} [o.gate] permission gate after a build (default: $PGL_PERMISSION_GATE or "on").
+ *   on: write tools are blocked until the user's reply arrives (tb.userReplied(text) from your
+ *   program, or the model calls pgl_user_reply with the user's words); strict: only your program
+ *   can open it (pgl_user_reply is not offered); off: no gate.
+ * @param {string|object} [o.gateStore] a JSON file path (state shared between processes) or a store
  * @param {number} [o.keep=50] layouts kept in memory
  */
 export function createToolbox(o = {}) {
   const outDir = resolve(o.outDir || 'power-grid-out');
   const anyPath = !!o.anyPath;
+  const gate = createGate({ mode: o.gate, store: typeof o.gateStore === 'string' ? fileStore(o.gateStore) : o.gateStore || memoryStore() });
   const keep = o.keep || 50;
   const store = new Map();
   let seq = 0;
@@ -389,6 +396,24 @@ export function createToolbox(o = {}) {
       },
     },
     {
+      name: 'pgl_user_reply',
+      description:
+        'Passes on the user\'s answer after a build. Every tool that writes a lecture or an intro page closes a permission gate: then only reading and checking tools run until the user has seen the check result and answered. Call this ONLY with the user\'s own words from their latest message (not your summary, never your own decision), then do what they asked. Example: { "reply": "Looks good, now translate the slides to Chinese" }.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          reply: { type: 'string', minLength: 1, description: 'The user\'s answer, word for word.' },
+        },
+        required: ['reply'],
+        additionalProperties: false,
+      },
+      run(a) {
+        if (!a.reply || !String(a.reply).trim()) throw new Error('Give the user\'s own words in "reply".');
+        if (gate.mode === 'strict') throw new Error('The permission gate is strict here: only the program around you can pass on the user\'s answer.');
+        return gate.open(a.reply, 'agent');
+      },
+    },
+    {
       name: 'pgl_plan_svg',
       description: 'Draws a top-view site plan of the station as an SVG file (footprints by role, cables by voltage, ids, scale bar). Good for a quick look without a browser.',
       input_schema: { type: 'object', properties: { ...LAYOUT_REF, file: OUTPUT.file, return_svg: { type: 'boolean', description: 'Also return the SVG text. Default false.' } }, additionalProperties: false },
@@ -455,26 +480,54 @@ export function createToolbox(o = {}) {
   ];
 
   const byName = new Map(tools.map((t) => [t.name, t]));
+  const offered = gate.mode === 'strict' ? tools.filter((t) => t.name !== 'pgl_user_reply') : gate.mode === 'off' ? tools.filter((t) => t.name !== 'pgl_user_reply') : tools;
+
+  /** What a build result says about the gate: files, pass / fail, kind. */
+  function built(r) {
+    if (!r || !r.next_step_needs_permission) return null;
+    const kind = r.check && !r.self_check ? 'intro' : 'lecture';
+    const ok = kind === 'intro' ? !!r.check?.ok : r.self_check ? !!r.self_check.ok : true;
+    const sc = r.self_check;
+    const summary = sc ? `${sc.passed} passed, ${sc.failed} failed, ${sc.warnings} warnings → ${sc.ok ? 'PASS' : 'FAIL'}` : kind === 'intro' ? `intro check → ${ok ? 'PASS' : 'FAIL'}${r.check?.issues?.length ? ` (${r.check.issues.length} issues)` : ''}` : '';
+    return { files: [r.file || r.index].filter(Boolean), ok, kind, summary };
+  }
 
   return {
     outDir,
     store,
+    gate,
+    /** Every tool (pgl_user_reply included); use definitions() for the list to give the model. */
     tools,
-    /** Runs a tool; throws on bad input. Result is plain JSON (undefined fields removed). */
+    /** The tools to offer the model in this gate mode. */
+    definitions: () => offered.map(({ name, description, input_schema }) => ({ name, description, input_schema })),
+    /**
+     * Runs a tool; throws on bad input. Result is plain JSON (undefined fields removed).
+     * While the permission gate is closed, a write tool returns { blocked: true, error, permission } instead of running.
+     */
     run(name, args = {}) {
       const t = byName.get(name);
       if (!t) throw new Error(`Unknown tool "${name}". Tools: ${tools.map((x) => x.name).join(', ')}`);
       const a = typeof args === 'string' ? JSON.parse(args || '{}') : args || {};
-      return JSON.parse(JSON.stringify(t.run(a)));
+      const stop = gate.check(name);
+      if (stop) return stop;
+      const r = JSON.parse(JSON.stringify(t.run(a)));
+      const b = built(r);
+      if (b) {
+        r.permission = askBlock(b);
+        if (gate.close(b)) r.permission.gate = gate.mode === 'strict' ? 'closed (strict: the program around you passes on the answer)' : 'closed until pgl_user_reply';
+      }
+      return r;
     },
+    /** Your program got the user's next message: open the gate (the model cannot fake this one). */
+    userReplied: (text) => gate.open(text, 'host'),
+    /** null when the gate is open, else what was built and is waiting for the user. */
+    permission: () => gate.state(),
   };
 }
 
-const defs = () => createToolbox().tools;
-
-/** Neutral definitions: [{ name, description, input_schema }]. */
-export function toolDefinitions() {
-  return defs().map(({ name, description, input_schema }) => ({ name, description, input_schema }));
+/** Neutral definitions: [{ name, description, input_schema }] (pgl_user_reply only when the gate mode offers it). */
+export function toolDefinitions(o = {}) {
+  return createToolbox({ gate: o.gate || 'on' }).definitions();
 }
 
 /** Claude API format: [{ name, description, input_schema }]. */

@@ -23,14 +23,14 @@ node bin/power-grid.js intro pcs -o pcs-intro.html          # how each PCS param
 
 **Live demos:** [oceanszoo.github.io/power-grid-mode-library-plugin/demos](https://oceanszoo.github.io/power-grid-mode-library-plugin/demos/): three full station lectures, one lecture for each of the 14 equipment types and [an intro page for each type](https://oceanszoo.github.io/power-grid-mode-library-plugin/demos/intro/) (how its parameters shape the grid), all built by this library (files in [`demos/`](demos/); [one-file sample](demos/sample-lecture-one-file.html) that also works offline).
 
-> Status: 0.7.0 (equipment intro pages: how each parameter shapes the grid, with interactive diagrams; every sub-device has a rating plate, named callouts and live values; self-check after every build). The API can still change.
+> Status: 0.8.0 (check, then ask the user, enforced for every kind of agent: MCP, tool calling, Python, CLI agents, Claude Code, Codex, Cursor and Gemini CLI hooks, chat-only; equipment intro pages with interactive diagrams; rating plates and callouts on every sub-device). The API can still change.
 
 ---
 
 ## Contents
 
 1. [AI plugin: plain text → lecture](#ai-plugin-plain-text--lecture)
-2. [Self-check after every build](#self-check-after-every-build) (and the [Claude Code plugin](#claude-code-plugin-with-hooks))
+2. [Self-check after every build](#self-check-after-every-build), then [ask the user, for every agent](#then-ask-the-user-enforced-for-every-kind-of-agent)
 3. [The lecture deck](#the-lecture-deck)
 4. [Equipment intro pages](#equipment-intro-pages-how-each-parameter-shapes-the-grid)
 5. [Deploy](#deploy)
@@ -97,6 +97,7 @@ agent shows the report and STOPS: the user says what happens next
 | `pgl_export_html` | layout + deck → one html file (`format: "deck"` or `"viewer"`) |
 | `pgl_check_layout` | validation + short power-flow simulation; stores an edited layout |
 | `pgl_self_check` | test report for a built lecture.html (or a layout + deck): station rules, HTML, slides, simulation, browser run. The build tools run it by themselves |
+| `pgl_user_reply` | after a build, passes on the user's own words: until then the permission gate blocks tools that write, design or export |
 | `pgl_get_layout`, `pgl_catalog`, `pgl_schema`, `pgl_plan_svg` | full layout JSON, equipment types, ports and sub-devices, JSON Schemas, top-view SVG plan |
 
 ### In JavaScript
@@ -127,6 +128,8 @@ power-grid plan    layout.json [-o plan.svg]
 power-grid self-check lecture.html [--json] [--no-render-check]   # or: layout.json --deck deck.json
 power-grid rules                                                  # the station rules as Markdown
 power-grid catalog [type] | tools [--format openai|anthropic|mcp] | run <tool> '<json>' | mcp
+power-grid reply "<the user's words>" | status [--json]           # the permission gate (see below)
+power-grid setup claude|codex|cursor|gemini                       # hooks for that agent in this project
 ```
 
 `lecture`, `equipment` and `export` print their JSON result on stdout and the self-check report on stderr, and exit with code 1 when a test fails.
@@ -197,6 +200,44 @@ Run it by hand: `power-grid self-check lecture.html` (exit code 1 on failure) or
 
 The lecture file itself runs the station rules again when it is built (also from pasted JSON in an empty lecture file) and shows a red line when one fails; the ⋯ menu shows the result.
 
+### Then ask the user: enforced for every kind of agent
+
+Every build (a lecture, or an intro page) closes a **permission gate**. The agent must show the user the check result and ask what to do next; until the user's answer arrives, tools that write, design or export are refused with *"Blocked: … needs the user's permission"* (reading and checking tools still work). Every result carries the question as data:
+
+```json
+"permission": { "status": "waiting_for_user", "files": ["lecture.html"], "check": "24 passed, 0 failed, 0 warnings → PASS",
+  "question": "The lecture was built and passed the check. What would you like to do next?",
+  "options": ["Looks good, stop here", "Change something (I will say what)", "Publish or share it"],
+  "how_to_continue": "When the user has answered, call pgl_user_reply with the user's own words …" }
+```
+
+The answer opens the gate. Who may pass it on depends on the platform, strongest first:
+
+| Agent | Check after the build | How the user's answer gets back | Set up |
+|---|---|---|---|
+| Any **MCP** client (Claude Desktop, VS Code, Cursor, Claude Code …) | in the server | the **server asks the user itself** in a form (MCP elicitation) when the app supports it; otherwise the agent calls `pgl_user_reply` with the user's words | `plugin/mcp.json` |
+| **Your own loop** (OpenAI / Claude tool calling) | in the toolbox | your program calls `tb.userReplied(text)` with the user's next message; with `gate: "strict"` only your program can open it | `createToolbox({ gate })` |
+| **Python** (LangChain, AutoGen …) | in the server | `PowerGridTools(repo, ask_user=…)` asks the human right after the build (`PowerGridTools.terminal_ask` for scripts); or `pg.user_replied(text)` | `plugin/python/` |
+| **Claude Code** | hook `PostToolUse` | hook `UserPromptSubmit` sees the user's message; `PreToolUse` denies everything else meanwhile | the plugin, or `power-grid setup claude` |
+| **OpenAI Codex** | hook `PostToolUse` | hook `UserPromptSubmit`; `PreToolUse` denies shell and `apply_patch` (read-only shell is allowed) | `power-grid setup codex`, then trust it with `/hooks` |
+| **Cursor** | hook `postToolUse` / `afterFileEdit` | hook `beforeSubmitPrompt`; meanwhile **Cursor asks the user** before every shell and MCP call (`permission: "ask"`) and denies edits | `power-grid setup cursor` |
+| **Gemini CLI** | hook `AfterTool` | hook `BeforeAgent`; `BeforeTool` denies writes meanwhile | `power-grid setup gemini` |
+| **CLI agents** without hooks (Aider, others) | in the CLI | the next writing command exits with code 3 until `power-grid reply "<the user's words>"`; a person at a terminal is never blocked | nothing |
+| **Chat-only** models | the model writes a ✓ / ✗ self-check list; the lecture file checks again | the model must end with one question and wait | `plugin/system-prompt.md` |
+
+A hook that sees the user's message also opens the CLI gate of the project with the user's words, so agents with hooks never need `power-grid reply`. Every reply is logged with who passed it on (`host`, `form`, `hook`, `agent`): `power-grid status --json`, MCP method `pgl/permission`. `PGL_PERMISSION_GATE=off` keeps the check and the question but turns the gate off; `strict` lets only the host program (or a hook, or a form) open it. The gate opens by itself after 6 hours.
+
+```js
+import { createToolbox } from 'power-grid-library/agent';
+const tb = createToolbox({ outDir: 'out', gate: 'strict' });     // the model cannot open the gate itself
+const tools = tb.definitions();                                   // give these to the model
+// in your loop: every tool call → tb.run(name, args); a blocked call returns { blocked: true, error, permission }
+// when the user writes the next message:
+tb.userReplied(userMessage);
+```
+
+The hook script for all four agents is [`plugin/hooks/agent-hook.mjs`](plugin/hooks/agent-hook.mjs) (`power-grid hook <agent> <event>` runs it too); `power-grid setup <agent>` merges it into the agent's hook file without touching other hooks.
+
 ### Claude Code plugin with hooks
 
 ```
@@ -204,11 +245,11 @@ The lecture file itself runs the station rules again when it is built (also from
 /plugin install power-grid-library@power-grid-library
 ```
 
-The plugin ([`.claude-plugin/plugin.json`](.claude-plugin/plugin.json)) adds the MCP server, the skill and three hooks ([`hooks/hooks.json`](hooks/hooks.json), [`plugin/claude-code/self-check-hook.mjs`](plugin/claude-code/self-check-hook.mjs)):
+The plugin ([`.claude-plugin/plugin.json`](.claude-plugin/plugin.json)) adds the MCP server, the skill and three hooks ([`hooks/hooks.json`](hooks/hooks.json), [`plugin/hooks/agent-hook.mjs`](plugin/hooks/agent-hook.mjs)):
 
 | Hook | What it does |
 |---|---|
-| `PostToolUse` | right after a lecture HTML is built (by a `pgl_*` build tool, the `power-grid` CLI, or a written `.html` with lecture data) it runs the self-check, shows the result and gives the agent the report with the order to stop and ask the user |
+| `PostToolUse` | right after a lecture HTML or an intro page is built (by a `pgl_*` build tool, the `power-grid` CLI, or a written `.html` with lecture data) it runs the self-check (or the intro check), shows the result and gives the agent the report with the order to stop and ask the user |
 | `PreToolUse` | until the user answers, only reading and checking is allowed (Read, Grep, `power-grid self-check`, `pgl_self_check` …); other actions are refused with "ask the user first" |
 | `UserPromptSubmit` | the user's next message opens the gate again |
 
@@ -682,6 +723,7 @@ src/three/           rendering: builder, materials, baking, LOD and instancing, 
 src/agent/           AI plugin: catalog, check, parse, deck outline, deck runtime and styles, exporter, self-check and browser check, tools, MCP server
 src/agent/intro/     equipment intro pages: content per type, diagram kit, browser runtime, page builder and checker
 hooks/, .claude-plugin/  Claude Code plugin: self-check hooks, plugin and marketplace manifests
+plugin/hooks/        one hook script for Claude Code, Codex, Cursor and Gemini CLI (power-grid setup <agent>)
 bin/                 power-grid (CLI) and power-grid-mcp (MCP server)
 plugin/              tool JSON for OpenAI-style and Claude APIs, MCP config, system prompt, Python wrapper
 skills/              skill for agents (SKILL.md + references)

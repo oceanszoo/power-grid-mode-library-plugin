@@ -15,6 +15,8 @@ import { RUNTIME_PATH } from '../src/agent/export.js';
 
 // the browser part of the self-check is tested on its own (PGL_TEST_RENDER=1); keep the suite fast
 if (!process.env.PGL_TEST_RENDER) process.env.PGL_RENDER_CHECK = '0';
+// these tests build several files in a row; the permission gate has its own tests (permission.test.js)
+process.env.PGL_PERMISSION_GATE = 'off';
 
 // materials without textures (no canvas in Node)
 const mats = { get: (m) => (m && typeof m === 'object' ? m : new THREE.MeshBasicMaterial({ name: String(m) })), text: () => new THREE.MeshBasicMaterial() };
