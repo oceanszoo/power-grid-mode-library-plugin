@@ -13,6 +13,7 @@ const HELP = `power-grid: plain text → three.js storage station → HTML lectu
 
 Usage
   power-grid lecture "<description>" [-o lecture.html] [--title T] [--author A] [--lang en] [--cdn]
+  power-grid equipment <type> [--params '{json}'] [-o pcs-lecture.html] [--title T] [--author A] [--max-parts 8]
   power-grid design  "<description>" | --power 20 [--energy 40] [--grid-kv 110] ... [-o layout.json]
   power-grid check   layout.json
   power-grid deck    layout.json [-o deck.json] [--title T]
@@ -31,6 +32,8 @@ Design options
 Examples
   power-grid lecture "20 MW / 40 MWh storage station, 110 kV grid, with a 5 Mvar SVG" -o lecture.html
   power-grid design --power 100 --energy 400 --grid-kv 220 -o big.json && power-grid export big.json
+  power-grid equipment pcs -o pcs-lecture.html          (one device and its sub-devices)
+  power-grid equipment transformer --params '{"ratedMVA":50,"hvVoltage":110000,"lvVoltage":35000}'
 `;
 
 function parseArgs(argv) {
@@ -73,6 +76,13 @@ async function main() {
       const spec = specFrom(opt);
       const r = tb.run('pgl_build_lecture', { ...(text ? { text } : {}), ...(Object.keys(spec).length ? { spec } : {}), ...meta(opt), file: opt.o, mode });
       print({ file: r.file, layout_file: r.layout_file, slides: r.slides, bytes: r.bytes, station: r.station, check: { ok: r.check.ok, errors: r.check.errors, warnings: r.check.warnings }, design_notes: r.design_notes, read_from_text: r.read_from_text?.found });
+      break;
+    }
+    case 'equipment': {
+      if (!pos[0]) throw new Error('Give an equipment type, e.g. "power-grid equipment pcs". Types: see "power-grid catalog".');
+      const spec = specFrom(opt);
+      const r = tb.run('pgl_equipment_lecture', { type: pos[0], ...(opt.params ? { params: JSON.parse(opt.params) } : {}), ...(Object.keys(spec).length ? { spec } : {}), ...(opt['max-parts'] ? { max_parts: Number(opt['max-parts']) } : {}), ...meta(opt), file: opt.o, mode });
+      print({ file: r.file, slides: r.slides, bytes: r.bytes, focus: r.focus, parts: r.parts, check: { ok: r.check.ok, errors: r.check.errors, warnings: r.check.warnings }, deck_issues: r.deck_issues });
       break;
     }
     case 'design': {

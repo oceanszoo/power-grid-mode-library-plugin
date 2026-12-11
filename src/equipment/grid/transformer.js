@@ -1,6 +1,7 @@
 import { defineEquipment } from '../../core/registry.js';
 import { fmt, fmtVoltage, SQRT3 } from '../../core/units.js';
 import { transformerBody } from '../parts.js';
+import { core3, winding, tapChanger, radiatorBank, conservator, fanUnit } from '../subparts.js';
 
 /**
  * Oil-immersed power transformer. Used as the step-up transformer of a power
@@ -45,13 +46,7 @@ export default defineEquipment({
     id: 'hv', kind: 'ac', label: 'HV winding', voltage: p.hvVoltage, ratedPowerMW: p.ratedMVA,
     position: [0.35 * p.s, 0.2 + 1.7 * p.s + p.hvH, 0], normal: [0, 1, 0], exit: [1, 0, 0], stub: 0.9 * Math.max(1, p.s),
   }]),
-  electrical: (p) => ({
-    ratedMVA: p.ratedMVA,
-    noLoadKW: p.noLoadKW || p.ratedMVA * 1000 * 0.0008 * Math.pow(p.ratedMVA / 5.5, -0.15),
-    loadLossKW: p.loadLossKW || p.ratedMVA * 1000 * 0.0075 * Math.pow(p.ratedMVA / 5.5, -0.15),
-    uk: p.uk,
-    i0: 0.005,
-  }),
+  electrical: (p) => elecOf(p),
   statusLamp: (p) => [0.71 * p.s + 0.02, 0.2 + 1.7 * p.s * 0.9, -0.6 * p.s],
   nameplate: (p) => ({ position: [0.72 * p.s, 0.2 + 1.7 * p.s * 0.72, 0.35 * p.s], rotationY: Math.PI / 2, size: [0.6, 0.14] }),
   summary: (s) => `${fmt(s.loading * 100, 0)} %`,
@@ -68,12 +63,23 @@ export default defineEquipment({
     ['Vector group', p.vectorGroup],
     ['uk', fmt(p.uk * 100, 1) + ' %'],
   ],
+  parts: (p) => partsOf(p),
   build: {
     high(ctx, p) { draw(ctx, p); },
     medium(ctx, p) { draw(ctx, p); },
     low(ctx, p) { draw(ctx, p); },
   },
 });
+
+function elecOf(p) {
+  return {
+    ratedMVA: p.ratedMVA,
+    noLoadKW: p.noLoadKW || p.ratedMVA * 1000 * 0.0008 * Math.pow(p.ratedMVA / 5.5, -0.15),
+    loadLossKW: p.loadLossKW || p.ratedMVA * 1000 * 0.0075 * Math.pow(p.ratedMVA / 5.5, -0.15),
+    uk: p.uk,
+    i0: 0.005,
+  };
+}
 
 function lvGroups(p) {
   return p.lvWindings === 2 ? [-0.62 * p.s, 0.62 * p.s] : [0];
@@ -85,4 +91,133 @@ function draw(ctx, p) {
   const b = transformerBody(ctx, { s, hvKV: p.hvVoltage / 1000, lvGroups: lvGroups(p) });
   ctx.plate([`${fmt(p.ratedMVA, p.ratedMVA < 10 ? 1 : 0)} MVA  ${fmtVoltage(p.hvVoltage)}/${fmtVoltage(p.lvVoltage)}`, `${p.vectorGroup}  uk ${fmt(p.uk * 100, 1)} %  ${p.cooling}`], 0.62, 0.2, b.W / 2 + 0.02, 0.2 + b.H * 0.45, 0.3 * s, Math.PI / 2);
   if (ctx.high) ctx.sign(b.W / 2 + 0.02, 0.2 + b.H * 0.45, -0.3 * s, Math.PI / 2, 0.2);
+}
+
+/* ---------- sub-devices ---------- */
+
+const PHASES = ['Phase A', 'Phase B', 'Phase C'];
+const k = (s) => Math.max(0, s.loading || 0);
+const hvAmps = (s, p) => ((s.S || 0) * 1e6) / (SQRT3 * p.hvVoltage);
+const lvAmps = (s, p) => ((s.S || 0) * 1e6) / (SQRT3 * p.lvVoltage);
+const on = (s) => s.energized !== false;
+const oilTop = (s) => 25 + 40 * Math.pow(k(s), 1.6);
+
+/** Tap changer type: on-load for large or high-voltage units, off-circuit for small ones. */
+export function tapKind(p) {
+  return p.hvVoltage > 52000 || p.ratedMVA >= 20 ? 'oltc' : 'detc';
+}
+
+function partsOf(p) {
+  const s = p.s;
+  const y0 = 0.2;
+  const W = 1.4 * s;
+  const D = 2.6 * s;
+  const H = 1.7 * s;
+  const top = y0 + H;
+  const limbs = [-0.6 * s, 0, 0.6 * s];
+  const limbW = 0.2 * s;
+  const coreY = y0 + 0.08 * s;
+  const coreH = 1.42 * s;
+  const yoke = limbW * 1.1;
+  const wY = coreY + yoke + 0.03 * s;
+  const wH = coreH - 2 * yoke - 0.06 * s;
+  const e = elecOf(p);
+  const rk = Math.max(0.6, Math.min(1, s)) * Math.max(1, s * 0.7);
+  const hvH = p.hvH;
+  const lvH = 0.3 * Math.max(0.6, s);
+  const lvZ = [];
+  const lvLabels = [];
+  lvGroups(p).forEach((zc, g, all) => [-0.23 * s, 0, 0.23 * s].forEach((dz, j) => {
+    lvZ.push(zc + dz);
+    lvLabels.push((all.length > 1 ? `LV${g + 1} ` : 'LV ') + 'abc'[j]);
+  }));
+  const split = p.lvWindings === 2;
+  const oltc = tapKind(p) === 'oltc';
+  const fans = p.cooling !== 'ONAN';
+  return [
+    {
+      id: 'core', view: [1, 0.6, 0.35], name: 'Magnetic core', group: 'magnetic',
+      description: 'Three limbs of thin grain-oriented silicon-steel sheets. The alternating flux in the core links the LV and HV windings. Magnetising the core costs the no-load (iron) losses, all the time the transformer is energised, even with no load.',
+      at: [0, coreY, 0], size: [limbW, coreH, 1.2 * s + limbW * 1.6],
+      explode: [0, 0, 0],
+      build: (ctx) => core3(ctx, limbW, coreH, 0.6 * s),
+      live: (st) => [['Flux density (model)', on(st) ? '1.7 T peak' : '0 T (not energised)'], ['No-load (iron) losses', fmt(on(st) ? e.noLoadKW : 0, 1) + ' kW'], ['Magnetising current', fmt(on(st) ? e.i0 * 100 : 0, 1) + ' % of rated']],
+    },
+    {
+      id: 'lv-winding', view: [1, 0.6, 0.35], name: split ? 'LV windings (double split)' : 'LV winding', group: 'magnetic', path: 1,
+      description: split
+        ? 'Inner copper windings on each limb, split in two halves (top and bottom). Each half connects one PCS, so two PCS share one transformer without disturbing each other. Low voltage, high current.'
+        : 'Inner copper winding on each limb, on the low-voltage side. Few turns of thick conductor: low voltage, high current.',
+      at: limbs.map((z) => [0, wY, z]), labels: PHASES, size: [0.38 * s, wH, 0.38 * s],
+      explode: limbs.map(() => [0, 0, 0]),
+      build: (ctx) => {
+        if (!split) return winding(ctx, 0.13 * s, 0.19 * s, wH);
+        const h = wH * 0.47;
+        winding(ctx, 0.13 * s, 0.19 * s, h);
+        ctx.within(ctx.group(0, wH - h, 0), () => winding(ctx, 0.13 * s, 0.19 * s, h));
+      },
+      live: (st, q, inst, station, i) => [
+        [PHASES[i] + ' current' + (split ? ' (each half)' : ''), fmt(lvAmps(st, q) / (split ? 2 : 1), 0) + ' A'],
+        ['Voltage (line to line)', fmtVoltage(q.lvVoltage)],
+        ['Copper losses, this phase', fmt((e.loadLossKW * k(st) * k(st)) / 6, 1) + ' kW'],
+      ],
+    },
+    {
+      id: 'hv-winding', view: [1, 0.6, 0.35], name: 'HV winding', group: 'magnetic', path: 2,
+      description: 'Outer winding on each limb: many turns of thinner conductor, on the high-voltage side. It has taps that the tap changer selects to adjust the voltage ratio.',
+      at: limbs.map((z) => [0, wY, z]), labels: PHASES, size: [0.58 * s, wH, 0.58 * s],
+      explode: limbs.map(() => [0, wH + yoke + 0.15 * s, 0]),
+      build: (ctx) => winding(ctx, 0.215 * s, 0.285 * s, wH),
+      live: (st, q, inst, station, i) => [
+        [PHASES[i] + ' current', fmt(hvAmps(st, q), 1) + ' A'],
+        ['Voltage (line to line)', fmtVoltage(q.hvVoltage)],
+        ['Hot-spot temperature (model)', fmt(oilTop(st) + 23 * Math.pow(k(st), 1.6), 0) + ' °C'],
+      ],
+    },
+    {
+      id: 'tap-changer', name: oltc ? 'On-load tap changer (OLTC)' : 'Off-circuit tap changer', group: 'control',
+      description: oltc
+        ? 'Changes the HV winding taps while the transformer carries load, so the voltage ratio follows the grid voltage. Driven by a motor, controlled by a voltage regulator.'
+        : 'Selects the HV winding tap (for example 35 kV ±2×2.5 %). It may only be moved when the transformer is switched off, so it is set once for the local grid voltage.',
+      at: [W / 2 + 0.12 * s, y0 + H * 0.3, -D / 2 + 0.3 * s], rot: 90, size: [0.3 * s, H * 0.75, 0.3 * s],
+      explode: [0.9 * s, 0, -0.3 * s],
+      build: (ctx) => tapChanger(ctx, 0.3 * s, H * 0.75, 0.3 * s),
+      live: () => [['Type', oltc ? 'On-load (OLTC), 17 positions' : 'Off-circuit, 5 positions'], ['Position', oltc ? '9 of 17 (nominal ratio)' : '3 of 5 (nominal ratio)'], ['Range', oltc ? '±8 × 1.25 %' : '±2 × 2.5 %']],
+    },
+    {
+      id: 'hv-bushing', view: [1, 0.6, 0.35], name: 'HV bushings', group: 'conductor', path: 3,
+      description: 'Porcelain or composite insulators that bring the HV conductors out through the grounded tank cover. Longer for higher voltage; the sheds make the creepage path long enough for rain and dirt.',
+      at: limbs.map((z) => [0.35 * s, top, z]), labels: PHASES, size: [0.24 * rk, hvH, 0.24 * rk],
+      explode: limbs.map(() => [0, 1.6 * s, 0]),
+      build: (ctx) => ctx.bushing(hvH, 0.06 * rk, 0.12 * rk, Math.max(4, Math.round(hvH * 9)), 'porcelainBrown', 0, 0, 0),
+      live: (st, q) => [['Voltage to earth', fmtVoltage(q.hvVoltage / SQRT3)], ['Current', fmt(hvAmps(st, q), 1) + ' A']],
+    },
+    {
+      id: 'lv-bushing', view: [-1, 0.6, 0.35], name: 'LV bushings', group: 'conductor',
+      description: 'Short bushings for the low-voltage, high-current side. The LV cables or busbars from the PCS connect here.',
+      at: lvZ.map((z) => [-0.3 * s, top, z]), labels: lvLabels, size: [0.2 * rk, lvH, 0.2 * rk],
+      explode: lvZ.map(() => [0, 1.6 * s, 0]),
+      build: (ctx) => ctx.bushing(lvH, 0.06 * rk, 0.1 * rk, 2, 'porcelainWhite', 0, 0, 0),
+      live: (st, q) => [['Current', fmt(lvAmps(st, q) / (split ? 2 : 1), 0) + ' A'], ['Voltage to earth', fmtVoltage(q.lvVoltage / SQRT3)]],
+    },
+    {
+      id: 'radiators', name: fans ? 'Radiators with fans' : 'Radiators', group: 'cooling',
+      description: (fans ? 'Oil flows through the radiator fins and fans blow air through them (' + p.cooling + '). ' : 'Hot oil rises, flows through the radiator fins, cools in the natural air flow and sinks back into the tank (ONAN: oil natural, air natural). ') + 'All the losses leave the transformer here as heat.',
+      at: [-1, 1].map((sx) => [sx * (W / 2 + 0.25 * s), y0, 0]), rot: [180, 0], labels: ['Radiator bank (LV side)', 'Radiator bank (HV side)'], size: [0.4 * s, H, D * 0.88],
+      explode: [[-0.9 * s, 0, 0], [0.9 * s, 0, 0]],
+      build: (ctx) => {
+        radiatorBank(ctx, 0.4 * s, H, D * 0.88, Math.round(24 * s));
+        if (fans) for (const z of [-D * 0.25, D * 0.25]) ctx.within(ctx.group(0, 0.02, z, Math.PI / 2), () => fanUnit(ctx, 0.5 * s, 0.14 * s, 0.4 * s, 1));
+      },
+      live: (st) => [['Heat removed', fmt(st.loss || 0, 1) + ' kW'], ['Top-oil temperature (model)', fmt(oilTop(st), 0) + ' °C'], ...(fans ? [['Fans', k(st) > 0.7 ? 'running' : 'stopped (start above 70 % load)']] : [])],
+    },
+    {
+      id: 'conservator', view: [1, 0.6, 0.35], name: 'Conservator and Buchholz relay', group: 'protection',
+      description: 'The oil expands when it warms up; the conservator tank above the cover takes the extra oil. The Buchholz relay in the pipe detects gas from an internal fault and trips the breakers. The breather dries the air that enters.',
+      at: [0, top, D / 2 - 0.15 * s], size: [1.2 * s, 0.95 * s, 0.4 * s],
+      explode: [0, 1.2 * s, 0.9 * s],
+      build: (ctx) => conservator(ctx, 0.2 * s, 1.2 * s, 0.75 * s),
+      live: (st) => [['Oil level (model)', fmt(45 + 30 * Math.min(1, (oilTop(st) - 25) / 60), 0) + ' %'], ['Buchholz relay', 'no gas (normal)']],
+    },
+  ];
 }

@@ -1,6 +1,7 @@
 import { defineEquipment } from '../../core/registry.js';
 import { fmt, fmtVoltage, SQRT3 } from '../../core/units.js';
 import { cabinetDoors } from '../parts.js';
+import { dcSwitch, capacitorBank, igbtStack, reactor3, airBreaker, electronicsCabinet, fanUnit } from '../subparts.js';
 
 /**
  * PCS: power conversion system, a bidirectional inverter. DC from the battery
@@ -47,6 +48,7 @@ export default defineEquipment({
     ['DC window', Math.round(p.dcMin) + '–' + Math.round(p.dcMax) + ' V'],
     ['Efficiency', fmt(p.eta * 100, 1) + ' %'],
   ],
+  parts: (p) => partsOf(p),
   build: {
     high(ctx, p) { cabinet(ctx, p, true); },
     medium(ctx, p) { cabinet(ctx, p, false); },
@@ -87,4 +89,84 @@ function cabinet(ctx, p, high) {
     }
     for (const [x, z, m] of [[-0.62, 0.12, 'cableDC'], [-0.62, -0.12, 'black'], [0.62, -0.15, 'black'], [0.62, 0, 'black'], [0.62, 0.15, 'black']]) ctx.cyl(0.045, 0.045, 0.06, m, x, 0.45, z, { rz: Math.PI / 2, seg: 12 });
   }
+}
+
+/* ---------- sub-devices ---------- */
+
+const SECTIONS = [['dc-switch', 0.15], ['dc-link', 0.17], ['igbt', 0.28], ['lcl-filter', 0.24], ['ac-breaker', 0.16]];
+
+function sections(p) {
+  const out = {};
+  let z = -p.depth / 2;
+  for (const [id, f] of SECTIONS) {
+    const l = f * p.depth;
+    out[id] = { z: z + l / 2, w: Math.max(0.12, l - 0.06) };
+    z += l;
+  }
+  return out;
+}
+
+const vdcOf = (s) => (s.storages && s.storages[0] && s.storages[0].state ? s.storages[0].state.Vdc : 0) || 0;
+const iac = (s, p) => (Math.hypot(s.P || 0, s.Q || 0) * 1e6) / (SQRT3 * p.acVoltage);
+
+function partsOf(p) {
+  const S = sections(p);
+  const y = 0.32;
+  const x = 0.02;
+  const Sn = p.ratedMVA;
+  return [
+    {
+      id: 'dc-switch', name: 'DC switch and fuses', group: 'protection', path: 1,
+      description: 'Fused DC switch-disconnector at the battery input. The fuses clear a short circuit; the switch isolates the PCS from the battery for maintenance.',
+      at: [x, y, S['dc-switch'].z], rot: -90, size: [S['dc-switch'].w, 1.0, 0.5],
+      build: (ctx) => dcSwitch(ctx, S['dc-switch'].w, 1.0, 0.5),
+      live: (s) => [['DC voltage', fmt(vdcOf(s), 0) + ' V'], ['DC current', fmt(vdcOf(s) > 1 ? (Math.abs(s.Pdc || 0) * 1e6) / vdcOf(s) : 0, 0) + ' A'], ['Switch', s.energized === false ? 'open' : 'closed']],
+    },
+    {
+      id: 'dc-link', name: 'DC-link capacitors', group: 'conversion', path: 2,
+      description: 'Film capacitors that hold the DC voltage steady while the IGBTs switch thousands of times per second. They supply the fast current pulses the battery cables cannot.',
+      at: [x, y, S['dc-link'].z], rot: -90, size: [S['dc-link'].w, 0.75, 0.6],
+      build: (ctx) => capacitorBank(ctx, S['dc-link'].w, 0.75, 0.6, 3),
+      live: (s) => [['DC-link voltage', fmt(vdcOf(s), 0) + ' V'], ['Voltage ripple (model)', '< 1 %'], ['DC power through', fmt(s.Pdc || 0, 3) + ' MW']],
+    },
+    {
+      id: 'igbt', name: 'IGBT power modules', group: 'conversion', path: 3,
+      description: 'Three phase legs of IGBT switches on a heat sink. Switching on and off with pulse-width modulation, they turn DC into three-phase AC (discharge) or AC into DC (charge). Most PCS losses are here.',
+      at: [x, y, S.igbt.z], rot: -90, size: [S.igbt.w, 1.5, 0.7],
+      labels: ['IGBT stack'],
+      build: (ctx) => igbtStack(ctx, S.igbt.w, 1.5, 0.7, 3),
+      live: (s) => {
+        const k = Math.min(1.2, Math.hypot(s.P || 0, s.Q || 0) / Sn);
+        return [['Switching frequency (model)', '3 kHz'], ['Losses in the modules (model)', fmt((s.loss || 0) * 0.7, 1) + ' kW'], ['Junction temperature (model)', fmt(45 + 65 * k * k, 0) + ' °C'], ['Mode', !s.running ? 'Not switching' : (s.P || 0) >= 0 ? 'Inverter (DC → AC)' : 'Rectifier (AC → DC)']];
+      },
+    },
+    {
+      id: 'lcl-filter', name: 'LCL filter', group: 'conversion', path: 4,
+      description: 'Reactors and capacitors that smooth the switched voltage into a clean sine wave, so the current to the grid has few harmonics.',
+      at: [x, y, S['lcl-filter'].z], rot: -90, size: [S['lcl-filter'].w, 0.9, 0.45],
+      build: (ctx) => reactor3(ctx, S['lcl-filter'].w, 0.9, 0.45, { caps: true }),
+      live: (s, q) => [['AC current', fmt(iac(s, q), 0) + ' A'], ['Current distortion THD (model)', '< 3 %'], ['Losses (model)', fmt((s.loss || 0) * 0.15, 1) + ' kW']],
+    },
+    {
+      id: 'ac-breaker', name: 'AC circuit breaker', group: 'protection', path: 5, breaker: 'ac',
+      description: 'Connects the PCS to the step-up transformer and trips on overcurrent or a fault inside the PCS.',
+      at: [x, 0.95, S['ac-breaker'].z], rot: -90, size: [S['ac-breaker'].w, 0.8, 0.5],
+      build: (ctx) => airBreaker(ctx, S['ac-breaker'].w, 0.8, 0.5),
+      live: (s, q) => [['State', s.energized === false ? 'open (no grid voltage)' : 'closed'], ['AC current', fmt(iac(s, q), 0) + ' A'], ['Rated current', fmt((q.ratedMVA * 1e6) / (SQRT3 * q.acVoltage), 0) + ' A']],
+    },
+    {
+      id: 'controller', name: 'PCS controller', group: 'control',
+      description: 'Control boards with a signal processor: they follow the P and Q set-points from the EMS, respect the BMS limits, run the PWM, and watch voltages, currents and temperatures.',
+      at: [x, 1.45, S['dc-switch'].z], rot: -90, size: [Math.min(0.5, S['dc-switch'].w), 0.75, 0.35],
+      build: (ctx) => electronicsCabinet(ctx, Math.min(0.5, S['dc-switch'].w), 0.75, 0.35, { rows: 3 }),
+      live: (s) => [['P set-point', fmt(s.Pcmd || 0, 3) + ' MW'], ['Q set-point', fmt(s.Qcmd || 0, 3) + ' Mvar'], ['Limits (discharge / charge)', fmt(s.limD || 0, 2) + ' / ' + fmt(s.limC || 0, 2) + ' MW'], ['State', !s.energized ? 'No grid voltage' : s.limited ? 'Limited by battery' : s.running ? 'Running' : 'Standby']],
+    },
+    {
+      id: 'cooling', name: 'Cooling fans', group: 'cooling',
+      description: 'Fans pull air through the heat sinks and push the heat out of the roof. Their speed follows the losses.',
+      at: [x, 2.12, 0], rot: -90, size: [p.depth * 0.8, 0.2, 0.6],
+      build: (ctx) => fanUnit(ctx, p.depth * 0.8, 0.2, 0.6, Math.max(2, Math.round(p.depth / 0.8))),
+      live: (s) => [['Fan speed (model)', fmt(s.running ? 30 + 70 * Math.min(1, Math.hypot(s.P || 0, s.Q || 0) / Sn) : 0, 0) + ' %'], ['Heat removed', fmt(s.loss || 0, 1) + ' kW']],
+    },
+  ];
 }

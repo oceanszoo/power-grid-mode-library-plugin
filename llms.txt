@@ -1,14 +1,14 @@
 # power-grid-library
 
-> Open-source three.js equipment library for power grids (first module: battery energy storage stations). An AI plugin turns a plain-text station description into a valid 3D station and a one-file HTML lecture deck with live electrical values on every slide.
+> Open-source three.js equipment library for power grids (first module: battery energy storage stations). Every equipment type has its whole model and its sub-device models (racks, IGBTs, windings, breakers …). An AI plugin turns a plain-text station description into a valid 3D station and a one-file HTML lecture deck with live electrical values on every slide, from the site overview down to single sub-devices.
 
-Fast path: `node bin/power-grid.js lecture "20 MW / 40 MWh, 110 kV, with SVG" -o lecture.html` (after `npm install && npm run build`). MCP server: `node bin/power-grid-mcp.js`. Tools: pgl_build_lecture, pgl_design_storage_station, pgl_default_deck, pgl_export_html, pgl_check_layout, pgl_catalog, pgl_schema, pgl_plan_svg.
+Fast path: `node bin/power-grid.js lecture "20 MW / 40 MWh, 110 kV, with SVG" -o lecture.html` (after `npm install && npm run build`). MCP server: `node bin/power-grid-mcp.js`. One device in depth: `node bin/power-grid.js equipment pcs -o pcs-lecture.html`. Tools: pgl_build_lecture, pgl_equipment_lecture, pgl_design_storage_station, pgl_default_deck, pgl_check_deck, pgl_export_html, pgl_check_layout, pgl_catalog, pgl_schema, pgl_plan_svg.
 
 ## Docs
 
 - [Skill: workflow and rules](skills/power-grid-library/SKILL.md): plain text → spec → station → deck → html
 - [Deck format](skills/power-grid-library/reference/deck.md): slide fields that drive the 3D model
-- [Equipment catalogue](skills/power-grid-library/reference/catalog.md): types, ports, parameters, breakers
+- [Equipment catalogue](skills/power-grid-library/reference/catalog.md): types, ports, parameters, breakers, sub-devices
 - [README](README.md): library API, layout format, simulation, deployment
 - [AGENTS.md](AGENTS.md): instructions for coding agents
 

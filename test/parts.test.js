@@ -1,0 +1,161 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import * as THREE from 'three';
+import '../src/equipment/index.js';
+import { listEquipmentTypes, resolveParams, resolveParts, parsePartRef, StationModel, Simulator, designStation, PART_GROUPS } from '../src/core/index.js';
+import { Builder } from '../src/three/Builder.js';
+import { buildPartModel } from '../src/three/parts.js';
+import { defaultDeck, checkDeck, equipmentDeck, partsOfType } from '../src/agent/deck.js';
+import { catalog, catalogMarkdown } from '../src/agent/catalog.js';
+import { createToolbox, stationFor } from '../src/agent/tools.js';
+import { RUNTIME_PATH } from '../src/agent/export.js';
+
+// materials without textures (no canvas in Node)
+const mats = { get: (m) => (m && typeof m === 'object' ? m : new THREE.MeshBasicMaterial({ name: String(m) })), text: () => new THREE.MeshBasicMaterial() };
+const run = (sim, seconds, dt = 1 / 30) => { for (let t = 0; t < seconds; t += dt) sim.step(dt); return sim.summary; };
+const okRow = (row) => Array.isArray(row) && row.length === 2 && row.every((v) => typeof v === 'string' && !/NaN|undefined|Infinity/.test(v));
+
+test('every equipment type has sub-devices that build at all levels', () => {
+  const variants = { transformer: [{ lvWindings: 1 }, { ratedMVA: 100, hvVoltage: 110000, lvVoltage: 35000, cooling: 'ONAF' }], switchgear: [{ pt: false, aux: false, feeders: 1 }, { feeders: 12, incomers: 2 }], grid: [{ voltage: 220000 }], ems: [{ cabinets: 1 }, { cabinets: 5 }], 'battery-container': [{ racks: 4 }] };
+  for (const def of listEquipmentTypes()) {
+    for (const given of [{}, ...(variants[def.type] || [])]) {
+      const p = resolveParams(def, given);
+      const parts = resolveParts(def, p);
+      assert.ok(parts.length >= 3, `${def.type} should have sub-devices`);
+      for (const part of parts) {
+        assert.match(part.id, /^[a-z0-9][a-z0-9-]*$/);
+        assert.ok(PART_GROUPS.includes(part.group), `${def.type}:${part.id} group ${part.group}`);
+        assert.ok(part.description.length > 30, `${def.type}:${part.id} needs a description`);
+        assert.ok(part.copies.length >= 1);
+        assert.equal(typeof part.build, 'function');
+        for (const level of ['high', 'medium', 'low']) {
+          const b = new Builder(mats, level);
+          part.copies.forEach((c, i) => part.build(b, p, i));
+          assert.ok(b.root.children.length > 0, `${def.type}:${part.id} draws nothing at ${level}`);
+        }
+        for (const c of part.copies) assert.ok(c.at.length === 3 && c.at.every(Number.isFinite));
+      }
+    }
+  }
+  // copies follow the parameters
+  const bat = listEquipmentTypes().find((d) => d.type === 'battery-container');
+  assert.equal(resolveParts(bat, resolveParams(bat, { racks: 4 })).find((x) => x.id === 'rack').copies.length, 4);
+  const swg = listEquipmentTypes().find((d) => d.type === 'switchgear');
+  const sp = resolveParts(swg, resolveParams(swg, { feeders: 3 }));
+  assert.deepEqual(sp.find((x) => x.id === 'vcb').copies.map((c) => c.breaker), ['f1', 'f2', 'f3', 'aux', 'line']);
+});
+
+test('part references', () => {
+  assert.deepEqual(parsePartRef('P1:igbt'), { id: 'P1', part: 'igbt', index: null });
+  assert.deepEqual(parsePartRef('BLK2/SK:transformer'), { id: 'BLK2/SK', part: 'transformer', index: null });
+  assert.deepEqual(parsePartRef('SWG:vcb#3'), { id: 'SWG', part: 'vcb', index: 2 });
+  assert.equal(parsePartRef('P1'), null);
+  assert.equal(parsePartRef('P1:IGBT'), null);
+  const m = new StationModel(designStation({ powerMW: 10, energyMWh: 20 }).layout);
+  assert.equal(m.resolvePart('pcs:igbt').ref, 'P1:igbt');
+  assert.equal(m.resolvePart('SWG:vcb#2').index, 1);
+  assert.equal(m.resolvePart('SWG:vcb#99').index, null);
+  assert.equal(m.resolvePart('P1:nope'), null);
+  assert.equal(m.resolvePart('XX:igbt'), null);
+});
+
+test('sub-device live values work with a running simulation', () => {
+  for (const spec of [{ powerMW: 10, energyMWh: 20, svgMvar: 2 }, { powerMW: 30, energyMWh: 60, gridKV: 110, svgMvar: 5 }, { powerMW: 5, energyMWh: 20, architecture: 'dc-coupled' }]) {
+    const m = new StationModel(designStation(spec).layout);
+    const sim = new Simulator(m, { mode: 'discharge', powerMW: spec.powerMW * 0.8 });
+    run(sim, 3);
+    const station = { sim, model: m };
+    let n = 0;
+    for (const e of m.equipment.values()) {
+      for (const part of e.parts) {
+        part.copies.forEach((c, i) => {
+          const rows = part.live(e.state, e.params, e, station, i);
+          assert.ok(Array.isArray(rows) && rows.length > 0, `${e.id}:${part.id}`);
+          for (const r of rows) assert.ok(okRow(r), `${e.id}:${part.id} ${JSON.stringify(r)}`);
+          n++;
+        });
+      }
+    }
+    assert.ok(n > 40);
+  }
+  // values follow the simulation: rack current and IGBT mode change with charge / discharge
+  const m = new StationModel(designStation({ powerMW: 10, energyMWh: 20 }).layout);
+  const sim = new Simulator(m, { mode: 'discharge', powerMW: 8 });
+  run(sim, 3);
+  const pcs = m.get('P1');
+  const mode = () => pcs.part('igbt').live(pcs.state, pcs.params, pcs, { sim, model: m }, 0).find((r) => r[0] === 'Mode')[1];
+  assert.match(mode(), /Inverter/);
+  sim.setControl({ mode: 'charge' });
+  run(sim, 3);
+  assert.match(mode(), /Rectifier/);
+});
+
+test('buildPartModel gives one sub-device as a group', () => {
+  const g = buildPartModel('pcs', 'igbt', {}, { materials: mats });
+  assert.ok(g instanceof THREE.Group);
+  const box = new THREE.Box3().setFromObject(g);
+  assert.ok(box.max.y > 1 && box.min.y > -0.01);
+  assert.equal(buildPartModel('pcs', 'nope', {}, { materials: mats }), null);
+  assert.equal(buildPartModel('nope', 'igbt', {}, { materials: mats }), null);
+});
+
+test('decks: sub-device slides are checked', () => {
+  const layout = designStation({ powerMW: 10, energyMWh: 20 }).layout;
+  const deck = defaultDeck(layout);
+  assert.deepEqual(checkDeck(deck, layout), []);
+  assert.ok(deck.slides.some((s) => s.parts === 'exploded'));
+  assert.ok(deck.slides.some((s) => s.focus === 'P1:igbt' && s.live === 'part'));
+  const bad = { slides: [
+    { title: 'a', focus: 'P1:nope' },
+    { title: 'b', focus: 'overview', parts: 'inside' },
+    { title: 'c', focus: 'P1', live: 'part' },
+    { title: 'd', focus: 'P1', parts: 'exploded', onlyParts: ['igbt', 'x'] },
+    { title: 'e', focus: 'P1:igbt', parts: 'sideways' },
+    { title: 'f', focus: 'pcs:igbt', parts: 'exploded', onlyParts: ['igbt'] },
+  ] };
+  const issues = checkDeck(bad, layout);
+  assert.equal(issues.length, 5, issues.join('\n'));
+  assert.match(issues[0], /no sub-device "nope".*igbt/);
+  assert.match(issues.join('\n'), /needs a focus on one piece of equipment/);
+  assert.match(issues.join('\n'), /live "part" needs a sub-device focus/);
+  assert.match(issues.join('\n'), /no sub-device "x"/);
+  // MV power station deck
+  const big = designStation({ powerMW: 40, energyMWh: 80, gridKV: 110 }).layout;
+  assert.deepEqual(checkDeck(defaultDeck(big), big), []);
+});
+
+test('equipment lectures for every type', () => {
+  for (const def of listEquipmentTypes()) {
+    const d = stationFor(def.type);
+    const deck = equipmentDeck(d.layout, d.focus);
+    assert.deepEqual(checkDeck(deck, d.layout), [], def.type);
+    const parts = partsOfType(def.type);
+    assert.ok(deck.slides.filter((s) => s.live === 'part').length === Math.min(8, parts.length), def.type);
+  }
+  const hv = stationFor('transformer', { ratedMVA: 50, hvVoltage: 110000, lvVoltage: 35000 });
+  assert.equal(hv.layout.equipment.find((x) => x.id === hv.focus).params.hvVoltage, 110000);
+  assert.throws(() => stationFor('nope'), /Unknown equipment type/);
+});
+
+test('catalog lists sub-devices', () => {
+  const pcs = catalog('pcs');
+  assert.deepEqual(pcs.parts.map((p) => p.id), ['dc-switch', 'dc-link', 'igbt', 'lcl-filter', 'ac-breaker', 'controller', 'cooling']);
+  assert.equal(pcs.parts.find((p) => p.id === 'igbt').path, 3);
+  assert.match(catalogMarkdown(), /Sub-devices .*`igbt`/);
+});
+
+test('tool pgl_equipment_lecture', { skip: !fs.existsSync(RUNTIME_PATH) && 'run npm run build first' }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pgl-parts-'));
+  const tb = createToolbox({ outDir: dir });
+  const r = tb.run('pgl_equipment_lecture', { type: 'switchgear', params: { feeders: 3 }, author: 'Test' });
+  assert.ok(fs.existsSync(r.file));
+  assert.equal(r.check.ok, true);
+  assert.deepEqual(r.deck_issues, []);
+  assert.ok(r.parts.find((p) => p.id === 'vcb').count >= 4);
+  assert.ok(tb.run('pgl_catalog', {}).every((t) => t.parts.length >= 3));
+  const c = tb.run('pgl_check_deck', { layout_id: r.layout_id, deck: { slides: [{ title: 'x', focus: 'SWG:relay#2', live: 'part' }] } });
+  assert.equal(c.ok, true);
+});

@@ -16,7 +16,8 @@ import { designStation, DESIGN_SPEC_SCHEMA } from '../core/design.js';
 import { catalog } from './catalog.js';
 import { checkLayout, planSVG } from './check.js';
 import { parseDescription } from './parse.js';
-import { defaultDeck, checkDeck, DECK_SCHEMA } from './deck.js';
+import { defaultDeck, checkDeck, equipmentDeck, partsOfType, DECK_SCHEMA } from './deck.js';
+import { listEquipmentTypes, getEquipmentType } from '../core/registry.js';
 import { exportDeck, viewerDeck } from './export.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -39,6 +40,34 @@ const OUTPUT = {
   file: { type: 'string', description: 'File name for the result, e.g. "my-lecture.html". Saved in the output folder.' },
   mode: { type: 'string', enum: ['inline', 'cdn'], description: 'inline (default): one self-contained file that works offline (about 0.9 MB). cdn: a small file that loads the runtime from jsDelivr (needs internet).' },
 };
+
+/** A small station spec that contains one equipment type (for equipment lectures). */
+const STATION_FOR = {
+  'mv-skid': { powerMW: 10, energyMWh: 20, architecture: 'mv-skid' },
+  'dc-combiner': { powerMW: 5, energyMWh: 20, architecture: 'dc-coupled' },
+  svg: { powerMW: 10, energyMWh: 20, svgMvar: 3 },
+};
+
+/**
+ * A small designed station with the type in it. params are merged into the
+ * first equipment of that type (the station is checked afterwards).
+ */
+export function stationFor(type, params = {}, spec = {}) {
+  if (!getEquipmentType(type)) throw new Error(`Unknown equipment type "${type}". Known types: ${listEquipmentTypes().map((d) => d.type).join(', ')}`);
+  const extra = {};
+  // a high-voltage transformer is the main transformer of a station with that grid voltage
+  if (type === 'transformer' && params.hvVoltage > 52000) extra.gridKV = params.hvVoltage / 1000;
+  if (type === 'transformer' && params.lvVoltage >= 1000) extra.mvKV = params.lvVoltage / 1000;
+  if (type === 'grid' && params.voltage) extra.gridKV = params.voltage / 1000;
+  if (type === 'switchgear' && params.voltage) extra.mvKV = params.voltage / 1000;
+  const d = designStation({ powerMW: 5, energyMWh: 10, ...(STATION_FOR[type] || {}), ...extra, ...spec, name: spec.name || `Demo station for the ${getEquipmentType(type).name.toLowerCase()}` });
+  const all = d.layout.equipment.filter((x) => x.type === type);
+  const main = type === 'transformer' && (params.hvVoltage > 52000 || params.lvVoltage >= 1000) ? all.find((x) => (x.params?.lvVoltage ?? 690) >= 1000) : null;
+  const eq = main || all[0];
+  if (!eq) throw new Error(`The designer did not place a "${type}" in the demo station. Pass a spec that needs one.`);
+  if (params && Object.keys(params).length) eq.params = { ...(eq.params || {}), ...params };
+  return { ...d, focus: eq.id };
+}
 
 const short = (r) => ({ ok: r.ok, errors: r.errors, warnings: r.warnings, issues: r.issues.filter((i) => i.level !== 'info').slice(0, 20), simulation: r.simulation });
 const slug = (s) => String(s || 'station').toLowerCase().replace(/[^a-z0-9一-鿿]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'station';
@@ -176,11 +205,11 @@ export function createToolbox(o = {}) {
     },
     {
       name: 'pgl_catalog',
-      description: 'Lists the equipment types of the library (battery container, PCS, MV power station, DC combiner, transformer, switchgear, auxiliary transformer, SVG, EMS, grid). With "type": its parameters, ports with voltages, and breakers, so you can write or edit a layout by hand.',
+      description: 'Lists the equipment types of the library (battery container, PCS, MV power station, DC combiner, transformer, switchgear, auxiliary transformer, SVG, EMS, grid) and the sub-devices ("parts") inside each one, e.g. pcs: dc-switch, dc-link, igbt, lcl-filter, ac-breaker, controller, cooling. With "type": its parameters, ports with voltages, breakers, and every sub-device with its description, so you can write a layout by hand or choose sub-device slides (focus "P1:igbt").',
       input_schema: { type: 'object', properties: { type: { type: 'string', description: 'One type id, e.g. "pcs" or "switchgear".' } }, additionalProperties: false },
       run(a) {
         if (a.type) return catalog(a.type);
-        return catalog().map((t) => ({ type: t.type, name: t.name, role: t.role, category: t.category, description: t.description, ports: t.ports.map((p) => p.id) }));
+        return catalog().map((t) => ({ type: t.type, name: t.name, role: t.role, category: t.category, description: t.description, ports: t.ports.map((p) => p.id), parts: t.parts.map((p) => p.id) }));
       },
     },
     {
@@ -219,7 +248,7 @@ export function createToolbox(o = {}) {
     {
       name: 'pgl_default_deck',
       description:
-        'Writes a full lecture outline (about 16 to 18 slides) for a station from its real numbers: overview, power path, battery and BMS, combiner, PCS, transformers, switchgear with a breaker demo, grid connection, SVG, auxiliary supply, EMS, frequency response, charging, losses, summary, free exploration. Returns the deck JSON: rewrite titles, bullets and notes, translate, reorder or remove slides, then call pgl_export_html with it.',
+        'Writes a full lecture outline (about 18 to 21 slides) for a station from its real numbers: overview, power path, battery and BMS (inside view), one battery rack, PCS (exploded view of its power path, then the IGBT modules) or MV power station (exploded), transformers (inside / exploded), switchgear with one panel inside and a breaker demo, grid connection, SVG, auxiliary supply, EMS, frequency response, charging, losses, summary, free exploration. Returns the deck JSON: rewrite titles, bullets and notes, translate, reorder or remove slides, change "parts" (whole / inside / exploded) or the sub-device focus to suit the audience, then call pgl_export_html with it.',
       input_schema: { type: 'object', properties: { ...LAYOUT_REF, ...DECK_META }, additionalProperties: false },
       run(a) {
         const { layout, layout_id } = layoutFrom(a);
@@ -229,12 +258,49 @@ export function createToolbox(o = {}) {
     },
     {
       name: 'pgl_check_deck',
-      description: 'Checks a deck against a station: titles, focus ids, breakers, slide kinds.',
+      description: 'Checks a deck against a station: titles, focus ids and sub-device refs ("P1:igbt"), "parts" modes, "onlyParts", breakers, slide kinds.',
       input_schema: { type: 'object', properties: { ...LAYOUT_REF, deck: { type: 'object', description: 'Deck JSON (see pgl_schema name "deck").' } }, required: ['deck'], additionalProperties: false },
       run(a) {
         const { layout, layout_id } = layoutFrom(a);
         const issues = checkDeck(a.deck, layout);
         return { layout_id, ok: issues.length === 0, issues };
+      },
+    },
+    {
+      name: 'pgl_equipment_lecture',
+      description:
+        'A lecture about ONE equipment type and its sub-devices, saved as one HTML file: the unit in a small working station, the inside view, the exploded view, then one slide per sub-device with its own live values (for example PCS: DC switch → DC-link → IGBT → LCL filter → AC breaker), charging, free exploration. Use it when the audience wants to understand one device in depth; use pgl_build_lecture for a whole station. Returns the deck too, so you can edit it and re-export with pgl_export_html (layout_id).',
+      input_schema: {
+        type: 'object',
+        properties: {
+          type: { type: 'string', description: 'Equipment type id: battery-container, pcs, mv-skid, dc-combiner, transformer, switchgear, aux-transformer, svg, ems or grid.' },
+          params: { type: 'object', description: 'Parameters of that equipment (see pgl_catalog with "type"), e.g. { "ratedMVA": 10, "cooling": "ONAF" }.' },
+          spec: { ...DESIGN_SPEC_SCHEMA, description: 'Optional numbers for the small station around it.' },
+          max_parts: { type: 'integer', minimum: 0, maximum: 20, description: 'Most sub-device slides (default 8).' },
+          ...DECK_META,
+          ...OUTPUT,
+        },
+        required: ['type'],
+        additionalProperties: false,
+      },
+      run(a) {
+        const d = stationFor(a.type, a.params, a.spec || {});
+        const id = remember(d.layout);
+        const check = checkLayout(d.layout);
+        const deck = equipmentDeck(d.layout, d.focus, { ...deckOpts(a), maxParts: a.max_parts });
+        const file = outFile(a.file, slug(a.title || a.type) + '-lecture.html');
+        const ex = exportDeck(d.layout, deck, { file, mode: a.mode });
+        return {
+          file: ex.file,
+          bytes: ex.bytes,
+          slides: ex.slides,
+          layout_id: id,
+          focus: d.focus,
+          parts: partsOfType(a.type, d.layout.equipment.find((x) => x.id === d.focus).params).map((p) => ({ id: p.id, name: p.name, count: p.count })),
+          check: short(check),
+          deck_issues: ex.issues,
+          deck,
+        };
       },
     },
     {

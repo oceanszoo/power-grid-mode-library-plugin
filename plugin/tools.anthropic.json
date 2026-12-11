@@ -349,7 +349,7 @@
   },
   {
     "name": "pgl_catalog",
-    "description": "Lists the equipment types of the library (battery container, PCS, MV power station, DC combiner, transformer, switchgear, auxiliary transformer, SVG, EMS, grid). With \"type\": its parameters, ports with voltages, and breakers, so you can write or edit a layout by hand.",
+    "description": "Lists the equipment types of the library (battery container, PCS, MV power station, DC combiner, transformer, switchgear, auxiliary transformer, SVG, EMS, grid) and the sub-devices (\"parts\") inside each one, e.g. pcs: dc-switch, dc-link, igbt, lcl-filter, ac-breaker, controller, cooling. With \"type\": its parameters, ports with voltages, breakers, and every sub-device with its description, so you can write a layout by hand or choose sub-device slides (focus \"P1:igbt\").",
     "input_schema": {
       "type": "object",
       "properties": {
@@ -435,7 +435,7 @@
   },
   {
     "name": "pgl_default_deck",
-    "description": "Writes a full lecture outline (about 16 to 18 slides) for a station from its real numbers: overview, power path, battery and BMS, combiner, PCS, transformers, switchgear with a breaker demo, grid connection, SVG, auxiliary supply, EMS, frequency response, charging, losses, summary, free exploration. Returns the deck JSON: rewrite titles, bullets and notes, translate, reorder or remove slides, then call pgl_export_html with it.",
+    "description": "Writes a full lecture outline (about 18 to 21 slides) for a station from its real numbers: overview, power path, battery and BMS (inside view), one battery rack, PCS (exploded view of its power path, then the IGBT modules) or MV power station (exploded), transformers (inside / exploded), switchgear with one panel inside and a breaker demo, grid connection, SVG, auxiliary supply, EMS, frequency response, charging, losses, summary, free exploration. Returns the deck JSON: rewrite titles, bullets and notes, translate, reorder or remove slides, change \"parts\" (whole / inside / exploded) or the sub-device focus to suit the audience, then call pgl_export_html with it.",
     "input_schema": {
       "type": "object",
       "properties": {
@@ -475,7 +475,7 @@
   },
   {
     "name": "pgl_check_deck",
-    "description": "Checks a deck against a station: titles, focus ids, breakers, slide kinds.",
+    "description": "Checks a deck against a station: titles, focus ids and sub-device refs (\"P1:igbt\"), \"parts\" modes, \"onlyParts\", breakers, slide kinds.",
     "input_schema": {
       "type": "object",
       "properties": {
@@ -498,6 +498,203 @@
       },
       "required": [
         "deck"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "pgl_equipment_lecture",
+    "description": "A lecture about ONE equipment type and its sub-devices, saved as one HTML file: the unit in a small working station, the inside view, the exploded view, then one slide per sub-device with its own live values (for example PCS: DC switch → DC-link → IGBT → LCL filter → AC breaker), charging, free exploration. Use it when the audience wants to understand one device in depth; use pgl_build_lecture for a whole station. Returns the deck too, so you can edit it and re-export with pgl_export_html (layout_id).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "Equipment type id: battery-container, pcs, mv-skid, dc-combiner, transformer, switchgear, aux-transformer, svg, ems or grid."
+        },
+        "params": {
+          "type": "object",
+          "description": "Parameters of that equipment (see pgl_catalog with \"type\"), e.g. { \"ratedMVA\": 10, \"cooling\": \"ONAF\" }."
+        },
+        "spec": {
+          "type": "object",
+          "description": "Optional numbers for the small station around it.",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "Station name shown in the page title."
+            },
+            "description": {
+              "type": "string",
+              "description": "One or two sentences about the station."
+            },
+            "powerMW": {
+              "type": "number",
+              "minimum": 0.5,
+              "maximum": 2000,
+              "description": "Rated power at the grid connection in MW."
+            },
+            "energyMWh": {
+              "type": "number",
+              "minimum": 0.25,
+              "maximum": 8000,
+              "description": "Usable energy in MWh. If missing, powerMW × durationH."
+            },
+            "durationH": {
+              "type": "number",
+              "minimum": 0.25,
+              "maximum": 12,
+              "description": "Hours at full power (used when energyMWh is missing). Default 2."
+            },
+            "gridKV": {
+              "type": "number",
+              "minimum": 0.4,
+              "maximum": 765,
+              "description": "Grid (point of connection) voltage in kV. Default: 35 up to 50 MW, 110 up to 200 MW, else 220."
+            },
+            "mvKV": {
+              "type": "number",
+              "minimum": 6,
+              "maximum": 40.5,
+              "description": "Medium-voltage collection voltage in kV. Default 35 (or gridKV when gridKV is below 35)."
+            },
+            "architecture": {
+              "type": "string",
+              "enum": [
+                "auto",
+                "mv-skid",
+                "pcs-string",
+                "dc-coupled"
+              ],
+              "description": "mv-skid: power blocks of containers + MV power station (PCS, transformer, RMU on one skid), for large sites. pcs-string: separate PCS cabinets and step-up transformers, for small sites. dc-coupled: several containers on a DC combiner and one central PCS. auto: pcs-string up to 20 MW, else mv-skid."
+            },
+            "pcsMW": {
+              "type": "number",
+              "minimum": 0.5,
+              "maximum": 8,
+              "description": "Power of one PCS in MW (default 2.5; 5 for dc-coupled). Adjusted slightly so the total matches powerMW."
+            },
+            "pcsPerSkid": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4,
+              "description": "PCS units per MV power station (mv-skid). Default 2."
+            },
+            "containerMWh": {
+              "type": "number",
+              "minimum": 0.5,
+              "maximum": 12,
+              "description": "Energy of one battery container in MWh. Default 5.016 (20 ft LFP). Adjusted so the total matches energyMWh."
+            },
+            "containers": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2000,
+              "description": "Wanted number of battery containers (optional). Sets the container energy."
+            },
+            "chemistry": {
+              "type": "string",
+              "enum": [
+                "LFP",
+                "NMC",
+                "NaIon"
+              ],
+              "description": "Cell chemistry. Default LFP."
+            },
+            "blocksPerFeeder": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10,
+              "description": "Power blocks chained on one MV feeder (mv-skid). Default from the feeder current, at most 5."
+            },
+            "svgMvar": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 500,
+              "description": "Size of an SVG/STATCOM for reactive power in Mvar. 0 = none (default)."
+            },
+            "auxKVA": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000,
+              "description": "Auxiliary (station service) transformer in kVA. Default from the number of containers."
+            },
+            "frequencyHz": {
+              "type": "number",
+              "enum": [
+                50,
+                60
+              ],
+              "description": "Grid frequency. Default 50."
+            },
+            "ems": {
+              "type": "boolean",
+              "description": "Add an EMS / SCADA cabinet. Default true."
+            },
+            "fence": {
+              "type": "boolean",
+              "description": "Draw a fence around the site. Default true from 20 MW."
+            },
+            "initialSOC": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "State of charge at the start of the animation. Default 0.6."
+            },
+            "mode": {
+              "type": "string",
+              "enum": [
+                "discharge",
+                "charge",
+                "idle"
+              ],
+              "description": "Operating mode at the start of the animation. Default discharge."
+            }
+          },
+          "required": [
+            "powerMW"
+          ],
+          "additionalProperties": false
+        },
+        "max_parts": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20,
+          "description": "Most sub-device slides (default 8)."
+        },
+        "title": {
+          "type": "string",
+          "description": "Lecture title (default: the station name)."
+        },
+        "subtitle": {
+          "type": "string"
+        },
+        "author": {
+          "type": "string",
+          "description": "Lecturer name for the title slide."
+        },
+        "date": {
+          "type": "string"
+        },
+        "lang": {
+          "type": "string",
+          "description": "Language tag of the slide text, e.g. \"en\" or \"zh-CN\". The default outline is written in English; translate the deck yourself and pass it to pgl_export_html."
+        },
+        "file": {
+          "type": "string",
+          "description": "File name for the result, e.g. \"my-lecture.html\". Saved in the output folder."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "inline",
+            "cdn"
+          ],
+          "description": "inline (default): one self-contained file that works offline (about 0.9 MB). cdn: a small file that loads the runtime from jsDelivr (needs internet)."
+        }
+      },
+      "required": [
+        "type"
       ],
       "additionalProperties": false
     }

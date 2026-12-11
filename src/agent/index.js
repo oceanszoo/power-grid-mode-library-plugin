@@ -12,7 +12,7 @@ export { designStation, normalizeSpec, DESIGN_SPEC_SCHEMA } from '../core/design
 export { catalog, catalogMarkdown } from './catalog.js';
 export { checkLayout, planSVG } from './check.js';
 export { parseDescription } from './parse.js';
-export { defaultDeck, checkDeck, DECK_SCHEMA, DECK_FORMAT } from './deck.js';
+export { defaultDeck, checkDeck, equipmentDeck, partsOfType, DECK_SCHEMA, DECK_FORMAT } from './deck.js';
 export { deckShell, scriptJSON, scriptCode } from './shell.js';
 export { deckHTML, exportDeck, exportViewer, viewerDeck, runtimeSource, RUNTIME_PATH, CDN_BASE } from './export.js';
-export { createToolbox, toolDefinitions, anthropicTools, openAITools, mcpTools } from './tools.js';
+export { createToolbox, toolDefinitions, anthropicTools, openAITools, mcpTools, stationFor } from './tools.js';

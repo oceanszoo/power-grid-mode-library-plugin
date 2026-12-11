@@ -30,6 +30,13 @@ export const DECK_CSS = `
 .pgl-live tr:last-child td{border-bottom:0}
 .pgl-pill{display:inline-block;padding:1px 9px;border-radius:999px;font-size:12px;font-weight:700;border:1px solid currentColor}
 .pgl-pill.ok{color:var(--ok)}.pgl-pill.limit{color:var(--dis)}.pgl-pill.fault{color:var(--bad)}.pgl-pill.off{color:var(--mute)}.pgl-pill.standby{color:var(--lv)}
+.pgl-pill.pgl-grp{color:var(--lv);font-weight:600}
+.pgl-pdesc{margin:2px 0 8px;font-size:14px;line-height:1.4;color:var(--mute)}
+.pgl-pseg{display:flex;margin-top:10px;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.pgl-pseg button{all:unset;flex:1;text-align:center;cursor:pointer;padding:8px 6px;font:600 13px/1 Barlow,sans-serif;border-right:1px solid var(--line);color:var(--ink)}
+.pgl-pseg button:last-child{border-right:0}
+.pgl-pseg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.pgl-pseg button:focus-visible{outline:3px solid var(--lv);outline-offset:-3px}
 /* kinds */
 .pgl-deck[data-kind=title] .pgl-main,.pgl-deck[data-kind=full] .pgl-main,.pgl-deck[data-kind=explore] .pgl-main,.pgl-deck[data-kind=text] .pgl-main{grid-template-columns:minmax(0,1fr) 0}
 .pgl-deck[data-kind=title] .pgl-text,.pgl-deck[data-kind=full] .pgl-text,.pgl-deck[data-kind=explore] .pgl-text,.pgl-deck[data-kind=text] .pgl-text{position:absolute;border:0;background:none;overflow:visible;padding:0;pointer-events:none}

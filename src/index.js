@@ -11,6 +11,7 @@ import './equipment/index.js';
 
 export * from './core/index.js';
 export { builtInEquipment, transformerBody, lattice, cabinetDoors } from './equipment/index.js';
+export * as subparts from './equipment/subparts.js';
 export { MaterialLibrary } from './three/materials.js';
 export { Builder } from './three/Builder.js';
 export { bakeObject, bakedToGroup } from './three/bake.js';
@@ -20,8 +21,9 @@ export { FlowRenderer } from './three/flow.js';
 export { LabelLayer } from './three/labels.js';
 export { buildSite } from './three/site.js';
 export { Station } from './three/Station.js';
+export { PartsView, PART_MODES, buildPartModel, partRef } from './three/parts.js';
 export { Viewer } from './three/Viewer.js';
 export { injectStyles } from './three/styles.js';
 export { buildEquipmentModel } from './three/preview.js';
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';

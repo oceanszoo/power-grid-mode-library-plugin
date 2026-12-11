@@ -10,7 +10,7 @@
  *   const deck = mountDeck(document.body, { layout, deck });
  *   deck.go(3);
  */
-import { Vector3 } from 'three';
+import { Vector3, Box3 } from 'three';
 import '../equipment/index.js';
 import { Viewer } from '../three/Viewer.js';
 import { Station } from '../three/Station.js';
@@ -22,7 +22,7 @@ import { DECK_CSS } from './deck-style.js';
 import { deckShell } from './shell.js';
 
 export { designStation, defaultDeck, checkDeck, parseDescription, deckShell, DECK_FORMAT };
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const KINDS = ['title', 'split', 'full', 'text', 'explore'];
@@ -160,7 +160,8 @@ export function mountDeck(host, data, o = {}) {
 
   let opened = new Set();
   let timer = 0;
-  let picked = null; // equipment clicked by the user
+  let picked = null; // equipment id or sub-device ref ("P1:igbt") clicked by the user
+  let applying = false; // true while a slide sets up the station
   let ratedMW = 0;
   let dataDefault = false;
   let firstPaint = true;
@@ -198,7 +199,7 @@ export function mountDeck(host, data, o = {}) {
       ctl.viewer.controls.autoRotateSpeed = 0.5;
       ctl.viewer.addEventListener('pick', (e) => {
         const h = e.detail;
-        picked = h && h.kind === 'equipment' ? h.id : null;
+        picked = h && (h.kind === 'equipment' || h.kind === 'part') ? h.id : null;
         renderLive(true);
       });
     } else ctl.viewer.setTheme(theme);
@@ -210,6 +211,12 @@ export function mountDeck(host, data, o = {}) {
     ctl.station = st;
     ctl.viewer.add(st);
     st.addEventListener('update', () => renderLive(false));
+    // a click on a label selects equipment or a sub-device: show its card
+    st.addEventListener('select', (e) => {
+      if (applying || !e.detail.id) return;
+      picked = e.detail.id;
+      renderLive(true);
+    });
     ratedMW = st.sim.rated || 0;
     dataDefault = st.cables.showData;
     opened = new Set();
@@ -265,11 +272,11 @@ export function mountDeck(host, data, o = {}) {
     cam.updateProjectionMatrix();
   }
 
-  /** Camera distance so that the whole box fits in the free rectangle. */
-  function fitBox(box, r, secs) {
+  /** Camera distance so that the whole box fits in the free rectangle (seen from direction dir). */
+  function fitBox(box, r, secs, dir0) {
     const cam = ctl.viewer.camera;
     const c = box.getCenter(new Vector3());
-    const dir = new Vector3(0.55, 0.62, 0.95).normalize();
+    const dir = (dir0 ? dir0.clone() : new Vector3(0.55, 0.62, 0.95)).normalize();
     const right = new Vector3().crossVectors(new Vector3(0, 1, 0), dir).normalize();
     const up = new Vector3().crossVectors(dir, right).normalize();
     const t = Math.tan((cam.fov * Math.PI) / 360) * 0.94;
@@ -282,15 +289,81 @@ export function mountDeck(host, data, o = {}) {
       const z = p.dot(dir);
       d = Math.max(d, z + Math.abs(p.dot(right)) / tanH, z + Math.abs(p.dot(up)) / tanV);
     }
-    ctl.viewer.flyTo({ position: c.clone().addScaledVector(dir, d), target: c }, secs);
+    const view = { position: c.clone().addScaledVector(dir, d), target: c };
+    ctl.viewer.flyTo(view, secs);
+    return view;
   }
 
+  /** Equipment id of a slide focus (an id, a type, or a sub-device "P1:igbt"). */
   function focusId(f) {
     if (!f || f === 'overview') return null;
     const m = ctl.station.model;
     if (m.get(f)) return f;
     for (const e of m.equipment.values()) if (e.type === f) return e.id;
+    if (String(f).includes(':')) return m.resolvePart(f)?.equipment.id || null;
     return null;
+  }
+
+  /** Sub-device reference of a slide focus ("pcs:igbt" → "P1:igbt"), or null. */
+  function focusPart(f) {
+    if (!f || f === 'overview' || ctl.station.model.get(f) || !String(f).includes(':')) return null;
+    return ctl.station.model.resolvePart(f)?.ref || null;
+  }
+
+  function partsModeOf(s) {
+    const pm = s.parts || (focusPart(s.focus) ? 'inside' : 'whole');
+    return focusPart(s.focus) && pm === 'whole' ? 'inside' : pm;
+  }
+
+  /** Direction from the target to the camera for a station view. */
+  const dirOf = (vw) => vw.position.clone().sub(vw.target).normalize();
+
+  /**
+   * Frames the focused equipment or sub-device in the free rectangle. When
+   * sub-devices are shown, equipment that would block the view is hidden.
+   */
+  function frameFocus(id, ref, rect, secs, kind) {
+    const st = ctl.station;
+    const e = st.model.get(id);
+    let view = null;
+    let box = null;
+    if (ref) {
+      const r = st.model.resolvePart(ref);
+      const b = st.parts.boundsOfPart(id, r.part.id, r.index, true);
+      const vw = st.viewOfPart(ref);
+      if (b && vw) {
+        const pad = Math.max(0.6, b.getSize(new Vector3()).length() * 0.55); // keep the neighbours (dimmed) in view
+        box = b;
+        view = fitBox(b.clone().expandByScalar(pad), rect, secs, dirOf(vw));
+      }
+    }
+    if (!view) {
+      const vw = st.viewOf(id);
+      if (st.partsMode(id) !== 'whole') {
+        const b = st.parts.boundsOf(id, true) || new Box3();
+        const eb = e.bounds();
+        b.union(new Box3(new Vector3(...eb.min), new Vector3(...eb.max)));
+        box = b;
+        view = fitBox(b.clone().expandByScalar(0.3), rect, secs, dirOf(vw));
+      } else {
+        const k = kind === 'full' || kind === 'explore' ? 1.25 : 1;
+        if (k !== 1) vw.position.sub(vw.target).multiplyScalar(k).add(vw.target);
+        ctl.viewer.flyTo(vw, secs);
+        view = vw;
+      }
+    }
+    st.setOccluded(box ? st.occluders(view, id, box) : []);
+    return view;
+  }
+
+  /** Shows the sub-devices for a slide (only the focused equipment). */
+  function applyParts(s, instant) {
+    const st = ctl.station;
+    const id = focusId(s.focus);
+    const ref = focusPart(s.focus);
+    const pm = id ? partsModeOf(s) : 'whole';
+    for (const x of st.parts.shown) if (x !== id || pm === 'whole') st.hideParts(x);
+    if (id && pm !== 'whole') st.showParts(id, pm, { only: Array.isArray(s.onlyParts) ? s.onlyParts : null, highlight: ref, animate: !instant });
   }
 
   /* ---------- slides ---------- */
@@ -337,29 +410,33 @@ export function mountDeck(host, data, o = {}) {
     opened = want;
     // look
     st.setLabelsVisible(s.labels ?? (s.kind !== 'title' && s.kind !== 'text'));
-    st.setFlowVisible(s.flow ?? true);
+    st.setFlowVisible(s.flow ?? !focusPart(s.focus)); // no flow particles in sub-device close-ups
     if (s.data != null) st.setDataVisible(!!s.data);
     else st.setDataVisible(dataDefault);
     st.setLevel(s.lod || 'auto');
     v.controls.autoRotate = !!s.autoRotate;
+    // sub-devices (whole / inside / exploded)
+    applying = true;
+    applyParts(s, instant);
     // camera: frame the model in the part of the stage that text does not cover
     const id = focusId(s.focus);
+    const ref = focusPart(s.focus);
     const secs = instant ? 0 : 1.1;
     const rect = frameRect(s.kind);
     applyOffset(rect);
     if (s.view && s.view.position && s.view.target) {
-      st.select(id);
+      st.select(ref || id);
       v.flyTo({ position: s.view.position, target: s.view.target }, secs);
     } else if (id) {
-      st.select(id);
-      const vw = st.viewOf(id);
-      const k = s.kind === 'full' || s.kind === 'explore' ? 1.25 : 1;
-      if (k !== 1) vw.position.sub(vw.target).multiplyScalar(k).add(vw.target);
-      v.flyTo(vw, secs);
+      st.select(ref || id);
+      frameFocus(id, ref, rect, secs, s.kind);
     } else {
       st.select(null);
+      st.setOccluded([]);
       fitBox(overviewBox(), rect, secs);
     }
+    if (s.view && s.view.position && s.view.target) st.setOccluded([]);
+    applying = false;
     if (s.event === 'frequency-drop') timer = setTimeout(() => st.sim.triggerFrequencyEvent(0.25), 1500);
   }
 
@@ -453,11 +530,26 @@ export function mountDeck(host, data, o = {}) {
 
   const table = (rows) => `<table>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table>`;
 
+  const PART_MODE_TEXT = { whole: 'Whole', inside: 'Inside', exploded: 'Exploded' };
+
+  /** Whole / Inside / Exploded buttons for equipment that has sub-devices. */
+  function partsSwitch(d) {
+    if (!d.parts || !d.parts.length) return '';
+    return `<div class="pgl-pseg" role="group" aria-label="Sub-devices">${Object.entries(PART_MODE_TEXT).map(([k, t]) => `<button type="button" data-parts="${k}" data-id="${esc(d.id)}" aria-pressed="${d.partsMode === k}">${t}</button>`).join('')}</div>`;
+  }
+
   function equipmentHTML(id, closable) {
     const d = ctl.station.describe(id);
     if (!d) return '';
     const rows = d.live?.length ? d.live : d.rated || [];
-    return `<h4><span>${esc(d.id)} · ${esc(d.typeName)} <span class="pgl-pill ${esc(d.status)}">${esc(d.status)}</span></span>${closable ? '<button type="button" aria-label="Close" data-close>×</button>' : ''}</h4>${table(rows.slice(0, 8))}`;
+    return `<h4><span>${esc(d.id)} · ${esc(d.typeName)} <span class="pgl-pill ${esc(d.status)}">${esc(d.status)}</span></span>${closable ? '<button type="button" aria-label="Close" data-close>×</button>' : ''}</h4>${table(rows.slice(0, 8))}${partsSwitch(d)}`;
+  }
+
+  function partHTML(ref, closable, withText) {
+    const d = ctl.station.describePart(ref);
+    if (!d) return '';
+    const rows = d.live || [];
+    return `<h4><span>${esc(d.equipment)} · ${esc(d.title)} <span class="pgl-pill pgl-grp">${esc(d.group)}</span></span>${closable ? '<button type="button" aria-label="Close" data-close>×</button>' : ''}</h4>${withText && d.description ? `<p class="pgl-pdesc">${esc(d.description)}</p>` : ''}${table(rows.slice(0, 8))}`;
   }
 
   function renderLive(force) {
@@ -466,12 +558,15 @@ export function mountDeck(host, data, o = {}) {
     const s = ctl.slides[ctl.index];
     const sum = ctl.station.sim.summary;
     let html = '';
-    if (picked && s.kind !== 'title' && s.kind !== 'text') html = equipmentHTML(picked, true);
+    if (picked && s.kind !== 'title' && s.kind !== 'text') html = ctl.station.model.get(picked) ? equipmentHTML(picked, true) : partHTML(picked, true, true);
     else {
       let live = s.live ?? 'auto';
-      if (live === 'auto') live = s.kind === 'title' || s.kind === 'text' || (s.kind === 'full' && !focusId(s.focus)) ? 'none' : focusId(s.focus) ? 'equipment' : 'station';
+      if (live === 'auto') live = s.kind === 'title' || s.kind === 'text' || (s.kind === 'full' && !focusId(s.focus)) ? 'none' : focusPart(s.focus) ? 'part' : focusId(s.focus) ? 'equipment' : 'station';
       if (live === 'station' && s.kind === 'full') live = ['P', 'target', 'soc'];
-      if (live === 'equipment') {
+      if (live === 'part') {
+        const ref = focusPart(s.focus);
+        html = ref ? partHTML(ref, false, !s.bullets?.length && !s.body) : '';
+      } else if (live === 'equipment') {
         const id = focusId(s.focus);
         html = id ? equipmentHTML(id, false) : '';
       } else if (live !== 'none' && sum) {
@@ -480,12 +575,28 @@ export function mountDeck(host, data, o = {}) {
         html = `<h4><span>Live values · ${esc(MODE_TEXT[sum.mode] || '')}</span></h4>${big ? `<div class="pgl-big">${sum.P < 0 ? '−' : ''}${fmt(Math.abs(sum.P), 2)}<small>MW at the grid</small></div>` : ''}${table(stationRows(keys.filter((k) => k !== 'P' || !big), sum))}`;
       }
     }
-    if (force || box.innerHTML !== html) box.innerHTML = html;
+    if (!force && box.dataset.html === html) return;
+    box.dataset.html = html;
+    box.innerHTML = html;
     box.querySelector('[data-close]')?.addEventListener('click', () => {
       picked = null;
-      ctl.station.select(focusId(s.focus));
+      applying = true;
+      ctl.station.select(focusPart(s.focus) || focusId(s.focus));
+      applying = false;
       renderLive(true);
     });
+    box.querySelectorAll('[data-parts]').forEach((b) => b.addEventListener('click', () => {
+      const id = b.dataset.id;
+      const st = ctl.station;
+      applying = true;
+      for (const x of st.parts.shown) if (x !== id) st.hideParts(x);
+      st.showParts(id, b.dataset.parts);
+      st.select(id);
+      applying = false;
+      frameFocus(id, null, frameRect(s.kind), 0.9, s.kind);
+      if (!picked) picked = id;
+      renderLive(true);
+    }));
   }
 
   function markMode() {

@@ -25,11 +25,14 @@ node bin/power-grid.js export station.json --deck deck.json -o lecture.html
 node bin/power-grid.js check station.json        # after hand edits of station.json
 ```
 
-Full workflow and rules: `skills/power-grid-library/SKILL.md`. Deck fields: `skills/power-grid-library/reference/deck.md`. Equipment types and ports: `skills/power-grid-library/reference/catalog.md`.
+One device and its sub-devices: `node bin/power-grid.js equipment <type> -o <type>-lecture.html`.
+
+Full workflow and rules (including when to show whole units, inside views, exploded views or one sub-device): `skills/power-grid-library/SKILL.md`. Deck fields: `skills/power-grid-library/reference/deck.md`. Equipment types and ports: `skills/power-grid-library/reference/catalog.md`.
 
 ## When changing the library itself
 
-- ES modules, no build step for `src/`. `three` is a peer dependency. `src/core`, `src/sim` and `src/agent` (except `deck-runtime.js`) must not touch the DOM; only `src/three`, `src/equipment/parts.js` and `src/agent/deck-runtime.js` import three.js.
+- ES modules, no build step for `src/`. `three` is a peer dependency. `src/core`, `src/sim` and `src/agent` (except `deck-runtime.js`) must not touch the DOM; only `src/three`, `src/equipment/parts.js` and `src/agent/deck-runtime.js` import three.js (`src/equipment/subparts.js` draws through `ctx` and imports nothing).
+- Sub-devices: each equipment file has `parts: (p) => [...]` (id, name, group, description, `at`/`rot` per copy, `size`, `build(ctx, p, i)`, `live(state, p, inst, station, i)`, optional `path`, `breaker`, `explode`, `view`). Shared sub-device models are in `src/equipment/subparts.js`. Keep part ids stable: decks refer to them (`"P1:igbt"`).
 - Equipment lives in modules: `src/equipment/grid/`, `src/equipment/storage/`. New domains (substation, solar, wind) get their own folder and are added to `MODULES` in `src/equipment/index.js`.
 - Colours: DC orange `#ff8a3d`, AC ≤ 1 kV cyan `#2fbaff`, 1–52 kV violet `#b08cff`, > 52 kV pink `#ff6b8b`, data green `#4ee08a`.
 - After changes: `npm run build && npm test`. For visual checks: `node tools/deck-shot.mjs <html> <prefix> 1,2,3` (headless Chrome).

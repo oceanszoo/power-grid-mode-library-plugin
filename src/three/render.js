@@ -37,6 +37,7 @@ function levelBuilds(def) {
 
 class InstancedGroup {
   constructor(renderer, insts, baked, dist) {
+    this.renderer = renderer;
     this.insts = insts;
     this.dist = dist;
     this.levels = {};
@@ -68,9 +69,10 @@ class InstancedGroup {
   update(camera, frustum, forced, stats) {
     const lists = { high: [], medium: [], low: [] };
     const cp = camera.position;
+    const hidden = this.renderer.hidden;
     for (let i = 0; i < this.insts.length; i++) {
       const sp = this.spheres[i];
-      if (!frustum.intersectsSphere(sp)) { this.current[i] = -1; continue; }
+      if ((hidden.size && hidden.has(this.insts[i].id)) || !frustum.intersectsSphere(sp)) { this.current[i] = -1; continue; }
       let l;
       if (forced && forced !== 'auto') l = forced;
       else {
@@ -125,6 +127,7 @@ export class EquipmentRenderer {
     this.groups = [];
     this.instanced = [];
     this.objects = new Map(); // id -> THREE.LOD
+    this.hidden = new Set(); // ids not drawn (for example while their sub-devices are shown)
     this.stats = { high: 0, medium: 0, low: 0, groups: 0, instancedGroups: 0, trianglesPerLevel: {} };
     this._frustum = new THREE.Frustum();
     this._pm = new THREE.Matrix4();
@@ -220,6 +223,14 @@ export class EquipmentRenderer {
     }
   }
 
+  /** Hides or shows one piece of equipment (works in both drawing modes). */
+  setHidden(id, hidden = true) {
+    if (hidden) this.hidden.add(id);
+    else this.hidden.delete(id);
+    const lod = this.objects.get(id);
+    if (lod) lod.visible = !hidden;
+  }
+
   /** Call once per frame (or when the camera moved). */
   update(camera) {
     camera.updateMatrixWorld();
@@ -228,6 +239,7 @@ export class EquipmentRenderer {
     const stats = { high: 0, medium: 0, low: 0 };
     for (const ig of this.instanced) ig.update(camera, this._frustum, this.lod, stats);
     for (const lod of this.objects.values()) {
+      if (!lod.visible) continue;
       const k = lod.getCurrentLevel();
       stats[LEVELS[k]]++;
     }
@@ -237,7 +249,7 @@ export class EquipmentRenderer {
   /** Meshes to raycast for picking. */
   pickables() {
     const out = [];
-    this.object.traverse((o) => { if (o.isMesh && o.visible) out.push(o); });
+    this.object.traverseVisible((o) => { if (o.isMesh) out.push(o); });
     return out;
   }
 

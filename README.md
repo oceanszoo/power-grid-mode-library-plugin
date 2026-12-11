@@ -2,23 +2,24 @@
 
 **Open-source three.js equipment library for power grids, with a plugin that lets any AI agent turn plain text into a 3D station and a slide-style HTML lecture.**
 
-Energy storage is the first module. Every piece of equipment is a parametric 3D model that also knows its electrical side: ports (DC, AC, data), voltages, ratings and losses. From a short description, power-grid-library:
+Energy storage is the first module. Every piece of equipment is a parametric 3D model that also knows its electrical side: ports (DC, AC, data), voltages, ratings and losses. It also contains the models of its **sub-devices** (battery racks, IGBT modules, DC-link capacitors, transformer core and windings, vacuum breakers, relays …), each with its own live values, so a viewer or an AI agent can show the whole unit, look inside it, explode it, or explain one sub-device. From a short description, power-grid-library:
 
 - designs a complete, valid station (standard ratings, feeders, busbar sections, cable sizes, positions),
 - builds the 3D scene, with cables, busbars and overhead lines routed between the ports,
 - checks the wiring (wrong voltage, AC to DC, missing transformer, overloaded cable, islands, …),
 - runs a live power-flow simulation (charge, discharge, EMS strategies, frequency response, losses, state of charge),
 - stays fast on very large sites (level of detail, instancing, label and particle limits),
-- and exports **one HTML file**: a lecture deck where every slide drives the live 3D model.
+- and exports **one HTML file**: a lecture deck where every slide drives the live 3D model, from the site overview down to one sub-device.
 
 ```bash
 git clone https://github.com/oceanszoo/power-grid-mode-library-plugin power-grid-library && cd power-grid-library
 npm install && npm run build
 node bin/power-grid.js lecture "20 MW / 40 MWh storage station, 110 kV grid, with a 5 Mvar SVG" -o lecture.html
 # open lecture.html in a browser: arrow keys change slides, N = speaker notes, G = all slides, F = full screen
+node bin/power-grid.js equipment pcs -o pcs-lecture.html    # one device and what is inside it
 ```
 
-> Status: 0.2.0. The API can still change.
+> Status: 0.3.0 (sub-devices). The API can still change.
 
 ---
 
@@ -29,7 +30,7 @@ node bin/power-grid.js lecture "20 MW / 40 MWh storage station, 110 kV grid, wit
 3. [Deploy](#deploy)
 4. [Quick start (library)](#quick-start)
 5. [Examples and demo](#examples-and-demo)
-6. [Equipment in the library](#equipment-in-the-library)
+6. [Equipment in the library](#equipment-in-the-library) (and [sub-devices](#sub-devices-whole-unit-inside-exploded))
 7. [Station layout JSON](#station-layout-json)
 8. [Ports and connection rules](#ports-and-connection-rules)
 9. [Layout check (validation)](#layout-check-validation)
@@ -76,13 +77,14 @@ pgl_export_html             →  lecture.html (one file, works offline)
 | Tool | What it does |
 |---|---|
 | `pgl_build_lecture` | text or spec → designed, checked station → lecture.html (+ layout.json) |
+| `pgl_equipment_lecture` | one equipment type (+ params) → lecture about that unit and its sub-devices: inside, exploded, one slide per sub-device with live values |
 | `pgl_design_storage_station` | spec (only `powerMW` required) → `layout_id`, summary, notes, check |
 | `pgl_parse_description` | rule-based reader for MW, MWh, hours, kV, containers, SVG, chemistry, architecture (English and Chinese) |
 | `pgl_default_deck` | full lecture outline for a station, as editable JSON |
-| `pgl_check_deck` | checks titles, focus ids, breakers, slide kinds |
+| `pgl_check_deck` | checks titles, focus ids and sub-device refs, `parts` modes, breakers, slide kinds |
 | `pgl_export_html` | layout + deck → one html file (`format: "deck"` or `"viewer"`) |
 | `pgl_check_layout` | validation + short power-flow simulation; stores an edited layout |
-| `pgl_get_layout`, `pgl_catalog`, `pgl_schema`, `pgl_plan_svg` | full layout JSON, equipment types and ports, JSON Schemas, top-view SVG plan |
+| `pgl_get_layout`, `pgl_catalog`, `pgl_schema`, `pgl_plan_svg` | full layout JSON, equipment types, ports and sub-devices, JSON Schemas, top-view SVG plan |
 
 ### In JavaScript
 
@@ -96,12 +98,13 @@ deck.slides[0].subtitle = 'Lecture 7: grid-scale storage';
 tb.run('pgl_export_html', { layout_id: d.layout_id, deck, file: 'lecture-7.html' });
 ```
 
-Lower level: `designStation(spec)`, `checkLayout(layout)`, `defaultDeck(layout)`, `exportDeck(layout, deck, { file })`, `planSVG(layout)`, `parseDescription(text)`.
+Lower level: `designStation(spec)`, `checkLayout(layout)`, `defaultDeck(layout)`, `equipmentDeck(layout, 'pcs')`, `exportDeck(layout, deck, { file })`, `planSVG(layout)`, `parseDescription(text)`.
 
 ### Command line
 
 ```
 power-grid lecture "<description>" [-o lecture.html] [--title T] [--author A] [--lang en] [--cdn]
+power-grid equipment <type> [--params '{json}'] [-o pcs-lecture.html] [--max-parts 8]
 power-grid design  "<description>" | --power 20 --energy 40 --grid-kv 110 --svg 5 [-o layout.json]
 power-grid check   layout.json
 power-grid deck    layout.json [-o deck.json]
@@ -122,9 +125,9 @@ A deck is JSON (`power-grid-library/deck@1`, full reference in [`skills/power-gr
 ```
 
 - **Kinds:** `title`, `split` (model left, text right), `full` (model fills the slide), `text`, `explore` (model with controls).
-- **Station control per slide:** camera `focus` (overview, an equipment id or a type), `mode` (charge, idle, discharge), EMS `strategy` (manual, time-shift, frequency), `powerPct`, `speed`, `openBreakers`, `event: "frequency-drop"`, `labels`, `flow`, `data`, `lod`, `autoRotate`.
-- **Live card:** `live: "station"`, `"equipment"` or a list of values (`P Q pf soc energy losses frequency clock target`), updated four times a second from the simulation.
-- **In the page:** arrow keys / Page Up / Page Down / space, swipe on phones, `#slide-5` links, N notes, G slide overview, F full screen, Charge / Idle / Discharge buttons, click any equipment for its live values. The **⋯** menu shows the lecture JSON: edit it and press Apply, or save a new HTML or JSON file.
+- **Station control per slide:** camera `focus` (overview, an equipment id, a type, or a sub-device such as `"P1:igbt"`), `parts` (`whole`, `inside`, `exploded`) and `onlyParts`, `mode` (charge, idle, discharge), EMS `strategy` (manual, time-shift, frequency), `powerPct`, `speed`, `openBreakers`, `event: "frequency-drop"`, `labels`, `flow`, `data`, `lod`, `autoRotate`.
+- **Live card:** `live: "station"`, `"equipment"`, `"part"` (the focused sub-device) or a list of values (`P Q pf soc energy losses frequency clock target`), updated four times a second from the simulation.
+- **In the page:** arrow keys / Page Up / Page Down / space, swipe on phones, `#slide-5` links, N notes, G slide overview, F full screen, Charge / Idle / Discharge buttons, click any equipment or sub-device for its live values; the card of a clicked equipment has Whole / Inside / Exploded buttons. The **⋯** menu shows the lecture JSON: edit it and press Apply, or save a new HTML or JSON file.
 - **Empty file:** an exported deck with `null` data asks for JSON (layout, `{ layout, deck }` or a spec) or one line like "20 MW / 40 MWh at 110 kV", and builds the lecture in the browser.
 
 In your own page: `import { mountDeck } from 'power-grid-library/deck'; mountDeck(element, { layout, deck });`
@@ -255,7 +258,35 @@ Equipment is grouped in modules, so new parts of the power grid can be added nex
 | `dc-combiner` | DC combiner cabinet | bus | `inputs`, `voltage`, `vMin`, `vMax`, `ratedCurrent` | `in1…inN`, `out` |
 | `svg` | SVG / STATCOM for reactive power | converter | `ratedMvar`, `voltage`, `eta` | `ac`, `data` |
 
-Each type has three 3D models (high, medium, low detail), a size that follows its parameters, a status lamp, a nameplate, live values for the info panel and a rating table. Run `listEquipmentTypes()` to get them in code, and open `examples/05-catalog.html` to see them.
+Each type has three 3D models (high, medium, low detail), a size that follows its parameters, a status lamp, a nameplate, live values for the info panel, a rating table and its sub-devices. Run `listEquipmentTypes()` to get them in code, and open `examples/05-catalog.html` to see them.
+
+### Sub-devices: whole unit, inside, exploded
+
+| Type | Sub-devices (part ids) |
+|---|---|
+| `battery-container` | `rack` (one per rack), `dc-panel`, `bms` |
+| `pcs` | `dc-switch` → `dc-link` → `igbt` → `lcl-filter` → `ac-breaker` (power path), `controller`, `cooling` |
+| `mv-skid` | `pcs` (one per PCS), `transformer` (core and windings), `rmu` |
+| `dc-combiner` | `fuses` (one per input), `busbar`, `dc-switch`, `monitor` |
+| `transformer` | `core`, `lv-winding`, `hv-winding` (per phase), `tap-changer` (on-load above 52 kV or from 20 MVA, else off-circuit), `hv-bushing`, `lv-bushing`, `radiators` (with fans for ONAF/OFAF), `conservator` |
+| `switchgear` | `busbar`, `vcb` and `ct` (per power panel), `relay` (per panel), `vt` (PT panel) |
+| `svg` | `controller`, `power-modules` (per phase), `cooling`, `reactor` (per phase) |
+| `ems` | `ems-controller`, `ups`, `scada`, `rtu` (from 3 cabinets), `network`, `gps` |
+| `grid` | pole: `cable-termination`, `surge-arrester`, `insulators`, `meter`; gantry: `disconnector`, `surge-arrester`, `insulators`, `meter` |
+| `aux-transformer` | `core-windings`, `hv-bushing`, `lv-box` |
+
+The number of copies follows the parameters (12 racks, 4 breakers …). Each sub-device has its own 3D model, its place in the unit, a description, and live values from the simulation (rack current, IGBT losses and junction temperature, winding current, breaker state, CT secondary current …).
+
+```js
+station.showParts('P1', 'exploded');            // 'whole' | 'inside' | 'exploded'
+station.showParts('T1', 'inside', { highlight: 'hv-winding' });
+station.select('SWG:vcb#2');                    // a sub-device: "equipment:part", "#n" = copy n
+station.describePart('P1:igbt');                // { title, description, live: [[k, v] …], … }
+station.viewOfPart('P1:igbt');                  // camera position and target for a close-up
+buildPartModel('pcs', 'igbt', params);          // one sub-device as a THREE.Group
+```
+
+How an AI agent chooses (also in the skill): whole units for overviews, large sites and non-technical audiences; `inside` to explain how one unit works; `exploded` for its components and the order of the power path; a sub-device focus (`"pcs:igbt"`, `live: "part"`) for one function in detail.
 
 The colours follow one rule everywhere: **DC orange, AC up to 1 kV cyan, AC 1–52 kV violet, AC above 52 kV pink, EMS data green.**
 
@@ -465,6 +496,7 @@ Notes:
 - **Roles** decide the electrical behaviour. `storage` and `converter` types return their ratings from `electrical(params)` (for example `{ energyMWh, pMaxMW, ratedMVA, eta }`); see `src/equipment/` for each role.
 - `build` needs at least one level; missing levels use the nearest one. Materials are names from `MaterialLibrary` (`cabinet`, `containerWall`, `copper`, `porcelainBrown`, `galvanized`, …) or your own `THREE.Material`.
 - Optional hooks: `derive(params)` for computed values, `live(state, params)` for the info panel, `view` for the camera direction of "zoom to", `labelHeight`, `lodDistances`.
+- Sub-devices: `parts: (p) => [{ id: 'breaker', name: 'Circuit breaker', group: 'switching', description: '…', at: [x, y, z] or [[x, y, z], …], rot: 0, size: [w, h, d], build(ctx, p, i) { … }, live(state, p, inst, station, i) { return [['Current', '…']]; } }]`. `build` draws one copy around its own origin (bottom centre, front +z). Optional: `labels`, `path` (step on the power path), `breaker` (port), `explode` (move in the exploded view, metres), `view` (close-up direction). Shared models such as `vcbTruck`, `igbtStack`, `winding` are exported as `subparts`.
 - Put several types in one file or package and import it once; that is a plugin.
 
 ---
@@ -473,7 +505,7 @@ Notes:
 
 | Export | What it is |
 |---|---|
-| `Station(layout, options)` | Model + check + simulation + 3D. Properties: `object` (THREE.Group), `model`, `sim`, `issues`. Methods: `update(dt, camera)`, `setControl()`, `setBreaker()`, `setLevel()`, `select()`, `selectConnection()`, `describe(id)`, `describeConnection(id)`, `viewOf(id)`, `bounds()`, `stats()`, `pick(raycaster)`, `dispose()`. Events: `update` (4 per second), `select`. `Station.load(url, options)` loads a JSON file. |
+| `Station(layout, options)` | Model + check + simulation + 3D. Properties: `object` (THREE.Group), `model`, `sim`, `issues`, `parts`. Methods: `update(dt, camera)`, `setControl()`, `setBreaker()`, `setLevel()`, `select()` (equipment or `"id:part"`), `selectConnection()`, `describe(id)`, `describeConnection(id)`, `viewOf(id)`, `showParts(id, mode, o)`, `hideParts(id)`, `partsMode(id)`, `describePart(ref)`, `viewOfPart(ref)`, `occluders(view, id, box)`, `setOccluded(ids)`, `bounds()`, `stats()`, `pick(raycaster)` (also returns `{ kind: 'part' }` hits), `dispose()`. Events: `update` (4 per second), `select`. `Station.load(url, options)` loads a JSON file. |
 | `Viewer(element, options)` | Ready-made scene: renderer, light, ground, orbit camera, picking and hover tooltip, light/dark theme. `add()`, `remove()`, `fit()`, `flyTo()`, `onFrame()`, `info()`, `dispose()`. |
 | `StationModel(layout)` | The station without 3D: `equipment` (Map), `connections`, `validate()`, `topology()`, `summary()`, `byRole()`. |
 | `Simulator(model, control)` | Power flow: `step(dt)`, `setControl()`, `setBreaker()`, `setSOC()`, `triggerFrequencyEvent()`, `summary`. |
@@ -481,6 +513,7 @@ Notes:
 | `defineStrategy()`, `listStrategies()` | EMS strategies. |
 | `expandLayout()`, `checkLink()`, `sizeConnection()`, `routePorts()` | Lower-level helpers. |
 | `buildEquipmentModel(type, params, level)` | One equipment model as a THREE.Group (for catalogs and thumbnails). |
+| `buildPartModel(type, partId, params, o)`, `PartsView`, `PART_MODES`, `subparts` | One sub-device model; the inside / exploded renderer; shared sub-device drawing helpers. |
 | `Builder`, `MaterialLibrary`, `EquipmentRenderer`, `CableRenderer`, `FlowRenderer`, `LabelLayer` | Building blocks if you want to draw things your own way. |
 
 Entry points: `power-grid-library` (everything), `power-grid-library/core` (no three.js, works in Node), `power-grid-library/equipment` (registers the built-in types; or `/equipment/grid`, `/equipment/storage`), `power-grid-library/agent` (designer, checks, deck, exporter, tools; Node), `power-grid-library/deck` (browser lecture runtime), `power-grid-library/mcp` (MCP server).
@@ -494,7 +527,8 @@ src/core/            registry, ports, layout expansion, expressions, cable sizin
 src/sim/             simulator, EMS strategies, battery curves
 src/equipment/grid/  grid module: transformer, switchgear, auxiliary transformer, grid connection, EMS, SVG
 src/equipment/storage/  storage module: battery container, PCS, MV power station, DC combiner
-src/three/           rendering: builder, materials, baking, LOD and instancing, cables, flow, labels, site, Station, Viewer
+src/equipment/subparts.js  shared sub-device models (racks, IGBT stacks, capacitors, breakers, windings …)
+src/three/           rendering: builder, materials, baking, LOD and instancing, sub-device views, cables, flow, labels, site, Station, Viewer
 src/agent/           AI plugin: catalog, check, parse, deck outline, deck runtime and styles, exporter, tools, MCP server
 bin/                 power-grid (CLI) and power-grid-mcp (MCP server)
 plugin/              tool JSON for OpenAI-style and Claude APIs, MCP config, system prompt, Python wrapper

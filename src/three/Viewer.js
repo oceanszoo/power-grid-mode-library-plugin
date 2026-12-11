@@ -249,7 +249,7 @@ export class Viewer extends EventTarget {
       const h = hit(e);
       for (const s of this.stations) if (!h || h.station !== s) s.select(null);
       if (h) {
-        if (h.kind === 'equipment') h.station.select(h.id);
+        if (h.kind === 'equipment' || h.kind === 'part') h.station.select(h.id);
         else h.station.selectConnection(h.id);
       }
       this.dispatchEvent(new CustomEvent('pick', { detail: h }));
@@ -262,10 +262,14 @@ export class Viewer extends EventTarget {
       last = now;
       const h = hit(e);
       el.style.cursor = h ? 'pointer' : 'grab';
-      for (const s of this.stations) if (s.labels) s.labels.hovered = h && h.station === s && h.kind === 'equipment' ? h.id : null;
+      for (const s of this.stations) if (s.labels) s.labels.hovered = h && h.station === s && (h.kind === 'equipment' || h.kind === 'part') ? h.id : null;
       if (h) {
         const r = this.container.getBoundingClientRect();
-        const name = h.kind === 'equipment' ? `${h.id} · ${h.station.model.get(h.id).def.name}` : `${h.id} · ${h.connection.name}`;
+        let name;
+        if (h.kind === 'equipment') name = `${h.id} · ${h.station.model.get(h.id).def.name}`;
+        else if (h.kind === 'part') {
+          name = `${h.equipment} · ${h.station.describePart(h.id)?.title || h.part}`;
+        } else name = `${h.id} · ${h.connection.name}`;
         this.tooltip.textContent = name;
         this.tooltip.style.display = 'block';
         this.tooltip.style.left = e.clientX - r.left + 14 + 'px';

@@ -1,6 +1,7 @@
 import { defineEquipment } from '../../core/registry.js';
 import { cellData, cellOCV, CHEMISTRIES } from '../../sim/battery.js';
 import { fmt, fmtVoltage } from '../../core/units.js';
+import { batteryRack, electronicsCabinet, dcSwitch, fuseRow } from '../subparts.js';
 
 /**
  * Battery container: a 20 ft (or 40 ft) enclosure with battery racks in
@@ -67,6 +68,7 @@ export default defineEquipment({
     ['DC voltage', fmtVoltage(p.dcVoltage) + ' (' + Math.round(p.dcMin) + '–' + Math.round(p.dcMax) + ' V)'],
     ['Max power', fmt(p.pMaxMW, 2) + ' MW (' + p.cRate + 'C)'],
   ],
+  parts: (p) => partsOf(p),
   build: {
     high(ctx, p) { body(ctx, p, true); },
     medium(ctx, p) { body(ctx, p, false); },
@@ -133,4 +135,91 @@ function body(ctx, p, high) {
     ctx.box(0.012, H - 0.3, 0.012, 'dark', -L / 2 - 0.006, yc, 0);
     for (const z of [-0.35, 0.35]) ctx.cyl(0.012, 0.012, H - 0.2, 'rod', -L / 2 - 0.04, yc, z, { seg: 8 });
   }
+}
+
+/* ---------- sub-devices ---------- */
+
+function rackLayout(p) {
+  const perRow = Math.ceil(p.racks / 2);
+  const avail = p.length - 1.45;
+  const pitch = avail / perRow;
+  const w = Math.min(1.0, pitch) - 0.05;
+  const at = [];
+  const rot = [];
+  for (let i = 0; i < p.racks; i++) {
+    const row = i < perRow ? 0 : 1;
+    const k = row ? i - perRow : i;
+    at.push([-p.length / 2 + 0.25 + pitch * (k + 0.5), 0.42, row ? 0.72 : -0.72]);
+    rot.push(row ? 180 : 0);
+  }
+  return { at, rot, w };
+}
+
+function partsOf(p) {
+  const r = rackLayout(p);
+  const modules = Math.max(4, Math.min(10, Math.round(p.cellsSeries / 52)));
+  const xe = p.length / 2 - 0.42;
+  return [
+    {
+      id: 'rack',
+      name: 'Battery rack',
+      group: 'storage',
+      description: `${modules} battery modules in series (${p.cellsSeries} cells, ${p.chemistry}) with a rack BMS unit on top and a switch box with fuse and contactor at the bottom. All ${p.racks} racks work in parallel on the DC bus of the container.`,
+      at: r.at,
+      rot: r.rot,
+      labels: r.at.map((_, i) => `Rack ${i + 1}`),
+      size: [r.w, 2.3, 0.6],
+      path: 1,
+      build: (ctx) => batteryRack(ctx, r.w, 2.3, 0.6, modules),
+      live: (s, q) => [
+        ['Rack power', fmt(s.Pdc / q.racks, 3) + ' MW'],
+        ['Rack current', fmt(s.Idc / q.racks, 0) + ' A'],
+        ['Rack voltage', fmt(s.Vdc, 0) + ' V'],
+        ['Average cell voltage', fmt(s.Vdc / q.cellsSeries, 3) + ' V'],
+        ['State of charge', fmt(s.soc * 100, 1) + ' %'],
+        ['Cell temperature (model)', fmt(s.tempC, 1) + ' °C'],
+      ],
+    },
+    {
+      id: 'dc-panel',
+      name: 'DC combiner panel',
+      group: 'switching',
+      description: 'Collects the racks on one DC busbar. A fused DC switch-disconnector isolates the container from the PCS for maintenance; current sensors measure the container current.',
+      at: [xe, 0.42, 0.62],
+      rot: -90,
+      size: [0.8, 2.0, 0.5],
+      path: 2,
+      build(ctx) {
+        ctx.rbox(0.8, 2.0, 0.04, 'dark', 0, 1.0, -0.23, { r: 0.006 });
+        ctx.within(ctx.group(0, 1.05, 0.02), () => dcSwitch(ctx, 0.5, 0.75, 0.3));
+        fuseRow(ctx, 0.66, 0.4, 0.2, Math.min(6, Math.max(2, Math.round(p.racks / 2))));
+        ctx.box(0.7, 0.04, 0.06, 'copper', 0, 0.55, -0.1);
+        ctx.box(0.7, 0.04, 0.06, 'copper', 0, 0.65, -0.1);
+      },
+      live: (s) => [
+        ['DC voltage', fmt(s.Vdc, 0) + ' V'],
+        ['DC current', fmt(s.Idc, 0) + ' A'],
+        ['DC power', fmt(s.Pdc, 3) + ' MW'],
+        ['Switch', s.energized === false ? 'open' : 'closed'],
+      ],
+    },
+    {
+      id: 'bms',
+      name: 'Battery management system (BMS)',
+      group: 'control',
+      description: 'The master BMS reads every cell voltage and temperature through the rack units, estimates the state of charge, balances the cells, and sends the allowed charge and discharge power to the PCS and the EMS. It opens the contactors when a limit is broken.',
+      at: [xe, 0.42, -0.62],
+      rot: -90,
+      size: [0.7, 2.0, 0.5],
+      build: (ctx) => electronicsCabinet(ctx, 0.7, 2.0, 0.5, { rows: 5, screen: true }),
+      live: (s, q) => [
+        ['State of charge', fmt(s.soc * 100, 1) + ' %'],
+        ['Allowed discharge / charge', fmt(s.limD, 2) + ' / ' + fmt(s.limC, 2) + ' MW'],
+        ['SOC window', fmt(q.socMin * 100, 0) + '–' + fmt(q.socMax * 100, 0) + ' %'],
+        ['Cells watched', String(q.racks * q.cellsSeries)],
+        ['Highest cell temperature (model)', fmt(s.tempC + 1.5, 1) + ' °C'],
+        ['State', s.status === 'limit' ? 'At an SOC limit' : s.energized === false ? 'Isolated' : 'Normal'],
+      ],
+    },
+  ];
 }

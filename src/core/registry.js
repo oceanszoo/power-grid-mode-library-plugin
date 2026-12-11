@@ -6,7 +6,11 @@
  *  - which parameters it has (with defaults, units and limits),
  *  - which electrical ports it has (DC / AC / data, voltage, position),
  *  - which electrical role it plays in the simulation (storage, converter ...),
- *  - how to draw it at each level of detail (high / medium / low).
+ *  - how to draw it at each level of detail (high / medium / low),
+ *  - optionally its sub-devices ("parts"): each with its own 3D model, its
+ *    place inside the equipment, a description and live values, so a viewer
+ *    or an AI agent can show the whole unit, look inside it, explode it, or
+ *    explain one sub-device.
  *
  * The registry does not depend on three.js, so you can validate layouts and run
  * the power-flow simulation in Node.js without a browser.
@@ -59,6 +63,7 @@ export function defineEquipment(def) {
     ports: () => [],
     electrical: () => ({}),
     breakers: () => [],
+    parts: () => [],
     ...def,
     role,
     params: Object.freeze(params),
@@ -130,6 +135,67 @@ export function typeSize(def, p) {
 export function typeCenter(def, p, size = typeSize(def, p)) {
   if (!def.center) return [0, size[1] / 2, 0];
   return typeof def.center === 'function' ? def.center(p) : def.center;
+}
+
+export const PART_GROUPS = Object.freeze(['storage', 'conversion', 'switching', 'protection', 'measurement', 'control', 'cooling', 'magnetic', 'conductor', 'structure', 'communication']);
+
+/**
+ * Sub-devices of a type for resolved params, normalised:
+ * [{ id, name, group, description, size, copies: [{ at, rot, label, breaker, explode }], explode, view, path, breaker, build, live }]
+ *
+ * In a definition, parts(p) returns entries like
+ *   { id: 'igbt', name: 'IGBT power modules', group: 'conversion', description: '…',
+ *     at: [[x, y, z], …] or [x, y, z], rot: 0 | [deg, …], labels: ['Phase A', …],
+ *     size: [w, h, d], explode: [dx, dy, dz] (or one per copy), path: 3,
+ *     breaker: 'ac' (or one breaker port per copy),
+ *     build(ctx, p, i) { … }, live(state, p, instance, station, i) { return [[k, v], …]; } }
+ * "at" is the bottom centre of each copy in the equipment's local frame; build
+ * draws one copy around its own origin (bottom centre, front towards +z).
+ * "explode" is how far (metres, equipment frame) the copy moves in the
+ * exploded view; without it the viewer pushes the copy away from the centre.
+ * "path" orders the parts along the power path (1 = first), 0 = not on it.
+ * "view" is an optional camera direction [x, y, z] (equipment frame) for a
+ * close-up; the default looks at the front of the copy from a little above.
+ */
+export function resolveParts(def, p) {
+  const raw = typeof def.parts === 'function' ? def.parts(p) : def.parts || [];
+  const seen = new Set();
+  return raw.map((x) => {
+    if (!x || !/^[a-z0-9][a-z0-9-]*$/.test(x.id || '')) throw new Error(`${def.type}: part ids must be lower-case like "dc-link" (got ${JSON.stringify(x && x.id)})`);
+    if (seen.has(x.id)) throw new Error(`${def.type}: duplicate part id "${x.id}"`);
+    seen.add(x.id);
+    const at = Array.isArray(x.at?.[0]) ? x.at : [x.at || [0, 0, 0]];
+    const rot = Array.isArray(x.rot) ? x.rot : at.map(() => x.rot || 0);
+    return Object.freeze({
+      id: x.id,
+      name: x.name || x.id,
+      group: x.group || 'structure',
+      description: x.description || '',
+      size: x.size || [0.5, 0.5, 0.5],
+      copies: at.map((a, i) => ({
+        at: a,
+        rot: rot[i] || 0,
+        label: x.labels?.[i] || (at.length > 1 ? `${x.name || x.id} ${i + 1}` : x.name || x.id),
+        breaker: (Array.isArray(x.breaker) ? x.breaker[i] : x.breaker) || null,
+        explode: (Array.isArray(x.explode?.[0]) ? x.explode[i] : x.explode) || null,
+      })),
+      explode: x.explode || null,
+      view: x.view || null,
+      path: x.path || 0,
+      breaker: x.breaker || null,
+      build: x.build || null,
+      live: x.live || null,
+    });
+  });
+}
+
+/**
+ * Parses a part reference: "P1:igbt", "BLK2/SK:transformer", "SWG:vcb#3"
+ * (copy 3, counted from 1). Returns { id, part, index } (index null = all copies) or null.
+ */
+export function parsePartRef(ref) {
+  const m = /^(.+):([a-z0-9][a-z0-9-]*)(?:#(\d+))?$/.exec(String(ref || ''));
+  return m ? { id: m[1], part: m[2], index: m[3] ? Number(m[3]) - 1 : null } : null;
 }
 
 /** Stable key of a parameter set, used to share geometry between equal equipment. */

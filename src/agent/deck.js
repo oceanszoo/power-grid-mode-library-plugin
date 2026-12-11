@@ -5,6 +5,7 @@
  * rewrite the text, translate it, reorder or add slides.
  */
 import { StationModel } from '../core/model.js';
+import { getEquipmentType, resolveParams, resolveParts } from '../core/registry.js';
 
 export const DECK_FORMAT = 'power-grid-library/deck@1';
 
@@ -17,7 +18,9 @@ const SLIDE_SCHEMA = {
     bullets: { type: 'array', items: { type: 'string' }, description: '2 to 6 short points.' },
     body: { type: 'string', description: 'A short paragraph (optional).' },
     notes: { type: 'string', description: 'Speaker notes (press N to show).' },
-    focus: { type: 'string', description: '"overview", an equipment id (e.g. "T1", "BLK3/SK") or a type id (e.g. "pcs", "switchgear": the first one of that type).' },
+    focus: { type: 'string', description: '"overview", an equipment id (e.g. "T1", "BLK3/SK"), a type id (e.g. "pcs", "switchgear": the first one of that type), or a sub-device "equipment:part" (e.g. "P1:igbt", "pcs:igbt", "SWG:vcb#2" = copy 2). See pgl_catalog for the parts of each type.' },
+    parts: { type: 'string', enum: ['whole', 'inside', 'exploded'], description: 'How the focused equipment is drawn. whole: the normal outside model (default for an equipment focus). inside: see-through shell, sub-devices solid in place (default for a sub-device focus). exploded: the sub-devices move apart.' },
+    onlyParts: { type: 'array', items: { type: 'string' }, description: 'With parts inside/exploded: draw only these part ids of the focused equipment, e.g. ["dc-link", "igbt", "lcl-filter"].' },
     view: { type: 'object', description: 'Exact camera: { "position": [x,y,z], "target": [x,y,z] } in metres. Overrides focus.' },
     mode: { type: 'string', enum: ['charge', 'idle', 'discharge'], description: 'Operating mode while the slide is shown.' },
     strategy: { type: 'string', enum: ['manual', 'time-shift', 'frequency'], description: 'EMS strategy while the slide is shown (default manual).' },
@@ -25,7 +28,7 @@ const SLIDE_SCHEMA = {
     speed: { type: 'number', description: 'Simulated seconds per real second (default 60; 600 or more shows a day pass).' },
     openBreakers: { type: 'array', items: { type: 'string' }, description: 'Breakers open on this slide, as "ID.port", e.g. "SWG.f1".' },
     event: { type: 'string', enum: ['frequency-drop'], description: 'Something that happens 1.5 s after the slide opens.' },
-    live: { description: '"auto" (default), "station", "equipment", "none", or a list of station values: P, Q, pf, soc, energy, losses, frequency, clock, target.' },
+    live: { description: '"auto" (default), "station", "equipment", "part" (live values of the focused sub-device), "none", or a list of station values: P, Q, pf, soc, energy, losses, frequency, clock, target.' },
     labels: { type: 'boolean' },
     flow: { type: 'boolean', description: 'Animated power flow on cables.' },
     data: { type: 'boolean', description: 'Show EMS data links.' },
@@ -133,6 +136,7 @@ export function defaultDeck(layout, o = {}) {
     slides.push({
       title: 'Battery container and BMS',
       focus: bat.id,
+      parts: 'inside',
       mode: 'discharge',
       live: 'equipment',
       bullets: [
@@ -141,7 +145,20 @@ export function defaultDeck(layout, o = {}) {
         `${f(bat.params.energyMWh, 2)} MWh, up to ${f(bat.params.energyMWh * bat.params.cRate, 2)} MW (${bat.params.cRate} C)`,
         `The BMS keeps the SOC between ${f(bat.params.socMin * 100, 0)} % and ${f(bat.params.socMax * 100, 0)} % and limits the power near empty and full`,
       ],
-      notes: 'The container holds the racks, the battery management system, cooling and fire protection. Electrically it is one DC source whose voltage changes with the state of charge.',
+      notes: 'The walls are see-through: inside are the battery racks, the DC combiner panel and the BMS. The container also holds cooling and fire protection. Electrically it is one DC source whose voltage changes with the state of charge.',
+    });
+    slides.push({
+      title: 'One battery rack',
+      focus: `${bat.id}:rack#1`,
+      mode: 'discharge',
+      live: 'part',
+      bullets: [
+        `${bat.params.cellsSeries} cells in series, in battery modules stacked in the rack`,
+        'The rack BMS unit on top measures every cell voltage and temperature',
+        'The switch box at the bottom: fuse and contactor, so the BMS can disconnect the rack',
+        `${bat.params.racks} racks in parallel share the current of the container`,
+      ],
+      notes: 'Rack voltage is the sum of the cell voltages: it rises while charging and falls while discharging. The live values on the right are for this one rack.',
     });
   }
   if (comb) {
@@ -177,15 +194,61 @@ export function defaultDeck(layout, o = {}) {
       ],
       notes: 'Watch the live values: DC power in, AC power out. The difference is the conversion loss.',
     });
+    if (isSkid) {
+      slides.push({
+        title: 'Inside the MV power station',
+        focus: conv.id,
+        parts: 'exploded',
+        mode: 'discharge',
+        live: 'equipment',
+        bullets: [
+          `${conv.params.pcsCount} PCS cabinets: DC from the batteries to low-voltage AC`,
+          'Transformer core and windings: low voltage up to ' + kv(conv.params.mvVoltage),
+          'Ring main unit (RMU): MV switch and protection, in and out on the feeder ring',
+        ],
+        notes: 'The exploded view pulls the skid apart so each sub-device can be seen. Click one to see its own live values.',
+      });
+    } else {
+      slides.push({
+        title: 'Inside the PCS: the power path',
+        focus: conv.id,
+        parts: 'exploded',
+        mode: 'discharge',
+        live: 'equipment',
+        bullets: [
+          'DC switch and fuses: isolate and protect the battery input',
+          'DC-link capacitors: keep the DC voltage steady',
+          'IGBT bridge: switches thousands of times per second to make AC',
+          'LCL filter: smooths the switched voltage into a sine wave',
+          'AC breaker: connects to the step-up transformer',
+        ],
+        notes: 'The exploded view shows the sub-devices in the order the power flows through them during discharge. Click any of them for its live values.',
+      });
+      slides.push({
+        title: 'IGBT power modules',
+        focus: `${conv.id}:igbt`,
+        mode: 'discharge',
+        live: 'part',
+        bullets: [
+          'Three phase legs, two IGBT switches per leg, on a heat sink',
+          'Pulse-width modulation: the switching pattern sets the AC voltage, its phase and its frequency',
+          'Discharge: DC → AC (inverter). Charge: AC → DC (rectifier), the same hardware',
+          'Most of the PCS losses turn into heat here: the fans and the heat sink remove it',
+        ],
+        notes: 'This is the heart of the PCS. Switch to Charge with the button below and watch the mode in the live values change.',
+      });
+    }
   }
   if (stepUp) {
     slides.push({
       title: 'Step-up transformer',
       focus: stepUp.id,
+      parts: 'inside',
       live: 'equipment',
       bullets: [
         `${f(stepUp.params.ratedMVA, 2)} MVA, ${kv(stepUp.params.hvVoltage)} / ${kv(stepUp.params.lvVoltage)}${stepUp.params.lvWindings === 2 ? ', two LV windings for two PCS' : ''}`,
-        `Vector group ${stepUp.params.vectorGroup}, impedance ${f(stepUp.params.uk * 100, 1)} %, cooling ${stepUp.params.cooling}`,
+        'Inside the tank: a three-limb core, the LV winding inside and the HV winding outside on each limb',
+        `Vector group ${stepUp.params.vectorGroup}, impedance ${f(stepUp.params.uk * 100, 1)} %, cooling ${stepUp.params.cooling} through the radiators`,
         'No-load (iron) losses all the time, load (copper) losses grow with the square of the load',
       ],
       notes: 'Higher voltage means lower current for the same power, and so smaller cables and lower losses.',
@@ -201,7 +264,20 @@ export function defaultDeck(layout, o = {}) {
         'Each panel: vacuum circuit breaker, current transformers and protection relays',
         `${swg.params.aux ? 'An auxiliary panel feeds the station service transformer. ' : ''}The line panel goes to the ${mainTx ? 'main transformer' : 'grid'}`,
       ],
-      notes: 'On the next slide we open one feeder breaker and watch what happens.',
+      notes: 'Next we look inside one panel, then we open one feeder breaker and watch what happens.',
+    });
+    slides.push({
+      title: 'Inside one panel: breaker, CTs and relay',
+      focus: `${swg.id}:vcb#1`,
+      mode: 'discharge',
+      live: 'part',
+      bullets: [
+        'Vacuum circuit breaker on a withdrawable truck: switches the load and clears faults',
+        'Current transformers in the cable compartment measure the current',
+        'The protection relay in the top compartment decides when to trip',
+        'The busbar at the back joins all panels',
+      ],
+      notes: 'The switchgear is see-through now. The highlighted breaker is the first feeder; the live values are its own current and state.',
     });
     const fid = [...swg.ports.keys()].find((k) => /^f\d+$/.test(k) && (swg.links.get(k) || []).length);
     if (fid) {
@@ -225,13 +301,15 @@ export function defaultDeck(layout, o = {}) {
     slides.push({
       title: 'Main transformer',
       focus: mainTx.id,
+      parts: 'exploded',
       live: 'equipment',
       bullets: [
         `${f(mainTx.params.ratedMVA, 1)} MVA, ${kv(mainTx.params.hvVoltage)} / ${kv(mainTx.params.lvVoltage)}`,
         `Impedance ${f(mainTx.params.uk * 100, 1)} %, cooling ${mainTx.params.cooling}`,
+        mainTx.params.hvVoltage > 52000 || mainTx.params.ratedMVA >= 20 ? 'On-load tap changer: adjusts the ratio under load to hold the MV voltage' : 'Off-circuit tap changer: the ratio is set once for the local grid',
         'Connects the collection system to the grid voltage',
       ],
-      notes: 'The largest single piece of equipment and often the critical path in a project.',
+      notes: 'The exploded view lifts the HV windings off the core and the bushings off the tank. The largest single piece of equipment and often the critical path in a project.',
     });
   }
   if (grid) {
@@ -341,10 +419,36 @@ export function checkDeck(deck, layout) {
   if (!deck || !Array.isArray(deck.slides) || !deck.slides.length) return ['The deck needs a "slides" array with at least one slide.'];
   const m = new StationModel(layout);
   const types = new Set([...m.equipment.values()].map((e) => e.type));
+  const equipOf = (f) => m.get(f) || [...m.equipment.values()].find((e) => e.type === f) || null;
   deck.slides.forEach((s, i) => {
     const n = `Slide ${i + 1}`;
     if (!s.title) out.push(`${n}: missing "title".`);
-    if (s.focus && s.focus !== 'overview' && !m.get(s.focus) && !types.has(s.focus)) out.push(`${n}: focus "${s.focus}" is not an equipment id or a type in this station.`);
+    let fe = null;
+    let fpart = null;
+    if (s.focus && s.focus !== 'overview') {
+      if (m.get(s.focus) || types.has(s.focus)) fe = equipOf(s.focus);
+      else if (String(s.focus).includes(':')) {
+        const r = m.resolvePart(s.focus);
+        if (r) { fe = r.equipment; fpart = r.part; }
+        else {
+          const [eid, rest] = String(s.focus).split(/:(?=[^:]*$)/);
+          const e = equipOf(eid);
+          out.push(e ? `${n}: "${e.type}" has no sub-device "${(rest || '').replace(/#.*/, '')}". Its parts: ${e.parts.map((x) => x.id).join(', ') || 'none'}.` : `${n}: focus "${s.focus}": "${eid}" is not an equipment id or a type in this station.`);
+        }
+      } else out.push(`${n}: focus "${s.focus}" is not an equipment id, a type or a sub-device ("P1:igbt") in this station.`);
+    }
+    if (s.parts != null) {
+      if (!['whole', 'inside', 'exploded'].includes(s.parts)) out.push(`${n}: "parts" must be whole, inside or exploded.`);
+      else if (s.parts !== 'whole' && !fe) out.push(`${n}: "parts": "${s.parts}" needs a focus on one piece of equipment.`);
+      else if (s.parts !== 'whole' && fe && !fe.parts.length) out.push(`${n}: ${fe.id} (${fe.type}) has no sub-devices, so "parts": "${s.parts}" shows nothing more.`);
+      else if (s.parts === 'whole' && fpart) out.push(`${n}: a sub-device focus cannot use "parts": "whole"; use inside or exploded.`);
+    }
+    if (s.onlyParts != null) {
+      if (!Array.isArray(s.onlyParts)) out.push(`${n}: "onlyParts" must be a list of part ids.`);
+      else if (fe) for (const p of s.onlyParts) if (!fe.part(p)) out.push(`${n}: ${fe.type} has no sub-device "${p}". Its parts: ${fe.parts.map((x) => x.id).join(', ')}.`);
+      if (fpart && Array.isArray(s.onlyParts) && !s.onlyParts.includes(fpart.id)) out.push(`${n}: "onlyParts" leaves out the focused sub-device "${fpart.id}".`);
+    }
+    if (s.live === 'part' && !fpart) out.push(`${n}: live "part" needs a sub-device focus like "P1:igbt".`);
     for (const b of s.openBreakers || []) {
       const [id, port] = String(b).split('.');
       const e = m.get(id);
@@ -353,4 +457,116 @@ export function checkDeck(deck, layout) {
     if (s.kind && !['title', 'split', 'full', 'text', 'explore'].includes(s.kind)) out.push(`${n}: unknown kind "${s.kind}".`);
   });
   return out;
+}
+
+/** "PCS (bidirectional inverter)" → "PCS", "Step-up transformer" → "step-up transformer". */
+const lowerName = (n) => {
+  const t = n.replace(/\s*\(.*\)$/, '');
+  return /^[A-Z0-9]{2,}/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1);
+};
+
+const sentences = (t, n = 4) => String(t || '').split(/(?<=\.)\s+(?=[A-Z0-9])/).map((x) => x.trim().replace(/\.$/, '')).filter(Boolean).slice(0, n);
+
+/**
+ * A lecture about ONE piece of equipment and its sub-devices: the unit in its
+ * station, then inside, exploded, and one slide per sub-device with its own
+ * live values.
+ * @param {object} layout station layout that contains the equipment
+ * @param {string} focus equipment id or type id (first of that type)
+ * @param {object} [o] { title, subtitle, author, date, lang, theme, maxParts (default 8) }
+ */
+export function equipmentDeck(layout, focus, o = {}) {
+  const m = new StationModel(layout);
+  const e = m.get(focus) || [...m.equipment.values()].find((x) => x.type === focus);
+  if (!e) throw new Error(`"${focus}" is not an equipment id or type in this station.`);
+  const def = e.def;
+  const parts = e.parts;
+  const rated = def.rated ? def.rated(e.params) : [];
+  const slides = [];
+  slides.push({
+    kind: 'title',
+    title: o.title || def.name,
+    subtitle: o.subtitle || 'What is inside, and how it works',
+    focus: e.id,
+    autoRotate: true,
+    mode: 'discharge',
+    labels: false,
+    notes: `Today we look at one piece of equipment: the ${def.name.toLowerCase()}. First the whole unit, then we open it and follow its sub-devices one by one.`,
+  });
+  slides.push({
+    title: 'What it does',
+    focus: e.id,
+    mode: 'discharge',
+    live: 'equipment',
+    bullets: [...sentences(def.description, 3), ...rated.slice(0, 2).map(([k, v]) => `${k}: ${v}`)].slice(0, 5),
+    notes: 'The live values on the right come from the running power-flow model of the whole station.',
+  });
+  if (parts.length) {
+    slides.push({
+      title: 'Inside the ' + lowerName(def.name),
+      focus: e.id,
+      parts: 'inside',
+      mode: 'discharge',
+      live: 'equipment',
+      bullets: parts.slice(0, 6).map((p) => (p.copies.length > 1 ? `${p.name} (${p.copies.length})` : p.name)),
+      notes: 'The outer shell is see-through now: every sub-device is drawn in its real place. Click any of them for its own values.',
+    });
+    slides.push({
+      kind: 'full',
+      title: 'Exploded view',
+      focus: e.id,
+      parts: 'exploded',
+      mode: 'discharge',
+      live: 'none',
+      bullets: ['The sub-devices move apart so each one can be seen on its own', ...(parts.some((p) => p.path) ? ['Power path: ' + parts.filter((p) => p.path).sort((a, b) => a.path - b.path).map((p) => p.name).join(' → ')] : [])],
+      notes: 'Use the mouse to turn the exploded view. Then we look at each sub-device in turn.',
+    });
+    const order = [...parts.filter((p) => p.path).sort((a, b) => a.path - b.path), ...parts.filter((p) => !p.path)].slice(0, o.maxParts ?? 8);
+    for (const p of order) {
+      slides.push({
+        title: p.name,
+        focus: `${e.id}:${p.id}${p.copies.length > 1 ? '#1' : ''}`,
+        mode: 'discharge',
+        live: 'part',
+        bullets: sentences(p.description, 4),
+        notes: (p.copies.length > 1 ? `There are ${p.copies.length} of these; the first one is highlighted. ` : '') + `Group: ${p.group}.${p.path ? ` Step ${p.path} on the power path.` : ''}`,
+      });
+    }
+  }
+  slides.push({
+    title: 'Charging: the same hardware backwards',
+    focus: e.id,
+    parts: parts.length ? 'inside' : undefined,
+    mode: 'charge',
+    live: 'equipment',
+    bullets: ['Watch the live values change sign or direction', 'Sub-devices on the power path carry the current the other way', 'Losses appear again: every cycle pays them twice'],
+    notes: 'Compare these values with the discharge slides.',
+  });
+  slides.push({
+    kind: 'explore',
+    title: 'Explore',
+    focus: e.id,
+    parts: parts.length ? 'inside' : undefined,
+    live: 'equipment',
+    notes: 'Free exploration: click sub-devices, switch Whole / Inside / Exploded on the card, charge and discharge.',
+  });
+  for (const sl of slides) if (sl.parts === undefined) delete sl.parts;
+  return {
+    format: DECK_FORMAT,
+    title: o.title || def.name,
+    subtitle: o.subtitle || 'What is inside, and how it works',
+    ...(o.author ? { author: o.author } : {}),
+    ...(o.date ? { date: o.date } : {}),
+    lang: o.lang || 'en',
+    theme: o.theme || 'dark',
+    slides,
+  };
+}
+
+/** Sub-devices of a type (for agents and docs): [{ id, name, group, description, count, path, breaker }]. */
+export function partsOfType(type, params = {}) {
+  const def = getEquipmentType(type);
+  if (!def) return [];
+  const p = resolveParams(def, params);
+  return resolveParts(def, p).map((x) => ({ id: x.id, name: x.name, group: x.group, description: x.description, count: x.copies.length, ...(x.path ? { path: x.path } : {}), ...(x.breaker ? { breaker: x.breaker } : {}) }));
 }

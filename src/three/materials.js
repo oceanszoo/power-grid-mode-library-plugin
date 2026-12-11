@@ -151,6 +151,16 @@ const RECIPES = {
   lowTank: () => ({ color: 0x7d8b86, roughness: 0.6, metalness: 0.3 }),
   lowDark: () => ({ color: 0x2c3237, roughness: 0.6, metalness: 0.3 }),
   lowConcrete: () => ({ color: 0xb4b1aa, roughness: 0.95, metalness: 0 }),
+  // sub-devices (inside views)
+  pcb: () => ({ color: 0x1f6b45, roughness: 0.55, metalness: 0.1 }),
+  module: (L) => ({ color: 0xe4e8ea, roughness: 0.45, metalness: 0.3, normalMap: L.normal('paint') }),
+  capacitor: () => ({ color: 0x2d5aa0, roughness: 0.4, metalness: 0.2 }),
+  laminate: (L) => ({ color: 0x5b646b, roughness: 0.45, metalness: 0.7, normalMap: L.normal('brush') }),
+  pressboard: () => ({ color: 0xc9a76b, roughness: 0.8, metalness: 0 }),
+  winding: (L) => ({ color: 0xb8692e, roughness: 0.35, metalness: 0.8, normalMap: L.normal('brush') }),
+  epoxy: () => ({ color: 0x8a3524, roughness: 0.35, metalness: 0.05 }),
+  heatsink: (L) => ({ color: 0xb9c2c7, roughness: 0.35, metalness: 0.8, normalMap: L.normal('brush') }),
+  led: () => ({ color: 0x0f2a1a, roughness: 0.3, metalness: 0.1, emissive: 0x4ee08a, emissiveIntensity: 1.2 }),
 };
 
 export class MaterialLibrary {

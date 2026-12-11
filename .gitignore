@@ -1,7 +1,7 @@
-node_modules/
 .tmp/
 power-grid-out/
 dist/demo/
 *.log
 .DS_Store
 __pycache__/
+node_modules

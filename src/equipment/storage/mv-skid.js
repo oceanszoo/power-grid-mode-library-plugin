@@ -1,6 +1,8 @@
 import { defineEquipment } from '../../core/registry.js';
 import { fmt, fmtVoltage } from '../../core/units.js';
 import { transformerBody } from '../parts.js';
+import { igbtStack, capacitorBank, reactor3, core3, winding, vtSet } from '../subparts.js';
+import { SQRT3 } from '../../core/units.js';
 
 /**
  * MV power station ("MV skid"): PCS units, a step-up transformer and a ring
@@ -56,6 +58,7 @@ export default defineEquipment({
     ['State', !s.energized ? 'No grid voltage' : s.limited ? 'Limited by battery' : s.running ? 'Running' : 'Standby'],
   ],
   rated: (p) => [['Rating', `${p.pcsCount} × ${fmt(p.pcsMW, 2)} MW = ${fmt(p.pMaxMW, 2)} MW`], ['MV side', fmtVoltage(p.mvVoltage)], ['DC window', `${p.dcMin}–${p.dcMax} V`]],
+  parts: (p) => partsOf(p),
   build: {
     high(ctx, p) { draw(ctx, p, true); },
     medium(ctx, p) { draw(ctx, p, false); },
@@ -119,4 +122,65 @@ function draw(ctx, p, high) {
     // LV busduct from PCS to transformer
     ctx.box(0.5, 0.25, 0.35, 'cabinet', x0 + pcsLen + 0.2, 2.25, 0);
   }
+}
+
+/* ---------- sub-devices ---------- */
+
+function partsOf(p) {
+  const s = p.s;
+  const rx = p.length / 2 - 0.75;
+  const pitch = 0.45 * s;
+  return [
+    {
+      id: 'pcs', name: 'PCS unit', group: 'conversion', path: 1,
+      description: `One of ${p.pcsCount} PCS units (${fmt(p.pcsMW, 2)} MW): DC-link capacitors, IGBT stack and AC filter. Each takes one battery container and feeds one LV winding of the transformer.`,
+      at: Array.from({ length: p.pcsCount }, (_, i) => [pcsX(p, i), 0.32, 0.05]), rot: 180,
+      labels: Array.from({ length: p.pcsCount }, (_, i) => `PCS ${i + 1}`),
+      size: [1.1, 2.05, 0.9],
+      build(ctx) {
+        ctx.within(ctx.group(0, 0, 0.2), () => capacitorBank(ctx, 0.9, 0.35, 0.35, 3));
+        ctx.within(ctx.group(0, 0.4, 0), () => igbtStack(ctx, 1.0, 1.0, 0.7, 3));
+        ctx.within(ctx.group(0, 1.45, 0), () => reactor3(ctx, 0.9, 0.6, 0.4, { caps: false }));
+      },
+      live: (st, q) => [['AC power (share)', fmt((st.P || 0) / q.pcsCount, 3) + ' MW'], ['DC power (share)', fmt((st.Pdc || 0) / q.pcsCount, 3) + ' MW'], ['Losses (share)', fmt((st.loss || 0) / q.pcsCount, 1) + ' kW'], ['State', !st.energized ? 'No grid voltage' : st.running ? 'Running' : 'Standby']],
+    },
+    {
+      id: 'transformer', name: 'Transformer core and windings', group: 'magnetic', path: 2,
+      description: `The active part of the skid transformer: a three-limb core with the LV windings (one per PCS group) inside and the ${fmtVoltage(p.mvVoltage)} winding outside, in an oil tank.`,
+      at: [txX(p), 0.36, 0], size: [0.5 * s, 1.3 * s, 1.3 * s],
+      build(ctx) {
+        core3(ctx, 0.18 * s, 1.3 * s, pitch);
+        for (const z of [-pitch, 0, pitch]) {
+          ctx.within(ctx.group(0, 0.2 * s, z), () => winding(ctx, 0.11 * s, 0.15 * s, 0.9 * s, 'winding'));
+          ctx.within(ctx.group(0, 0.17 * s, z), () => winding(ctx, 0.165 * s, 0.21 * s, 0.96 * s, 'copper'));
+        }
+      },
+      live: (st, q) => {
+        const S = Math.hypot(st.P || 0, st.Q || 0);
+        return [['Load', fmt(S, 2) + ' MVA (' + fmt((S / q.ratedMVA) * 100, 0) + ' %)'], ['MV current', fmt((S * 1e6) / (SQRT3 * q.mvVoltage), 1) + ' A'], ['LV current (total)', fmt((S * 1e6) / (SQRT3 * 690), 0) + ' A']];
+      },
+    },
+    {
+      id: 'rmu', name: 'Ring main unit (RMU)', group: 'switching', path: 3, breaker: 'mvOut',
+      description: 'Gas-insulated MV switchgear of the skid: two load-break switches for the incoming and outgoing feeder cables (daisy chain) and a circuit breaker that protects the transformer.',
+      at: [rx, 0.32, 0], rot: 90, size: [1.2, 1.7, 0.9],
+      build(ctx) {
+        ctx.rbox(1.2, 0.85, 0.55, 'steel', 0, 0.95, -0.1, { r: 0.03 });
+        for (let k = 0; k < 3; k++) {
+          const x = -0.4 + k * 0.4;
+          ctx.rbox(0.34, 0.5, 0.12, 'dark', x, 1.0, 0.24, { r: 0.01 });
+          ctx.box(0.12, 0.06, 0.01, k === 1 ? 'red' : 'screenGreen', x, 1.15, 0.305);
+          ctx.cyl(0.03, 0.03, 0.05, 'black', x, 0.92, 0.32, { rx: Math.PI / 2, seg: 12 });
+          ctx.within(ctx.group(x, 0, -0.1), () => vtSet(ctx, 0.3, 0.5, 0.12));
+        }
+        ctx.plate(['SF6'], 0.2, 0.08, 0.45, 1.3, 0.181, 0, { bg: '#e8e8e8', center: true, border: false });
+      },
+      live: (st, q, e, station) => {
+        const io = st.ports?.mvOut;
+        const ii = st.ports?.mvIn;
+        const c = (port) => (station ? (station.sim.isBreakerClosed(e.id, port) ? 'closed' : 'OPEN') : 'closed');
+        return [['Outgoing switch (to switchgear)', c('mvOut') + (io ? ` · ${fmt(Math.abs(io.I), 1)} A` : '')], ['Incoming switch (chain)', c('mvIn') + (ii ? ` · ${fmt(Math.abs(ii.I), 1)} A` : '')], ['Transformer breaker', st.energized === false ? 'open' : 'closed'], ['Rated current', q.rmuCurrent + ' A']];
+      },
+    },
+  ];
 }

@@ -12,9 +12,11 @@ When the user describes a station, answer with ONE JSON object in a ```json code
 The object has two parts:
 
 1. "spec": the station numbers. Only "powerMW" is required. Fields: name, powerMW, energyMWh, durationH, gridKV, mvKV, architecture ("auto" | "pcs-string" | "mv-skid" | "dc-coupled"), svgMvar, containers, chemistry ("LFP" | "NMC" | "NaIon"), frequencyHz (50 | 60). Leave out what the user did not say; the designer picks standard values.
-2. "deck" (optional): the slides. Leave it out to get the standard 16–18 slide lecture. If you write it:
+2. "deck" (optional): the slides. Leave it out to get the standard 18–21 slide lecture. If you write it:
    - { "title", "lang", "author", "slides": [ … ] }
-   - each slide: "title" (required), "kind" ("title" | "split" | "full" | "text" | "explore"), "bullets" (2–6 short strings), "notes" (speaker notes), "focus" ("overview" or a type: "battery-container", "dc-combiner", "pcs", "mv-skid", "transformer", "switchgear", "aux-transformer", "svg", "ems", "grid"), "mode" ("charge" | "idle" | "discharge"), "strategy" ("manual" | "time-shift" | "frequency"), "event" ("frequency-drop"), "live" ("station" | "equipment" | "none").
+   - each slide: "title" (required), "kind" ("title" | "split" | "full" | "text" | "explore"), "bullets" (2–6 short strings), "notes" (speaker notes), "focus" ("overview" or a type: "battery-container", "dc-combiner", "pcs", "mv-skid", "transformer", "switchgear", "aux-transformer", "svg", "ems", "grid"), "mode" ("charge" | "idle" | "discharge"), "strategy" ("manual" | "time-shift" | "frequency"), "event" ("frequency-drop"), "live" ("station" | "equipment" | "part" | "none"), "parts" ("whole" | "inside" | "exploded": how deep to show the focused equipment).
+   - A slide can focus one sub-device as "type:part", with "live": "part". Parts: battery-container: rack, dc-panel, bms · pcs: dc-switch, dc-link, igbt, lcl-filter, ac-breaker, controller, cooling · mv-skid: pcs, transformer, rmu · dc-combiner: fuses, busbar, dc-switch, monitor · transformer: core, lv-winding, hv-winding, tap-changer, hv-bushing, lv-bushing, radiators, conservator · switchgear: busbar, vcb, ct, relay, vt · svg: controller, power-modules, cooling, reactor · ems: ems-controller, ups, scada, network, gps · grid: cable-termination or disconnector, surge-arrester, insulators, meter · aux-transformer: core-windings, hv-bushing, lv-box.
+   - Choose by the audience: whole units for overviews and large sites; "inside" to explain how one unit works; "exploded" for its components; a sub-device focus for one function (for example "pcs:igbt").
    - Use "mv-skid" only for stations above 20 MW (or architecture "mv-skid"), "pcs" and "transformer" for smaller ones; "svg" only when svgMvar > 0.
    - Do not put numbers on slides that you did not get from the user; the live value cards show the real numbers.
 
@@ -29,7 +31,8 @@ Example:
     "slides": [
       { "kind": "title", "title": "Campus storage: how it works", "focus": "overview", "autoRotate": true },
       { "title": "Batteries", "focus": "battery-container", "bullets": ["LFP cells in racks", "The BMS watches every cell"] },
-      { "title": "The PCS", "focus": "pcs", "bullets": ["DC to AC and back", "Sets active and reactive power"] },
+      { "title": "The PCS", "focus": "pcs", "parts": "exploded", "bullets": ["DC to AC and back", "Sets active and reactive power"] },
+      { "title": "IGBT modules", "focus": "pcs:igbt", "live": "part", "bullets": ["Switch thousands of times per second", "Most of the PCS losses are here"] },
       { "kind": "explore", "title": "Your turn", "focus": "overview" }
     ]
   }

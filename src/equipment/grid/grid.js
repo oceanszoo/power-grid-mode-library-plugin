@@ -1,6 +1,7 @@
 import { defineEquipment } from '../../core/registry.js';
 import { fmt, fmtVoltage } from '../../core/units.js';
 import { lattice } from '../parts.js';
+import { surgeArrester, disconnector, relayUnit } from '../subparts.js';
 
 /**
  * Grid connection point (POI): where the station meets the utility grid.
@@ -43,6 +44,7 @@ export default defineEquipment({
     ['Power factor', s.P || s.Q ? fmt(Math.abs(s.P) / Math.max(1e-9, Math.hypot(s.P, s.Q)), 3) : '—'],
   ],
   rated: (p) => [['Voltage', fmtVoltage(p.voltage) + ', ' + p.frequency + ' Hz'], ['Short-circuit power', fmt(p.scMVA, 0) + ' MVA']],
+  parts: (p) => partsOf(p),
   build: {
     high(ctx, p) { draw(ctx, p); },
     medium(ctx, p) { draw(ctx, p); },
@@ -102,4 +104,92 @@ function draw(ctx, p) {
       else ctx.pipe(pts, 0.03, 'wire');
     }
   }
+}
+
+/* ---------- sub-devices ---------- */
+
+const PH = ['Phase A', 'Phase B', 'Phase C'];
+
+function partsOf(p) {
+  const ph = p.phase;
+  const zs = [-ph, 0, ph];
+  const kv = p.voltage / 1000;
+  const ue = fmtVoltage(p.voltage / Math.sqrt(3));
+  const amps = (s) => fmt(Math.abs(s.I || 0), 1) + ' A';
+  const meter = {
+    id: 'meter', name: 'Revenue meter', group: 'measurement', path: 3,
+    description: 'The billing meter of the station, fed by instrument transformers at the connection point. It counts the energy exported and imported, which is what the station is paid for, and sends values to the grid operator.',
+    explode: [-1.0, 0.4, 0],
+    live: (s, q, inst, station) => [['Active power (+ export)', fmt(s.P || 0, 3) + ' MW'], ['Reactive power', fmt(s.Q || 0, 3) + ' Mvar'], ['Frequency', station ? fmt(station.sim.f, 3) + ' Hz' : '—'], ['Accuracy class', '0.2S']],
+  };
+  if (p.st === 'pole') {
+    return [
+      {
+        id: 'cable-termination', name: 'Cable terminations', group: 'conductor', path: 1,
+        description: 'The MV cable from the station switchgear climbs the pole and ends here. The termination controls the electric field at the cable end and joins it to the overhead line.',
+        at: zs.map((z) => [-0.35, p.h - 1.25, z * 0.25]), labels: PH, size: [0.12, 0.32, 0.12],
+        explode: zs.map((z) => [-0.8, 0, z * 0.3]),
+        build: (ctx) => ctx.bushing(0.32, 0.025, 0.06, 3, 'polymer', 0, 0, 0),
+        live: (s) => [['Current', amps(s)], ['Voltage to earth', ue]],
+      },
+      {
+        id: 'surge-arrester', name: 'Surge arresters', group: 'protection',
+        description: 'Metal-oxide arresters between each phase and earth. They do nothing at normal voltage, but conduct a lightning or switching surge to earth before it can damage the cable and the switchgear.',
+        at: zs.map((z) => [0.32, p.h - 2.0, z * 0.3]), labels: PH, size: [0.25, 0.7, 0.2],
+        explode: zs.map((z) => [0.9, 0, z * 0.3]),
+        build: (ctx) => { ctx.box(0.34, 0.05, 0.05, 'steel', -0.17, 0.02, 0); surgeArrester(ctx, 0.7); },
+        live: () => [['Rated voltage (model)', fmt(kv * 1.38 / Math.sqrt(3) * 1.25, 1) + ' kV'], ['Leakage current (model)', '0.3 mA'], ['Surges counted', '0']],
+      },
+      {
+        id: 'insulators', name: 'Line insulators', group: 'conductor', path: 2,
+        description: 'Post insulators on the cross-arm hold the three line conductors and keep them away from the earthed pole.',
+        at: zs.map((z) => [0, p.h - 0.3, z]), labels: PH, size: [0.18, 0.55, 0.18],
+        explode: zs.map((z) => [0, 0.8, z * 0.2]),
+        build: (ctx) => ctx.bushing(0.55, 0.03, 0.09, 6, 'insulatorGrey', 0, 0, 0),
+        live: (s) => [['Voltage to earth', ue], ['Line current', amps(s)]],
+      },
+      {
+        ...meter,
+        at: [-0.32, 1.375, 0], rot: -90, size: [0.2, 0.45, 0.3],
+        build: (ctx) => relayUnit(ctx, 0.2, 0.45, 0.3),
+      },
+    ];
+  }
+  const W = 2 * ph + 2;
+  const n = Math.max(4, Math.round(p.voltage / 15000));
+  const dh = Math.min(4.5, 2.2 + kv * 0.01);
+  return [
+    {
+      id: 'disconnector', name: 'Line disconnectors', group: 'switching', path: 1,
+      description: 'Open-air disconnectors with earthing blades. They give a visible open gap to isolate the line for maintenance. They are opened only after the breaker has interrupted the current.',
+      at: zs.map((z) => [-2.2, 0, z]), rot: 90, labels: PH, size: [0.3, dh, 1.6],
+      explode: zs.map((z) => [-1.5, 0, z * 0.2]),
+      build: (ctx) => disconnector(ctx, 1.4, dh),
+      live: (s) => [['State', 'closed'], ['Current', amps(s)], ['Rule', 'open only without load']],
+    },
+    {
+      id: 'surge-arrester', name: 'Surge arresters', group: 'protection',
+      description: 'Metal-oxide arresters between each phase and earth at the line entry. They conduct lightning and switching surges to earth and protect the station equipment.',
+      at: zs.map((z) => [-1.0, 0, z]), labels: PH, size: [0.3, 2.0 + 0.05 * n, 0.3],
+      explode: zs.map((z) => [-0.6, 0, z * 0.3]),
+      build: (ctx) => {
+        ctx.box(0.16, 2.0, 0.16, 'galvanized', 0, 1.0, 0);
+        ctx.within(ctx.group(0, 2.0, 0), () => surgeArrester(ctx, 0.25 * n));
+      },
+      live: () => [['Rated voltage (model)', fmt(kv * 1.1 / Math.sqrt(3) * 1.25, 0) + ' kV'], ['Leakage current (model)', '0.5 mA'], ['Surges counted', '0']],
+    },
+    {
+      id: 'insulators', name: 'Insulator strings', group: 'conductor', path: 2,
+      description: 'Strings of ' + n + ' insulator discs hang the line conductors from the gantry beam. More discs for higher voltage.',
+      at: zs.map((z) => [0, p.h - n * 0.15 - 0.3, z]), labels: PH, size: [0.24, n * 0.15, 0.24],
+      explode: zs.map((z) => [0, 0, z * 0.25]),
+      build: (ctx) => ctx.bushing(n * 0.15, 0.03, 0.12, n, 'insulatorGrey', 0, 0, 0),
+      live: (s) => [['Voltage to earth', ue], ['Line current', amps(s)]],
+    },
+    {
+      ...meter,
+      at: [-0.8, 0.9, -W / 2], rot: -90, size: [0.35, 0.6, 0.5],
+      build: (ctx) => relayUnit(ctx, 0.35, 0.6, 0.5),
+    },
+  ];
 }

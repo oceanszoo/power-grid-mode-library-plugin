@@ -1,6 +1,7 @@
 import { defineEquipment } from '../../core/registry.js';
 import { fmt, fmtVoltage } from '../../core/units.js';
 import { transformerBody } from '../parts.js';
+import { core3, winding } from '../subparts.js';
 
 /**
  * Auxiliary transformer: supplies the station itself (BMS, PCS control, EMS,
@@ -27,6 +28,7 @@ export default defineEquipment({
   summary: (s) => `${fmt(s.P * 1000, 0)} kW`,
   live: (s, p) => [['Auxiliary load', fmt(p.loadKW, 0) + ' kW'], ['Reactive power', fmt(s.Q * 1000, 0) + ' kvar'], ['Supply', s.energized ? 'On' : 'No voltage']],
   rated: (p) => [['Rating', fmt(p.ratedKVA, 0) + ' kVA'], ['Voltages', fmtVoltage(p.hvVoltage) + ' / ' + fmtVoltage(p.lvVoltage)]],
+  parts: (p) => partsOf(p),
   build: {
     medium(ctx, p) { draw(ctx, p); },
     low(ctx, p) { draw(ctx, p); },
@@ -43,4 +45,54 @@ function draw(ctx, p) {
     for (const sx of [-1, 1]) ctx.row(6, 0.25 * s, b.H * 0.7, 0.02, 'tank', 0, 0.16 + b.H * 0.5, -b.D * 0.35, [0, 0, b.D * 0.14], { parent: ctx.group(sx * (b.W / 2 + 0.13 * s), 0, 0) });
     ctx.plate([`AUX ${fmt(p.ratedKVA, 0)} kVA`, `${fmtVoltage(p.hvVoltage)}/${fmtVoltage(p.lvVoltage)}`], 0.42, 0.14, 0.02, 0.16 + b.H * 0.45, b.D / 2 + 0.01, 0);
   }
+}
+
+/* ---------- sub-devices ---------- */
+
+function partsOf(p) {
+  const s = p.s;
+  const y0 = 0.16;
+  const W = 1.4 * s;
+  const H = 1.7 * s;
+  const top = y0 + H;
+  const pitch = 0.45 * s;
+  const limbW = 0.17 * s;
+  const coreH = 1.42 * s;
+  const yoke = limbW * 1.1;
+  const wH = coreH - 2 * yoke - 0.06 * s;
+  const hvH = 0.35 + (p.hvVoltage / 1000) * 0.015;
+  const rk = Math.max(0.6, Math.min(1, s)) * Math.max(1, s * 0.7);
+  const iLV = (st) => (st.energized === false ? 0 : (Math.hypot(p.loadKW, p.loadKW * Math.tan(Math.acos(p.pf))) * 1000) / (Math.sqrt(3) * p.lvVoltage));
+  return [
+    {
+      id: 'core-windings', view: [1, 0.6, 0.35], name: 'Core and windings', group: 'magnetic', path: 1,
+      description: 'A three-limb core with an inner LV winding and an outer HV winding on each limb. It steps the MV busbar voltage down to ' + fmtVoltage(p.lvVoltage) + ' for the station’s own consumers.',
+      at: [0, y0 + 0.08 * s, 0], size: [0.44 * s, coreH, 0.9 * s + 0.36 * s],
+      explode: [0, 0, 0],
+      build: (ctx) => {
+        core3(ctx, limbW, coreH, pitch);
+        for (const z of [-pitch, 0, pitch]) ctx.within(ctx.group(0, yoke + 0.03 * s, z), () => { winding(ctx, 0.11 * s, 0.155 * s, wH); winding(ctx, 0.175 * s, 0.215 * s, wH, 'epoxy'); });
+      },
+      live: (st) => [['LV current', fmt(iLV(st), 0) + ' A'], ['HV current', fmt((iLV(st) * p.lvVoltage) / p.hvVoltage, 2) + ' A'], ['Loading', fmt((Math.hypot(p.loadKW, p.loadKW * Math.tan(Math.acos(p.pf))) / p.ratedKVA) * 100, 0) + ' %']],
+    },
+    {
+      id: 'hv-bushing', name: 'HV bushings', group: 'conductor',
+      description: 'Bring the MV supply from the switchgear auxiliary panel into the tank.',
+      at: [-0.6 * s, 0, 0.6 * s].map((z) => [0.35 * s, top, z]), labels: ['Phase A', 'Phase B', 'Phase C'], size: [0.24 * rk, hvH, 0.24 * rk],
+      explode: [0, 0.6 * s, 0],
+      build: (ctx) => ctx.bushing(hvH, 0.06 * rk, 0.12 * rk, Math.max(4, Math.round(hvH * 9)), 'porcelainBrown', 0, 0, 0),
+      live: () => [['Voltage', fmtVoltage(p.hvVoltage)]],
+    },
+    {
+      id: 'lv-box', name: 'LV cable box', group: 'conductor', path: 2,
+      description: 'The LV side ends in a cable box. From here cables go to the auxiliary distribution board: BMS and PCS control, battery cooling, EMS, lighting and sockets.',
+      at: [-W / 2 - 0.09, y0 + H * 0.55 - 0.25 * s, 0], rot: -90, size: [0.6 * s, 0.5 * s, 0.18],
+      explode: [-0.7, 0, 0],
+      build: (ctx) => {
+        ctx.rbox(0.6 * s, 0.5 * s, 0.18, 'dark', 0, 0.25 * s, 0, { r: 0.015 });
+        for (const x of [-0.18 * s, 0, 0.18 * s]) ctx.cyl(0.03, 0.03, 0.3 * s, 'black', x, -0.15 * s, 0, { seg: 10 });
+      },
+      live: (st) => [['Auxiliary load', fmt(st.energized === false ? 0 : p.loadKW, 0) + ' kW'], ['LV current', fmt(iLV(st), 0) + ' A'], ['Voltage', fmtVoltage(p.lvVoltage)]],
+    },
+  ];
 }

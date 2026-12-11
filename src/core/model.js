@@ -2,7 +2,7 @@
  * StationModel: the equipment, ports and connections of one station, plus
  * validation and network topology. No three.js here.
  */
-import { getEquipmentType, resolveParams, typeSize, typeCenter } from './registry.js';
+import { getEquipmentType, resolveParams, typeSize, typeCenter, resolveParts, parsePartRef } from './registry.js';
 import { resolvePorts, checkLink } from './ports.js';
 import { expandLayout, rotateY } from './layout.js';
 import { CONNECTION_TYPES, defaultConnectionType, sizeConnection } from './connections.js';
@@ -34,6 +34,17 @@ export class EquipmentInstance {
 
   get name() {
     return this.label || this.id;
+  }
+
+  /** Sub-devices of this equipment (see resolveParts), computed once. */
+  get parts() {
+    if (!this._parts) this._parts = resolveParts(this.def, this.params);
+    return this._parts;
+  }
+
+  /** One sub-device by id, or null. */
+  part(id) {
+    return this.parts.find((x) => x.id === id) || null;
   }
 
   /** World position and direction of a port. */
@@ -269,6 +280,21 @@ export class StationModel {
       c.length = c.spec.length || pathLength(c.route);
       c.resistance = (c.conductor.rPerKm * c.length) / 1000;
     }
+  }
+
+  /**
+   * Resolves a part reference ("P1:igbt", "pcs:igbt" = first PCS, "SWG:vcb#2").
+   * Returns { equipment, part, index, ref } or null.
+   */
+  resolvePart(ref) {
+    const r = parsePartRef(ref);
+    if (!r) return null;
+    let e = this.get(r.id);
+    if (!e) for (const x of this.equipment.values()) if (x.type === r.id) { e = x; break; }
+    const part = e?.part(r.part);
+    if (!part) return null;
+    const index = r.index != null && r.index >= 0 && r.index < part.copies.length ? r.index : null;
+    return { equipment: e, part, index, ref: `${e.id}:${part.id}${index != null ? '#' + (index + 1) : ''}` };
   }
 
   get(id) {

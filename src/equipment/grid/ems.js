@@ -1,6 +1,7 @@
 import { defineEquipment } from '../../core/registry.js';
 import { fmt } from '../../core/units.js';
 import { getStrategy } from '../../sim/strategies.js';
+import { electronicsCabinet, networkBox, upsCabinet, gpsAntenna } from '../subparts.js';
 
 /**
  * EMS and SCADA cabinets: the brain of the station. It reads the BMS (state
@@ -37,6 +38,7 @@ export default defineEquipment({
       ['Controlled PCS', String(sim.converters.filter((c) => c.state.controlled).length)],
     ];
   },
+  parts: (p) => partsOf(p),
   build: {
     high(ctx, p) { draw(ctx, p, true); },
     medium(ctx, p) { draw(ctx, p, false); },
@@ -73,4 +75,81 @@ function draw(ctx, p, high) {
       ctx.box(0.08, 0.3, 0.05, 'frame', 0.06, 5.6, z);
     }
   }
+}
+
+/* ---------- sub-devices ---------- */
+
+function partsOf(p) {
+  const n = p.cabinets;
+  const zc = (i) => -0.4 * n + 0.4 + i * 0.8;
+  const W = 0.66;
+  const out = [
+    {
+      id: 'ems-controller', name: 'EMS controller', group: 'control',
+      description: 'The computer that runs the control strategy (peak shaving, frequency support, schedule …). Every cycle it reads SOC and limits from each BMS and sends P and Q set-points to each PCS.',
+      at: [0, 0.98, zc(0)], rot: -90, size: [W, 1.05, 0.6],
+      explode: [-1.0, 0.4, 0],
+      build: (ctx) => electronicsCabinet(ctx, W, 1.05, 0.6, { rows: 3, screen: true }),
+      live: (s, q, inst, station) => {
+        if (!station) return [];
+        const sim = station.sim;
+        return [['Strategy', getStrategy(sim.control.strategy).name], ['Target at grid connection', fmt(sim.Ptarget, 2) + ' MW'], ['Measured at grid connection', fmt(sim.summary.P, 2) + ' MW'], ['Control cycle (model)', '200 ms']];
+      },
+    },
+    {
+      id: 'ups', name: 'UPS', group: 'control',
+      description: 'Uninterruptible power supply with its own batteries. It keeps the EMS, the network and the protection running for hours if the auxiliary supply fails, so the station can always be controlled.',
+      at: [0, 0.2, zc(0)], rot: -90, size: [W, 0.7, 0.6],
+      explode: [-1.0, -0.1, 0],
+      build: (ctx) => upsCabinet(ctx, W, 0.7, 0.6),
+      live: (s) => [['Input', s.energized === false ? 'no supply, on battery' : 'auxiliary supply OK'], ['Backup time (model)', '2 h']],
+    },
+  ];
+  if (n >= 2) {
+    out.push({
+      id: 'scada', name: 'SCADA server and HMI', group: 'control',
+      description: 'Collects every measured value, state and alarm in the station, stores the history and shows it to the operators on the HMI screens. It also talks to the grid operator’s dispatch centre.',
+      at: [0, 0.2, zc(1)], rot: -90, size: [W, 1.8, 0.6],
+      explode: [-1.0, 0, 0.3],
+      build: (ctx) => electronicsCabinet(ctx, W, 1.8, 0.6, { rows: 7 }),
+      live: (s, q, inst, station) => {
+        if (!station) return [];
+        const sum = station.sim.summary;
+        return [['Equipment monitored', String(station.model.equipment.size)], ['Average SOC', fmt(sum.soc * 100, 1) + ' %'], ['Active alarms', '0']];
+      },
+    });
+  }
+  if (n >= 3) {
+    const extra = [];
+    for (let i = 2; i < n; i++) extra.push(i);
+    out.push({
+      id: 'rtu', name: 'Telecontrol and metering', group: 'communication',
+      description: 'Remote terminal units, energy meters and protocol gateways (IEC 61850, IEC 104, Modbus) for the grid operator and the plant owner.',
+      at: extra.map((i) => [0, 0.2, zc(i)]), rot: -90, labels: extra.map((i) => 'Cabinet ' + (i + 1)), size: [W, 1.8, 0.6],
+      explode: extra.map(() => [-1.0, 0, 0.6]),
+      build: (ctx) => electronicsCabinet(ctx, W, 1.8, 0.6, { rows: 6, moduleMat: 'dark' }),
+      live: (s, q, inst, station) => [['Protocols', 'IEC 61850, IEC 104, Modbus TCP'], ['Link to dispatch', station ? 'connected' : '—']],
+    });
+  }
+  out.push({
+    id: 'network', name: 'Station network switch', group: 'communication',
+    description: 'Ethernet switches and firewall: the data links to every PCS, BMS and relay meet here (often on fibre in a ring, so one broken cable does not stop control).',
+    at: [0, 2.06, zc(n - 1)], rot: -90, size: [0.6, 0.09, 0.4],
+    explode: [-1.0, 0.8, 0],
+    build: (ctx) => networkBox(ctx, 0.6, 0.09, 0.4),
+    live: (s, q, inst, station) => {
+      if (!station) return [];
+      const sim = station.sim;
+      return [['Devices on the network', String(sim.converters.length + (sim.storages ? sim.storages.length : 0))], ['Link state', 'all links up']];
+    },
+  });
+  out.push({
+    id: 'gps', name: 'GPS time clock', group: 'communication',
+    description: 'Satellite time receiver. Every device in the station uses this clock, so events and alarms from different devices can be put in the right order.',
+    at: [0.2, 2.37, zc(n - 1) - 0.15], size: [0.12, 0.4, 0.12],
+    explode: [0, 1.0, 0],
+    build: (ctx) => gpsAntenna(ctx, 0.3),
+    live: () => [['Time sync', 'locked (model)'], ['Accuracy', 'better than 1 µs']],
+  });
+  return out;
 }

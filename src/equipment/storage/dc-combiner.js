@@ -1,5 +1,6 @@
 import { defineEquipment } from '../../core/registry.js';
 import { fmt } from '../../core/units.js';
+import { fuseRow, dcSwitch, relayUnit } from '../subparts.js';
 
 /**
  * DC combiner cabinet: joins several battery containers on one DC busbar,
@@ -35,6 +36,7 @@ export default defineEquipment({
   summary: (s) => `${fmt(Math.abs(s.P), 2)} MW`,
   live: (s) => [['DC power (to PCS)', fmt(s.P, 3) + ' MW']],
   rated: (p) => [['Inputs', String(p.inputs)], ['Busbar', p.ratedCurrent + ' A, ' + p.vMin + '–' + p.vMax + ' V']],
+  parts: (p) => partsOf(p),
   build: {
     medium(ctx, p) {
       const W = p.width;
@@ -56,3 +58,53 @@ export default defineEquipment({
     },
   },
 });
+
+/* ---------- sub-devices ---------- */
+
+function partsOf(p) {
+  const W = p.width;
+  const zs = Array.from({ length: p.inputs }, (_, i) => -W / 2 + 0.2 + ((i + 0.5) * (W - 0.4)) / p.inputs);
+  const fw = Math.min(0.3, (W - 0.4) / p.inputs - 0.04);
+  const fuseA = Math.round((p.ratedCurrent / p.inputs) * 1.25);
+  const amps = (s) => zs.map((_, i) => Math.abs(s.ports?.['in' + (i + 1)]?.I || 0));
+  return [
+    {
+      id: 'fuses', name: 'Input fuses', group: 'protection', path: 1,
+      description: 'A pair of DC fuses (+ and −) for every battery input. A faulty container is cut off without stopping the others.',
+      at: zs.map((z) => [0.05, 1.2, z]), rot: -90, labels: zs.map((_, i) => `Input ${i + 1}`),
+      size: [fw, 0.4, 0.2],
+      build: (ctx) => fuseRow(ctx, fw, 0.4, 0.2, 2),
+      live: (s, q, e, st, i) => [['Input current', fmt(amps(s)[i], 0) + ' A'], ['Fuse rating', fuseA + ' A']],
+    },
+    {
+      id: 'busbar', name: 'DC busbar', group: 'conductor', path: 2,
+      description: 'Positive and negative copper busbars that add up the currents of all inputs.',
+      at: [0.15, 0.9, 0], size: [0.2, 0.2, W - 0.2],
+      build(ctx) {
+        ctx.box(0.05, 0.08, W - 0.2, 'copper', -0.05, 0.1, 0);
+        ctx.box(0.05, 0.08, W - 0.2, 'copper', 0.05, 0.1, 0);
+        for (const z of [-(W - 0.4) / 2, 0, (W - 0.4) / 2]) ctx.box(0.2, 0.04, 0.05, 'epoxy', 0, 0.03, z);
+      },
+      live: (s) => [['DC power', fmt(s.P || 0, 3) + ' MW'], ['Total current', fmt(amps(s).reduce((a, b) => a + b, 0), 0) + ' A'], ['Rated current', p.ratedCurrent + ' A']],
+    },
+    {
+      id: 'dc-switch', name: 'Main DC switch', group: 'switching', path: 3,
+      description: 'Load-break switch-disconnector on the output to the PCS.',
+      at: [0.02, 0.25, 0], rot: -90, size: [0.5, 0.6, 0.3],
+      build: (ctx) => dcSwitch(ctx, 0.5, 0.6, 0.3),
+      live: (s) => [['Switch', s.energized === false ? 'open' : 'closed'], ['DC power to PCS', fmt(s.P || 0, 3) + ' MW']],
+    },
+    {
+      id: 'monitor', name: 'Current monitor and surge protection', group: 'measurement',
+      description: 'Measures every input current, compares the containers and reports to the EMS; a surge protection device limits overvoltages.',
+      at: [-0.2, 1.7, W / 2 - 0.25], rot: -90, size: [0.3, 0.22, 0.12],
+      build: (ctx) => relayUnit(ctx, 0.3, 0.22, 0.12),
+      live: (s) => {
+        const a = amps(s);
+        const mx = Math.max(...a);
+        const mn = Math.min(...a);
+        return [['Highest / lowest input', fmt(mx, 0) + ' / ' + fmt(mn, 0) + ' A'], ['Imbalance', mx > 1 ? fmt(((mx - mn) / mx) * 100, 1) + ' %' : '—']];
+      },
+    },
+  ];
+}

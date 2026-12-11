@@ -1,6 +1,6 @@
 ---
 name: power-grid-library
-description: Turn a plain-text description of a battery energy storage station (BESS) into a three.js 3D model and a one-file HTML lecture deck with live electrical values. Use when someone asks for a storage station model, a BESS lecture, slides about energy storage, or a 3D power station from text.
+description: Turn a plain-text description of a battery energy storage station (BESS) into a three.js 3D model and a one-file HTML lecture deck with live electrical values, down to the sub-devices inside each piece of equipment (racks, IGBTs, windings, breakers). Use when someone asks for a storage station model, a BESS lecture, slides about energy storage or about one device (PCS, transformer, switchgear …), or a 3D power station from text.
 ---
 
 # power-grid-library: plain text → 3D storage station → HTML lecture
@@ -27,6 +27,14 @@ node bin/power-grid.js lecture "<the user's description>" -o lecture.html --auth
 or the tool `pgl_build_lecture` with `{ "text": "<description>", "file": "lecture.html" }`.
 It answers with the file path, a station summary, design notes and a check result. Give the user the file and two or three lines about the station.
 
+For a lecture about ONE device and what is inside it (for example "explain how a PCS works"):
+
+```bash
+node bin/power-grid.js equipment pcs -o pcs-lecture.html --author "<name>"
+```
+
+or `pgl_equipment_lecture({ "type": "pcs" })` (optional `params`, e.g. `{ "ratedMVA": 50, "hvVoltage": 110000 }` for a transformer).
+
 ## Custom path (when the user wants their own slides, language or audience)
 
 1. **Spec.** Read the numbers yourself (better than the rule-based parser). Only `powerMW` is required.
@@ -42,13 +50,27 @@ It answers with the file path, a station summary, design notes and a check resul
    | `containers`, `containerMWh`, `pcsMW`, `chemistry` (LFP/NMC/NaIon), `frequencyHz` (50/60), `name` | | |
 
 2. `pgl_design_storage_station(spec)` → `layout_id`, summary, notes, check.
-3. `pgl_default_deck({ layout_id, title, author, lang })` → deck JSON with 16–18 slides.
-4. **Edit the deck** (this is where you add value): rewrite `title`, `bullets` (2–6 short points), `body`, `notes` for the audience; translate and set `lang` (e.g. `"zh-CN"`); remove or reorder slides. Keep each slide's `focus`, `mode`, `openBreakers`, `event` and `live` unless you mean to change them. See `reference/deck.md`.
+3. `pgl_default_deck({ layout_id, title, author, lang })` → deck JSON with 18–21 slides.
+4. **Edit the deck** (this is where you add value): rewrite `title`, `bullets` (2–6 short points), `body`, `notes` for the audience; translate and set `lang` (e.g. `"zh-CN"`); remove or reorder slides; choose how deep each slide goes with `parts` and sub-device focus (next section). Keep each slide's `focus`, `mode`, `openBreakers`, `event` and `live` unless you mean to change them. See `reference/deck.md`.
 5. `pgl_export_html({ layout_id, deck, file })` → the html file. Check `issues` is empty.
+
+## Whole unit or sub-devices: choose by the condition
+
+Every equipment type has its whole model AND its sub-device models (`pgl_catalog` lists them: PCS → `dc-switch`, `dc-link`, `igbt`, `lcl-filter`, `ac-breaker`, `controller`, `cooling`; transformer → `core`, `lv-winding`, `hv-winding`, `tap-changer`, bushings, `radiators`, `conservator`; switchgear → `busbar`, `vcb`, `ct`, `relay`, `vt`; battery container → `rack`, `dc-panel`, `bms`; and so on). A slide chooses with two fields:
+
+| Condition | Use |
+|---|---|
+| Site overview, power path, large station (many units), operation / economics audience | `focus: "overview"` or an equipment id, `parts` left out (`whole`) |
+| Explain how one unit works, what is inside it | `focus: "<id>"`, `parts: "inside"` (see-through shell, sub-devices in place) |
+| Show the components and the structure, the order of the power path | `parts: "exploded"` (sub-devices move apart); `onlyParts` to keep a few |
+| One function in detail (IGBT switching, breaker tripping, one rack) | `focus: "<id>:<part>"` such as `"P1:igbt"`, `"pcs:igbt"`, `"SWG:vcb#1"` (copy 1), `live: "part"` |
+| Students / engineers / maintenance staff | more sub-device slides; managers / investors: mostly whole units |
+
+Sub-device slides show that sub-device's own live values (current, voltage, losses, state), hide equipment that blocks the view and dim the other parts. Use them for the few devices the audience cares about; a slide per sub-device of every unit is too much. `pgl_check_deck` rejects part ids that do not exist.
 
 ## Rules
 
-- Never invent equipment ids for `focus`: use `"overview"`, an id from the layout, or a type id (`"pcs"`, `"transformer"`, `"switchgear"`, `"battery-container"`, `"mv-skid"`, `"dc-combiner"`, `"grid"`, `"svg"`, `"ems"`, `"aux-transformer"`).
+- Never invent equipment ids for `focus`: use `"overview"`, an id from the layout, a type id (`"pcs"`, `"transformer"`, `"switchgear"`, `"battery-container"`, `"mv-skid"`, `"dc-combiner"`, `"grid"`, `"svg"`, `"ems"`, `"aux-transformer"`), or one of those followed by `:<part id>` from `pgl_catalog`.
 - Numbers on your slides must come from the tool results (summary, check.simulation), not from memory.
 - If `check.ok` is false, read `issues`, fix the spec or layout, and check again before exporting.
 - To edit a layout by hand: `pgl_get_layout` → change it → `pgl_check_layout({ layout })` (gives a new `layout_id`). Equipment types and ports: `pgl_catalog` or `reference/catalog.md`. Layout format: `pgl_schema({ name: "layout" })`.

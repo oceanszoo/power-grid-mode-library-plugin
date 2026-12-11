@@ -28,10 +28,13 @@ export class LabelLayer {
     this._t = 0;
   }
 
-  /** @param {{id:string, position:number[], title:string, text:()=>string}} item */
+  /**
+   * @param {{id:string, position:number[], title:string, text:()=>string, className?:string}} item
+   * @returns the stored item (its "v" vector is the position; set "hidden" to hide it)
+   */
   add(item) {
     const d = document.createElement('div');
-    d.className = 'pgl-label';
+    d.className = item.className || 'pgl-label';
     d.innerHTML = '<b></b> <span></span>';
     d.firstChild.textContent = item.title;
     d.style.position = 'absolute';
@@ -41,7 +44,17 @@ export class LabelLayer {
     d.style.display = 'none';
     d.addEventListener('click', () => this.onClick && this.onClick(item.id));
     this.el.appendChild(d);
-    this.items.push({ ...item, d, v: new THREE.Vector3(...item.position), shown: false });
+    const it = { ...item, d, v: new THREE.Vector3(...item.position), shown: false, hidden: false };
+    this.items.push(it);
+    return it;
+  }
+
+  /** Removes the label with this id. */
+  remove(id) {
+    const i = this.items.findIndex((x) => x.id === id);
+    if (i < 0) return;
+    this.items[i].d.remove();
+    this.items.splice(i, 1);
   }
 
   clear() {
@@ -57,6 +70,7 @@ export class LabelLayer {
     const cand = [];
     for (const it of this.items) {
       const pri = it.id === this.selected ? 2 : it.id === this.hovered ? 1 : 0;
+      if (it.hidden && !pri) { this._hide(it); continue; }
       if ((!this.visible || (this.filter && !this.filter(it))) && !pri) { this._hide(it); continue; }
       const d = cp.distanceTo(it.v);
       if (!pri && d > this.maxDistance) { this._hide(it); continue; }
