@@ -25,7 +25,7 @@ node bin/power-grid.js lecture "<the user's description>" -o lecture.html --auth
 ```
 
 or the tool `pgl_build_lecture` with `{ "text": "<description>", "file": "lecture.html" }`.
-It answers with the file path, a station summary, design notes and a check result. Give the user the file and two or three lines about the station.
+It answers with the file path, a station summary, design notes and the **self-check** (next section). Give the user the file, two or three lines about the station, and the self-check result.
 
 For a lecture about ONE device and what is inside it (for example "explain how a PCS works"):
 
@@ -34,6 +34,28 @@ node bin/power-grid.js equipment pcs -o pcs-lecture.html --author "<name>"
 ```
 
 or `pgl_equipment_lecture({ "type": "pcs" })` (optional `params`, e.g. `{ "ratedMVA": 50, "hvVoltage": 110000 }` for a transformer).
+
+## After every build: self-check, then ask the user (required)
+
+Every tool that writes a lecture (`pgl_build_lecture`, `pgl_export_html`, `pgl_equipment_lecture`, and the CLI commands `lecture`, `equipment`, `export`) runs a test-like **self-check** on the file right away. It prints pass / fail per rule, like a test suite:
+
+| Group | Rules | What is checked |
+|---|---|---|
+| Library | L1–L5 | every piece of equipment is a library type, ids unique, parameters known, no hand-made fields or objects, the HTML holds only the library runtime and the data |
+| Connection rules | C1–C7 | both ends exist, DC to DC / AC to AC / data to data, voltages match, connection type fits, one cable per power port, no dangling ports, cable size |
+| Power path | P1–P7 | no islands; each battery → (DC combiner) → PCS → transformer → switchgear → … → grid with exactly one PCS, DC only before it; voltage changes only in transformers and rises toward the grid; a breaker for every PCS; no overloads; no loops |
+| Control | G1–G2 | EMS linked to every PCS; the MV network is grounded |
+| Simulation, slides | S1, D1–D2, R1 | the station delivers its power; slides point at real things and are readable; every slide renders in a headless browser (screenshots in `<lecture>.check/`) |
+
+The full list with reasons is in `reference/rules.md` (or `power-grid rules`). Run it again yourself after any hand edit: `pgl_self_check({ "file": "lecture.html" })` or `node bin/power-grid.js self-check lecture.html` (exit code 1 when a rule fails).
+
+Then **stop**:
+
+1. Show the user the report: the result line, every FAILED rule with its details, the warnings. Look at the screenshots it lists.
+2. Ask which next step they want (open it, fix a failure, change the station, edit or translate the slides, publish …).
+3. Wait for the answer. Do not fix, rebuild, export, upload or publish anything before the user gives permission, even when a rule failed.
+
+The tool result says the same in `ask_user` (`next_step_needs_permission: true`). In Claude Code, the plugin's hook enforces it: after a build only reading files and asking the user are allowed until the user writes again.
 
 ## Custom path (when the user wants their own slides, language or audience)
 
@@ -77,6 +99,8 @@ Sub-device slides show that sub-device's own live values (current, voltage, loss
 - Never invent equipment ids for `focus`: use `"overview"`, an id from the layout, a type id (`"pcs"`, `"transformer"`, `"switchgear"`, `"battery-container"`, `"mv-skid"`, `"dc-combiner"`, `"grid"`, `"svg"`, `"ems"`, `"aux-transformer"`, `"hv-bay"`, `"grounding-transformer"`, `"protection-panels"`, `"dc-system"`), or one of those followed by `:<part id>` from `pgl_catalog`.
 - Numbers on your slides must come from the tool results (summary, check.simulation), not from memory.
 - If `check.ok` is false, read `issues`, fix the spec or layout, and check again before exporting.
+- Never place equipment the library does not have, and never add your own meshes, scripts or fields to a layout or a lecture file: the self-check fails them (L1, L4, L5). Ask the user, or add a real equipment type to the library first.
+- After a lecture is written: self-check report to the user, then wait for permission (see above).
 - To edit a layout by hand: `pgl_get_layout` → change it → `pgl_check_layout({ layout })` (gives a new `layout_id`). Equipment types and ports: `pgl_catalog` or `reference/catalog.md`. Layout format: `pgl_schema({ name: "layout" })`.
 - Electrical side only: batteries, BMS, DC combiners, PCS, transformers, switchgear, SVG, auxiliary supply, EMS, grid connection. No HVAC, fire protection or civil works.
 - `mode: "cdn"` makes a small file that needs internet; the default inline file (≈0.9 MB) works everywhere. Prefer inline.

@@ -27,6 +27,18 @@ node bin/power-grid.js check station.json        # after hand edits of station.j
 
 One device and its sub-devices: `node bin/power-grid.js equipment <type> -o <type>-lecture.html`.
 
+### After the HTML is built: self-check, then ask the user (required)
+
+`lecture`, `equipment` and `export` self-check the file they write, like a test suite (report on stderr, exit code 1 when a rule fails): equipment only from the library (L1–L5), the connection rules (C1–C7), the power path battery → PCS → transformer → switchgear → grid (P1–P7), EMS and grounding (G1–G2), the simulation (S1), the slides (D1–D2) and every slide in a headless browser (R1, when Playwright is installed). Rules: `node bin/power-grid.js rules` or `skills/power-grid-library/reference/rules.md`. Check again after any hand edit:
+
+```bash
+node bin/power-grid.js self-check lecture.html     # or a layout .json
+```
+
+Then STOP: show the user the report (failed rules first, then warnings, and the screenshots in `lecture.check/`), ask which next step they want, and wait for the answer. Do not fix, rebuild or publish anything before the user gives permission. Never add equipment, meshes or scripts that do not come from the library.
+
+Claude Code: install this repository as a plugin (`/plugin marketplace add oceanszoo/power-grid-mode-library-plugin`, then `/plugin install power-grid-library@power-grid-library`). Its hooks run the self-check after every build and allow only reading and asking until the user writes again.
+
 Full workflow and rules (including when to show whole units, inside views, exploded views or one sub-device): `skills/power-grid-library/SKILL.md`. Deck fields: `skills/power-grid-library/reference/deck.md`. Equipment types and ports: `skills/power-grid-library/reference/catalog.md`.
 
 ## When changing the library itself
@@ -35,6 +47,7 @@ Full workflow and rules (including when to show whole units, inside views, explo
 - Sub-devices: each equipment file has `parts: (p) => [...]` (id, name, group, description, `at`/`rot` per copy, `size`, `build(ctx, p, i)`, `live(state, p, inst, station, i)`, optional `path`, `breaker`, `explode`, `view`). Shared sub-device models are in `src/equipment/subparts.js`. Keep part ids stable: decks refer to them (`"P1:igbt"`).
 - Equipment lives in modules: `src/equipment/grid/`, `src/equipment/storage/`. New domains (substation, solar, wind) get their own folder and are added to `MODULES` in `src/equipment/index.js`.
 - Colours: DC orange `#ff8a3d`, AC ≤ 1 kV cyan `#2fbaff`, 1–52 kV violet `#b08cff`, > 52 kV pink `#ff6b8b`, data green `#4ee08a`.
-- After changes: `npm run build && npm test`. For visual checks: `node tools/deck-shot.mjs <html> <prefix> 1,2,3` (headless Chrome).
+- Station rules live in `src/core/rules.js` (`STATION_RULES`, `runStationRules`); the self-check in `src/agent/selfcheck.js` and `src/agent/render-check.mjs`; the Claude Code hook in `plugin/claude-code/self-check-hook.mjs` (`hooks/hooks.json`, `.claude-plugin/`). Add a rule there, with a test in `test/selfcheck.test.js`; `npm run build` regenerates `reference/rules.md`.
+- After changes: `npm run build && npm test` (`PGL_TEST_RENDER=1 npm test` also runs the browser test). For visual checks: `node tools/deck-shot.mjs <html> <prefix> 1,2,3` (headless Chrome).
 - Demo gallery (GitHub Pages, `demos/`): `npm run build && npm run demos`, then `node tools/demo-thumbs.mjs --all` for the pictures. The demo pages load `../dist/power-grid-deck.min.js`, so rebuild them when the deck format changes.
 - Keep tool names (`pgl_*`) and the deck/layout formats backward compatible; add fields instead of renaming them.

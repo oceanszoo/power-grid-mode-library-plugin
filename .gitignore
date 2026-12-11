@@ -5,3 +5,6 @@ dist/demo/
 .DS_Store
 __pycache__/
 node_modules
+
+# self-check screenshots
+*.check/

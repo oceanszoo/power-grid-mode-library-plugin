@@ -8,6 +8,7 @@ import { resolve } from 'node:path';
 import { createToolbox, toolDefinitions, openAITools, anthropicTools, mcpTools } from '../src/agent/tools.js';
 import { catalogMarkdown } from '../src/agent/catalog.js';
 import { startMcpServer } from '../src/agent/mcp.js';
+import { rulesMarkdown } from '../src/core/rules.js';
 
 const HELP = `power-grid: plain text → three.js storage station → HTML lecture
 
@@ -16,6 +17,8 @@ Usage
   power-grid equipment <type> [--params '{json}'] [-o pcs-lecture.html] [--title T] [--author A] [--max-parts 8]
   power-grid design  "<description>" | --power 20 [--energy 40] [--grid-kv 110] ... [-o layout.json]
   power-grid check   layout.json
+  power-grid self-check lecture.html | layout.json [--deck deck.json] [--no-render-check] [--json]
+  power-grid rules   (the library and connection rules that the self-check tests)
   power-grid deck    layout.json [-o deck.json] [--title T]
   power-grid export  layout.json [--deck deck.json] [-o lecture.html] [--viewer] [--cdn]
   power-grid plan    layout.json [-o plan.svg]
@@ -29,6 +32,13 @@ Design options
   --power MW  --energy MWh  --hours h  --grid-kv kV  --mv-kv kV  --arch auto|mv-skid|pcs-string|dc-coupled
   --pcs MW  --containers n  --chemistry LFP|NMC|NaIon  --svg Mvar  --hz 50|60  --name "Name"  --spec '{json}'
   --no-hv-bay  --grounding auto|resistor|none  --no-grounding  --no-protection  --no-dc
+
+Self-check
+  lecture, equipment and export check the file they write, like a test suite: equipment only from the
+  library, connection rules, power path battery → PCS → transformer → switchgear → grid, simulation,
+  slides, and every slide in a headless browser (when Playwright is installed; --no-render-check skips it).
+  The report goes to stderr (stdout stays JSON); the exit code is 1 when a check fails.
+  An AI agent must show the report and ask the user before the next step.
 
 Examples
   power-grid lecture "20 MW / 40 MWh storage station, 110 kV grid, with a 5 Mvar SVG" -o lecture.html
@@ -46,7 +56,7 @@ function parseArgs(argv) {
     else if (a.startsWith('--')) {
       const [k, v] = a.slice(2).split('=');
       if (v !== undefined) opt[k] = v;
-      else if (i + 1 < argv.length && !argv[i + 1].startsWith('--') && !['viewer', 'cdn', 'md', 'json', 'no-hv-bay', 'no-grounding', 'no-protection', 'no-dc'].includes(k)) opt[k] = argv[++i];
+      else if (i + 1 < argv.length && !argv[i + 1].startsWith('--') && !['viewer', 'cdn', 'md', 'json', 'no-hv-bay', 'no-grounding', 'no-protection', 'no-dc', 'no-render-check', 'all'].includes(k)) opt[k] = argv[++i];
       else opt[k] = true;
     } else pos.push(a);
   }
@@ -70,6 +80,14 @@ function specFrom(opt) {
 const meta = (opt) => Object.fromEntries(['title', 'subtitle', 'author', 'date', 'lang'].filter((k) => typeof opt[k] === 'string').map((k) => [k, opt[k]]));
 const print = (x) => process.stdout.write((typeof x === 'string' ? x : JSON.stringify(x, null, 2)) + '\n');
 const readJSON = (f) => JSON.parse(readFileSync(resolve(f), 'utf8'));
+const checkOpts = (opt) => (opt['no-render-check'] ? { render_check: false } : {});
+/** Prints the self-check report after a build (on stderr, so stdout stays JSON); a failed check gives exit code 1. */
+function report(r) {
+  if (!r.self_check) return;
+  process.stderr.write('\n' + r.self_check.report + '\n');
+  if (!r.self_check.ok) process.exitCode = 1;
+}
+const brief = (sc) => sc && { ok: sc.ok, passed: sc.passed, failed: sc.failed, warnings: sc.warnings, skipped: sc.skipped, screenshots: sc.screenshots };
 
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
@@ -80,15 +98,17 @@ async function main() {
     case 'lecture': {
       const text = pos.join(' ');
       const spec = specFrom(opt);
-      const r = tb.run('pgl_build_lecture', { ...(text ? { text } : {}), ...(Object.keys(spec).length ? { spec } : {}), ...meta(opt), file: opt.o, mode });
-      print({ file: r.file, layout_file: r.layout_file, slides: r.slides, bytes: r.bytes, station: r.station, check: { ok: r.check.ok, errors: r.check.errors, warnings: r.check.warnings }, design_notes: r.design_notes, read_from_text: r.read_from_text?.found });
+      const r = tb.run('pgl_build_lecture', { ...(text ? { text } : {}), ...(Object.keys(spec).length ? { spec } : {}), ...meta(opt), file: opt.o, mode, ...checkOpts(opt) });
+      print({ file: r.file, layout_file: r.layout_file, slides: r.slides, bytes: r.bytes, station: r.station, check: { ok: r.check.ok, errors: r.check.errors, warnings: r.check.warnings }, self_check: brief(r.self_check), design_notes: r.design_notes, read_from_text: r.read_from_text?.found });
+      report(r);
       break;
     }
     case 'equipment': {
       if (!pos[0]) throw new Error('Give an equipment type, e.g. "power-grid equipment pcs". Types: see "power-grid catalog".');
       const spec = specFrom(opt);
-      const r = tb.run('pgl_equipment_lecture', { type: pos[0], ...(opt.params ? { params: JSON.parse(opt.params) } : {}), ...(Object.keys(spec).length ? { spec } : {}), ...(opt['max-parts'] ? { max_parts: Number(opt['max-parts']) } : {}), ...meta(opt), file: opt.o, mode });
-      print({ file: r.file, slides: r.slides, bytes: r.bytes, focus: r.focus, parts: r.parts, check: { ok: r.check.ok, errors: r.check.errors, warnings: r.check.warnings }, deck_issues: r.deck_issues });
+      const r = tb.run('pgl_equipment_lecture', { type: pos[0], ...(opt.params ? { params: JSON.parse(opt.params) } : {}), ...(Object.keys(spec).length ? { spec } : {}), ...(opt['max-parts'] ? { max_parts: Number(opt['max-parts']) } : {}), ...meta(opt), file: opt.o, mode, ...checkOpts(opt) });
+      print({ file: r.file, slides: r.slides, bytes: r.bytes, focus: r.focus, parts: r.parts, check: { ok: r.check.ok, errors: r.check.errors, warnings: r.check.warnings }, self_check: brief(r.self_check), deck_issues: r.deck_issues });
+      report(r);
       break;
     }
     case 'design': {
@@ -113,9 +133,25 @@ async function main() {
     }
     case 'export': {
       const deck = opt.deck ? readJSON(opt.deck) : undefined;
-      print(tb.run('pgl_export_html', { layout_path: pos[0], deck, format: opt.viewer ? 'viewer' : 'deck', file: opt.o, mode, ...meta(opt) }));
+      const r = tb.run('pgl_export_html', { layout_path: pos[0], deck, format: opt.viewer ? 'viewer' : 'deck', file: opt.o, mode, ...meta(opt), ...checkOpts(opt) });
+      const { self_check: sc, ask_user: _ask, ...rest } = r;
+      print({ ...rest, self_check: brief(sc) });
+      report(r);
       break;
     }
+    case 'self-check':
+    case 'test': {
+      if (!pos[0]) throw new Error('Give a lecture .html file or a layout .json file.');
+      const isHtml = /\.html?$/i.test(pos[0]);
+      const r = tb.run('pgl_self_check', isHtml ? { file: pos[0], ...checkOpts(opt) } : { layout_path: pos[0], ...(opt.deck ? { deck: readJSON(opt.deck) } : {}) });
+      if (opt.json) print(r);
+      else print(r.report);
+      if (!r.ok) process.exitCode = 1;
+      break;
+    }
+    case 'rules':
+      print('# Station rules (tested by power-grid self-check)\n' + rulesMarkdown());
+      break;
     case 'plan':
       print(tb.run('pgl_plan_svg', { layout_path: pos[0], file: opt.o }));
       break;

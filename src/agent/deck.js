@@ -124,7 +124,7 @@ export function defaultDeck(layout, o = {}) {
     notes: 'This is the whole site. Drag to rotate, scroll to zoom. The numbers on the right are live: the model is running a power-flow simulation right now.',
   });
 
-  const path = ['Battery (DC)', comb ? 'DC combiner' : null, skid ? 'PCS in the MV power station: DC → AC' : 'PCS: DC → AC', stepUp ? `Step-up transformer ${kv(stepUp.params.lvVoltage)}/${kv(stepUp.params.hvVoltage)}` : skid ? `Skid transformer to ${kv(skid.params.mvVoltage)}` : null, swg ? `MV switchgear ${kv(mvV)}` : null, mainTx ? `Main transformer ${kv(mainTx.params.lvVoltage)}/${kv(mainTx.params.hvVoltage)}` : null, hvb ? `${kv(hvb.params.voltage)} switchyard bay: circuit breaker` : null, `Grid ${kv(gridV)}`].filter(Boolean);
+  const path = [comb ? 'Battery (DC) → DC combiner' : 'Battery (DC)', skid ? 'PCS in the MV power station: DC → AC' : 'PCS: DC → AC', stepUp ? `Step-up transformer ${kv(stepUp.params.lvVoltage)}/${kv(stepUp.params.hvVoltage)}` : skid ? `Skid transformer to ${kv(skid.params.mvVoltage)}` : null, swg ? `MV switchgear ${kv(mvV)}` : null, mainTx ? `Main transformer ${kv(mainTx.params.lvVoltage)}/${kv(mainTx.params.hvVoltage)}` : null, hvb ? `Switchyard bay breaker → grid ${kv(gridV)}` : `Grid ${kv(gridV)}`].filter(Boolean);
   slides.push({
     kind: 'full',
     title: 'The power path: from cell to grid',
@@ -575,7 +575,25 @@ const lowerName = (n) => {
   return /^[A-Z0-9]{2,}/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1);
 };
 
-const sentences = (t, n = 4) => String(t || '').split(/(?<=\.)\s+(?=[A-Z0-9])/).map((x) => x.trim().replace(/\.$/, '')).filter(Boolean).slice(0, n);
+// bullets from a description: one per sentence, long sentences split at ; : or a comma (bullets stay under 150 characters)
+const MAX_BULLET = 150;
+function splitLong(x) {
+  if (x.length <= MAX_BULLET) return [x];
+  for (const sep of ['; ', ': ', ', and ', ', ']) {
+    let best = -1;
+    for (let i = x.indexOf(sep); i >= 0; i = x.indexOf(sep, i + 1)) {
+      if (i < 15 || x.length - i < 30) continue;
+      if (best < 0 || Math.abs(i - x.length / 2) < Math.abs(best - x.length / 2)) best = i;
+    }
+    if (best < 0) continue;
+    const a = x.slice(0, best).trim();
+    let b = x.slice(best + sep.length).trim();
+    b = b[0].toUpperCase() + b.slice(1);
+    return [...splitLong(a), ...splitLong(b)];
+  }
+  return [x];
+}
+const sentences = (t, n = 4) => String(t || '').split(/(?<=\.)\s+(?=[A-Z0-9])/).map((x) => x.trim().replace(/\.$/, '')).filter(Boolean).flatMap(splitLong).slice(0, n);
 
 /**
  * A lecture about ONE piece of equipment and its sub-devices: the unit in its

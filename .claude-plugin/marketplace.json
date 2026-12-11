@@ -1,0 +1,12 @@
+{
+  "name": "power-grid-library",
+  "description": "power-grid-library: three.js power grid equipment and AI lecture builder",
+  "owner": { "name": "oceanszoo" },
+  "plugins": [
+    {
+      "name": "power-grid-library",
+      "source": "./",
+      "description": "Plain text to a 3D storage station and an HTML lecture, with a self-check after every build and a stop for your permission."
+    }
+  ]
+}
