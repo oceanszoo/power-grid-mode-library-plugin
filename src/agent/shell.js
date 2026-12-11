@@ -31,7 +31,7 @@ export function deckShell({ data, runtime, runtimeSrc, title, description, lang 
 <html lang="${escAttr(lang || data?.deck?.lang || 'en')}">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>${escAttr(t)}</title>
 <meta name="description" content="${escAttr(d.slice(0, 300))}">
 <meta name="generator" content="power-grid-library">

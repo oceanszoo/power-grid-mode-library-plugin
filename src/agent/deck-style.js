@@ -51,7 +51,7 @@ export const DECK_CSS = `
 .pgl-deck[data-kind=full] .pgl-bullets{font-size:clamp(15px,1.2vw,19px)}
 .pgl-deck[data-kind=explore] .pgl-text{right:clamp(12px,1.6vw,24px);top:clamp(12px,1.6vw,24px);width:min(380px,40vw)}
 .pgl-deck[data-kind=explore] .pgl-title{font-size:clamp(22px,2vw,32px)}
-.pgl-deck[data-kind=text] .pgl-stage{opacity:.18;filter:saturate(.6)}
+.pgl-deck[data-kind=text] .pgl-stage>:not(.pgl-side){opacity:.18;filter:saturate(.6)}
 .pgl-deck[data-kind=text] .pgl-text{inset:0;display:grid;place-items:center;padding:clamp(24px,6vw,96px)}
 .pgl-deck[data-kind=text] .pgl-in{max-width:980px;pointer-events:auto}
 .pgl-deck[data-kind=text] .pgl-title{font-size:clamp(34px,4.2vw,66px)}
@@ -62,12 +62,25 @@ export const DECK_CSS = `
 .pgl-deck[data-kind=title] .pgl-legend,.pgl-deck[data-kind=text] .pgl-legend,.pgl-deck[data-kind=explore] .pgl-legend{display:none}
 .pgl-hint{position:absolute;left:12px;bottom:10px;z-index:2;font-size:12px;color:#9fb1ba;background:rgba(12,17,20,.6);padding:3px 8px;border-radius:6px;pointer-events:none}
 .pgl-deck[data-kind=title] .pgl-hint,.pgl-deck[data-kind=full] .pgl-hint{display:none}
+/* next / previous arrows on the 3D view (always visible, like a slide viewer) */
+.pgl-side{all:unset;box-sizing:border-box;position:absolute;top:50%;z-index:3;width:52px;height:52px;margin-top:-26px;border-radius:50%;display:grid;place-items:center;cursor:pointer;color:#fff;background:rgba(12,17,20,.62);border:1px solid rgba(255,255,255,.24);box-shadow:0 2px 10px rgba(0,0,0,.25);backdrop-filter:blur(4px);transition:background .15s,transform .15s}
+.pgl-side svg{width:26px;height:26px}
+.pgl-side-l{left:14px}.pgl-side-r{right:14px}
+.pgl-side:hover{background:var(--lv);border-color:var(--lv);transform:scale(1.06)}
+.pgl-side:focus-visible{outline:3px solid var(--lv);outline-offset:2px}
+.pgl-side:disabled{display:none}
+.pgl-deck[data-kind=full] .pgl-text,.pgl-deck[data-kind=explore] .pgl-text{z-index:4}
+.pgl-btn.pgl-start{margin-top:18px;pointer-events:auto;min-height:48px;padding:0 18px 0 22px;font-size:17px}
 /* bottom bar */
-.pgl-bar{display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--panel);border-top:1px solid var(--line);flex-wrap:wrap}
+.pgl-bar{display:flex;align-items:center;gap:8px;padding:6px max(10px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));background:var(--panel);border-top:1px solid var(--line);flex-wrap:wrap}
 .pgl-btn{all:unset;box-sizing:border-box;cursor:pointer;min-height:40px;min-width:40px;padding:0 12px;border-radius:9px;border:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;gap:6px;font:600 14px/1 Barlow,sans-serif;color:var(--ink);background:var(--panel2)}
 .pgl-btn:hover{border-color:var(--mute)}
 .pgl-btn:focus-visible,.pgl-seg button:focus-visible{outline:3px solid var(--lv);outline-offset:2px}
 .pgl-btn[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.pgl-btn svg{width:20px;height:20px;flex:none}
+.pgl-btn.pgl-next{background:var(--lv);border-color:var(--lv);color:#04121b;padding:0 10px 0 16px;font-size:15px}
+.pgl-btn.pgl-next:hover{filter:brightness(1.1)}
+.pgl-btn:disabled{opacity:.38;cursor:default;filter:none}
 .pgl-count{font:600 15px/1 "Barlow Condensed",Barlow,sans-serif;font-variant-numeric:tabular-nums;min-width:62px;text-align:center;color:var(--mute)}
 .pgl-prog{flex:1 1 120px;height:4px;background:var(--line);border-radius:2px;overflow:hidden}
 .pgl-prog i{display:block;height:100%;width:0;background:var(--lv);transition:width .3s}
@@ -113,6 +126,9 @@ export const DECK_CSS = `
   .pgl-deck[data-kind=full] .pgl-main,.pgl-deck[data-kind=explore] .pgl-main{grid-template-rows:minmax(0,55%) minmax(0,1fr)}
   .pgl-deck[data-kind=title] .pgl-main,.pgl-deck[data-kind=text] .pgl-main{grid-template-rows:minmax(0,1fr)}
   .pgl-legend{display:none}
+  .pgl-side{width:44px;height:44px;margin-top:-22px}.pgl-side-l{left:8px}.pgl-side-r{right:8px}
+  .pgl-hint{display:none}
+  .pgl-prog{flex-basis:30px}
   .pgl-bar .pgl-seg,.pgl-bar .pgl-hide-s{display:none}
 }
 @media (prefers-reduced-motion:reduce){.pgl-in,.pgl-prog i{transition:none}}

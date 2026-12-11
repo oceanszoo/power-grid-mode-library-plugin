@@ -80,6 +80,9 @@ export function normalizeInput(input) {
   throw new Error('Not a station: expected "layout", "spec", "equipment" or "powerMW".');
 }
 
+const CHEV_L = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const CHEV_R = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
 /**
  * Mounts a lecture deck.
  * @param {HTMLElement} host  element to fill (the deck uses position:fixed when host is <body>)
@@ -98,7 +101,9 @@ export function mountDeck(host, data, o = {}) {
 <div class="pgl-main">
   <div class="pgl-stage" aria-label="3D model of the station">
     <div class="pgl-legend" hidden></div>
-    <div class="pgl-hint">Drag to rotate · scroll to zoom · click equipment for details</div>
+    <div class="pgl-hint">Drag to rotate · scroll to zoom · click equipment for details · ← → next slide</div>
+    <button class="pgl-side pgl-side-l" data-act="prev" aria-label="Previous slide" title="Previous slide (←)">${CHEV_L}</button>
+    <button class="pgl-side pgl-side-r" data-act="next" aria-label="Next slide" title="Next slide (→)">${CHEV_R}</button>
   </div>
   <section class="pgl-text" aria-live="polite"><div class="pgl-in"></div></section>
   <aside class="pgl-notes" hidden><b>Speaker notes</b><div></div></aside>
@@ -119,9 +124,9 @@ export function mountDeck(host, data, o = {}) {
   </div></div>
 </div>
 <nav class="pgl-bar" aria-label="Slide controls">
-  <button class="pgl-btn" data-act="prev" aria-label="Previous slide">◀</button>
+  <button class="pgl-btn" data-act="prev" aria-label="Previous slide" title="Previous slide (←)">${CHEV_L}</button>
   <span class="pgl-count">0 / 0</span>
-  <button class="pgl-btn" data-act="next" aria-label="Next slide">▶</button>
+  <button class="pgl-btn pgl-next" data-act="next" aria-label="Next slide" title="Next slide (→)"><span class="pgl-next-t">Next</span>${CHEV_R}</button>
   <div class="pgl-prog" aria-hidden="true"><i></i></div>
   <div class="pgl-seg" role="group" aria-label="Operating mode">
     <button data-mode="charge">Charge</button><button data-mode="idle">Idle</button><button data-mode="discharge">Discharge</button>
@@ -386,8 +391,9 @@ export function mountDeck(host, data, o = {}) {
     $('.pgl-count').textContent = `${i + 1} / ${n}`;
     $('.pgl-prog i').style.width = `${((i + 1) / n) * 100}%`;
     root.querySelectorAll('.pgl-card').forEach((c, k) => c.setAttribute('aria-current', String(k === i)));
-    $('[data-act=prev]').disabled = i === 0;
-    $('[data-act=next]').disabled = i === n - 1;
+    root.querySelectorAll('[data-act=prev]').forEach((b) => { b.disabled = i === 0; });
+    root.querySelectorAll('[data-act=next]').forEach((b) => { b.disabled = i === n - 1; });
+    root.querySelector('.pgl-next-t').textContent = i === n - 1 ? 'End' : 'Next';
     if (opt.hash && typeof history !== 'undefined') {
       try { history.replaceState(null, '', `#slide-${i + 1}`); } catch { /* sandboxed */ }
     }
@@ -450,6 +456,7 @@ export function mountDeck(host, data, o = {}) {
       ${s.bullets?.length ? `<ul class="pgl-bullets">${s.bullets.map((b) => `<li>${esc(b)}</li>`).join('')}</ul>` : ''}
       ${s.body ? `<p class="pgl-body">${esc(s.body)}</p>` : ''}
       ${s.kind === 'explore' ? controlsHTML() : ''}
+      ${s.kind === 'title' && ctl.index < ctl.slides.length - 1 ? `<button class="pgl-btn pgl-next pgl-start" data-act="next" title="Next slide (→)">${ctl.index === 0 ? 'Start the lecture' : 'Next'}${CHEV_R}</button>` : ''}
       <div class="pgl-live"></div>`;
     const put = () => {
       inEl.innerHTML = html;
