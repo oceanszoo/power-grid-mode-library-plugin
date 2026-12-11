@@ -1,5 +1,5 @@
 import { defineEquipment } from '../../core/registry.js';
-import { fmt } from '../../core/units.js';
+import { fmt, stdAmps } from '../../core/units.js';
 import { relayPanel, batteryCabinet, electronicsCabinet } from '../subparts.js';
 
 /**
@@ -71,41 +71,109 @@ function partsOf(p) {
   const at = (i) => [0, 0.16, zOf(p, i)];
   const modA = Math.ceil((p.loadA + p.batteryAh * 0.1) / (p.chargerModules - 1));
   const backup = (p.batteryAh * 0.8) / p.loadA;
+  const floatA = 0.002 * p.batteryAh;
+  const boostV = p.cells * 2.35;
+  const endV = p.cells * 1.8;
+  const chargeA = p.batteryAh * 0.1;
+  const fuseA = stdAmps(Math.max(p.loadA + chargeA, p.loadA * 1.5) * 1.25);
+  const modKW = (modA * boostV) / 1000;
+  const scA = Math.round(p.batteryAh * 20 / 100) * 100;
+  const rows = Math.min(p.chargerModules, 8);
+  const names = ['Charger controller', ...Array.from({ length: rows - 1 }, (_, k) => (k === rows - 2 ? 'Spare module (N+1)' : 'Rectifier module (hot-swap)'))];
+  const ac = (station) => acOn(station);
   return [
     {
       id: 'chargers', name: 'Chargers (rectifier modules)', group: 'conversion', path: 1,
       description: `${p.chargerModules} high-frequency rectifier modules (N+1: one spare) turn the 400 V AC auxiliary supply into ${p.voltage} V DC. They feed the DC loads and keep the battery on float charge.`,
       at: at(0), rot: -90, size: [0.78, 2.26, 0.6], explode: [-1.2, 0, 0],
-      build: (ctx) => electronicsCabinet(ctx, 0.78, 2.26, 0.6, { rows: p.chargerModules, screen: true, moduleMat: 'module' }),
-      live: (s, q, inst, station) => (acOn(station)
-        ? [['AC input', '400 V from the auxiliary supply'], ['Output', fmt(busV(p, station), 1) + ' V (float, 2.25 V per cell)'], ['Output current', fmt(p.loadA + 0.002 * p.batteryAh, 1) + ' A'], ['Modules', `${p.chargerModules} × ${modA} A, one spare`]]
-        : [['AC input', 'LOST'], ['Output', '0 A (stopped)'], ['Modules', `${p.chargerModules} × ${modA} A`]]),
+      build: (ctx) => {
+        electronicsCabinet(ctx, 0.78, 2.26, 0.6, { rows, screen: true, moduleMat: 'module', screenName: 'Charger monitoring unit', names, fiber: false });
+        if (!ctx.low) {
+          // AC input breaker and DC output breaker at the bottom, with a shunt
+          ctx.box(0.08, 0.1, 0.06, 'porcelainWhite', -0.22, 0.2, 0.24);
+          ctx.box(0.08, 0.1, 0.06, 'porcelainWhite', 0.22, 0.2, 0.24);
+          ctx.box(0.1, 0.02, 0.03, 'copper', 0.08, 0.14, 0.25);
+        }
+        ctx.mark('AC input breaker (400 V)', -0.22, 0.24, 0.27);
+        ctx.mark('DC output breaker', 0.22, 0.24, 0.27);
+        ctx.mark('Current shunt', 0.08, 0.14, 0.27);
+      },
+      live: (s, q, inst, station) => (ac(station)
+        ? [['AC input', '400 V from the auxiliary supply'], ['Output', fmt(busV(p, station), 1) + ' V (float, 2.25 V per cell)'], ['Output current', fmt(p.loadA + floatA, 1) + ' A'], ['Load on each module', fmt(((p.loadA + floatA) / (p.chargerModules - 1) / modA) * 100, 0) + ' %'], ['Modules', `${p.chargerModules} × ${modA} A, one spare`], ['Mode', 'float (boost after a discharge)']]
+        : [['AC input', 'LOST'], ['Output', '0 A (stopped)'], ['Modules', `${p.chargerModules} × ${modA} A`], ['When AC returns', `boost charge at ${fmt(boostV, 0)} V, max ${fmt(chargeA, 0)} A`]]),
+      specs: () => [
+        ['Input', '3-phase 400 V AC, 50 Hz, power factor > 0.99'],
+        ['Output', `${p.voltage} V DC, ${p.chargerModules} × ${modA} A (N+1)`],
+        ['Module power', fmt(modKW, 1) + ' kW each, hot-swap'],
+        ['Float / boost voltage', `${fmt(busV(p), 0)} V / ${fmt(boostV, 0)} V`],
+        ['Ripple', '< 0.5 % (battery disconnected)'],
+        ['Efficiency', '> 94 %'],
+      ],
     },
     {
       id: 'battery', name: 'Station battery', group: 'storage', path: 2,
       description: `${p.cells} valve-regulated lead-acid cells of 2 V in series, ${p.batteryAh} Ah, in two cabinets. Normally on float charge and doing nothing; when the AC supply fails it carries all DC loads for about ${fmt(backup, 1)} hours without a gap.`,
       at: [at(1), at(2)], rot: -90, labels: ['Battery cabinet 1', 'Battery cabinet 2'], size: [0.78, 2.26, 0.6], explode: [[-1.2, 0, 0], [-1.2, 0, 0]],
       build: (ctx) => batteryCabinet(ctx, 0.78, 2.26, 0.6, 5),
-      live: (s, q, inst, station, i) => (acOn(station)
-        ? [['Cells (this cabinet)', String(p.cells / 2) + ' × 2 V'], ['State', 'float charge, full'], ['Float current', fmt(0.002 * p.batteryAh, 2) + ' A'], ['Backup time', fmt(backup, 1) + ' h at ' + p.loadA + ' A']]
-        : [['Cells (this cabinet)', String(p.cells / 2) + ' × 2 V'], ['State', 'DISCHARGING ' + fmt(p.loadA, 1) + ' A'], ['Cell voltage', '2.05 V'], ['Time left', fmt(backup, 1) + ' h']]),
+      live: (s, q, inst, station, i) => (ac(station)
+        ? [['Cells (this cabinet)', String(p.cells / 2) + ' × 2 V'], ['Cabinet voltage', fmt((p.cells / 2) * 2.25, 1) + ' V'], ['State', 'float charge, full'], ['Float current', fmt(floatA, 2) + ' A'], ['Backup time', fmt(backup, 1) + ' h at ' + p.loadA + ' A'], ['Cell temperature (model)', '25 °C']]
+        : [['Cells (this cabinet)', String(p.cells / 2) + ' × 2 V'], ['Cabinet voltage', fmt((p.cells / 2) * 2.05, 1) + ' V'], ['State', 'DISCHARGING ' + fmt(p.loadA, 1) + ' A'], ['Cell voltage', '2.05 V (end of discharge 1.80 V)'], ['Time left', fmt(backup, 1) + ' h']]),
+      specs: () => [
+        ['Type', 'VRLA (valve-regulated lead-acid), AGM'],
+        ['Capacity', `${p.batteryAh} Ah (C10), ${fmt((p.batteryAh * p.voltage) / 1000, 1)} kWh`],
+        ['Cells', `${p.cells} × 2 V in series, ${p.cells / 2} per cabinet`],
+        ['Float / end voltage', `2.25 V / 1.80 V per cell (${fmt(busV(p), 0)} V / ${fmt(endV, 0)} V)`],
+        ['Short-circuit current', 'about ' + fmt(scA / 1000, 1) + ' kA'],
+        ['Design life', '12 years at 25 °C'],
+      ],
     },
     {
       id: 'dc-feeders', name: 'DC feeder panel', group: 'switching', path: 3,
       description: 'Miniature circuit breakers for every DC circuit: protection relays, breaker trip and close coils, the EMS and SCADA, communication and emergency lighting. Trip circuits come from two separate feeders, so one blown circuit cannot stop a breaker from tripping.',
       at: at(3), rot: -90, size: [0.78, 2.26, 0.6], explode: [-1.2, 0, 0],
-      build: (ctx) => relayPanel(ctx, 0.78, 2.26, 0.6, { devices: 5, screen: 0 }),
-      live: (s, q, inst, station) => [['Bus voltage', fmt(busV(p, station), 1) + ' V'], ['Load current', fmt(p.loadA, 1) + ' A'], ['Circuits', 'relays, trip and close coils, EMS / SCADA, lighting'], ['Feeder breakers', 'all closed']],
+      build: (ctx) => {
+        relayPanel(ctx, 0.78, 2.26, 0.6, { devices: 5, screen: 0, names: ['Bus monitor (V, A, earth fault)', 'Trip circuit feeders A and B', 'Close coil and motor feeders', 'EMS, SCADA and telecom feeders', 'Emergency lighting feeder'] });
+        if (!ctx.low) {
+          ctx.box(0.6, 0.03, 0.04, 'red', 0, 2.08, 0.32);
+          ctx.box(0.6, 0.03, 0.04, 'dark', 0, 2.02, 0.32);
+        }
+        ctx.mark('DC busbars (+ red, − black)', 0, 2.05, 0.35);
+      },
+      live: (s, q, inst, station) => [['Bus voltage', fmt(busV(p, station), 1) + ' V'], ['Load current', fmt(p.loadA, 1) + ' A'], ['Circuits', 'relays, trip and close coils, EMS / SCADA, lighting'], ['Feeder breakers', 'all closed'], ['Trip supply A / B', 'healthy / healthy'], ['Voltage band', `${fmt(p.voltage * 0.8, 0)} … ${fmt(p.voltage * 1.1, 0)} V allowed`]],
+      specs: () => [
+        ['Busbar', `${p.voltage} V DC, ${fuseA} A`],
+        ['Outgoing circuits', '24 MCBs, 2 … 32 A, DC rated, curve C'],
+        ['Battery fuse', `${fuseA} A NH gG, with a fuse monitor`],
+        ['Breaking capacity', '10 kA DC at ' + p.voltage + ' V'],
+        ['Trip circuits', 'two independent feeders per breaker'],
+      ],
     },
     {
       id: 'insulation-monitor', name: 'Insulation monitor', group: 'measurement',
       description: 'The DC system is not earthed. This device measures the insulation of the + and − poles to earth all the time; a first earth fault only gives an alarm, so it can be found before a second one causes a false trip.',
       at: [-0.37, 0.16 + 1.55, zOf(p, 3) - 0.2], rot: -90, size: [0.22, 0.16, 0.06], explode: [-0.9, 0.4, 0],
       build: (ctx) => {
-        ctx.box(0.22, 0.16, 0.05, 'dark', 0, 0.08, 0);
-        ctx.box(0.12, 0.05, 0.01, 'screenGreen', 0, 0.1, 0.03);
+        ctx.rbox(0.22, 0.16, 0.05, 'dark', 0, 0.08, 0, { r: 0.006 });
+        ctx.box(0.12, 0.05, 0.01, 'screenGreen', 0, 0.105, 0.03);
+        if (!ctx.low) {
+          ctx.row(3, 0.012, 0.012, 0.008, 'led', -0.06, 0.05, 0.028, [0.02, 0, 0]);
+          ctx.box(0.012, 0.012, 0.008, 'ledAmber', 0.02, 0.05, 0.028);
+          ctx.row(3, 0.018, 0.012, 0.008, 'black', 0.05, 0.035, 0.028, [0.022, 0, 0]);
+          ctx.row(6, 0.014, 0.02, 0.02, 'terminal', -0.07, 0.165, 0, [0.028, 0, 0]);
+          ctx.row(6, 0.014, 0.02, 0.02, 'terminalBlue', -0.07, -0.005, 0, [0.028, 0, 0]);
+        }
+        ctx.mark('Insulation resistance display', 0, 0.105, 0.035);
+        ctx.mark('Alarm LEDs (pre-warning, alarm)', -0.04, 0.05, 0.035);
+        ctx.mark('Connections to +, − and earth', -0.035, 0.17, 0.01);
       },
-      live: () => [['R(+) to earth', '> 999 kΩ'], ['R(−) to earth', '> 999 kΩ'], ['Alarm below', '25 kΩ'], ['State', 'healthy']],
+      live: (s, q, inst, station) => [['R(+) to earth', '> 999 kΩ'], ['R(−) to earth', '> 999 kΩ'], ['Pre-warning below', '100 kΩ'], ['Alarm below', '25 kΩ'], ['Bus voltage', fmt(busV(p, station), 1) + ' V'], ['State', 'healthy']],
+      specs: () => [
+        ['Method', 'low-frequency test signal between the poles and earth'],
+        ['Range', '1 kΩ … 10 MΩ'],
+        ['Settings', 'pre-warning 100 kΩ, alarm 25 kΩ'],
+        ['Fault location', 'clip-on sensors on each feeder find the faulty circuit'],
+        ['System voltage', `${p.voltage} V DC, IT (unearthed)`],
+      ],
     },
   ];
 }

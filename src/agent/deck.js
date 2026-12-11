@@ -603,6 +603,12 @@ const sentences = (t, n = 4) => String(t || '').split(/(?<=\.)\s+(?=[A-Z0-9])/).
  * @param {string} focus equipment id or type id (first of that type)
  * @param {object} [o] { title, subtitle, author, date, lang, theme, maxParts (default 8) }
  */
+function specNotes(part, params) {
+  let rows = [];
+  try { rows = part.specs ? part.specs(params, 0) || [] : []; } catch { rows = []; }
+  return rows.length ? ' Rating plate: ' + rows.slice(0, 5).map(([k, v]) => `${k} ${v}`).join('; ') + '.' : '';
+}
+
 export function equipmentDeck(layout, focus, o = {}) {
   const m = new StationModel(layout);
   const e = m.get(focus) || [...m.equipment.values()].find((x) => x.type === focus);
@@ -668,11 +674,12 @@ export function equipmentDeck(layout, focus, o = {}) {
         mode: 'discharge',
         live: 'part',
         bullets: sentences(p.description, 4),
-        notes: (p.copies.length > 1 ? `There are ${p.copies.length} of these; the first one is highlighted. ` : '') + `Group: ${p.group}.${p.path ? ` Step ${p.path} on the power path.` : ''}`,
+        notes: (p.copies.length > 1 ? `There are ${p.copies.length} of these; the first one is highlighted. ` : '') + `Group: ${p.group}.${p.path ? ` Step ${p.path} on the power path.` : ''}` + specNotes(p, e.params) + ' The small yellow labels name the pieces inside; the card shows live values and the rating plate.',
       });
     }
   }
-  slides.push({
+  // power flow reverses only on the power path; auxiliary, control and grounding equipment works the same in both modes
+  if (['grid', 'converter', 'bus', 'transformer', 'storage'].includes(def.role)) slides.push({
     title: 'Charging: the same hardware backwards',
     focus: e.id,
     parts: parts.length && !def.open ? 'inside' : undefined,

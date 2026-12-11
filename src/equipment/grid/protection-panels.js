@@ -63,6 +63,16 @@ function draw(ctx, p) {
 
 const DEVICES = { 'line-protection': 3, 'transformer-protection': 4, 'busbar-protection': 3, 'fault-recorder': 2, metering: 4, dispatch: 3 };
 
+/** What each device row of a panel is (callouts in the close-up), from the top. */
+const DEVICE_NAMES = {
+  'line-protection': ['Main 1: distance relay (21)', 'Main 2: line differential (87L)', 'Auto-reclose and breaker failure (79, 50BF)'],
+  'transformer-protection': ['Differential relay (87T)', 'Backup overcurrent (50/51, 51N)', 'Non-electrical trips (Buchholz, temperature)', 'Tap-changer voltage regulator (90)'],
+  'busbar-protection': ['Busbar differential (87B)', 'Earth-fault selection (51N per feeder)', 'Breaker failure (50BF)'],
+  'fault-recorder': ['Fault recorder unit (96 channels)', 'Hard disk and GPS time input'],
+  metering: ['Main meter (0.2S)', 'Check meter (0.2S)', 'Meter data terminal', 'Power quality analyser'],
+  dispatch: ['AGC / AVC controller', 'PMU (synchrophasors)', 'Dispatch data router'],
+};
+
 /* ---------- sub-devices ---------- */
 
 function find(station) {
@@ -78,12 +88,20 @@ function find(station) {
 
 function partsOf(p) {
   const at = (i) => [0, 0.16, zOf(p, i)];
-  const cab = (id) => (ctx) => relayPanel(ctx, 0.78, 2.26, 0.6, { devices: DEVICES[id], screen: 0 });
+  const cab = (id) => (ctx) => relayPanel(ctx, 0.78, 2.26, 0.6, { devices: DEVICES[id], screen: 0, names: DEVICE_NAMES[id] });
+  const lk = fmtVoltage(p.lineVoltage);
   const common = { rot: -90, size: [0.78, 2.26, 0.6], explode: [-1.2, 0, 0] };
   const info = {
     'line-protection': {
       name: 'Line protection', group: 'protection', path: 1,
       description: `Protects the ${fmtVoltage(p.lineVoltage)} line to the grid. Distance protection (21) measures the impedance to a fault and trips fast for faults on this line; line differential (87L) compares the currents at both ends over a fibre link. Auto-reclose closes the breaker again after a short lightning fault.`,
+      specs: () => [
+        ['Main 1', 'distance protection 21, 4 zones'],
+        ['Main 2', 'line differential 87L over fibre'],
+        ['Auto-reclose', 'single and three pole, 1 shot'],
+        ['Trip time', '< 30 ms in zone 1'],
+        ['Line', lk + ' to the grid substation'],
+      ],
       live: (s, q, inst, station) => {
         const { grid, bay } = find(station);
         const I = grid?.state.I || 0;
@@ -94,6 +112,12 @@ function partsOf(p) {
     'transformer-protection': {
       name: 'Main transformer protection', group: 'protection', path: 2,
       description: 'Differential protection (87T) adds the currents that enter and leave the transformer, corrected for the ratio and the vector group. Inside a healthy transformer they balance; a winding fault makes a difference and trips both breakers in about 30 ms. Overcurrent, Buchholz and temperature trips are the backups.',
+      specs: () => [
+        ['Main', 'differential 87T, harmonic restraint for inrush'],
+        ['Backup', 'overcurrent 50/51 on both sides, neutral 51N'],
+        ['Non-electrical', 'Buchholz, oil and winding temperature, pressure relief'],
+        ['Trip time', '≈ 30 ms (both breakers)'],
+      ],
       live: (s, q, inst, station) => {
         const { mt } = find(station);
         if (!mt) return [['Main transformer', 'none in this station']];
@@ -106,6 +130,12 @@ function partsOf(p) {
     'busbar-protection': {
       name: 'MV busbar and feeder protection', group: 'protection', path: 3,
       description: 'Busbar differential (87B): the current into the MV busbar must equal the current out. It also collects the earth-fault (zero-sequence) signals of the feeders, so a cable fault trips only its own feeder breaker.',
+      specs: () => [
+        ['Main', 'busbar differential 87B (low impedance)'],
+        ['Earth faults', 'selects the faulty feeder (51N per feeder)'],
+        ['Breaker failure', '50BF: trips the neighbours after 150 ms'],
+        ['Inputs', 'CTs of every MV panel'],
+      ],
       live: (s, q, inst, station) => {
         const { swg } = find(station);
         const ef = station?.sim.earthFault;
@@ -116,6 +146,12 @@ function partsOf(p) {
     'fault-recorder': {
       name: 'Fault recorder', group: 'measurement',
       description: 'Records every current and voltage thousands of times per second. When a relay picks up it keeps the waveforms from before to after the fault, so engineers can see exactly what happened and which relay acted.',
+      specs: () => [
+        ['Channels', '96 analog, 256 binary'],
+        ['Sampling', '10 kHz'],
+        ['Record', '0.5 s before to 5 s after the trigger'],
+        ['Time sync', 'GPS (IRIG-B), 1 µs'],
+      ],
       live: (s, q, inst, station) => {
         const sim = station?.sim;
         const ef = sim?.earthFault;
@@ -125,6 +161,12 @@ function partsOf(p) {
     metering: {
       name: 'Revenue metering', group: 'measurement', path: 4,
       description: 'The billing meters of the station: a main and a check meter, class 0.2S, fed by the metering cores of the CTs and VTs at the grid connection. They count the energy exported and imported; the station is paid by these numbers.',
+      specs: () => [
+        ['Meters', 'main + check, class 0.2S'],
+        ['Inputs', 'metering cores of the CTs and VTs at the grid connection'],
+        ['Data', '15-minute load profile to the grid operator'],
+        ['Seals', 'sealed by the grid operator'],
+      ],
       live: (s, q, inst, station) => {
         const sim = station?.sim;
         const { grid } = find(station);
@@ -134,6 +176,12 @@ function partsOf(p) {
     dispatch: {
       name: 'Dispatch: AGC / AVC and PMU', group: 'communication', path: 5,
       description: 'The link to the grid dispatch centre. AGC (automatic generation control) sends the power target, AVC (automatic voltage control) sends the reactive power or voltage target, and the PMU reports synchronised voltage and frequency 50 times per second.',
+      specs: () => [
+        ['AGC', 'power target from dispatch, every 4 s'],
+        ['AVC', 'reactive power / voltage target'],
+        ['PMU', '50 synchrophasors per second, GPS time'],
+        ['Channels', 'dispatch data network, main + backup'],
+      ],
       live: (s, q, inst, station) => {
         const sim = station?.sim;
         const { grid } = find(station);

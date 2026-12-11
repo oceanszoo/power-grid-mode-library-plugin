@@ -34,7 +34,9 @@ export class Builder {
     this.materials = materials;
     this.level = level;
     this.root = new THREE.Group();
+    this.base = this.root;
     this.THREE = THREE;
+    this._marks = [];
   }
 
   get high() { return this.level === 'high'; }
@@ -198,6 +200,46 @@ export class Builder {
     const ms = [];
     for (let i = 0; i < n; i++) ms.push(new THREE.Matrix4().makeTranslation(x + step[0] * i, y + step[1] * i, z + step[2] * i));
     return this.instanced(geo, mat, ms, o);
+  }
+
+  /**
+   * Names a point of the model for a callout label ("Gate driver board",
+   * "Heat sink"). Draws nothing: sub-device close-ups show these names next
+   * to the pieces they point at. Position in the current frame (like box()).
+   */
+  mark(text, x = 0, y = 0, z = 0, o = {}) {
+    if (this._quiet) return null;
+    this._marks.push({ text: String(text), p: new THREE.Vector3(x, y, z), parent: o.parent || this.root });
+    return null;
+  }
+
+  /** Runs fn without recording marks (a sub-device made of smaller ones names its own pieces). */
+  quiet(fn) {
+    this._quiet = (this._quiet || 0) + 1;
+    try {
+      return fn(this);
+    } finally {
+      this._quiet--;
+    }
+  }
+
+  /**
+   * The points named with mark(), in the frame of the builder's root:
+   * [{ text, at: [x, y, z] }], one per name (the first point wins).
+   */
+  marks() {
+    this.base.updateMatrixWorld(true);
+    const inv = this.base.matrixWorld.clone().invert();
+    const seen = new Set();
+    const out = [];
+    for (const m of this._marks) {
+      if (seen.has(m.text)) continue;
+      seen.add(m.text);
+      m.parent.updateWorldMatrix(true, false);
+      const v = m.p.clone().applyMatrix4(m.parent.matrixWorld).applyMatrix4(inv);
+      out.push({ text: m.text, at: [v.x, v.y, v.z].map((a) => Math.round(a * 1000) / 1000) });
+    }
+    return out;
   }
 
   /** Concrete foundation pad. */

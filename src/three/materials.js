@@ -142,6 +142,7 @@ const RECIPES = {
   wire: () => ({ color: 0x5a6068, roughness: 0.35, metalness: 0.85 }),
   dataLink: () => ({ color: 0x2f9e5a, roughness: 0.5, metalness: 0.05, emissive: 0x2f9e5a, emissiveIntensity: 0.4 }),
   glass: () => ({ color: 0x223038, roughness: 0.05, metalness: 0.3 }),
+  perspex: () => ({ color: 0xcfe6f0, roughness: 0.05, metalness: 0.0, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide }),
   screen: () => ({ color: 0x0f2a3a, roughness: 0.3, metalness: 0.2, emissive: 0x2a8fd0, emissiveIntensity: 0.6 }),
   screenGreen: () => ({ color: 0x0f2a3a, roughness: 0.3, metalness: 0.2, emissive: 0x4ee08a, emissiveIntensity: 0.7 }),
   pole: (L) => ({ map: L.tex('pole'), roughness: 0.85, metalness: 0 }),
@@ -161,6 +162,19 @@ const RECIPES = {
   epoxy: () => ({ color: 0x8a3524, roughness: 0.35, metalness: 0.05 }),
   heatsink: (L) => ({ color: 0xb9c2c7, roughness: 0.35, metalness: 0.8, normalMap: L.normal('brush') }),
   led: () => ({ color: 0x0f2a1a, roughness: 0.3, metalness: 0.1, emissive: 0x4ee08a, emissiveIntensity: 1.2 }),
+  ledRed: () => ({ color: 0x2a0f0f, roughness: 0.3, metalness: 0.1, emissive: 0xff4d5e, emissiveIntensity: 1.2 }),
+  ledAmber: () => ({ color: 0x2a1f0f, roughness: 0.3, metalness: 0.1, emissive: 0xffb02e, emissiveIntensity: 1.1 }),
+  fiber: () => ({ color: 0xff8a1f, roughness: 0.5, metalness: 0.05 }),
+  terminal: () => ({ color: 0xb9c0c4, roughness: 0.6, metalness: 0.05 }),
+  terminalBlue: () => ({ color: 0x2f6fc0, roughness: 0.6, metalness: 0.05 }),
+  earthGreen: () => ({ color: 0x3f9a3a, roughness: 0.5, metalness: 0.05 }),
+  phaseA: () => ({ color: 0xe8c21a, roughness: 0.45, metalness: 0.05 }),
+  phaseB: () => ({ color: 0x2f9e44, roughness: 0.45, metalness: 0.05 }),
+  phaseC: () => ({ color: 0xd8261c, roughness: 0.45, metalness: 0.05 }),
+  silica: () => ({ color: 0xe8812a, roughness: 0.8, metalness: 0 }),
+  rubber: () => ({ color: 0x15171a, roughness: 0.9, metalness: 0 }),
+  aluminium: (L) => ({ color: 0xc8cdd0, roughness: 0.35, metalness: 0.8, normalMap: L.normal('brush') }),
+  dial: () => ({ color: 0xf2f2ee, roughness: 0.4, metalness: 0.05 }),
 };
 
 export class MaterialLibrary {

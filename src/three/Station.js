@@ -109,7 +109,7 @@ export class Station extends EventTarget {
   }
 
   _buildLabels(container) {
-    this.labels = new LabelLayer(container, { max: this.options.maxLabels, onClick: (id) => this.select(id) });
+    this.labels = new LabelLayer(container, { max: this.options.maxLabels, onClick: (id) => this.select(String(id).replace(/@\d+$/, '')) });
     for (const e of this.model.equipment.values()) {
       const h = e.def.labelHeight ? e.def.labelHeight(e.params) : e.center[1] + e.size[1] / 2 + 0.25;
       const c = e.toWorld([e.center[0], h, e.center[2]]);
@@ -282,6 +282,10 @@ export class Station extends EventTarget {
       const idx = index ?? 0;
       try { live = part.live(e.state || { ports: {} }, e.params, e, this, idx) || []; } catch (err) { live = [['Live values', 'not available']]; }
     }
+    let specs = [];
+    if (part.specs) {
+      try { specs = part.specs(e.params, index ?? 0) || []; } catch (err) { specs = []; }
+    }
     const copy = part.copies[index ?? 0];
     const brk = copy?.breaker;
     return {
@@ -300,6 +304,8 @@ export class Station extends EventTarget {
       breaker: brk ? { port: brk, state: this.sim.isBreakerClosed(e.id, brk) ? 'closed' : 'open' } : null,
       status: this.statusOf(e),
       live,
+      specs,
+      marks: this.parts.marksOf(e.id, part.id, index ?? 0).map((m) => m.text),
       mode: this.parts.modeOf(e.id),
     };
   }

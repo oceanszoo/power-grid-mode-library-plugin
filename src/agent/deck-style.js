@@ -31,6 +31,8 @@ export const DECK_CSS = `
 .pgl-pill{display:inline-block;padding:1px 9px;border-radius:999px;font-size:12px;font-weight:700;border:1px solid currentColor}
 .pgl-pill.ok{color:var(--ok)}.pgl-pill.limit{color:var(--dis)}.pgl-pill.fault{color:var(--bad)}.pgl-pill.off{color:var(--mute)}.pgl-pill.standby{color:var(--lv)}
 .pgl-pill.pgl-grp{color:var(--lv);font-weight:600}
+.pgl-csub{margin:12px 0 2px;font:600 12px/1 Barlow,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.pgl-live table+.pgl-csub+table{font-size:14px}
 .pgl-pdesc{margin:2px 0 8px;font-size:14px;line-height:1.4;color:var(--mute)}
 .pgl-pseg{display:flex;margin-top:10px;border:1px solid var(--line);border-radius:9px;overflow:hidden}
 .pgl-pseg button{all:unset;flex:1;text-align:center;cursor:pointer;padding:8px 6px;font:600 13px/1 Barlow,sans-serif;border-right:1px solid var(--line);color:var(--ink)}

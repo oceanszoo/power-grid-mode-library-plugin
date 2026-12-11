@@ -51,6 +51,49 @@ test('every equipment type has sub-devices that build at all levels', () => {
   assert.deepEqual(sp.find((x) => x.id === 'vcb').copies.map((c) => c.breaker), ['f1', 'f2', 'f3', 'aux', 'line']);
 });
 
+test('every sub-device has a rating plate, callouts and more live values', () => {
+  const variants = { transformer: [{ ratedMVA: 100, hvVoltage: 110000, lvVoltage: 35000, cooling: 'ONAF' }], 'mv-skid': [{ pcsCount: 1 }, { pcsCount: 4, mvVoltage: 10000 }], 'dc-combiner': [{ inputs: 12 }], 'dc-system': [{ voltage: 110, chargerModules: 12 }], ems: [{ cabinets: 5 }] };
+  let plates = 0;
+  for (const def of listEquipmentTypes()) {
+    for (const given of [{}, ...(variants[def.type] || [])]) {
+      const p = resolveParams(def, given);
+      for (const part of resolveParts(def, p)) {
+        const ref = `${def.type}:${part.id}`;
+        assert.equal(typeof part.specs, 'function', `${ref} needs a rating plate (specs)`);
+        part.copies.forEach((c, i) => {
+          const rows = part.specs(p, i);
+          assert.ok(Array.isArray(rows) && rows.length >= 3, `${ref} rating plate needs 3 or more rows`);
+          for (const r of rows) assert.ok(okRow(r), `${ref} spec ${JSON.stringify(r)}`);
+          plates++;
+        });
+        // callouts: at least 3 named points at the high level, none at the low level is fine
+        const b = new Builder(mats, 'high');
+        part.build(b, p, 0);
+        const marks = b.marks();
+        assert.ok(marks.length >= 3, `${ref} needs 3 or more callouts, has ${marks.length}`);
+        for (const m of marks) {
+          assert.ok(typeof m.text === 'string' && m.text.length > 2, `${ref} callout text`);
+          assert.ok(m.at.length === 3 && m.at.every(Number.isFinite), `${ref} callout "${m.text}" position`);
+        }
+        assert.equal(new Set(marks.map((m) => m.text)).size, marks.length, `${ref} callouts are unique`);
+        // live values also work without a running station (library preview)
+        const rows = part.live({ P: 0, Q: 0, energized: true, ports: {} }, p, null, null, 0);
+        assert.ok(Array.isArray(rows), ref);
+        for (const r of rows) assert.ok(okRow(r), `${ref} ${JSON.stringify(r)}`);
+      }
+    }
+  }
+  assert.ok(plates > 60);
+  // quiet() hides the callouts of the parts inside a composite sub-device
+  const b = new Builder(mats, 'high');
+  b.quiet(() => b.mark('hidden', 0, 0, 0));
+  b.mark('shown', 0, 1, 0);
+  assert.deepEqual(b.marks().map((m) => m.text), ['shown']);
+  // the catalog carries the rating plate
+  const pcs = catalog('pcs');
+  assert.ok(pcs.parts.every((x) => Array.isArray(x.specs) && x.specs.length >= 3));
+});
+
 test('part references', () => {
   assert.deepEqual(parsePartRef('P1:igbt'), { id: 'P1', part: 'igbt', index: null });
   assert.deepEqual(parsePartRef('BLK2/SK:transformer'), { id: 'BLK2/SK', part: 'transformer', index: null });

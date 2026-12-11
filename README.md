@@ -22,7 +22,7 @@ node bin/power-grid.js equipment pcs -o pcs-lecture.html    # one device and wha
 
 **Live demos:** [oceanszoo.github.io/power-grid-mode-library-plugin/demos](https://oceanszoo.github.io/power-grid-mode-library-plugin/demos/): three full station lectures and one lecture for each of the 14 equipment types, all built by this library (files in [`demos/`](demos/); [one-file sample](demos/sample-lecture-one-file.html) that also works offline).
 
-> Status: 0.5.0 (self-check after every build: station rules, Claude Code plugin with hooks). The API can still change.
+> Status: 0.6.0 (every sub-device has a rating plate, named callouts and more live values; self-check after every build). The API can still change.
 
 ---
 
@@ -382,6 +382,19 @@ Each type has three 3D models (high, medium, low detail), a size that follows it
 
 The number of copies follows the parameters (12 racks, 4 breakers …). Each sub-device has its own 3D model, its place in the unit, a description, and live values from the simulation (rack current, IGBT losses and junction temperature, winding current, breaker state, CT secondary current …).
 
+Since 0.6.0 every sub-device also has:
+
+- a **rating plate** (`specs`): 3–6 rows computed from the unit's parameters with standard values (IEC ratings such as Um and BIL, standard current steps 630 / 800 / 1250 A …, fuse classes, IGBT voltage class, turns and volts per turn of a winding, cell counts …). It is shown under the live values on the slide card, returned by `describePart()` and listed in the catalog;
+- **callouts**: small yellow labels with a leader line that name the pieces inside the highlighted sub-device (for example *IGBT module (upper switch)*, *Snubber capacitor*, *Laminated DC busbar*, *Fibre-optic gate signals*). The 3D models have more pieces at the high detail level (terminals, clamps, LEDs, cable lugs, cooling ducts, spacers …);
+- **more live values**: 4–7 rows instead of 2–4 (load in %, losses, temperatures, voltages on both sides, protection state …).
+
+```js
+station.describePart('T1:hv-winding');
+// { title, description, live: [['Phase A current', '…'], …],
+//   specs: [['Voltage', '35 kV (delta)'], ['Rated current', '90.7 A'], ['Turns per phase (model)', '1049'], ['Insulation level', 'Um 40.5 kV, BIL 185 kV'], …],
+//   marks: ['Copper conductor (disc coils)', 'Tap leads (to the tap changer)', …] }
+```
+
 ```js
 station.showParts('P1', 'exploded');            // 'whole' | 'inside' | 'exploded'
 station.showParts('T1', 'inside', { highlight: 'hv-winding' });
@@ -603,7 +616,7 @@ Notes:
 - **Roles** decide the electrical behaviour. `storage` and `converter` types return their ratings from `electrical(params)` (for example `{ energyMWh, pMaxMW, ratedMVA, eta }`); see `src/equipment/` for each role.
 - `build` needs at least one level; missing levels use the nearest one. Materials are names from `MaterialLibrary` (`cabinet`, `containerWall`, `copper`, `porcelainBrown`, `galvanized`, …) or your own `THREE.Material`.
 - Optional hooks: `derive(params)` for computed values, `live(state, params)` for the info panel, `view` for the camera direction of "zoom to", `labelHeight`, `lodDistances`.
-- Sub-devices: `parts: (p) => [{ id: 'breaker', name: 'Circuit breaker', group: 'switching', description: '…', at: [x, y, z] or [[x, y, z], …], rot: 0, size: [w, h, d], build(ctx, p, i) { … }, live(state, p, inst, station, i) { return [['Current', '…']]; } }]`. `build` draws one copy around its own origin (bottom centre, front +z). Optional: `labels`, `path` (step on the power path), `breaker` (port), `explode` (move in the exploded view, metres), `view` (close-up direction). Shared models such as `vcbTruck`, `igbtStack`, `winding` are exported as `subparts`.
+- Sub-devices: `parts: (p) => [{ id: 'breaker', name: 'Circuit breaker', group: 'switching', description: '…', at: [x, y, z] or [[x, y, z], …], rot: 0, size: [w, h, d], build(ctx, p, i) { … }, live(state, p, inst, station, i) { return [['Current', '…']]; }, specs(p, i) { return [['Rated current', '630 A'], …]; } }]`. `build` draws one copy around its own origin (bottom centre, front +z); inside it, `ctx.mark('Arc chute', x, y, z)` names a piece for the callouts and `ctx.quiet(() => …)` hides the callouts of shared models drawn inside a bigger one. Optional: `specs` (rating plate), `labels`, `path` (step on the power path), `breaker` (port), `explode` (move in the exploded view, metres), `view` (close-up direction). Shared models such as `vcbTruck`, `igbtStack`, `winding` are exported as `subparts`.
 - Put several types in one file or package and import it once; that is a plugin.
 
 ---

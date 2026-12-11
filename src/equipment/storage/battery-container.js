@@ -1,6 +1,6 @@
 import { defineEquipment } from '../../core/registry.js';
 import { cellData, cellOCV, CHEMISTRIES } from '../../sim/battery.js';
-import { fmt, fmtVoltage } from '../../core/units.js';
+import { fmt, fmtVoltage, stdAmps } from '../../core/units.js';
 import { batteryRack, electronicsCabinet, dcSwitch, fuseRow } from '../subparts.js';
 
 /**
@@ -159,6 +159,14 @@ function partsOf(p) {
   const r = rackLayout(p);
   const modules = Math.max(4, Math.min(10, Math.round(p.cellsSeries / 52)));
   const xe = p.length / 2 - 0.42;
+  const c = cellData(p.chemistry);
+  const cellAh = (p.energyMWh * 1e6) / (p.racks * p.cellsSeries * c.vNom);
+  const rackKWh = (p.energyMWh * 1000) / p.racks;
+  const perModule = Math.round(p.cellsSeries / modules);
+  const Imax = (p.pMaxMW * 1e6) / p.dcMin;
+  const fuseA = stdAmps((Imax / p.racks) * 1.5);
+  const nFuses = Math.min(6, Math.max(2, Math.round(p.racks / 2)));
+  const spread = (s) => 0.004 + 0.012 * Math.abs(s.Idc || 0) / Math.max(1, Imax);
   return [
     {
       id: 'rack',
@@ -170,14 +178,27 @@ function partsOf(p) {
       labels: r.at.map((_, i) => `Rack ${i + 1}`),
       size: [r.w, 2.3, 0.6],
       path: 1,
-      build: (ctx) => batteryRack(ctx, r.w, 2.3, 0.6, modules),
-      live: (s, q) => [
-        ['Rack power', fmt(s.Pdc / q.racks, 3) + ' MW'],
-        ['Rack current', fmt(s.Idc / q.racks, 0) + ' A'],
-        ['Rack voltage', fmt(s.Vdc, 0) + ' V'],
-        ['Average cell voltage', fmt(s.Vdc / q.cellsSeries, 3) + ' V'],
-        ['State of charge', fmt(s.soc * 100, 1) + ' %'],
-        ['Cell temperature (model)', fmt(s.tempC, 1) + ' °C'],
+      build: (ctx) => batteryRack(ctx, r.w, 2.3, 0.6, modules, { cells: perModule, plate: [`RACK ${fmt(rackKWh, 0)} kWh`, `${fmt(p.dcVoltage, 0)} V  ${p.chemistry}`] }),
+      live: (s, q) => {
+        const vc = s.Vdc / q.cellsSeries;
+        return [
+          ['Rack power', fmt(s.Pdc / q.racks, 3) + ' MW'],
+          ['Rack current', fmt(s.Idc / q.racks, 0) + ' A'],
+          ['Rack voltage', fmt(s.Vdc, 0) + ' V'],
+          ['Average cell voltage', fmt(vc, 3) + ' V'],
+          ['Highest / lowest cell (model)', fmt(vc + spread(s), 3) + ' / ' + fmt(vc - spread(s), 3) + ' V'],
+          ['State of charge', fmt(s.soc * 100, 1) + ' %'],
+          ['Cell temperature (model)', fmt(s.tempC, 1) + ' °C'],
+          ['Contactors', s.energized === false ? 'open' : 'closed'],
+        ];
+      },
+      specs: () => [
+        ['Modules', `${modules} in series, ${perModule} cells each`],
+        ['Cells', `${p.cellsSeries} × ${fmt(cellAh, 0)} Ah ${p.chemistry}, ${fmt(c.vNom, 2)} V`],
+        ['Nominal voltage', fmt(p.dcVoltage, 0) + ' V (' + fmt(p.dcMin, 0) + '–' + fmt(p.dcMax, 0) + ' V)'],
+        ['Energy', fmt(rackKWh, 0) + ' kWh'],
+        ['Rack fuse', fuseA + ' A, two contactors (+ and −)'],
+        ['Highest current', fmt(Imax / p.racks, 0) + ' A at ' + fmt(p.cRate, 2) + ' C'],
       ],
     },
     {
@@ -191,16 +212,41 @@ function partsOf(p) {
       path: 2,
       build(ctx) {
         ctx.rbox(0.8, 2.0, 0.04, 'dark', 0, 1.0, -0.23, { r: 0.006 });
-        ctx.within(ctx.group(0, 1.05, 0.02), () => dcSwitch(ctx, 0.5, 0.75, 0.3));
-        fuseRow(ctx, 0.66, 0.4, 0.2, Math.min(6, Math.max(2, Math.round(p.racks / 2))));
+        ctx.within(ctx.group(0, 1.05, 0.02), () => ctx.quiet(() => dcSwitch(ctx, 0.5, 0.75, 0.3, { plate: ['DC 1500 V', stdAmps(Imax * 1.1) + ' A'] })));
+        ctx.quiet(() => fuseRow(ctx, 0.66, 0.4, 0.2, nFuses));
         ctx.box(0.7, 0.04, 0.06, 'copper', 0, 0.55, -0.1);
         ctx.box(0.7, 0.04, 0.06, 'copper', 0, 0.65, -0.1);
+        if (!ctx.low) {
+          // Hall current sensor on the main bar, surge protection, insulation monitor, cable glands
+          ctx.box(0.12, 0.14, 0.1, 'dark', 0.22, 0.6, -0.1);
+          ctx.row(2, 0.05, 0.1, 0.07, 'terminal', -0.33, 0.85, -0.12, [0.06, 0, 0]);
+          ctx.box(0.14, 0.12, 0.06, 'dark', 0.24, 0.88, -0.14);
+          ctx.box(0.1, 0.04, 0.006, 'screenGreen', 0.24, 0.9, -0.107);
+          ctx.row(4, 0.06, 0.04, 0.06, 'black', -0.27, 0.06, 0, [0.18, 0, 0]);
+          ctx.row(nFuses, 0.03, 0.4, 0.02, 'cableDC', -0.33 + 0.66 / nFuses / 2, -0.2, 0.05, [0.66 / nFuses, 0, 0]);
+        }
+        ctx.mark('Fused DC switch-disconnector', 0, 1.35, 0.2);
+        ctx.mark('Rack fuses', -0.22, 0.2, 0.05);
+        ctx.mark('DC busbars (+ / −)', -0.25, 0.6, -0.06);
+        ctx.mark('Current sensor (Hall effect)', 0.22, 0.6, -0.04);
+        ctx.mark('Surge protection (SPD)', -0.3, 0.85, -0.08);
+        ctx.mark('Insulation monitor', 0.24, 0.9, -0.1);
+        ctx.mark('Rack cables in', -0.2, 0.0, 0.07);
       },
       live: (s) => [
         ['DC voltage', fmt(s.Vdc, 0) + ' V'],
         ['DC current', fmt(s.Idc, 0) + ' A'],
         ['DC power', fmt(s.Pdc, 3) + ' MW'],
+        ['Insulation to earth (model)', s.energized === false ? '—' : '> 1 MΩ, healthy'],
+        ['Busbar temperature (model)', fmt(30 + 25 * Math.pow(Math.abs(s.Idc || 0) / Math.max(1, Imax), 2), 0) + ' °C'],
         ['Switch', s.energized === false ? 'open' : 'closed'],
+      ],
+      specs: () => [
+        ['Rated voltage', 'DC 1500 V'],
+        ['Rated current', stdAmps(Imax * 1.1) + ' A'],
+        ['Rack inputs', `${p.racks}, each with a ${fuseA} A fuse`],
+        ['Main switch', 'load-break switch-disconnector, 2 poles'],
+        ['Protection', 'surge protection type 2, insulation monitor'],
       ],
     },
     {
@@ -211,14 +257,23 @@ function partsOf(p) {
       at: [xe, 0.42, -0.62],
       rot: -90,
       size: [0.7, 2.0, 0.5],
-      build: (ctx) => electronicsCabinet(ctx, 0.7, 2.0, 0.5, { rows: 5, screen: true }),
+      build: (ctx) => electronicsCabinet(ctx, 0.7, 2.0, 0.5, { rows: 5, screen: true, screenName: 'BMS screen (SOC, alarms)', names: ['24 V power supply', 'Rack BMS gateway (CAN)', 'Master BMS controller', 'Contactor and fan control', 'Communication to PCS and EMS'] }),
       live: (s, q) => [
         ['State of charge', fmt(s.soc * 100, 1) + ' %'],
         ['Allowed discharge / charge', fmt(s.limD, 2) + ' / ' + fmt(s.limC, 2) + ' MW'],
         ['SOC window', fmt(q.socMin * 100, 0) + '–' + fmt(q.socMax * 100, 0) + ' %'],
         ['Cells watched', String(q.racks * q.cellsSeries)],
+        ['Cell voltage spread (model)', fmt(spread(s) * 2000, 0) + ' mV'],
+        ['Balancing', s.soc > 0.9 ? 'active (passive bleed, top of charge)' : 'idle'],
         ['Highest cell temperature (model)', fmt(s.tempC + 1.5, 1) + ' °C'],
         ['State', s.status === 'limit' ? 'At an SOC limit' : s.energized === false ? 'Isolated' : 'Normal'],
+      ],
+      specs: () => [
+        ['Architecture', '3 levels: module unit → rack BMS → master BMS'],
+        ['Cells monitored', `${p.racks * p.cellsSeries} voltages, ${p.racks * modules * 4} temperatures`],
+        ['Voltage accuracy', '± 2 mV'],
+        ['Balancing', 'passive, 100 mA per cell'],
+        ['Interfaces', 'CAN to the racks; Modbus TCP / IEC 104 to the PCS and the EMS'],
       ],
     },
   ];

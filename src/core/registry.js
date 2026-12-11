@@ -141,14 +141,15 @@ export const PART_GROUPS = Object.freeze(['storage', 'conversion', 'switching', 
 
 /**
  * Sub-devices of a type for resolved params, normalised:
- * [{ id, name, group, description, size, copies: [{ at, rot, label, breaker, explode }], explode, view, path, breaker, build, live }]
+ * [{ id, name, group, description, size, copies: [{ at, rot, label, breaker, explode }], explode, view, path, breaker, build, live, specs }]
  *
  * In a definition, parts(p) returns entries like
  *   { id: 'igbt', name: 'IGBT power modules', group: 'conversion', description: '…',
  *     at: [[x, y, z], …] or [x, y, z], rot: 0 | [deg, …], labels: ['Phase A', …],
  *     size: [w, h, d], explode: [dx, dy, dz] (or one per copy), path: 3,
  *     breaker: 'ac' (or one breaker port per copy),
- *     build(ctx, p, i) { … }, live(state, p, instance, station, i) { return [[k, v], …]; } }
+ *     build(ctx, p, i) { … }, live(state, p, instance, station, i) { return [[k, v], …]; },
+ *     specs(p, i) { return [[k, v], …]; } }
  * "at" is the bottom centre of each copy in the equipment's local frame; build
  * draws one copy around its own origin (bottom centre, front towards +z).
  * "explode" is how far (metres, equipment frame) the copy moves in the
@@ -156,6 +157,10 @@ export const PART_GROUPS = Object.freeze(['storage', 'conversion', 'switching', 
  * "path" orders the parts along the power path (1 = first), 0 = not on it.
  * "view" is an optional camera direction [x, y, z] (equipment frame) for a
  * close-up; the default looks at the front of the copy from a little above.
+ * "specs" is the rating plate of the sub-device (rated values that follow the
+ * equipment parameters, e.g. ['IGBT modules', '1700 V / 1800 A']); live values
+ * change with the simulation, specs do not. build() may name its pieces with
+ * ctx.mark('Gate driver board', x, y, z): close-ups show them as callouts.
  */
 export function resolveParts(def, p) {
   const raw = typeof def.parts === 'function' ? def.parts(p) : def.parts || [];
@@ -185,6 +190,7 @@ export function resolveParts(def, p) {
       breaker: x.breaker || null,
       build: x.build || null,
       live: x.live || null,
+      specs: typeof x.specs === 'function' ? x.specs : Array.isArray(x.specs) ? () => x.specs : null,
     });
   });
 }

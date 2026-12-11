@@ -1,7 +1,7 @@
 import { defineEquipment } from '../../core/registry.js';
-import { fmt, fmtVoltage } from '../../core/units.js';
+import { fmt, fmtVoltage, stdAmps, umOf, bilOf } from '../../core/units.js';
 import { transformerBody } from '../parts.js';
-import { core3, winding } from '../subparts.js';
+import { core3, winding, transformerBushing } from '../subparts.js';
 
 /**
  * Auxiliary transformer: supplies the station itself (BMS, PCS control, EMS,
@@ -62,7 +62,14 @@ function partsOf(p) {
   const wH = coreH - 2 * yoke - 0.06 * s;
   const hvH = 0.35 + (p.hvVoltage / 1000) * 0.015;
   const rk = Math.max(0.6, Math.min(1, s)) * Math.max(1, s * 0.7);
-  const iLV = (st) => (st.energized === false ? 0 : (Math.hypot(p.loadKW, p.loadKW * Math.tan(Math.acos(p.pf))) * 1000) / (Math.sqrt(3) * p.lvVoltage));
+  const kva = Math.hypot(p.loadKW, p.loadKW * Math.tan(Math.acos(p.pf)));
+  const iLV = (st) => (st.energized === false ? 0 : (kva * 1000) / (Math.sqrt(3) * p.lvVoltage));
+  const IlvR = (p.ratedKVA * 1000) / (Math.sqrt(3) * p.lvVoltage);
+  const IhvR = (p.ratedKVA * 1000) / (Math.sqrt(3) * p.hvVoltage);
+  const load = kva / p.ratedKVA;
+  const p0 = p.ratedKVA * 0.0016;
+  const pk = p.ratedKVA * 0.011;
+  const um = umOf(p.hvVoltage);
   return [
     {
       id: 'core-windings', view: [1, 0.6, 0.35], name: 'Core and windings', group: 'magnetic', path: 1,
@@ -71,17 +78,42 @@ function partsOf(p) {
       explode: [0, 0, 0],
       build: (ctx) => {
         core3(ctx, limbW, coreH, pitch);
-        for (const z of [-pitch, 0, pitch]) ctx.within(ctx.group(0, yoke + 0.03 * s, z), () => { winding(ctx, 0.11 * s, 0.155 * s, wH); winding(ctx, 0.175 * s, 0.215 * s, wH, 'epoxy'); });
+        let first = true;
+        for (const z of [-pitch, 0, pitch]) {
+          ctx.within(ctx.group(0, yoke + 0.03 * s, z), () => {
+            winding(ctx, 0.11 * s, 0.155 * s, wH, 'winding', { name: 'LV winding (inner, copper)', leads: first });
+            winding(ctx, 0.175 * s, 0.215 * s, wH, 'epoxy', { name: 'HV winding (outer, cast resin)', leads: false });
+          });
+          first = false;
+        }
       },
-      live: (st) => [['LV current', fmt(iLV(st), 0) + ' A'], ['HV current', fmt((iLV(st) * p.lvVoltage) / p.hvVoltage, 2) + ' A'], ['Loading', fmt((Math.hypot(p.loadKW, p.loadKW * Math.tan(Math.acos(p.pf))) / p.ratedKVA) * 100, 0) + ' %']],
+      live: (st) => [
+        ['LV current', fmt(iLV(st), 0) + ' A'],
+        ['HV current', fmt((iLV(st) * p.lvVoltage) / p.hvVoltage, 2) + ' A'],
+        ['Loading', fmt(load * 100, 0) + ' %'],
+        ['Losses (model)', fmt(st.energized === false ? 0 : p0 + pk * load * load, 2) + ' kW'],
+        ['Winding temperature (model)', fmt(st.energized === false ? 20 : 40 + 60 * load * load, 0) + ' °C'],
+      ],
+      specs: () => [
+        ['Rating', fmt(p.ratedKVA, 0) + ' kVA'],
+        ['Voltage ratio', fmtVoltage(p.hvVoltage) + ' / ' + fmtVoltage(p.lvVoltage)],
+        ['Vector group', 'Dyn11 (neutral for 230 V single-phase loads)'],
+        ['Impedance', p.ratedKVA > 630 ? '6 %' : '4 %'],
+        ['Losses (model)', 'no-load ' + fmt(p0, 2) + ' kW, load ' + fmt(pk, 1) + ' kW'],
+      ],
     },
     {
       id: 'hv-bushing', name: 'HV bushings', group: 'conductor',
       description: 'Bring the MV supply from the switchgear auxiliary panel into the tank.',
       at: [-0.6 * s, 0, 0.6 * s].map((z) => [0.35 * s, top, z]), labels: ['Phase A', 'Phase B', 'Phase C'], size: [0.24 * rk, hvH, 0.24 * rk],
       explode: [0, 0.6 * s, 0],
-      build: (ctx) => ctx.bushing(hvH, 0.06 * rk, 0.12 * rk, Math.max(4, Math.round(hvH * 9)), 'porcelainBrown', 0, 0, 0),
-      live: () => [['Voltage', fmtVoltage(p.hvVoltage)]],
+      build: (ctx) => transformerBushing(ctx, hvH, 0.06 * rk, 0.12 * rk, Math.max(4, Math.round(hvH * 9)), 'porcelainBrown'),
+      live: (st) => [['Voltage', st.energized === false ? '0 kV' : fmtVoltage(p.hvVoltage)], ['Current', fmt((iLV(st) * p.lvVoltage) / p.hvVoltage, 2) + ' A']],
+      specs: () => [
+        ['Rated voltage', 'Um ' + fmt(um / 1000, 1) + ' kV, BIL ' + bilOf(um) + ' kV'],
+        ['Rated current', stdAmps(IhvR * 2) + ' A'],
+        ['HV fuse in the switchgear', stdAmps(IhvR * 2) + ' A'],
+      ],
     },
     {
       id: 'lv-box', name: 'LV cable box', group: 'conductor', path: 2,
@@ -89,10 +121,42 @@ function partsOf(p) {
       at: [-W / 2 - 0.09, y0 + H * 0.55 - 0.25 * s, 0], rot: -90, size: [0.6 * s, 0.5 * s, 0.18],
       explode: [-0.7, 0, 0],
       build: (ctx) => {
-        ctx.rbox(0.6 * s, 0.5 * s, 0.18, 'dark', 0, 0.25 * s, 0, { r: 0.015 });
-        for (const x of [-0.18 * s, 0, 0.18 * s]) ctx.cyl(0.03, 0.03, 0.3 * s, 'black', x, -0.15 * s, 0, { seg: 10 });
+        const bw = 0.6 * s;
+        const bh = 0.5 * s;
+        ctx.rbox(bw, bh, 0.18, 'dark', 0, bh / 2, 0, { r: 0.015 });
+        const xs = [-0.18 * s, 0, 0.18 * s];
+        for (const x of xs) ctx.cyl(0.03, 0.03, 0.3 * s, 'black', x, -0.15 * s, 0, { seg: 10 });
+        if (!ctx.low) {
+          // open front: LV bushing stems with cable lugs, neutral bar, glands
+          ctx.box(bw * 0.9, bh * 0.85, 0.01, 'darkSteel', 0, bh / 2, -0.07);
+          xs.forEach((x, i) => {
+            ctx.cyl(0.02, 0.02, bh * 0.4, 'porcelainWhite', x, bh * 0.7, 0.0, { seg: 10 });
+            ctx.box(0.05, 0.06, 0.02, 'copper', x, bh * 0.45, 0.03);
+            ctx.box(0.03, 0.02, 0.022, ['phaseA', 'phaseB', 'phaseC'][i], x, bh * 0.3, 0.03);
+          });
+          ctx.box(bw * 0.7, 0.025, 0.02, 'terminalBlue', 0, bh * 0.15, 0.04);
+          ctx.row(4, 0.05, 0.03, 0.05, 'black', -0.18 * s - 0.03, 0.015, 0, [0.12 * s, 0, 0]);
+          ctx.box(0.03, bh * 0.5, 0.004, 'earthGreen', bw / 2 - 0.04, bh * 0.4, 0.085);
+        }
+        ctx.mark('LV bushings (copper stems)', xs[0], bh * 0.75, 0.03);
+        ctx.mark('Cable lugs', xs[1], bh * 0.45, 0.05);
+        ctx.mark('Phase marking (L1, L2, L3)', xs[2], bh * 0.3, 0.05);
+        ctx.mark('Neutral bar (N)', 0, bh * 0.15, 0.06);
+        ctx.mark('Cable glands', xs[0], 0.02, 0.05);
+        ctx.mark('LV cables to the auxiliary board', xs[1], -0.25 * s, 0.03);
       },
-      live: (st) => [['Auxiliary load', fmt(st.energized === false ? 0 : p.loadKW, 0) + ' kW'], ['LV current', fmt(iLV(st), 0) + ' A'], ['Voltage', fmtVoltage(p.lvVoltage)]],
+      live: (st) => [
+        ['Auxiliary load', fmt(st.energized === false ? 0 : p.loadKW, 0) + ' kW'],
+        ['LV current', fmt(iLV(st), 0) + ' A'],
+        ['Voltage', st.energized === false ? '0 V' : fmtVoltage(p.lvVoltage)],
+        ['Power factor', fmt(p.pf, 2)],
+      ],
+      specs: () => [
+        ['Rated current', stdAmps(IlvR) + ' A'],
+        ['System', 'TN-S: L1, L2, L3, N and PE'],
+        ['Cables (model)', '4 × ' + (IlvR > 600 ? '2 × 240' : IlvR > 300 ? '240' : '120') + ' mm² copper per phase group'],
+        ['Feeds', 'battery cooling, PCS fans, BMS / EMS, lighting'],
+      ],
     },
   ];
 }

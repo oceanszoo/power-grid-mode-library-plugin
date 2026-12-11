@@ -1,8 +1,11 @@
 import { defineEquipment } from '../../core/registry.js';
-import { fmt, fmtVoltage } from '../../core/units.js';
+import { fmt, fmtVoltage, stdAmps, umOf, bilOf } from '../../core/units.js';
+import { pcsRatings } from './pcs.js';
 import { transformerBody } from '../parts.js';
-import { igbtStack, capacitorBank, reactor3, core3, winding, vtSet } from '../subparts.js';
+import { igbtStack, capacitorBank, reactor3, core3, winding } from '../subparts.js';
 import { SQRT3 } from '../../core/units.js';
+
+const LV = 690; // PCS AC voltage on the LV side of the skid transformer
 
 /**
  * MV power station ("MV skid"): PCS units, a step-up transformer and a ring
@@ -126,10 +129,27 @@ function draw(ctx, p, high) {
 
 /* ---------- sub-devices ---------- */
 
+function skidRatings(p) {
+  const pcs = pcsRatings({ pMaxMW: p.pcsMW, ratedMVA: p.pcsMW * 1.1, acVoltage: LV, dcMin: p.dcMin, dcMax: p.dcMax, eta: 1 - (1 - p.eta) * 0.6, depth: 0.9 });
+  const umMV = umOf(p.mvVoltage);
+  return {
+    pcs,
+    Imv: (p.ratedMVA * 1e6) / (SQRT3 * p.mvVoltage),
+    Ilv: (p.pcsMW * 1.1 * 1e6) / (SQRT3 * LV),
+    umMV,
+    bil: bilOf(umMV),
+    fuseA: stdAmps(((p.ratedMVA * 1e6) / (SQRT3 * p.mvVoltage)) * 2),
+    kA: p.mvVoltage > 24000 ? 25 : 20,
+    oilT: 0.9 * Math.pow(p.ratedMVA, 0.75) + 0.3,
+  };
+}
+
 function partsOf(p) {
   const s = p.s;
   const rx = p.length / 2 - 0.75;
   const pitch = 0.45 * s;
+  const R = skidRatings(p);
+  const ukPct = p.ratedMVA > 4 ? 8 : 7;
   return [
     {
       id: 'pcs', name: 'PCS unit', group: 'conversion', path: 1,
@@ -138,49 +158,185 @@ function partsOf(p) {
       labels: Array.from({ length: p.pcsCount }, (_, i) => `PCS ${i + 1}`),
       size: [1.1, 2.05, 0.9],
       build(ctx) {
-        ctx.within(ctx.group(0, 0, 0.2), () => capacitorBank(ctx, 0.9, 0.35, 0.35, 3));
-        ctx.within(ctx.group(0, 0.4, 0), () => igbtStack(ctx, 1.0, 1.0, 0.7, 3));
-        ctx.within(ctx.group(0, 1.45, 0), () => reactor3(ctx, 0.9, 0.6, 0.4, { caps: false }));
+        ctx.quiet(() => {
+          ctx.within(ctx.group(0, 0, 0.2), () => capacitorBank(ctx, 0.9, 0.35, 0.35, 3));
+          ctx.within(ctx.group(0, 0.4, 0), () => igbtStack(ctx, 1.0, 1.0, 0.7, 3));
+          ctx.within(ctx.group(0, 1.45, 0), () => reactor3(ctx, 0.9, 0.6, 0.4, { caps: false }));
+        });
+        if (!ctx.low) {
+          // DC input bars, control board with fibre-optic gate links, AC output bars
+          ctx.box(0.04, 0.32, 0.015, 'red', -0.5, 0.18, -0.3);
+          ctx.box(0.04, 0.32, 0.015, 'dark', -0.44, 0.18, -0.3);
+          ctx.box(0.02, 0.34, 0.26, 'pcb', 0.52, 1.0, 0.05);
+          for (let k = 0; k < 6; k++) ctx.box(0.004, 0.004, 0.2, 'fiber', 0.51, 0.88 + k * 0.04, 0.05);
+          for (let k = 0; k < 3; k++) ctx.box(0.04, 0.12, 0.01, ['phaseA', 'phaseB', 'phaseC'][k], -0.25 + k * 0.25, 2.0, -0.2);
+        }
+        ctx.mark('DC-link capacitors', 0, 0.2, 0.38);
+        ctx.mark('IGBT stack (3 phase legs)', 0, 0.9, 0.36);
+        ctx.mark('Liquid-cooled heat sink', -0.3, 0.6, 0.36);
+        ctx.mark('AC filter reactor (LCL)', 0, 1.75, 0.21);
+        ctx.mark('DC input (+ / −)', -0.47, 0.25, -0.31);
+        ctx.mark('Control board (DSP, gate drivers)', 0.53, 1.1, 0.05);
+        ctx.mark('AC output to the LV winding', 0, 2.0, -0.21);
       },
-      live: (st, q) => [['AC power (share)', fmt((st.P || 0) / q.pcsCount, 3) + ' MW'], ['DC power (share)', fmt((st.Pdc || 0) / q.pcsCount, 3) + ' MW'], ['Losses (share)', fmt((st.loss || 0) / q.pcsCount, 1) + ' kW'], ['State', !st.energized ? 'No grid voltage' : st.running ? 'Running' : 'Standby']],
+      live: (st, q, inst, station, i) => {
+        const dc = st.ports?.['dc' + ((i ?? 0) + 1)];
+        const pac = (st.P || 0) / q.pcsCount;
+        const Iac = (Math.hypot(pac, (st.Q || 0) / q.pcsCount) * 1e6) / (SQRT3 * LV);
+        return [
+          ['AC power (share)', fmt(pac, 3) + ' MW'],
+          ['DC power (share)', fmt((st.Pdc || 0) / q.pcsCount, 3) + ' MW'],
+          ['DC voltage', dc ? fmt(dc.V, 0) + ' V' : `${q.dcMin}–${q.dcMax} V window`],
+          ['DC current', dc ? fmt(Math.abs(dc.I), 0) + ' A' : '–'],
+          ['AC current (690 V side)', fmt(Iac, 0) + ' A (' + fmt((Iac / R.Ilv) * 100, 0) + ' %)'],
+          ['Losses (share)', fmt((st.loss || 0) / q.pcsCount, 1) + ' kW'],
+          ['State', !st.energized ? 'No grid voltage' : st.running ? 'Running' : 'Standby'],
+        ];
+      },
+      specs: () => [
+        ['Rated power', `${fmt(p.pcsMW, 2)} MW / ${fmt(p.pcsMW * 1.1, 2)} MVA`],
+        ['DC window', `${p.dcMin}–${p.dcMax} V, max ${fmt(R.pcs.Idc, 0)} A`],
+        ['AC side', `${LV} V, ${fmt(R.Ilv, 0)} A, 50 Hz`],
+        ['IGBT modules', `${R.pcs.vces} V / ${R.pcs.modA} A` + (R.pcs.par > 1 ? `, ${R.pcs.par} in parallel` : '')],
+        ['DC-link capacitance', fmt(R.pcs.Cdc * 1000, 1) + ' mF (film)'],
+        ['Filter', `LCL, resonance ${fmt(R.pcs.fres, 0)} Hz`],
+      ],
     },
     {
       id: 'transformer', name: 'Transformer core and windings', group: 'magnetic', path: 2,
       description: `The active part of the skid transformer: a three-limb core with the LV windings (one per PCS group) inside and the ${fmtVoltage(p.mvVoltage)} winding outside, in an oil tank.`,
       at: [txX(p), 0.36, 0], size: [0.5 * s, 1.3 * s, 1.3 * s],
       build(ctx) {
-        core3(ctx, 0.18 * s, 1.3 * s, pitch);
-        for (const z of [-pitch, 0, pitch]) {
-          ctx.within(ctx.group(0, 0.2 * s, z), () => winding(ctx, 0.11 * s, 0.15 * s, 0.9 * s, 'winding'));
-          ctx.within(ctx.group(0, 0.17 * s, z), () => winding(ctx, 0.165 * s, 0.21 * s, 0.96 * s, 'copper'));
+        ctx.quiet(() => {
+          core3(ctx, 0.18 * s, 1.3 * s, pitch);
+          for (const z of [-pitch, 0, pitch]) {
+            ctx.within(ctx.group(0, 0.2 * s, z), () => winding(ctx, 0.11 * s, 0.15 * s, 0.9 * s, 'winding'));
+            ctx.within(ctx.group(0, 0.17 * s, z), () => winding(ctx, 0.165 * s, 0.21 * s, 0.96 * s, 'copper', { taps: 5 }));
+          }
+        });
+        if (!ctx.low) {
+          // split LV winding: a pressboard barrier between the two PCS halves
+          for (const z of [-pitch, 0, pitch]) ctx.lathe([[0.155 * s, 0], [0.162 * s, 0], [0.162 * s, 0.006], [0.155 * s, 0.006], [0.155 * s, 0]], 'pressboard', 0, 0.2 * s + 0.45 * s, z, { seg: 28 });
         }
+        ctx.mark('Three-limb core', 0.09 * s, 1.24 * s, 0);
+        ctx.mark(`MV winding (${fmtVoltage(p.mvVoltage)}, outer)`, 0.21 * s, 0.9 * s, -pitch);
+        ctx.mark(`LV winding (${LV} V, split, inner)`, 0, 1.12 * s, pitch);
+        ctx.mark('Barrier between the two LV halves', 0.162 * s, 0.65 * s, 0);
+        ctx.mark('Tap leads (off-circuit tap changer)', 0.24 * s, 0.6 * s, pitch);
       },
       live: (st, q) => {
         const S = Math.hypot(st.P || 0, st.Q || 0);
-        return [['Load', fmt(S, 2) + ' MVA (' + fmt((S / q.ratedMVA) * 100, 0) + ' %)'], ['MV current', fmt((S * 1e6) / (SQRT3 * q.mvVoltage), 1) + ' A'], ['LV current (total)', fmt((S * 1e6) / (SQRT3 * 690), 0) + ' A']];
+        const k = S / q.ratedMVA;
+        return [
+          ['Load', fmt(S, 2) + ' MVA (' + fmt(k * 100, 0) + ' %)'],
+          ['MV current', fmt((S * 1e6) / (SQRT3 * q.mvVoltage), 1) + ' A'],
+          ['LV current (total)', fmt((S * 1e6) / (SQRT3 * LV), 0) + ' A'],
+          ['Copper losses (model)', fmt(k * k * q.ratedMVA * 9, 1) + ' kW'],
+          ['Voltage drop (model)', fmt(drop(st.P || 0, st.Q || 0, q.ratedMVA, ukPct), 2) + ' %'],
+        ];
       },
+      specs: () => [
+        ['Rating', `${fmt(p.ratedMVA, 2)} MVA, ONAN`],
+        ['Voltages', `${fmtVoltage(p.mvVoltage)} ±2 × 2.5 % / ${LV} V` + (p.pcsCount > 1 ? ' – ' + LV + ' V' : '')],
+        ['Vector group', p.pcsCount > 1 ? 'Dy11y11 (split LV)' : 'Dyn11'],
+        ['Short-circuit impedance', 'uk ' + ukPct + ' %'],
+        ['Rated currents', `${fmt(R.Imv, 1)} A MV / ${fmt(R.Ilv, 0)} A per LV winding`],
+        ['Oil', 'about ' + fmt(R.oilT, 1) + ' t mineral or ester oil'],
+      ],
     },
     {
       id: 'rmu', name: 'Ring main unit (RMU)', group: 'switching', path: 3, breaker: 'mvOut',
       description: 'Gas-insulated MV switchgear of the skid: two load-break switches for the incoming and outgoing feeder cables (daisy chain) and a circuit breaker that protects the transformer.',
       at: [rx, 0.32, 0], rot: 90, size: [1.2, 1.7, 0.9],
-      build(ctx) {
-        ctx.rbox(1.2, 0.85, 0.55, 'steel', 0, 0.95, -0.1, { r: 0.03 });
-        for (let k = 0; k < 3; k++) {
-          const x = -0.4 + k * 0.4;
-          ctx.rbox(0.34, 0.5, 0.12, 'dark', x, 1.0, 0.24, { r: 0.01 });
-          ctx.box(0.12, 0.06, 0.01, k === 1 ? 'red' : 'screenGreen', x, 1.15, 0.305);
-          ctx.cyl(0.03, 0.03, 0.05, 'black', x, 0.92, 0.32, { rx: Math.PI / 2, seg: 12 });
-          ctx.within(ctx.group(x, 0, -0.1), () => vtSet(ctx, 0.3, 0.5, 0.12));
-        }
-        ctx.plate(['SF6'], 0.2, 0.08, 0.45, 1.3, 0.181, 0, { bg: '#e8e8e8', center: true, border: false });
-      },
+      build: (ctx) => rmu(ctx, p),
       live: (st, q, e, station) => {
         const io = st.ports?.mvOut;
         const ii = st.ports?.mvIn;
         const c = (port) => (station ? (station.sim.isBreakerClosed(e.id, port) ? 'closed' : 'OPEN') : 'closed');
-        return [['Outgoing switch (to switchgear)', c('mvOut') + (io ? ` · ${fmt(Math.abs(io.I), 1)} A` : '')], ['Incoming switch (chain)', c('mvIn') + (ii ? ` · ${fmt(Math.abs(ii.I), 1)} A` : '')], ['Transformer breaker', st.energized === false ? 'open' : 'closed'], ['Rated current', q.rmuCurrent + ' A']];
+        const S = Math.hypot(st.P || 0, st.Q || 0);
+        return [
+          ['Outgoing switch (to switchgear)', c('mvOut') + (io ? ` · ${fmt(Math.abs(io.I), 1)} A` : '')],
+          ['Incoming switch (chain)', c('mvIn') + (ii ? ` · ${fmt(Math.abs(ii.I), 1)} A` : '')],
+          ['Transformer breaker', st.energized === false ? 'open' : 'closed'],
+          ['Transformer current', fmt((S * 1e6) / (SQRT3 * q.mvVoltage), 1) + ' A'],
+          ['SF6 pressure (model)', '1.4 bar abs, OK'],
+          ['Voltage indicators (VPIS)', st.energized === false ? 'off (no voltage)' : 'lit on all phases'],
+          ['Rated current', q.rmuCurrent + ' A'],
+        ];
       },
+      specs: () => [
+        ['Configuration', 'CCV: 2 cable switches + 1 vacuum breaker'],
+        ['Voltage', `${fmtVoltage(p.mvVoltage)} (Um ${fmt(R.umMV / 1000, 1)} kV, BIL ${R.bil} kV)`],
+        ['Rated current', `${p.rmuCurrent} A busbar and cable switches`],
+        ['Short-time current', `${R.kA} kA for 3 s`],
+        ['Insulation', 'SF6 gas at 1.4 bar abs, sealed for life'],
+        ['Transformer protection', `self-powered relay, CT ratio ${stdAmps(R.Imv * 1.2)}/1 A`],
+      ],
     },
   ];
+}
+
+/** Voltage drop across the transformer in % (IEC 60076-1 approximation) for P, Q in MW / Mvar. */
+function drop(P, Q, Sr, uk, ur = 0.9) {
+  const ux = Math.sqrt(uk * uk - ur * ur);
+  const a = (P * ur + Q * ux) / Sr;
+  const b = (P * ux - Q * ur) / Sr;
+  return Math.abs(a + (b * b) / 200);
+}
+
+/** Ring main unit: sealed SF6 tank with three functional units, front facing +z, cable compartment below. */
+function rmu(ctx, p) {
+  const W = 1.2;
+  const fz = 0.3;
+  // gas tank (stainless steel) and front mimic panel
+  ctx.rbox(W, 0.75, 0.5, 'steel', 0, 1.05, -0.08, { r: 0.03 });
+  ctx.rbox(W, 0.6, 0.06, 'cabinetDoor', 0, 1.05, fz - 0.06, { r: 0.01 });
+  // cable compartment below (front cover removed so the cable plugs can be seen)
+  if (ctx.low) ctx.rbox(W, 0.6, 0.6, 'cabinet', 0, 0.3, 0, { r: 0.015 });
+  else {
+    ctx.box(W, 0.6, 0.02, 'cabinet', 0, 0.3, -0.29);
+    for (const sx of [-1, 1]) ctx.box(0.02, 0.6, 0.6, 'cabinet', sx * (W / 2 - 0.01), 0.3, 0);
+    ctx.box(W, 0.02, 0.6, 'darkSteel', 0, 0.01, 0);
+    ctx.box(W - 0.04, 0.03, 0.02, 'cabinet', 0, 0.585, 0.29);
+  }
+  const xs = [-0.4, 0, 0.4];
+  const names = ['Cable switch (incoming)', 'Vacuum breaker (transformer)', 'Cable switch (outgoing)'];
+  xs.forEach((x, k) => {
+    // mimic line, switch position indicator, operating shaft, VPIS lamps
+    ctx.box(0.012, 0.42, 0.006, 'dark', x, 1.05, fz - 0.027);
+    ctx.box(0.1, 0.05, 0.01, k === 1 ? 'red' : 'screenGreen', x, 1.12, fz - 0.025);
+    ctx.cyl(0.03, 0.03, 0.04, 'black', x, 0.94, fz - 0.01, { rx: Math.PI / 2, seg: 12 });
+    if (!ctx.low) {
+      ctx.cyl(0.018, 0.018, 0.02, 'black', x + 0.1, 0.94, fz - 0.015, { rx: Math.PI / 2, seg: 10 });
+      ctx.row(3, 0.014, 0.014, 0.008, 'ledAmber', x - 0.03, 1.3, fz - 0.025, [0.03, 0, 0]);
+      ctx.box(0.06, 0.012, 0.006, 'black', x, 1.33, fz - 0.026);
+    }
+    ctx.mark(names[k], x, 1.12, fz - 0.02);
+    // T-connectors on bushings in the cable compartment, cables going down
+    if (!ctx.low) for (let j = 0; j < 3; j++) {
+      const cx = x - 0.1 + j * 0.1;
+      ctx.cyl(0.03, 0.035, 0.12, 'epoxy', cx, 0.48, 0.12, { seg: 12 });
+      ctx.box(0.06, 0.06, 0.1, 'dark', cx, 0.4, 0.16);
+      ctx.cyl(0.022, 0.022, 0.34, 'cableAC', cx, 0.2, 0.16, { seg: 10 });
+      if (ctx.high) ctx.cyl(0.012, 0.012, 0.03, 'steel', cx, 0.4, 0.22, { rx: Math.PI / 2, seg: 8 });
+    }
+  });
+  if (!ctx.low) {
+    // pressure gauge, padlock hasps, earth bar, protection relay of the breaker
+    ctx.cyl(0.045, 0.045, 0.02, 'dial', 0.5, 1.33, fz - 0.02, { rx: Math.PI / 2, seg: 20 });
+    ctx.box(0.008, 0.03, 0.004, 'red', 0.5, 1.34, fz - 0.008);
+    ctx.box(W - 0.1, 0.02, 0.03, 'copper', 0, 0.08, 0.2);
+    ctx.box(0.16, 0.1, 0.03, 'dark', 0.12, 1.25, fz - 0.025);
+    ctx.box(0.08, 0.03, 0.005, 'screen', 0.12, 1.27, fz - 0.008);
+    ctx.box(0.02, 0.25, 0.02, 'cableAC', -0.55, 0.62, 0.0);
+  }
+  ctx.plate(['SF6  ' + fmtVoltage(p.mvVoltage)], 0.26, 0.07, -0.42, 1.38, fz - 0.026, 0, { bg: '#e8e8e8', center: true, border: false });
+  ctx.mark('SF6 gas tank (sealed for life)', 0.3, 1.38, -0.08);
+  ctx.mark('Gas pressure gauge', 0.5, 1.33, fz - 0.005);
+  ctx.mark('Voltage presence indicators (VPIS)', -0.43, 1.3, fz - 0.015);
+  ctx.mark('Self-powered protection relay', 0.12, 1.25, fz - 0.005);
+  ctx.mark('Earthing switch shaft', 0.1, 0.94, fz);
+  ctx.mark('T-connector (screened, plug-in)', -0.4, 0.42, 0.2);
+  ctx.mark('MV cable', 0, 0.15, 0.18);
+  ctx.mark('Earth bar', 0.3, 0.08, 0.22);
 }
