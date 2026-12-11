@@ -125,7 +125,7 @@ function partsOf(p) {
       specs: () => [
         ['Rating', '10 kVA / 9 kW'],
         ['Topology', 'online double conversion (no break on a supply failure)'],
-        ['Battery', '32 × 12 V, 100 Ah VRLA blocks'],
+        ['Battery', '32 × 12 V, 24 Ah VRLA blocks (9.2 kWh)'],
         ['Backup time', 'about 2 h at 3 kW'],
       ],
     },

@@ -15,6 +15,7 @@ const HELP = `power-grid: plain text → three.js storage station → HTML lectu
 Usage
   power-grid lecture "<description>" [-o lecture.html] [--title T] [--author A] [--lang en] [--cdn]
   power-grid equipment <type> [--params '{json}'] [-o pcs-lecture.html] [--title T] [--author A] [--max-parts 8]
+  power-grid intro   <type>|all [--params '{json}'] [-o pcs-intro.html | -o folder] [--image pic.jpg] [--lecture pcs-lecture.html]
   power-grid design  "<description>" | --power 20 [--energy 40] [--grid-kv 110] ... [-o layout.json]
   power-grid check   layout.json
   power-grid self-check lecture.html | layout.json [--deck deck.json] [--no-render-check] [--json]
@@ -45,6 +46,8 @@ Examples
   power-grid design --power 100 --energy 400 --grid-kv 220 -o big.json && power-grid export big.json
   power-grid equipment pcs -o pcs-lecture.html          (one device and its sub-devices)
   power-grid equipment transformer --params '{"ratedMVA":50,"hvVoltage":110000,"lvVoltage":35000}'
+  power-grid intro pcs -o pcs-intro.html                  (how each PCS parameter shapes the grid, with diagrams)
+  power-grid intro all -o intro                           (all 14 intro pages and an index in ./intro)
 `;
 
 function parseArgs(argv) {
@@ -109,6 +112,15 @@ async function main() {
       const r = tb.run('pgl_equipment_lecture', { type: pos[0], ...(opt.params ? { params: JSON.parse(opt.params) } : {}), ...(Object.keys(spec).length ? { spec } : {}), ...(opt['max-parts'] ? { max_parts: Number(opt['max-parts']) } : {}), ...meta(opt), file: opt.o, mode, ...checkOpts(opt) });
       print({ file: r.file, slides: r.slides, bytes: r.bytes, focus: r.focus, parts: r.parts, check: { ok: r.check.ok, errors: r.check.errors, warnings: r.check.warnings }, self_check: brief(r.self_check), deck_issues: r.deck_issues });
       report(r);
+      break;
+    }
+    case 'intro': {
+      if (!pos[0]) throw new Error('Give an equipment type or "all", e.g. "power-grid intro pcs".');
+      const r = tb.run('pgl_equipment_intro', { type: pos[0], ...(opt.params ? { params: JSON.parse(opt.params) } : {}), ...(opt.o ? { file: opt.o } : {}), ...(opt.image ? { image: opt.image } : {}), ...(opt.lecture ? { lecture_href: opt.lecture } : {}) });
+      const { ask_user: ask, ...rest } = r;
+      print(rest);
+      process.stderr.write(`${r.check.ok ? 'PASS' : 'FAIL'}: intro check${r.check.issues.length ? '\n  ' + r.check.issues.join('\n  ') : ''}\n${ask}\n`);
+      if (!r.check.ok) process.exitCode = 1;
       break;
     }
     case 'design': {

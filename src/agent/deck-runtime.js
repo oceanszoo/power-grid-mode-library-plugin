@@ -35,7 +35,7 @@ export function stationCheck(model, rawLayout) {
   const short = failed.length ? `Self-check: ${failed.length} of ${tests.length} station rules failed (${failed.map((t) => t.id).join(', ')}).` : text;
   return { ok: !failed.length, ...c, tests, text, short };
 }
-export const VERSION = '0.6.0';
+export const VERSION = '0.7.0';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const KINDS = ['title', 'split', 'full', 'text', 'explore'];

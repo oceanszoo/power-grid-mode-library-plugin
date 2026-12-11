@@ -1,11 +1,11 @@
 // Pictures for the demo gallery (headless Chrome, like tools/deck-shot.mjs).
-// Usage: node tools/demo-thumbs.mjs --all
+// Usage: node tools/demo-thumbs.mjs --all      (--intro: only demos/intro.jpg)
 //    or: node tools/demo-thumbs.mjs <page> <slide[@zoom]> <out.jpg> [...]   (paths in the repository)
 import { chromium } from '/opt/node22/lib/node_modules/playwright/index.mjs';
 import path from 'node:path';
 import fs from 'node:fs';
 const root = path.resolve(new URL('..', import.meta.url).pathname);
-let rest = process.argv.slice(2);
+let rest = process.argv[2] === '--intro' ? [] : process.argv.slice(2);
 if (rest[0] === '--all') {
   rest = [];
   for (const f of fs.readdirSync(path.join(root, 'demos'))) if (f.endsWith('.html') && f !== 'index.html' && !f.includes('one-file')) rest.push(`demos/${f}`, '1@0.7', `demos/${f.replace('.html', '.jpg')}`);
@@ -47,6 +47,18 @@ for (const j of jobs) {
   await page.waitForTimeout(1200);
   await page.screenshot({ path: path.join(root, j.out), type: 'jpeg', quality: 72 });
   console.log(j.page, j.slide, Date.now() - t0, 'ms', errs.join(' | '));
+  await page.close();
+}
+// the card of the intro pages: the frequency diagram of the EMS page (no 3D)
+if (['--all', '--intro'].includes(process.argv[2]) && fs.existsSync(path.join(root, 'demos/intro/ems.html'))) {
+  const page = await ctx.newPage();
+  await page.setViewportSize({ width: 1100, height: 619 });
+  await page.goto('http://bess.local/demos/intro/ems.html');
+  await page.waitForFunction(() => window.__pglIntroOk === true, null, { timeout: 30000 });
+  await page.evaluate(() => { document.querySelector('.top')?.remove(); [...document.querySelectorAll('figure.dg')].find((f) => /frequency/i.test(f.textContent))?.closest('.card').scrollIntoView({ block: 'center' }); });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(root, 'demos/intro.jpg'), type: 'jpeg', quality: 76 });
+  console.log('demos/intro/ems.html → demos/intro.jpg');
   await page.close();
 }
 await browser.close();

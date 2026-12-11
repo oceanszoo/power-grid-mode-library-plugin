@@ -25,7 +25,7 @@ const CHROMES = [
   'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
 ].filter(Boolean);
 
-async function loadPlaywright() {
+export async function loadPlaywright() {
   for (const name of ['playwright', 'playwright-core']) {
     try { return await import(name); } catch { /* next */ }
   }
@@ -39,7 +39,7 @@ async function loadPlaywright() {
   return null;
 }
 
-async function launch(pw) {
+export async function launch(pw) {
   const errors = [];
   const tries = [];
   if (process.env.PGL_CHROME) tries.push({ executablePath: process.env.PGL_CHROME });

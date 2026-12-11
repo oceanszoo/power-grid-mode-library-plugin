@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>power-grid-library demos</title>
-<meta name="description" content="Interactive three.js lectures about battery energy storage stations, made by power-grid-library 0.6.0.">
+<meta name="description" content="Interactive three.js lectures about battery energy storage stations, made by power-grid-library 0.7.0.">
 <style>
 :root{--bg:#0f161a;--card:#172127;--line:#26343c;--text:#e8eef1;--dim:#9db0ba;--accent:#2fbaff}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -35,6 +35,12 @@ code{background:#1d2a31;padding:1px 6px;border-radius:5px;font-size:14px}
 <a class="card" href="large-station.html"><div class="thumb"><img src="large-station.jpg" alt="" loading="lazy" onerror="this.remove()"></div><div class="body"><h3>A 100 MW / 200 MWh storage station at 220 kV</h3><p>A large site: 20 medium-voltage skids and 40 battery containers, one 35 kV switchgear, a 220 kV switchyard bay and a 20 Mvar SVG.</p><span class="meta">27 slides</span></div></a>
 <a class="card" href="dc-coupled-station.html"><div class="thumb"><img src="dc-coupled-station.jpg" alt="" loading="lazy" onerror="this.remove()"></div><div class="body"><h3>A DC-coupled 10 MW / 20 MWh station</h3><p>Battery containers feed DC combiner cabinets, two PCS units convert to AC, then the same 35 kV and 110 kV grid side.</p><span class="meta">29 slides</span></div></a>
 </div>
+<h2>How each parameter shapes the grid</h2>
+<p class="sub">One illustrated page per equipment type, without 3D: the main parameters and the key parameter of every sub-device, what each does to the power grid, with a diagram and a slider for each.</p>
+<div class="grid">
+<a class="card big" href="intro/index.html"><div class="thumb"><img src="intro.jpg" alt="" loading="lazy" onerror="this.remove()"></div><div class="body"><h3>Equipment intro pages</h3><p>14 pages: loss curves, fault current against uk, the P-Q circle, the grid frequency after a power plant trips (with and without storage), protection curves, time budgets and more.</p><span class="meta">14 pages · 100 interactive diagrams</span></div></a>
+</div>
+
 <p class="note">Want one file for a lecture without internet? Download <a href="sample-lecture-one-file.html" download>sample-lecture-one-file.html</a> (about 1 MB, everything inside).</p>
 
 <h2>Energy storage</h2>
@@ -101,7 +107,7 @@ code{background:#1d2a31;padding:1px 6px;border-radius:5px;font-size:14px}
 <li><a href="../examples/05-catalog.html">5 · Equipment catalogue</a></li>
 </ul>
 
-<footer>power-grid-library 0.6.0 · MIT licence · <a href="https://github.com/oceanszoo/power-grid-mode-library-plugin">source on GitHub</a> · rebuilt with <code>node tools/build-demos.mjs</code></footer>
+<footer>power-grid-library 0.7.0 · MIT licence · <a href="https://github.com/oceanszoo/power-grid-mode-library-plugin">source on GitHub</a> · rebuilt with <code>node tools/build-demos.mjs</code></footer>
 </main>
 </body>
 </html>

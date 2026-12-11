@@ -26,4 +26,4 @@ export { Viewer } from './three/Viewer.js';
 export { injectStyles } from './three/styles.js';
 export { buildEquipmentModel } from './three/preview.js';
 
-export const VERSION = '0.6.0';
+export { VERSION } from './core/version.js';

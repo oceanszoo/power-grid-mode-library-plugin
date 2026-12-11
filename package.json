@@ -1,6 +1,6 @@
 {
   "name": "power-grid-library",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Open-source 3D equipment library for power grids in three.js, starting with battery energy storage stations (BESS): parametric models with typed electrical ports, connection checks, live power flow, a station designer, and an AI-agent plugin (CLI, MCP server, tool definitions, skill) that turns plain text into a one-file HTML lecture deck.",
   "keywords": [
     "three.js",

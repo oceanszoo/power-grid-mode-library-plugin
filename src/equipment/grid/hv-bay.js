@@ -226,7 +226,7 @@ function partsOf(p) {
       },
       live: (s) => [['Current per phase', cur(s)], ['P / Q', fmt(s.P || 0, 2) + ' MW / ' + fmt(s.Q || 0, 2) + ' Mvar'], ['Conductor temperature (model)', fmt(30 + 40 * k(s) * k(s), 0) + ' °C (limit 80 °C)']],
       specs: () => [
-        ['Conductor', p.ratedCurrent > 2000 ? '2 × 400 mm² aluminium (bundle)' : '1 × 400 mm² aluminium, steel reinforced'],
+        ['Conductor', Math.ceil(p.ratedCurrent / 850) > 1 ? `${Math.ceil(p.ratedCurrent / 850)} × 400 mm² aluminium, steel reinforced (bundle, about 850 A each)` : '1 × 400 mm² aluminium, steel reinforced (about 850 A)'],
         ['Rated current', p.ratedCurrent + ' A'],
         ['Phase spacing', fmt(p.ph, 1) + ' m'],
         ['Height above ground', fmt(Math.min(...p.tops), 1) + ' m and more (safety clearance)'],

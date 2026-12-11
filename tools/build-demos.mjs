@@ -9,12 +9,14 @@ import { designStation, listEquipmentTypes, resolveParams, resolveParts } from '
 import { defaultDeck, equipmentDeck } from '../src/agent/deck.js';
 import { exportDeck } from '../src/agent/export.js';
 import { stationFor } from '../src/agent/tools.js';
-import { VERSION } from '../src/index.js';
+import { VERSION } from '../src/core/version.js';
+import { equipmentIntro, introIndex, checkIntro, INTRO_TYPES } from '../src/agent/intro/page.js';
 
 const root = path.resolve(new URL('..', import.meta.url).pathname);
 const out = path.join(root, 'demos');
 fs.mkdirSync(path.join(out, 'equipment'), { recursive: true });
-for (const dir of [out, path.join(out, 'equipment')]) for (const f of fs.readdirSync(dir)) if (f.endsWith('.html')) fs.rmSync(path.join(dir, f));
+fs.mkdirSync(path.join(out, 'intro'), { recursive: true });
+for (const dir of [out, path.join(out, 'equipment'), path.join(out, 'intro')]) for (const f of fs.readdirSync(dir)) if (f.endsWith('.html')) fs.rmSync(path.join(dir, f));
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const linked = (depth) => ({ mode: 'cdn', cdnBase: '../'.repeat(depth) + 'dist/' });
 const report = [];
@@ -54,6 +56,19 @@ for (const def of listEquipmentTypes()) {
   if (!groups.has(cat)) groups.set(cat, []);
   groups.get(cat).push({ href: file, title: def.name, text: parts.map((p) => p.name).slice(0, 7).join(' · ') + (parts.length > 7 ? ' …' : ''), meta: `${r.slides} slides · ${parts.length} sub-devices`, thumb: `equipment/${def.type}.jpg`, type: def.type });
 }
+
+// one intro page per equipment type: how its parameters shape the grid (pictures and lectures from equipment/)
+const introImages = Object.fromEntries(INTRO_TYPES.map((t) => [t, `../equipment/${t}.jpg`]));
+let introDiagrams = 0;
+for (const t of INTRO_TYPES) {
+  const r = equipmentIntro(t, {}, { nav: true, indexHref: 'index.html', image: introImages[t], lectureHref: `../equipment/${t}.html` });
+  const c = checkIntro(r.html);
+  if (!c.ok) throw new Error(`intro/${t}.html: ${c.issues.join('; ')}`);
+  fs.writeFileSync(path.join(out, 'intro', `${t}.html`), r.html);
+  introDiagrams += r.diagrams;
+}
+fs.writeFileSync(path.join(out, 'intro', 'index.html'), introIndex({ images: introImages }));
+report.push(`intro/: ${INTRO_TYPES.length} pages + index, ${introDiagrams} interactive diagrams`);
 
 const examples = fs.readdirSync(path.join(root, 'examples')).filter((f) => /^\d+-.*\.html$/.test(f)).map((f) => {
   const html = fs.readFileSync(path.join(root, 'examples', f), 'utf8');
@@ -101,6 +116,12 @@ code{background:#1d2a31;padding:1px 6px;border-radius:5px;font-size:14px}
 <div class="grid">
 ${stationCards.map((c, i) => card(c).replace('class="card"', i === 0 ? 'class="card big"' : 'class="card"')).join('\n')}
 </div>
+<h2>How each parameter shapes the grid</h2>
+<p class="sub">One illustrated page per equipment type, without 3D: the main parameters and the key parameter of every sub-device, what each does to the power grid, with a diagram and a slider for each.</p>
+<div class="grid">
+${card({ href: 'intro/index.html', title: 'Equipment intro pages', text: `${INTRO_TYPES.length} pages: loss curves, fault current against uk, the P-Q circle, the grid frequency after a power plant trips (with and without storage), protection curves, time budgets and more.`, meta: `${INTRO_TYPES.length} pages · ${introDiagrams} interactive diagrams`, thumb: 'intro.jpg' }).replace('class="card"', 'class="card big"')}
+</div>
+
 <p class="note">Want one file for a lecture without internet? Download <a href="sample-lecture-one-file.html" download>sample-lecture-one-file.html</a> (about 1 MB, everything inside).</p>
 
 ${[...groups].sort((a, b) => catOrder(a[0]) - catOrder(b[0])).map(([cat, list]) => `<h2>${esc(catName(cat))}</h2>

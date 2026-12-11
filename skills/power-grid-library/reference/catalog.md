@@ -55,7 +55,7 @@ Role: `controller`. The energy management system receives targets from the grid 
 - Sub-devices (focus `ID:part`, `ID:part#2` for one copy): `ems-controller` EMS controller, `ups` UPS, `scada` SCADA server and HMI, `network` Station network switch, `gps` GPS time clock
 - Rating plates (default parameters):
   - `ems-controller`: Hardware: industrial controller, 1 + 1 redundant; Control cycle: 200 ms (fast frequency response: 20 ms); Strategies: peak shaving, time shift, frequency support, schedule, AGC; Interfaces: IEC 61850 / Modbus TCP to PCS and BMS, IEC 104 to dispatch
-  - `ups`: Rating: 10 kVA / 9 kW; Topology: online double conversion (no break on a supply failure); Battery: 32 × 12 V, 100 Ah VRLA blocks; Backup time: about 2 h at 3 kW
+  - `ups`: Rating: 10 kVA / 9 kW; Topology: online double conversion (no break on a supply failure); Battery: 32 × 12 V, 24 Ah VRLA blocks (9.2 kWh); Backup time: about 2 h at 3 kW
   - `scada`: Servers: 2, hot standby; History: 1 s values kept for 2 years; Operator stations: 2 HMI screens in the control room; Time stamps: from the GPS clock, 1 ms resolution
   - `network`: Ports: 24 × copper (RJ45), 4 × fibre (SFP); Topology: redundant ring (RSTP / PRP); Standard: IEC 61850-3 substation grade; Firewall: separates the station from the dispatch network
   - `gps`: Receiver: GPS + BeiDou, dual system; Outputs: IRIG-B, PTP (IEEE 1588), NTP; Holdover: keeps time within 10 µs for 1 h without satellites
@@ -68,9 +68,9 @@ Role: `grid`. The point of interconnection with the utility grid. The revenue me
 - Parameters: `voltage`=35000 V (400–765000), `frequency`=50 Hz (50/60), `scMVA`=500 MVA (10–100000), `style`="auto" (auto/pole/gantry), `span`=19 m (0–80)
 - Sub-devices (focus `ID:part`, `ID:part#2` for one copy): `cable-termination` ×3 Cable terminations (power path 1), `surge-arrester` ×3 Surge arresters, `insulators` ×3 Line insulators (power path 2), `meter` Revenue meter (power path 3)
 - Rating plates (default parameters):
-  - `cable-termination`: Rated voltage: Um 40.5 kV, BIL 185 kV; Cable (model): 1 × 300 mm² XLPE, aluminium, per phase; Type: outdoor, cold-shrink, silicone sheds; Creepage distance: 1,013 mm (25 mm per kV, medium pollution)
+  - `cable-termination`: Rated voltage: Um 40.5 kV, BIL 185 kV; Cable (model): 1 × 300 mm² XLPE, aluminium, per phase; Type: outdoor, cold-shrink, silicone sheds; Creepage distance: 1,013 mm (25 mm per kV: heavy pollution, IEC 60815 class d)
   - `surge-arrester`: Rated voltage Ur (model): 34.9 kV; Continuous voltage Uc (model): 23.3 kV; Nominal discharge current: 10 kA (8/20 µs); Housing: silicone polymer, with surge counter
-  - `insulators`: Type: porcelain post insulator, 6 sheds; Rated voltage: Um 40.5 kV; Creepage distance: 1,013 mm (25 mm per kV, medium pollution); Bending strength: 12.5 kN
+  - `insulators`: Type: porcelain post insulator, 6 sheds; Rated voltage: Um 40.5 kV; Creepage distance: 1,013 mm (25 mm per kV: heavy pollution, IEC 60815 class d); Bending strength: 12.5 kN
   - `meter`: Accuracy: class 0.2S (active), 2 (reactive); Inputs: 3 × CT …/1 A, 3 × VT …/100 V; Registers: import and export, kWh and kvarh, 15-minute profile; Communication: to the grid operator (IEC 104 / DL/T 645)
 
 ### svg: SVG / STATCOM (reactive power)
@@ -82,7 +82,7 @@ Role: `converter`. A static var generator: a converter without a battery that gi
 - Sub-devices (focus `ID:part`, `ID:part#2` for one copy): `controller` SVG controller, `power-modules` ×3 Power module chain (power path 1), `cooling` Cooling fans, `reactor` ×3 Connection reactors (power path 2)
 - Rating plates (default parameters):
   - `controller`: Response time: < 10 ms from 0 to full output; Control modes: constant Q, voltage control, power factor control; Processor: DSP + FPGA, fibre links to every cell; Interfaces: IEC 61850 / Modbus TCP to the EMS
-  - `power-modules`: Topology: cascaded H-bridge, star connected; Cells per phase: 12 (+1 spare, bypassed when a cell fails); Cell rating (model): 1700 V IGBTs, 2620 V DC; Phase rating: 1.67 Mvar, 82 A
+  - `power-modules`: Topology: cascaded H-bridge, star connected; Cells per phase: 12 (+1 spare, bypassed when a cell fails); Cell rating (model): 4500 V IGBTs, 2620 V DC; Phase rating: 1.67 Mvar, 82 A
   - `cooling`: Fans: 5 × axial, speed controlled; Heat at rated output: 50 kW; Air flow at full speed (model): 9,950 m³/h
   - `reactor`: Inductance (model): 117.0 mH (0.15 pu); Rated current: 82 A; Type: dry air-core, aluminium winding, outdoor; Safety distance: magnetic field: keep steel and people 1.5 × diameter away
 
@@ -102,7 +102,7 @@ Role: `bus`. The outdoor high-voltage bay between the main transformer and the g
   - `ct`: Ratio: 600/1 A (several secondary cores); Protection cores: 3 × 5P30, 15 VA; Metering core: 0.2S, 10 VA (revenue meter); Insulation: oil and paper, Um 126.0 kV, BIL 450 kV; Short-time current: 40 kA for 3 s
   - `line-disconnector`: Rated voltage: Um 126.0 kV, BIL 450 kV; Rated current: 2000 A; Short-time current: 40 kA for 3 s; Type: double-side break (centre break), horizontal; Drive: motor, 220 V DC, with manual crank and interlocks
   - `cvt`: Ratio: 110/√3 / 0.1/√3 kV; Capacitance (model): 10,000 pF; Accuracy: 0.2 (metering), 3P (protection); Carrier coupling: yes: line signals 40–500 kHz
-  - `conductors`: Conductor: 1 × 400 mm² aluminium, steel reinforced; Rated current: 2000 A; Phase spacing: 2.2 m; Height above ground: 3.9 m and more (safety clearance)
+  - `conductors`: Conductor: 3 × 400 mm² aluminium, steel reinforced (bundle, about 850 A each); Rated current: 2000 A; Phase spacing: 2.2 m; Height above ground: 3.9 m and more (safety clearance)
   - `control-cabinet`: Functions: local / remote control, interlocks, position indication; Supply: 220 V DC control, 230 V AC heaters and lights; Enclosure: stainless steel, IP55; Wiring: CT and VT terminals with test links
 
 ### grounding-transformer: Grounding transformer and neutral resistor

@@ -1,4 +1,4 @@
-/*! power-grid-library 0.6.0 | MIT License */
+/*! power-grid-library 0.7.0 | MIT License */
 var __defProp = Object.defineProperty;
 var __export = (target, all) => {
   for (var name in all)
@@ -2451,7 +2451,7 @@ function partsOf4(p) {
       specs: () => [
         ["Rating", "10 kVA / 9 kW"],
         ["Topology", "online double conversion (no break on a supply failure)"],
-        ["Battery", "32 \xD7 12 V, 100 Ah VRLA blocks"],
+        ["Battery", "32 \xD7 12 V, 24 Ah VRLA blocks (9.2 kWh)"],
         ["Backup time", "about 2 h at 3 kW"]
       ]
     }
@@ -2652,7 +2652,7 @@ function partsOf5(p) {
   const um = umOf(p.voltage);
   const umk = fmt(um / 1e3, 1);
   const bil = bilOf(um);
-  const creep = fmt(25 * um / 1e3, 0) + " mm (25 mm per kV, medium pollution)";
+  const creep = fmt(25 * um / 1e3, 0) + " mm (25 mm per kV: heavy pollution, IEC 60815 class d)";
   const Isc = p.scMVA * 1e6 / (Math.sqrt(3) * p.voltage);
   const mark = (s, station) => station?.sim.energy || null;
   const meter = {
@@ -2946,7 +2946,7 @@ function partsOf6(p) {
       specs: () => [
         ["Topology", "cascaded H-bridge, star connected"],
         ["Cells per phase", `${cells} (+1 spare, bypassed when a cell fails)`],
-        ["Cell rating (model)", `1700 V IGBTs, ${cellV} V DC`],
+        ["Cell rating (model)", `${cellV <= 1100 ? 1700 : cellV <= 2e3 ? 3300 : cellV <= 3e3 ? 4500 : 6500} V IGBTs, ${cellV} V DC`],
         ["Phase rating", fmt(p.ratedMvar / 3, 2) + " Mvar, " + fmt(Ir, 0) + " A"]
       ]
     },
@@ -3254,7 +3254,7 @@ function partsOf7(p) {
       },
       live: (s) => [["Current per phase", cur(s)], ["P / Q", fmt(s.P || 0, 2) + " MW / " + fmt(s.Q || 0, 2) + " Mvar"], ["Conductor temperature (model)", fmt(30 + 40 * k2(s) * k2(s), 0) + " \xB0C (limit 80 \xB0C)"]],
       specs: () => [
-        ["Conductor", p.ratedCurrent > 2e3 ? "2 \xD7 400 mm\xB2 aluminium (bundle)" : "1 \xD7 400 mm\xB2 aluminium, steel reinforced"],
+        ["Conductor", Math.ceil(p.ratedCurrent / 850) > 1 ? `${Math.ceil(p.ratedCurrent / 850)} \xD7 400 mm\xB2 aluminium, steel reinforced (bundle, about 850 A each)` : "1 \xD7 400 mm\xB2 aluminium, steel reinforced (about 850 A)"],
         ["Rated current", p.ratedCurrent + " A"],
         ["Phase spacing", fmt(p.ph, 1) + " m"],
         ["Height above ground", fmt(Math.min(...p.tops), 1) + " m and more (safety clearance)"]
@@ -9840,8 +9840,8 @@ function buildEquipmentModel(type, params = {}, level = "high", o = {}) {
   return g;
 }
 
-// src/index.js
-var VERSION = "0.6.0";
+// src/core/version.js
+var VERSION = "0.7.0";
 export {
   Builder,
   CHEMISTRIES,
