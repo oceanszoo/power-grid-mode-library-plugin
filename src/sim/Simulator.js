@@ -16,6 +16,7 @@ import { cellOCV } from './battery.js';
 import { getStrategy } from './strategies.js';
 
 const EPS = 1e-6;
+const nowMs = () => (globalThis.performance?.now ? globalThis.performance.now() : Date.now());
 
 export class Simulator {
   /**
@@ -39,6 +40,8 @@ export class Simulator {
     this.energy = { importedMWh: 0, exportedMWh: 0 };
     this.summary = null;
     this.alarms = [];
+    this.earthFault = null;
+    this.faultRecords = 0;
     this._initStates();
     this.rebuild();
     this.step(0);
@@ -130,6 +133,51 @@ export class Simulator {
     for (const s of this.model.byRole('storage')) if (!id || s.id === id) s.state.soc = clamp(soc, 0, 1);
   }
 
+  /**
+   * Starts a single-phase earth fault on a MV feeder cable. Needs a grounding
+   * transformer on the switchgear: the fault current flows back through its
+   * neutral resistor, the feeder relay (51N) sees it and trips the feeder
+   * breaker after o.tripAfter real seconds (default 3, slowed down to watch).
+   * Returns false when the station has no energised grounding transformer.
+   */
+  triggerEarthFault(o = {}) {
+    const gt = [...this.model.equipment.values()].find((g) => g.type === 'grounding-transformer' && g.state.energized);
+    if (!gt) return false;
+    const c = this.model.connections.find((x) => x.valid && x.kind !== 'data' && (x.from.inst === gt || x.to.inst === gt));
+    if (!c) return false;
+    const swg = c.from.inst === gt ? c.to.inst : c.from.inst;
+    const feeders = [...swg.ports.keys()].filter((k) => /^f\d+$/.test(k) && (swg.links.get(k) || []).length && this.isBreakerClosed(swg.id, k));
+    const port = o.port && swg.ports.has(o.port) ? o.port : feeders[0];
+    if (!port) return false;
+    this.clearEarthFault();
+    this.faultRecords = (this.faultRecords || 0) + 1;
+    // timed on the wall clock: the trip must come after the same real delay whatever the frame rate
+    this.earthFault = { id: swg.id, port, gt: gt.id, phase: o.phase || 'A', t: 0, start: nowMs(), tripAfter: o.tripAfter ?? 3, tripped: false, current: gt.electrical.faultCurrentA || 400 };
+    gt.state.status = 'fault';
+    return true;
+  }
+
+  /** Ends an earth fault and closes the feeder breaker it tripped. */
+  clearEarthFault() {
+    const ef = this.earthFault;
+    if (ef && ef.tripped) this.setBreaker(ef.id, ef.port, true);
+    if (ef) { const gt = this.model.get(ef.gt); if (gt) gt.state.status = 'ok'; }
+    this.earthFault = null;
+  }
+
+  _earthFaultStep(dt) {
+    const ef = this.earthFault;
+    if (!ef || ef.tripped) return;
+    ef.t = dt > 0 ? (nowMs() - ef.start) / 1000 : ef.t;
+    if (ef.t >= ef.tripAfter) {
+      ef.tripped = true;
+      ef.trippedAt = this.time;
+      const gt = this.model.get(ef.gt);
+      if (gt) gt.state.status = 'ok';
+      this.setBreaker(ef.id, ef.port, false);
+    }
+  }
+
   /** Starts a grid frequency dip (for the frequency strategy). */
   triggerFrequencyEvent(depthHz = 0.25) {
     this._fEvent = 0;
@@ -158,6 +206,7 @@ export class Simulator {
     this.time += dts;
     this.hour = (this.hour + hours) % 24;
     this._frequency(dt);
+    this._earthFaultStep(dt);
     const storages = this.model.byRole('storage');
     const socAvg = this._avgSOC(storages);
 
@@ -452,6 +501,8 @@ export class Simulator {
         if (e.state.soc >= (e.electrical.socMax ?? 0.95) - 0.002) alarms.push({ level: 'note', ids: [e.id], message: `${e.id} is full (SOC at the upper limit)` });
       }
     }
+    const ef = this.earthFault;
+    if (ef) alarms.push({ level: 'alarm', ids: [ef.id, ef.gt], message: ef.tripped ? `Earth fault on ${ef.id}.${ef.port} cleared: the feeder breaker tripped` : `Earth fault on ${ef.id}.${ef.port}: ${Math.round(ef.current)} A in the neutral resistor` });
     for (const k of this.openPorts) alarms.push({ level: 'note', ids: [k.split('.')[0]], message: `Breaker ${k} is open` });
     const off = this.model.byRole('converter').filter((c) => !c.state.energized).length;
     if (off) alarms.push({ level: 'note', ids: [], message: `${off} PCS without grid voltage` });

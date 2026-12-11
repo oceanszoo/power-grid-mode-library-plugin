@@ -40,6 +40,10 @@ export const DESIGN_SPEC_SCHEMA = Object.freeze({
     auxKVA: { type: 'number', minimum: 0, maximum: 10000, description: 'Auxiliary (station service) transformer in kVA. Default from the number of containers.' },
     frequencyHz: { type: 'number', enum: [50, 60], description: 'Grid frequency. Default 50.' },
     ems: { type: 'boolean', description: 'Add an EMS / SCADA cabinet. Default true.' },
+    hvBay: { type: 'boolean', description: 'Add an outdoor HV switchyard bay (SF6 breaker, disconnectors, CTs, CVTs, arresters) between the main transformer and the grid line. Default true when the grid voltage is above 52 kV.' },
+    grounding: { type: 'string', enum: ['auto', 'resistor', 'none'], description: 'MV system grounding. resistor: a grounding (zig-zag) transformer with a neutral resistor on its own switchgear panel, needed because the main transformer MV winding is delta. auto (default): resistor when there is a main transformer.' },
+    protection: { type: 'boolean', description: 'Add the protection, metering and dispatch panels. Default true.' },
+    dcSystem: { type: 'boolean', description: 'Add the station DC power system (chargers, battery, DC feeders) for relays and breaker coils. Default true.' },
     fence: { type: 'boolean', description: 'Draw a fence around the site. Default true from 20 MW.' },
     initialSOC: { type: 'number', minimum: 0, maximum: 1, description: 'State of charge at the start of the animation. Default 0.6.' },
     mode: { type: 'string', enum: ['discharge', 'charge', 'idle'], description: 'Operating mode at the start of the animation. Default discharge.' },
@@ -109,6 +113,11 @@ export function normalizeSpec(input = {}) {
   s.initialSOC = s.initialSOC >= 0 && s.initialSOC <= 1 ? s.initialSOC : 0.6;
   s.mode = ['discharge', 'charge', 'idle'].includes(s.mode) ? s.mode : 'discharge';
   s.svgMvar = s.svgMvar > 0 ? r2(Number(s.svgMvar)) : 0;
+  const hasMT = s.gridKV !== s.mvKV;
+  s.hvBay = hasMT && s.gridKV > 52 ? s.hvBay !== false : false;
+  s.grounding = hasMT && s.mvKV >= 6 ? (s.grounding === 'none' ? 'none' : 'resistor') : 'none';
+  s.protection = s.protection !== false;
+  s.dcSystem = s.dcSystem !== false;
   return { spec: s, notes };
 }
 
@@ -189,16 +198,71 @@ function mainTx(s, mva) {
     hvVoltage: s.gridKV * 1000,
     lvVoltage: s.mvKV * 1000,
     lvWindings: 1,
+    vectorGroup: s.gridKV > 52 ? 'YNd11' : 'Dyn11',
     uk: ratedMVA <= 20 ? 0.08 : ratedMVA <= 63 ? 0.105 : ratedMVA <= 180 ? 0.12 : 0.14,
     cooling: ratedMVA <= 40 ? 'ONAN' : 'ONAF',
   });
 }
 
-function switchgearLength(feeders, aux, pt, incomers) {
+function switchgearLength(feeders, aux, pt, incomers, gnd = false) {
   const def = getEquipmentType('switchgear');
-  const p = resolveParams(def, { feeders, aux, pt, incomers });
+  const p = resolveParams(def, { feeders, aux, pt, incomers, gnd });
   const size = typeof def.size === 'function' ? def.size(p) : def.size;
   return size[2];
+}
+
+function lengthOf(type, params, axis = 0) {
+  const def = getEquipmentType(type);
+  const p = resolveParams(def, params);
+  const size = typeof def.size === 'function' ? def.size(p) : def.size;
+  return size[axis];
+}
+
+/**
+ * Main transformer, optional HV bay and grid connection in a line along +x,
+ * starting at x0 (the transformer side). Returns the x after the grid.
+ */
+function hvChain(s, equipment, connections, o) {
+  const mt = mainTx(s, o.mva);
+  const mtSize = Math.cbrt(mt.ratedMVA || 5.5) * 1.75 + 2;
+  const mtX = o.x0 + mtSize / 2;
+  equipment.push({ id: o.mtId, type: 'transformer', label: 'Main transformer' + (o.sfx ? ' ' + o.sfx : ''), at: [r2(mtX), 0, r2(o.z)], params: mt });
+  let from = `${o.mtId}.hv`;
+  let x = mtX + mtSize / 2;
+  if (s.hvBay) {
+    const bp = only('hv-bay', { voltage: s.gridKV * 1000, ctPrimary: up([200, 300, 400, 600, 800, 1000, 1250, 1500, 2000, 3000], ((mt.ratedMVA * 1e6) / (SQRT3 * s.gridKV * 1000)) * 1.2) });
+    const L = lengthOf('hv-bay', bp);
+    const bx = x + 2.5 + L / 2;
+    const id = 'HVB' + (o.sfx || '');
+    equipment.push({ id, type: 'hv-bay', at: [r2(bx), 0, r2(o.z)], ...(Object.keys(bp).length ? { params: bp } : {}) });
+    connections.push({ from, to: `${id}.tx`, type: 'overhead' });
+    from = `${id}.line`;
+    x = bx + L / 2;
+  }
+  const gx = x + (s.hvBay ? 6 : 9);
+  equipment.push({ id: o.gridId, type: 'grid', at: [r2(gx), 0, r2(o.z)], params: gridParams(s) });
+  connections.push({ from, to: `${o.gridId}.line`, ...(s.gridKV > 52 ? { type: 'overhead' } : {}) });
+  return { mva: mt.ratedMVA };
+}
+
+/** Protection panels and DC system in a row after the EMS (rot 0: along +z; rot 90: along +x). */
+function secondaryRow(s, equipment, start, fixed, rot, feeders) {
+  const along = (c) => (rot ? [r2(c), 0, r2(fixed)] : [r2(fixed), 0, r2(c)]);
+  let c = start;
+  if (s.protection) {
+    const pp = only('protection-panels', { transformer: s.gridKV !== s.mvKV, lineVoltage: s.gridKV * 1000 });
+    const L = lengthOf('protection-panels', pp, 2);
+    equipment.push({ id: 'PROT', type: 'protection-panels', at: along(c + L / 2), ...(rot ? { rot } : {}), ...(Object.keys(pp).length ? { params: pp } : {}) });
+    c += L + 0.6;
+  }
+  if (s.dcSystem) {
+    const loadA = Math.round(clamp(10 + feeders * 1.5, 10, 60));
+    const dp = only('dc-system', { loadA, batteryAh: loadA > 25 ? 300 : 200 });
+    const L = lengthOf('dc-system', dp, 2);
+    equipment.push({ id: 'DC', type: 'dc-system', at: along(c + L / 2), ...(rot ? { rot } : {}), ...(Object.keys(dp).length ? { params: dp } : {}) });
+    c += L + 0.6;
+  }
+  return c;
 }
 
 /* ---------------- power blocks with MV power stations ---------------- */
@@ -286,11 +350,18 @@ function designSkid(s, notes) {
     const hasAux = sec === 0;
     const feeders = feeder + (hasSvg ? 1 : 0);
     const busA = up(BUSBAR_A, (((secMVA + (hasSvg ? s.svgMvar : 0)) * 1e6) / (SQRT3 * V)) * 1.15);
-    const swgLen = switchgearLength(feeders, hasAux, true, 1);
+    const gnd = s.grounding === 'resistor';
+    const swgLen0 = switchgearLength(feeders, hasAux, true, 1);
+    const swgLen = switchgearLength(feeders, hasAux, true, 1, gnd);
     const zc = z0 + ((rows - 1) * rowStep) / 2;
-    equipment.push({ id: swgId, type: 'switchgear', at: [r2(swgX), 0, r2(zc)], params: only('switchgear', { feeders, aux: hasAux, voltage: V, busbarCurrent: busA }) });
+    equipment.push({ id: swgId, type: 'switchgear', at: [r2(swgX), 0, r2(zc)], params: only('switchgear', { feeders, aux: hasAux, gnd, voltage: V, busbarCurrent: busA }) });
+    if (gnd) {
+      const gtId = 'GT' + sfx;
+      equipment.push({ id: gtId, type: 'grounding-transformer', at: [r2(swgX + 5.5), 0, r2(zc - swgLen / 2 - 5)], params: only('grounding-transformer', { voltage: V }) });
+      connections.push({ from: `${swgId}.gnd`, to: `${gtId}.hv` });
+    }
     if (hasSvg) {
-      equipment.push({ id: 'SVG', type: 'svg', at: [r2(swgX - 2), 0, r2(zc + swgLen / 2 + 6)], params: only('svg', { ratedMvar: s.svgMvar, voltage: V }) });
+      equipment.push({ id: 'SVG', type: 'svg', at: [r2(swgX - 2), 0, r2(zc + swgLen0 / 2 + 6)], params: only('svg', { ratedMvar: s.svgMvar, voltage: V }) });
       connections.push({ from: 'SVG.ac', to: `${swgId}.f${feeders}` });
     }
     if (hasAux) {
@@ -301,20 +372,19 @@ function designSkid(s, notes) {
     const gridId = 'GRID' + sfx;
     if (s.gridKV !== s.mvKV) {
       const mtId = 'MT' + sfx;
-      const mt = mainTx(s, secMVA + (hasSvg ? s.svgMvar : 0));
-      const mtSize = Math.cbrt(mt.ratedMVA || 5.5) * 1.75 + 2;
-      const mtX = swgX + 8 + mtSize / 2;
-      equipment.push({ id: mtId, type: 'transformer', label: 'Main transformer' + (sfx ? ' ' + sfx : ''), at: [r2(mtX), 0, r2(zc)], params: mt });
-      equipment.push({ id: gridId, type: 'grid', at: [r2(mtX + mtSize / 2 + 9), 0, r2(zc)], params: gridParams(s) });
+      const hv = hvChain(s, equipment, connections, { mva: secMVA + (hasSvg ? s.svgMvar : 0), x0: swgX + 8, z: zc, mtId, gridId, sfx });
       connections.push({ from: `${swgId}.line`, to: `${mtId}.lv` });
-      connections.push({ from: `${mtId}.hv`, to: `${gridId}.line`, ...(s.gridKV > 52 ? { type: 'overhead' } : {}) });
-      secInfo.push({ mva: mt.ratedMVA });
+      secInfo.push({ mva: hv.mva });
     } else {
       equipment.push({ id: gridId, type: 'grid', at: [r2(swgX + 11), 0, r2(zc)], params: gridParams(s) });
       connections.push({ from: `${swgId}.line`, to: `${gridId}.line` });
       secInfo.push({ mva: 0 });
     }
-    if (sec === 0 && s.ems) equipment.push({ id: 'EMS', type: 'ems', at: [r2(swgX + 7), 0, r2(zc + swgLen / 2 + (hasSvg ? 11 : 6))], rot: 90 });
+    if (sec === 0) {
+      const ez = zc + swgLen0 / 2 + (hasSvg ? 11 : 6);
+      if (s.ems) equipment.push({ id: 'EMS', type: 'ems', at: [r2(swgX + 7), 0, r2(ez)], rot: 90 });
+      secondaryRow(s, equipment, swgX + 7 + (s.ems ? 1.7 : -1), ez, 90, nFeeders);
+    }
   }
   const summary = {
     architecture: 'mv-skid',
@@ -334,10 +404,22 @@ function designSkid(s, notes) {
     gridKV: s.gridKV,
     mainTransformersMVA: secInfo.map((x) => x.mva).filter(Boolean),
     svgMvar: s.svgMvar,
+    hvBay: s.hvBay,
+    grounding: s.grounding,
+    protection: s.protection,
+    dcSystem: s.dcSystem,
   };
   const description = `${nSk} power blocks, each with ${nC} battery containers (${fmtN(bat.eC, 2)} MWh ${s.chemistry}) and one MV power station (${per} × ${fmtN(pcsMW, 2)} MW PCS, transformer, RMU), on ${nFeeders} ${s.mvKV} kV feeders` +
-    (s.gridKV !== s.mvKV ? `, ${nSec > 1 ? nSec + ' main transformers' : 'a main transformer'} ${s.mvKV}/${s.gridKV} kV` : '') + (s.svgMvar ? `, an SVG of ${fmtN(s.svgMvar)} Mvar` : '') + `${s.ems ? ', the EMS' : ''} and a ${s.gridKV} kV grid connection.`;
+    (s.gridKV !== s.mvKV ? `, ${nSec > 1 ? nSec + ' main transformers' : 'a main transformer'} ${s.mvKV}/${s.gridKV} kV` : '') + (s.svgMvar ? `, an SVG of ${fmtN(s.svgMvar)} Mvar` : '') + extrasText(s) + `${s.ems ? ', the EMS' : ''} and a ${s.gridKV} kV grid connection${s.hvBay ? ' through an HV switchyard bay' : ''}.`;
   return { equipment, connections, summary, description };
+}
+
+function extrasText(s) {
+  const x = [];
+  if (s.grounding === 'resistor') x.push('a grounding transformer with a neutral resistor');
+  if (s.protection) x.push('protection and metering panels');
+  if (s.dcSystem) x.push('a station DC system');
+  return x.length ? ', ' + x.join(', ') : '';
 }
 
 /* ------------- separate PCS and step-up transformers (small sites) ------------- */
@@ -393,29 +475,29 @@ function designString(s, notes) {
   const hasSvg = s.svgMvar > 0;
   const feeders = nTx + (hasSvg ? 1 : 0);
   const totalMVA = nPCS * pcsMW * 1.1 + s.svgMvar;
-  const swgLen = switchgearLength(feeders, true, true, 1);
+  const gnd = s.grounding === 'resistor';
+  const swgLen = switchgearLength(feeders, true, true, 1, gnd);
   const swgX = 6.2;
   const busA = up(BUSBAR_A, ((totalMVA * 1e6) / (SQRT3 * V)) * 1.15);
-  equipment.push({ id: 'SWG', type: 'switchgear', at: [swgX, 0, 0], params: only('switchgear', { feeders, voltage: V, busbarCurrent: busA }) });
+  equipment.push({ id: 'SWG', type: 'switchgear', at: [swgX, 0, 0], params: only('switchgear', { feeders, gnd, voltage: V, busbarCurrent: busA }) });
+  if (gnd) {
+    equipment.push({ id: 'GT', type: 'grounding-transformer', at: [r2(swgX + 5), 0, r2(-(swgLen / 2 + 3.5))], params: only('grounding-transformer', { voltage: V }) });
+    connections.push({ from: 'SWG.gnd', to: 'GT.hv' });
+  }
   for (let g = 0; g < nTx; g++) connections.push({ from: `T${g + 1}.hv`, to: `SWG.f${g + 1}` });
   const a = auxSize(s, bat.count);
   equipment.push({ id: 'AUX', type: 'aux-transformer', at: [swgX, 0, r2(-(swgLen / 2 + 3.5))], params: only('aux-transformer', { ratedKVA: a.ratedKVA, loadKW: a.loadKW, hvVoltage: V }) });
   connections.push({ from: 'SWG.aux', to: 'AUX.hv' });
   if (s.ems) equipment.push({ id: 'EMS', type: 'ems', at: [swgX, 0, r2(swgLen / 2 + 4)] });
+  secondaryRow(s, equipment, swgLen / 2 + (s.ems ? 5.7 : 3), swgX, 0, feeders);
   if (hasSvg) {
     equipment.push({ id: 'SVG', type: 'svg', at: [r2(swgX + 9), 0, r2(swgLen / 2 + 7)], params: only('svg', { ratedMvar: s.svgMvar, voltage: V }) });
     connections.push({ from: 'SVG.ac', to: `SWG.f${feeders}` });
   }
   let mtMVA = 0;
   if (s.gridKV !== s.mvKV) {
-    const mt = mainTx(s, totalMVA);
-    mtMVA = mt.ratedMVA;
-    const mtSize = Math.cbrt(mt.ratedMVA || 5.5) * 1.75 + 2;
-    const mtX = swgX + 8 + mtSize / 2;
-    equipment.push({ id: 'MT', type: 'transformer', label: 'Main transformer', at: [r2(mtX), 0, 0], params: mt });
-    equipment.push({ id: 'GRID', type: 'grid', at: [r2(mtX + mtSize / 2 + 9), 0, 0], params: gridParams(s) });
+    mtMVA = hvChain(s, equipment, connections, { mva: totalMVA, x0: swgX + 8, z: 0, mtId: 'MT', gridId: 'GRID', sfx: '' }).mva;
     connections.push({ from: 'SWG.line', to: 'MT.lv' });
-    connections.push({ from: 'MT.hv', to: 'GRID.line', ...(s.gridKV > 52 ? { type: 'overhead' } : {}) });
   } else {
     equipment.push({ id: 'GRID', type: 'grid', at: [17, 0, 0], params: gridParams(s) });
     connections.push({ from: 'SWG.line', to: 'GRID.line' });
@@ -437,8 +519,12 @@ function designString(s, notes) {
     gridKV: s.gridKV,
     mainTransformersMVA: mtMVA ? [mtMVA] : [],
     svgMvar: s.svgMvar,
+    hvBay: s.hvBay,
+    grounding: s.grounding,
+    protection: s.protection,
+    dcSystem: s.dcSystem,
   };
   const description = `${bat.count} battery containers (${fmtN(bat.eC, 2)} MWh ${s.chemistry})${combine ? ` on ${nPCS} DC combiners` : ''}, ${nPCS} PCS of ${fmtN(pcsMW, 2)} MW, ${nTx} step-up transformer${nTx > 1 ? 's' : ''} 0.69/${s.mvKV} kV, a ${s.mvKV} kV switchgear` +
-    (s.gridKV !== s.mvKV ? `, a main transformer ${s.mvKV}/${s.gridKV} kV` : '') + (hasSvg ? `, an SVG of ${fmtN(s.svgMvar)} Mvar` : '') + `, the auxiliary supply${s.ems ? ', the EMS' : ''} and a ${s.gridKV} kV grid connection.`;
+    (s.gridKV !== s.mvKV ? `, a main transformer ${s.mvKV}/${s.gridKV} kV` : '') + (hasSvg ? `, an SVG of ${fmtN(s.svgMvar)} Mvar` : '') + `, the auxiliary supply` + extrasText(s) + `${s.ems ? ', the EMS' : ''} and a ${s.gridKV} kV grid connection${s.hvBay ? ' through an HV switchyard bay' : ''}.`;
   return { equipment, connections, summary, description };
 }

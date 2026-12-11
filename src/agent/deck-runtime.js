@@ -22,7 +22,7 @@ import { DECK_CSS } from './deck-style.js';
 import { deckShell } from './shell.js';
 
 export { designStation, defaultDeck, checkDeck, parseDescription, deckShell, DECK_FORMAT };
-export const VERSION = '0.3.0';
+export const VERSION = '0.4.0';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const KINDS = ['title', 'split', 'full', 'text', 'explore'];
@@ -409,6 +409,7 @@ export function mountDeck(host, data, o = {}) {
     if (mode) c.mode = mode;
     st.setControl(c);
     markMode();
+    st.sim.clearEarthFault?.(); // an earth fault (and its trip) ends with its slide
     // breakers
     const want = new Set((s.openBreakers || []).filter((b) => String(b).includes('.')));
     for (const b of opened) if (!want.has(b)) { const [id, p] = b.split('.'); st.setBreaker(id, p, true); }
@@ -444,6 +445,7 @@ export function mountDeck(host, data, o = {}) {
     if (s.view && s.view.position && s.view.target) st.setOccluded([]);
     applying = false;
     if (s.event === 'frequency-drop') timer = setTimeout(() => st.sim.triggerFrequencyEvent(0.25), 1500);
+    if (s.event === 'earth-fault') timer = setTimeout(() => st.sim.triggerEarthFault?.(), 1500);
   }
 
   function renderText(s, fade) {
@@ -481,6 +483,7 @@ export function mountDeck(host, data, o = {}) {
         <label><input type="checkbox" data-k="labels" checked> Labels</label>
         <label><input type="checkbox" data-k="flow" checked> Power flow</label>
         <button class="pgl-btn" data-k="event" type="button">Frequency drop</button>
+        ${ctl.station.model.equipment && [...ctl.station.model.equipment.values()].some((e) => e.type === 'grounding-transformer') ? '<button class="pgl-btn" data-k="fault" type="button">Earth fault</button>' : ''}
       </div>
     </div>`;
   }
@@ -503,6 +506,7 @@ export function mountDeck(host, data, o = {}) {
       sel.value = 'frequency';
       st.sim.triggerFrequencyEvent(0.25);
     });
+    q('fault')?.addEventListener('click', () => { st.sim.triggerEarthFault?.(); renderLive(true); });
   }
 
   /* ---------- live values ---------- */
@@ -541,7 +545,7 @@ export function mountDeck(host, data, o = {}) {
 
   /** Whole / Inside / Exploded buttons for equipment that has sub-devices. */
   function partsSwitch(d) {
-    if (!d.parts || !d.parts.length) return '';
+    if (!d.parts || !d.parts.length || d.open) return '';
     return `<div class="pgl-pseg" role="group" aria-label="Sub-devices">${Object.entries(PART_MODE_TEXT).map(([k, t]) => `<button type="button" data-parts="${k}" data-id="${esc(d.id)}" aria-pressed="${d.partsMode === k}">${t}</button>`).join('')}</div>`;
   }
 

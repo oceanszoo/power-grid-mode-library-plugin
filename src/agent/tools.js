@@ -46,6 +46,10 @@ const STATION_FOR = {
   'mv-skid': { powerMW: 10, energyMWh: 20, architecture: 'mv-skid' },
   'dc-combiner': { powerMW: 5, energyMWh: 20, architecture: 'dc-coupled' },
   svg: { powerMW: 10, energyMWh: 20, svgMvar: 3 },
+  'hv-bay': { powerMW: 20, energyMWh: 40, gridKV: 110 },
+  'grounding-transformer': { powerMW: 10, energyMWh: 20, gridKV: 110 },
+  'protection-panels': { powerMW: 10, energyMWh: 20, gridKV: 110 },
+  'dc-system': { powerMW: 10, energyMWh: 20, gridKV: 110 },
 };
 
 /**
@@ -60,6 +64,8 @@ export function stationFor(type, params = {}, spec = {}) {
   if (type === 'transformer' && params.lvVoltage >= 1000) extra.mvKV = params.lvVoltage / 1000;
   if (type === 'grid' && params.voltage) extra.gridKV = params.voltage / 1000;
   if (type === 'switchgear' && params.voltage) extra.mvKV = params.voltage / 1000;
+  if (type === 'hv-bay' && params.voltage) extra.gridKV = params.voltage / 1000;
+  if (type === 'grounding-transformer' && params.voltage) extra.mvKV = params.voltage / 1000;
   const d = designStation({ powerMW: 5, energyMWh: 10, ...(STATION_FOR[type] || {}), ...extra, ...spec, name: spec.name || `Demo station for the ${getEquipmentType(type).name.toLowerCase()}` });
   const all = d.layout.equipment.filter((x) => x.type === type);
   const main = type === 'transformer' && (params.hvVoltage > 52000 || params.lvVoltage >= 1000) ? all.find((x) => (x.params?.lvVoltage ?? 690) >= 1000) : null;

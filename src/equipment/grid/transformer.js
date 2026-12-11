@@ -1,7 +1,7 @@
 import { defineEquipment } from '../../core/registry.js';
 import { fmt, fmtVoltage, SQRT3 } from '../../core/units.js';
 import { transformerBody } from '../parts.js';
-import { core3, winding, tapChanger, radiatorBank, conservator, fanUnit } from '../subparts.js';
+import { core3, winding, tapChanger, radiatorBank, conservator, fanUnit, surgeArrester } from '../subparts.js';
 
 /**
  * Oil-immersed power transformer. Used as the step-up transformer of a power
@@ -91,6 +91,36 @@ function draw(ctx, p) {
   const b = transformerBody(ctx, { s, hvKV: p.hvVoltage / 1000, lvGroups: lvGroups(p) });
   ctx.plate([`${fmt(p.ratedMVA, p.ratedMVA < 10 ? 1 : 0)} MVA  ${fmtVoltage(p.hvVoltage)}/${fmtVoltage(p.lvVoltage)}`, `${p.vectorGroup}  uk ${fmt(p.uk * 100, 1)} %  ${p.cooling}`], 0.62, 0.2, b.W / 2 + 0.02, 0.2 + b.H * 0.45, 0.3 * s, Math.PI / 2);
   if (ctx.high) ctx.sign(b.W / 2 + 0.02, 0.2 + b.H * 0.45, -0.3 * s, Math.PI / 2, 0.2);
+  const n = neutralOf(p);
+  if (n) {
+    ctx.bushing(n.hb, 0.05, 0.1, Math.max(3, Math.round(n.hb * 8)), 'porcelainBrown', ...n.bushing);
+    ctx.within(ctx.group(...n.device), () => neutralDevice(ctx));
+    if (!ctx.low) ctx.pipe([[n.bushing[0], n.bushing[1] + n.hb, n.bushing[2]], [n.bushing[0] + 0.2, n.bushing[1] + n.hb + 0.1, n.bushing[2] - 0.1], [n.device[0], n.device[1] + 2.05, n.device[2]]], 0.02, 'wire');
+  }
+}
+
+/** HV neutral of a high-voltage star winding (YN...): bushing on the cover and the grounding device beside the tank. */
+function neutralOf(p) {
+  if (!(p.hvVoltage > 52000 && /^yn/i.test(p.vectorGroup))) return null;
+  const s = p.s;
+  const top = 0.2 + 1.7 * s;
+  return { hb: 0.35 + (p.hvVoltage / 1000) * 0.005, bushing: [0.35 * s, top, -1.0 * s], device: [0.7 * s + 0.6 * s, 0.2, -1.3 * s - 0.35 * s] };
+}
+
+/** Neutral grounding device: disconnector, rod gap and surge arrester on a small frame. */
+function neutralDevice(ctx) {
+  for (const x of [-0.42, 0.42]) ctx.box(0.08, 1.1, 0.08, 'galvanized', x, 0.55, 0);
+  ctx.box(1.0, 0.08, 0.4, 'galvanized', 0, 1.14, 0);
+  // disconnector: post insulator and blade
+  ctx.bushing(0.6, 0.04, 0.08, 4, 'insulatorGrey', -0.3, 1.18, 0);
+  ctx.box(0.04, 0.5, 0.04, 'copper', -0.3, 2.0, 0.08);
+  ctx.box(0.2, 0.3, 0.16, 'cabinet', -0.3, 0.75, 0.15);
+  // rod gap on a short insulator
+  ctx.bushing(0.45, 0.03, 0.07, 3, 'insulatorGrey', 0.08, 1.18, 0);
+  ctx.box(0.25, 0.025, 0.025, 'steel', 0.08, 1.7, 0);
+  ctx.box(0.025, 0.25, 0.025, 'steel', 0.2, 1.82, 0);
+  // surge arrester
+  ctx.within(ctx.group(0.36, 1.18, 0), () => surgeArrester(ctx, 0.75));
 }
 
 /* ---------- sub-devices ---------- */
@@ -219,5 +249,14 @@ function partsOf(p) {
       build: (ctx) => conservator(ctx, 0.2 * s, 1.2 * s, 0.75 * s),
       live: (st) => [['Oil level (model)', fmt(45 + 30 * Math.min(1, (oilTop(st) - 25) / 60), 0) + ' %'], ['Buchholz relay', 'no gas (normal)']],
     },
+    ...(neutralOf(p) ? [{
+      id: 'neutral-device', name: 'HV neutral grounding device', group: 'protection',
+      description: `The star point of the ${fmtVoltage(p.hvVoltage)} winding (${p.vectorGroup}) comes out through the small bushing on the cover and goes to this device. The disconnector earths the neutral when the grid dispatch asks for it; when it is open, the rod gap and the surge arrester protect the neutral insulation from overvoltage. The MV winding is delta: the MV side needs its own grounding transformer.`,
+      at: [neutralOf(p).device], size: [1.0, 2.1, 0.45],
+      explode: [0.8, 0, -0.8],
+      view: [0.8, 0.5, -1],
+      build: (ctx) => neutralDevice(ctx),
+      live: (st) => [['Neutral disconnector', 'closed (neutral earthed)'], ['Neutral current', on(st) ? '≈ 0 A (balanced load)' : '0 A'], ['Rod gap', 'not sparked'], ['Arrester counter', '0']],
+    }] : []),
   ];
 }

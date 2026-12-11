@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>power-grid-library demos</title>
+<meta name="description" content="Interactive three.js lectures about battery energy storage stations, made by power-grid-library 0.4.0.">
+<style>
+:root{--bg:#0f161a;--card:#172127;--line:#26343c;--text:#e8eef1;--dim:#9db0ba;--accent:#2fbaff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1180px;margin:0 auto;padding:40px 24px 64px}
+h1{font-size:34px;line-height:1.15;margin:0 0 10px}h2{font-size:21px;margin:44px 0 6px}.lead{color:var(--dim);max-width:760px;margin:0}
+.sub{color:var(--dim);margin:0 0 18px}a{color:var(--accent)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:18px}
+.card{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;color:inherit;text-decoration:none;transition:border-color .15s,transform .15s}
+.card:hover,.card:focus-visible{border-color:var(--accent);transform:translateY(-2px)}
+.thumb{aspect-ratio:16/9;background:#1d2a31 linear-gradient(135deg,#1d2a31,#14202a)}.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.body{padding:14px 16px 16px;display:flex;flex-direction:column;gap:6px;flex:1}.body h3{margin:0;font-size:17px}.body p{margin:0;color:var(--dim);font-size:14px;flex:1}
+.meta{font-size:13px;color:var(--accent)}
+.big{grid-column:span 2}@media(max-width:640px){.big{grid-column:auto}}
+.note{margin-top:14px;font-size:14px;color:var(--dim)}ul.ex{columns:2;padding-left:20px;color:var(--dim)}
+footer{margin-top:56px;color:var(--dim);font-size:14px;border-top:1px solid var(--line);padding-top:18px}
+code{background:#1d2a31;padding:1px 6px;border-radius:5px;font-size:14px}
+</style>
+</head>
+<body>
+<main>
+<h1>power-grid-library demos</h1>
+<p class="lead">Lecture decks made by the library: a live three.js model of a battery energy storage station on every slide, with electrical values from the simulation. Use the arrow keys or the Next button, click any equipment for its live values, and press <code>N</code> for speaker notes.</p>
+
+<h2>Whole stations</h2>
+<p class="sub">Each deck was made from one line of text, such as "20 MW / 40 MWh at 110 kV".</p>
+<div class="grid">
+<a class="card big" href="sample-lecture.html"><div class="thumb"><img src="sample-lecture.jpg" alt="" loading="lazy" onerror="this.remove()"></div><div class="body"><h3>Inside a 20 MW / 40 MWh storage station</h3><p>The full lecture: batteries, PCS, transformers, 35 kV switchgear, grounding transformer with an earth fault, 110 kV switchyard bay, SVG, protection, DC system, EMS and grid services.</p><span class="meta">29 slides</span></div></a>
+<a class="card" href="large-station.html"><div class="thumb"><img src="large-station.jpg" alt="" loading="lazy" onerror="this.remove()"></div><div class="body"><h3>A 100 MW / 200 MWh storage station at 220 kV</h3><p>A large site: 20 medium-voltage skids and 40 battery containers, one 35 kV switchgear, a 220 kV switchyard bay and a 20 Mvar SVG.</p><span class="meta">27 slides</span></div></a>
+<a class="card" href="dc-coupled-station.html"><div class="thumb"><img src="dc-coupled-station.jpg" alt="" loading="lazy" onerror="this.remove()"></div><div class="body"><h3>A DC-coupled 10 MW / 20 MWh station</h3><p>Battery containers feed DC combiner cabinets, two PCS units convert to AC, then the same 35 kV and 110 kV grid side.</p><span class="meta">29 slides</span></div></a>
+</div>
+<p class="note">Want one file for a lecture without internet? Download <a href="sample-lecture-one-file.html" download>sample-lecture-one-file.html</a> (about 1 MB, everything inside).</p>
+
+<h2>Energy storage</h2>
+<p class="sub">One device in depth: the whole unit, the inside view, the exploded view, then a slide for each sub-device.</p>
+<div class="grid">
+<a class="card" href="equipment/battery-container.html"><div class="thumb"><img src="equipment/battery-container.jpg" alt="" loading="lazy" onerror="this.remove()"></div><div class="body"><h3>Battery container</h3><p>Battery rack · DC combiner panel · Battery management system (BMS)</p><span class="meta">9 slides · 3 sub-devices</span></div></a>
+</div>
+
+<h2>Power conversion</h2>
+<p class="sub">One device in depth: the whole unit, the inside view, the exploded view, then a slide for each sub-device.</p>
+<div class="grid">
+<a class="card" href="equipment/svg.html"><div class="thumb"><img src="equipment/svg.jpg" alt="" loading="lazy" onerror="this.remove()"></div><div class="body"><h3>SVG / STATCOM (reactive power)</h3><p>SVG controller · Power module chain · Cooling fans · Connection reactors</p><span class="meta">10 slides · 4 sub-devices</span></div></a>
+<a class="card" href="equipment/pcs.html"><div class="thumb"><img src="equipment/pcs.jpg" alt="" loading="lazy" onerror="this.remove()"></div><div class="body"><h3>PCS (bidirectional inverter)</h3><p>DC switch and fuses · DC-link capacitors · IGBT power modules · LCL filter · AC circuit breaker · PCS controller · Cooling fans</p><span class="meta">13 slides · 7 sub-devices</span></div></a>
+<a class="card" href="equipment/mv-skid.html"><div class="thumb"><img src="equipment/mv-skid.jpg" alt="" loading="lazy" onerror="this.remove()"></div><div class="body"><h3>MV power station (PCS + transformer + RMU)</h3><p>PCS unit · Transformer core and windings · Ring main unit (RMU)</p><span class="meta">9 slides · 3 sub-devices</span></div></a>
+</div>
+
+<h2>Transformers</h2>
+<p class="sub">One device in depth: the whole unit, the inside view, the exploded view, then a slide for each sub-device.</p>
+<div class="grid">
+<a class="card" href="equipment/transformer.html"><div class="thumb"><img src="equipment/transformer.jpg" alt="" loading="lazy" onerror="this.remove()"></div><div class="body"><h3>Step-up transformer</h3><p>Magnetic core · LV windings (double split) · HV winding · Off-circuit tap changer · HV bushings · LV bushings · Radiators …</p><span class="meta">14 slides · 8 sub-devices</span></div></a>
+</div>
+
+<h2>Switchgear and switchyard</h2>
+<p class="sub">One device in depth: the whole unit, the inside view, the exploded view, then a slide for each sub-device.</p>
+<div class="grid">
+<a class="card" href="equipment/switchgear.html"><div class="thumb"><img src="equipment/switchgear.jpg" alt="" loading="lazy" onerror="this.remove()"></div><div class="body"><h3>MV switchgear</h3><p>Main busbar · Vacuum circuit breaker · Current transformers · Protection relay · Voltage transformers</p><span class="meta">11 slides · 5 sub-devices</span></div></a>
+<a class="card" href="equipment/hv-bay.html"><div class="thumb"><img src="equipment/hv-bay.jpg" alt="" loading="lazy" onerror="this.remove()"></div><div class="body"><h3>HV switchyard bay</h3><p>Surge arresters · Transformer disconnector and earthing switch · SF6 circuit breaker · Breaker operating mechanism · Current transformers · Line disconnector and earthing switch · Capacitor voltage transformers …</p><span class="meta">13 slides · 9 sub-devices</span></div></a>
+<a class="card" href="equipment/dc-combiner.html"><div class="thumb"><img src="equipment/dc-combiner.jpg" alt="" loading="lazy" onerror="this.remove()"></div><div class="body"><h3>DC combiner cabinet</h3><p>Input fuses · DC busbar · Main DC switch · Current monitor and surge protection</p><span class="meta">10 slides · 4 sub-devices</span></div></a>
+</div>
+
+<h2>Grounding and protection</h2>
+<p class="sub">One device in depth: the whole unit, the inside view, the exploded view, then a slide for each sub-device.</p>
+<div class="grid">
+<a class="card" href="equipment/grounding-transformer.html"><div class="thumb"><img src="equipment/grounding-transformer.jpg" alt="" loading="lazy" onerror="this.remove()"></div><div class="body"><h3>Grounding transformer and neutral resistor</h3><p>Zig-zag core and windings · MV bushings · Neutral bushing · Neutral current transformer · Neutral resistor (NGR)</p><span class="meta">11 slides · 5 sub-devices</span></div></a>
+<a class="card" href="equipment/protection-panels.html"><div class="thumb"><img src="equipment/protection-panels.jpg" alt="" loading="lazy" onerror="this.remove()"></div><div class="body"><h3>Protection and metering panels</h3><p>Line protection · Main transformer protection · MV busbar and feeder protection · Fault recorder · Revenue metering · Dispatch: AGC / AVC and PMU</p><span class="meta">11 slides · 6 sub-devices</span></div></a>
+</div>
+
+<h2>Grid connection</h2>
+<p class="sub">One device in depth: the whole unit, the inside view, the exploded view, then a slide for each sub-device.</p>
+<div class="grid">
+<a class="card" href="equipment/grid.html"><div class="thumb"><img src="equipment/grid.jpg" alt="" loading="lazy" onerror="this.remove()"></div><div class="body"><h3>Grid connection (POI)</h3><p>Cable terminations · Surge arresters · Line insulators · Revenue meter</p><span class="meta">10 slides · 4 sub-devices</span></div></a>
+</div>
+
+<h2>Auxiliary and DC supply</h2>
+<p class="sub">One device in depth: the whole unit, the inside view, the exploded view, then a slide for each sub-device.</p>
+<div class="grid">
+<a class="card" href="equipment/aux-transformer.html"><div class="thumb"><img src="equipment/aux-transformer.jpg" alt="" loading="lazy" onerror="this.remove()"></div><div class="body"><h3>Auxiliary transformer</h3><p>Core and windings · HV bushings · LV cable box</p><span class="meta">9 slides · 3 sub-devices</span></div></a>
+<a class="card" href="equipment/dc-system.html"><div class="thumb"><img src="equipment/dc-system.jpg" alt="" loading="lazy" onerror="this.remove()"></div><div class="body"><h3>Station DC power system</h3><p>Chargers (rectifier modules) · Station battery · DC feeder panel · Insulation monitor</p><span class="meta">9 slides · 4 sub-devices</span></div></a>
+</div>
+
+<h2>Control (EMS)</h2>
+<p class="sub">One device in depth: the whole unit, the inside view, the exploded view, then a slide for each sub-device.</p>
+<div class="grid">
+<a class="card" href="equipment/ems.html"><div class="thumb"><img src="equipment/ems.jpg" alt="" loading="lazy" onerror="this.remove()"></div><div class="body"><h3>EMS / SCADA</h3><p>EMS controller · UPS · SCADA server and HMI · Station network switch · GPS time clock</p><span class="meta">11 slides · 5 sub-devices</span></div></a>
+</div>
+
+<h2>Code examples</h2>
+<p class="sub">Small pages that use the library directly (they load three.js from jsDelivr).</p>
+<ul class="ex">
+<li><a href="../examples/01-basic.html">1 · Basic station</a></li>
+<li><a href="../examples/02-from-json.html">2 · Station from a JSON layout</a></li>
+<li><a href="../examples/03-custom-equipment.html">3 · Your own equipment type</a></li>
+<li><a href="../examples/04-large-site.html">4 · Large site from a template</a></li>
+<li><a href="../examples/05-catalog.html">5 · Equipment catalogue</a></li>
+</ul>
+
+<footer>power-grid-library 0.4.0 · MIT licence · <a href="https://github.com/oceanszoo/power-grid-mode-library-plugin">source on GitHub</a> · rebuilt with <code>node tools/build-demos.mjs</code></footer>
+</main>
+</body>
+</html>

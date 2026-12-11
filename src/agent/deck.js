@@ -27,7 +27,7 @@ const SLIDE_SCHEMA = {
     powerPct: { type: 'number', minimum: 0, maximum: 100, description: 'Power as % of the rated power (default 80).' },
     speed: { type: 'number', description: 'Simulated seconds per real second (default 60; 600 or more shows a day pass).' },
     openBreakers: { type: 'array', items: { type: 'string' }, description: 'Breakers open on this slide, as "ID.port", e.g. "SWG.f1".' },
-    event: { type: 'string', enum: ['frequency-drop'], description: 'Something that happens 1.5 s after the slide opens.' },
+    event: { type: 'string', enum: ['frequency-drop', 'earth-fault'], description: 'Something that happens 1.5 s after the slide opens. frequency-drop: the grid frequency dips (use with strategy "frequency"). earth-fault: one phase of the first MV feeder cable touches earth; the fault current flows through the grounding transformer and its neutral resistor and the feeder relay trips the feeder 3 s later (needs a grounding-transformer).' },
     live: { description: '"auto" (default), "station", "equipment", "part" (live values of the focused sub-device), "none", or a list of station values: P, Q, pf, soc, energy, losses, frequency, clock, target.' },
     labels: { type: 'boolean' },
     flow: { type: 'boolean', description: 'Animated power flow on cables.' },
@@ -85,6 +85,10 @@ export function defaultDeck(layout, o = {}) {
   const aux = first('aux-transformer');
   const svg = first('svg');
   const ems = first('ems');
+  const hvb = first('hv-bay');
+  const gt = first('grounding-transformer');
+  const prot = first('protection-panels');
+  const dcs = first('dc-system');
   const storages = m.byRole('storage');
   const convs = m.byRole('converter').filter((c) => c.type !== 'svg');
   const P = convs.reduce((a, c) => a + (c.electrical.pMaxMW || 0), 0);
@@ -120,7 +124,7 @@ export function defaultDeck(layout, o = {}) {
     notes: 'This is the whole site. Drag to rotate, scroll to zoom. The numbers on the right are live: the model is running a power-flow simulation right now.',
   });
 
-  const path = ['Battery (DC)', comb ? 'DC combiner' : null, skid ? 'PCS in the MV power station: DC → AC' : 'PCS: DC → AC', stepUp ? `Step-up transformer ${kv(stepUp.params.lvVoltage)}/${kv(stepUp.params.hvVoltage)}` : skid ? `Skid transformer to ${kv(skid.params.mvVoltage)}` : null, swg ? `MV switchgear ${kv(mvV)}` : null, mainTx ? `Main transformer ${kv(mainTx.params.lvVoltage)}/${kv(mainTx.params.hvVoltage)}` : null, `Grid ${kv(gridV)}`].filter(Boolean);
+  const path = ['Battery (DC)', comb ? 'DC combiner' : null, skid ? 'PCS in the MV power station: DC → AC' : 'PCS: DC → AC', stepUp ? `Step-up transformer ${kv(stepUp.params.lvVoltage)}/${kv(stepUp.params.hvVoltage)}` : skid ? `Skid transformer to ${kv(skid.params.mvVoltage)}` : null, swg ? `MV switchgear ${kv(mvV)}` : null, mainTx ? `Main transformer ${kv(mainTx.params.lvVoltage)}/${kv(mainTx.params.hvVoltage)}` : null, hvb ? `${kv(hvb.params.voltage)} switchyard bay: circuit breaker` : null, `Grid ${kv(gridV)}`].filter(Boolean);
   slides.push({
     kind: 'full',
     title: 'The power path: from cell to grid',
@@ -297,6 +301,41 @@ export function defaultDeck(layout, o = {}) {
       });
     }
   }
+  if (gt) {
+    const gp = gt.params;
+    const ohm = gp.voltage / Math.sqrt(3) / gp.faultCurrentA;
+    slides.push({
+      title: 'Grounding transformer and neutral resistor',
+      focus: gt.id,
+      parts: 'inside',
+      flow: false,
+      live: 'equipment',
+      bullets: [
+        mainTx && /^yn/i.test(mainTx.params.vectorGroup) ? `The main transformer is ${mainTx.params.vectorGroup}: its ${kv(mvV)} winding is delta and has no neutral point` : `The ${kv(mvV)} system needs a neutral point to be earthed`,
+        'The zig-zag winding makes an artificial neutral; it carries almost no current in normal operation',
+        `The neutral resistor (${f(ohm, 1)} Ω) limits an earth fault to ${f(gp.faultCurrentA, 0)} A`,
+        'Then the feeder relays can find the faulty cable, and the overvoltage on the healthy phases stays low',
+      ],
+      notes: 'Many cables mean a large capacitive earth-fault current. A low-resistance grounding makes the fault current large and known, so the protection is simple and selective.',
+    });
+    slides.push({
+      title: 'An earth fault on a feeder cable',
+      focus: gt.id,
+      parts: 'inside',
+      onlyParts: ['core-windings', 'neutral-bushing', 'neutral-ct', 'resistor'],
+      event: 'earth-fault',
+      mode: 'discharge',
+      flow: false,
+      live: 'equipment',
+      bullets: [
+        'After 1.5 s one phase of the first feeder cable touches earth',
+        `The fault current returns through the earth, the resistor and the zig-zag winding: ${f(gp.faultCurrentA, 0)} A`,
+        'The feeder relay sees the zero-sequence current (51N) and trips only that feeder',
+        'Slowed down to 3 s so we can watch: the real relay acts in 0.3 to 1 s',
+      ],
+      notes: 'Watch the neutral current and the state in the live values. After the trip the current is zero again and one feeder is off; the EMS moves its power to the other PCS. The next slide closes the breaker again.',
+    });
+  }
   if (mainTx) {
     slides.push({
       title: 'Main transformer',
@@ -307,9 +346,35 @@ export function defaultDeck(layout, o = {}) {
         `${f(mainTx.params.ratedMVA, 1)} MVA, ${kv(mainTx.params.hvVoltage)} / ${kv(mainTx.params.lvVoltage)}`,
         `Impedance ${f(mainTx.params.uk * 100, 1)} %, cooling ${mainTx.params.cooling}`,
         mainTx.params.hvVoltage > 52000 || mainTx.params.ratedMVA >= 20 ? 'On-load tap changer: adjusts the ratio under load to hold the MV voltage' : 'Off-circuit tap changer: the ratio is set once for the local grid',
-        'Connects the collection system to the grid voltage',
+        /^yn/i.test(mainTx.params.vectorGroup) ? `${mainTx.params.vectorGroup}: the HV neutral is earthed through the neutral grounding device beside the tank` : 'Connects the collection system to the grid voltage',
       ],
       notes: 'The exploded view lifts the HV windings off the core and the bushings off the tank. The largest single piece of equipment and often the critical path in a project.',
+    });
+  }
+  if (hvb) {
+    slides.push({
+      title: `${kv(hvb.params.voltage)} switchyard bay`,
+      focus: hvb.id,
+      live: 'equipment',
+      bullets: [
+        'From the transformer to the line: surge arresters, disconnector, SF6 circuit breaker, current transformers, line disconnector, voltage transformers',
+        `The breaker switches the whole station: ${hvb.params.ratedCurrent} A, breaks up to ${f(hvb.params.breakingKA, 1)} kA`,
+        'Disconnectors give a visible gap and earthing switches make the equipment safe for work; interlocks keep the order right',
+        'CTs and CVTs give current and voltage to the protection and the revenue meters',
+      ],
+      notes: 'Air-insulated: every device stands in the open on its steel support. In cities the same functions are often packed into gas-insulated switchgear (GIS).',
+    });
+    slides.push({
+      title: 'SF6 circuit breaker',
+      focus: `${hvb.id}:breaker#2`,
+      live: 'part',
+      bullets: [
+        'The only device here that can interrupt load and short-circuit current',
+        'Each pole: an interrupter filled with SF6 gas, which blows out the arc at a current zero',
+        'One spring mechanism drives all three poles; a motor recharges the spring',
+        'Opened by the line, transformer or busbar protection in about 50 ms',
+      ],
+      notes: 'The middle pole is highlighted. The live values show the bay current and the gas pressure, which the breaker monitors all the time.',
     });
   }
   if (grid) {
@@ -342,6 +407,49 @@ export function defaultDeck(layout, o = {}) {
       bullets: [`${f(aux.params.ratedKVA, 0)} kVA, ${kv(aux.params.hvVoltage)} / ${kv(aux.params.lvVoltage)}`, `About ${f(aux.params.loadKW, 0)} kW for cooling, fire protection, lighting and control`, 'This load counts against the round-trip efficiency'],
       notes: 'In hot climates the cooling load can be the largest loss of the station.',
     });
+  }
+  if (prot) {
+    slides.push({
+      title: 'Protection and metering panels',
+      focus: prot.id,
+      live: 'equipment',
+      bullets: [
+        'Line protection (distance, line differential) and main transformer differential protection',
+        `${kv(mvV)} busbar protection and the feeder earth-fault relays`,
+        'A fault recorder keeps the waveforms of every fault',
+        'Revenue meters (class 0.2S) count the energy exported and imported',
+        'AGC / AVC and the PMU link the station to the grid dispatch centre',
+      ],
+      notes: 'These panels read the CTs and VTs we saw in the switchgear and the switchyard. They decide which breaker opens, and they measure what the station is paid for.',
+    });
+  }
+  if (dcs) {
+    slides.push({
+      title: `Station DC system (${dcs.params.voltage} V)`,
+      focus: dcs.id,
+      live: 'equipment',
+      bullets: [
+        'Chargers turn the AC auxiliary supply into DC and keep the battery on float charge',
+        `A ${dcs.params.batteryAh} Ah battery of ${dcs.params.voltage === 110 ? 52 : 104} cells takes over without a gap when the AC supply is lost`,
+        'It feeds the relays, the breaker trip and close coils and the control systems',
+        'Without DC, no breaker could trip: the most important supply in the station',
+      ],
+      notes: 'The DC system is unearthed; the insulation monitor gives an alarm on the first earth fault.',
+    });
+    if (swg && swg.breakers.has('aux') && (swg.links.get('aux') || []).length) {
+      slides.push({
+        title: 'When the AC auxiliary supply is lost',
+        focus: dcs.id,
+        openBreakers: [`${swg.id}.aux`],
+        live: 'equipment',
+        bullets: [
+          `The auxiliary breaker ${swg.id}.aux is open: no AC for the station's own consumers`,
+          'The chargers stop; the battery carries the DC loads at once',
+          `Backup time about ${f((dcs.params.batteryAh * 0.8) / dcs.params.loadA, 1)} hours: enough to trip breakers and send alarms`,
+        ],
+        notes: 'Look at the source and the bus voltage in the live values: the voltage falls from float level to the discharge level. The next slide closes the breaker again.',
+      });
+    }
   }
   if (ems) {
     slides.push({
@@ -388,7 +496,7 @@ export function defaultDeck(layout, o = {}) {
     bullets: [
       `${f(P)} MW / ${f(E)} MWh, ${storages.length} containers, ${nPcs} PCS`,
       `Voltage levels: DC → ${conv && conv.type === 'pcs' ? kv(conv.params.acVoltage) + ' → ' : ''}${kv(mvV)}${mainTx ? ' → ' + kv(gridV) : ''}`,
-      'Battery and BMS store the energy, the PCS converts it, transformers raise the voltage, the switchgear protects, the EMS controls',
+      'Battery and BMS store the energy, the PCS converts it, transformers raise the voltage, breakers and relays protect, the EMS controls',
       'Every value in this lecture came from the live model',
     ],
     notes: 'Questions?',
@@ -455,6 +563,8 @@ export function checkDeck(deck, layout) {
       if (!e || !e.breakers.has(port)) out.push(`${n}: "${b}" is not a breaker of this station.`);
     }
     if (s.kind && !['title', 'split', 'full', 'text', 'explore'].includes(s.kind)) out.push(`${n}: unknown kind "${s.kind}".`);
+    if (s.event != null && !['frequency-drop', 'earth-fault'].includes(s.event)) out.push(`${n}: unknown event "${s.event}". Use frequency-drop or earth-fault.`);
+    if (s.event === 'earth-fault' && !types.has('grounding-transformer')) out.push(`${n}: event "earth-fault" needs a grounding-transformer in the station (design spec grounding: "resistor").`);
   });
   return out;
 }
@@ -501,7 +611,16 @@ export function equipmentDeck(layout, focus, o = {}) {
     bullets: [...sentences(def.description, 3), ...rated.slice(0, 2).map(([k, v]) => `${k}: ${v}`)].slice(0, 5),
     notes: 'The live values on the right come from the running power-flow model of the whole station.',
   });
-  if (parts.length) {
+  if (parts.length && def.open) {
+    slides.push({
+      title: 'Its sub-devices',
+      focus: e.id,
+      mode: 'discharge',
+      live: 'equipment',
+      bullets: [...parts.filter((p) => p.path).sort((a, b) => a.path - b.path), ...parts.filter((p) => !p.path)].slice(0, 6).map((p) => (p.copies.length > 1 ? `${p.name} (${p.copies.length})` : p.name)),
+      notes: 'This equipment stands in the open: every sub-device is visible. Click any of them for its own values.',
+    });
+  } else if (parts.length) {
     slides.push({
       title: 'Inside the ' + lowerName(def.name),
       focus: e.id,
@@ -521,6 +640,8 @@ export function equipmentDeck(layout, focus, o = {}) {
       bullets: ['The sub-devices move apart so each one can be seen on its own', ...(parts.some((p) => p.path) ? ['Power path: ' + parts.filter((p) => p.path).sort((a, b) => a.path - b.path).map((p) => p.name).join(' → ')] : [])],
       notes: 'Use the mouse to turn the exploded view. Then we look at each sub-device in turn.',
     });
+  }
+  if (parts.length) {
     const order = [...parts.filter((p) => p.path).sort((a, b) => a.path - b.path), ...parts.filter((p) => !p.path)].slice(0, o.maxParts ?? 8);
     for (const p of order) {
       slides.push({
@@ -536,7 +657,7 @@ export function equipmentDeck(layout, focus, o = {}) {
   slides.push({
     title: 'Charging: the same hardware backwards',
     focus: e.id,
-    parts: parts.length ? 'inside' : undefined,
+    parts: parts.length && !def.open ? 'inside' : undefined,
     mode: 'charge',
     live: 'equipment',
     bullets: ['Watch the live values change sign or direction', 'Sub-devices on the power path carry the current the other way', 'Losses appear again: every cycle pays them twice'],
@@ -546,7 +667,7 @@ export function equipmentDeck(layout, focus, o = {}) {
     kind: 'explore',
     title: 'Explore',
     focus: e.id,
-    parts: parts.length ? 'inside' : undefined,
+    parts: parts.length && !def.open ? 'inside' : undefined,
     live: 'equipment',
     notes: 'Free exploration: click sub-devices, switch Whole / Inside / Exploded on the card, charge and discharge.',
   });

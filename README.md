@@ -19,7 +19,9 @@ node bin/power-grid.js lecture "20 MW / 40 MWh storage station, 110 kV grid, wit
 node bin/power-grid.js equipment pcs -o pcs-lecture.html    # one device and what is inside it
 ```
 
-> Status: 0.3.0 (sub-devices). The API can still change.
+**Live demos:** [oceanszoo.github.io/power-grid-mode-library-plugin/demos](https://oceanszoo.github.io/power-grid-mode-library-plugin/demos/): three full station lectures and one lecture for each of the 14 equipment types, all built by this library (files in [`demos/`](demos/); [one-file sample](demos/sample-lecture-one-file.html) that also works offline).
+
+> Status: 0.4.0 (switchyard bay, grounding transformer, protection panels, station DC). The API can still change.
 
 ---
 
@@ -125,7 +127,7 @@ A deck is JSON (`power-grid-library/deck@1`, full reference in [`skills/power-gr
 ```
 
 - **Kinds:** `title`, `split` (model left, text right), `full` (model fills the slide), `text`, `explore` (model with controls).
-- **Station control per slide:** camera `focus` (overview, an equipment id, a type, or a sub-device such as `"P1:igbt"`), `parts` (`whole`, `inside`, `exploded`) and `onlyParts`, `mode` (charge, idle, discharge), EMS `strategy` (manual, time-shift, frequency), `powerPct`, `speed`, `openBreakers`, `event: "frequency-drop"`, `labels`, `flow`, `data`, `lod`, `autoRotate`.
+- **Station control per slide:** camera `focus` (overview, an equipment id, a type, or a sub-device such as `"P1:igbt"`), `parts` (`whole`, `inside`, `exploded`) and `onlyParts`, `mode` (charge, idle, discharge), EMS `strategy` (manual, time-shift, frequency), `powerPct`, `speed`, `openBreakers`, `event` (`"frequency-drop"`, or `"earth-fault"`: a cable earth fault, the neutral resistor limits the current and the feeder relay trips), `labels`, `flow`, `data`, `lod`, `autoRotate`.
 - **Live card:** `live: "station"`, `"equipment"`, `"part"` (the focused sub-device) or a list of values (`P Q pf soc energy losses frequency clock target`), updated four times a second from the simulation.
 - **In the page:** arrow keys / Page Up / Page Down / space, swipe on phones, `#slide-5` links, N notes, G slide overview, F full screen, Charge / Idle / Discharge buttons, click any equipment or sub-device for its live values; the card of a clicked equipment has Whole / Inside / Exploded buttons. The **⋯** menu shows the lecture JSON: edit it and press Apply, or save a new HTML or JSON file.
 - **Empty file:** an exported deck with `null` data asks for JSON (layout, `{ layout, deck }` or a spec) or one line like "20 MW / 40 MWh at 110 kV", and builds the lecture in the browser.
@@ -241,9 +243,9 @@ Equipment is grouped in modules, so new parts of the power grid can be added nex
 
 | Module | Import | Types |
 |---|---|---|
-| `grid` | `power-grid-library/equipment/grid` | `transformer`, `switchgear`, `aux-transformer`, `grid`, `ems`, `svg` |
+| `grid` | `power-grid-library/equipment/grid` | `transformer`, `switchgear`, `aux-transformer`, `grid`, `ems`, `svg`, `hv-bay`, `grounding-transformer`, `protection-panels`, `dc-system` |
 | `storage` | `power-grid-library/equipment/storage` | `battery-container`, `pcs`, `mv-skid`, `dc-combiner` (loads `grid` too) |
-| planned | | substations (GIS / AIS bays, busbars), solar (PV arrays, inverters), wind (turbines, collector systems) |
+| planned | | substations (GIS bays, double busbars), solar (PV arrays, inverters), wind (turbines, collector systems) |
 
 | Type id | Equipment | Role | Main parameters | Ports |
 |---|---|---|---|---|
@@ -251,12 +253,16 @@ Equipment is grouped in modules, so new parts of the power grid can be added nex
 | `pcs` | PCS (bidirectional inverter) | converter | `pMaxMW`, `ratedMVA`, `acVoltage`, `dcMin`, `dcMax`, `eta` | `dc`, `ac`, `data` |
 | `transformer` | Step-up transformer (oil, ONAN/ONAF) | transformer | `ratedMVA`, `hvVoltage`, `lvVoltage`, `lvWindings` (1 or 2), `uk`, `vectorGroup`, `cooling`, `noLoadKW`, `loadLossKW` | `lv` or `lv1`+`lv2`, `hv` |
 | `mv-skid` | MV power station: PCS + transformer + RMU on one skid | converter | `pcsCount`, `pcsMW`, `mvVoltage`, `dcMin`, `dcMax`, `eta`, `rmuCurrent` | `dc1…dcN`, `mvIn`, `mvOut`, `data` |
-| `switchgear` | MV switchgear line-up | bus | `feeders`, `aux`, `pt`, `incomers`, `voltage`, `busbarCurrent`, `feederCurrent` | `f1…fN`, `aux`, `line` (or `line1`, `line2`) |
+| `switchgear` | MV switchgear line-up | bus | `feeders`, `aux`, `pt`, `gnd`, `incomers`, `voltage`, `busbarCurrent`, `feederCurrent` | `f1…fN`, `aux`, `gnd`, `line` (or `line1`, `line2`) |
 | `aux-transformer` | Auxiliary (station service) transformer | load | `ratedKVA`, `hvVoltage`, `lvVoltage`, `loadKW`, `pf` | `hv` |
 | `ems` | EMS / SCADA cabinet with antenna | controller | `cabinets`, `mast` | `net` |
 | `grid` | Grid connection point (pole or gantry, line to the grid) | grid | `voltage`, `frequency`, `scMVA`, `style`, `span` | `line` |
 | `dc-combiner` | DC combiner cabinet | bus | `inputs`, `voltage`, `vMin`, `vMax`, `ratedCurrent` | `in1…inN`, `out` |
 | `svg` | SVG / STATCOM for reactive power | converter | `ratedMvar`, `voltage`, `eta` | `ac`, `data` |
+| `hv-bay` | HV switchyard bay (outdoor, air-insulated): SF6 breaker, disconnectors with earthing switches, CTs, CVTs, surge arresters | bus | `voltage`, `ratedCurrent`, `breakingKA`, `ctPrimary` | `tx` (breaker), `line` |
+| `grounding-transformer` | Grounding (zig-zag) transformer with a neutral resistor for the MV system | load | `voltage`, `faultCurrentA`, `ratingSeconds`, `ratedKVA` | `hv` |
+| `protection-panels` | Protection, metering and dispatch panels (line, transformer, busbar protection, fault recorder, revenue meters, AGC / AVC, PMU) | passive | `transformer`, `lineVoltage` | — |
+| `dc-system` | Station DC power system: chargers, battery, DC feeders, insulation monitor | passive | `voltage` (110 / 220 V), `batteryAh`, `loadA`, `chargerModules` | — |
 
 Each type has three 3D models (high, medium, low detail), a size that follows its parameters, a status lamp, a nameplate, live values for the info panel, a rating table and its sub-devices. Run `listEquipmentTypes()` to get them in code, and open `examples/05-catalog.html` to see them.
 
@@ -268,12 +274,16 @@ Each type has three 3D models (high, medium, low detail), a size that follows it
 | `pcs` | `dc-switch` → `dc-link` → `igbt` → `lcl-filter` → `ac-breaker` (power path), `controller`, `cooling` |
 | `mv-skid` | `pcs` (one per PCS), `transformer` (core and windings), `rmu` |
 | `dc-combiner` | `fuses` (one per input), `busbar`, `dc-switch`, `monitor` |
-| `transformer` | `core`, `lv-winding`, `hv-winding` (per phase), `tap-changer` (on-load above 52 kV or from 20 MVA, else off-circuit), `hv-bushing`, `lv-bushing`, `radiators` (with fans for ONAF/OFAF), `conservator` |
-| `switchgear` | `busbar`, `vcb` and `ct` (per power panel), `relay` (per panel), `vt` (PT panel) |
+| `transformer` | `core`, `lv-winding`, `hv-winding` (per phase), `tap-changer` (on-load above 52 kV or from 20 MVA, else off-circuit), `hv-bushing`, `lv-bushing`, `radiators` (with fans for ONAF/OFAF), `conservator`, `neutral-device` (HV star winding above 52 kV, e.g. YNd11) |
+| `switchgear` | `busbar`, `vcb` and `ct` (per power panel), `relay` (per panel, shows earth-fault trips), `vt` (PT panel) |
 | `svg` | `controller`, `power-modules` (per phase), `cooling`, `reactor` (per phase) |
 | `ems` | `ems-controller`, `ups`, `scada`, `rtu` (from 3 cabinets), `network`, `gps` |
 | `grid` | pole: `cable-termination`, `surge-arrester`, `insulators`, `meter`; gantry: `disconnector`, `surge-arrester`, `insulators`, `meter` |
 | `aux-transformer` | `core-windings`, `hv-bushing`, `lv-box` |
+| `hv-bay` | `arrester`, `tx-disconnector`, `breaker`, `mechanism`, `ct`, `line-disconnector`, `cvt` (per phase), `conductors`, `control-cabinet` |
+| `grounding-transformer` | `core-windings` (zig-zag), `hv-bushing`, `neutral-bushing`, `neutral-ct`, `resistor` |
+| `protection-panels` | `line-protection`, `transformer-protection`, `busbar-protection`, `fault-recorder`, `metering`, `dispatch` |
+| `dc-system` | `chargers`, `battery` (2 cabinets), `dc-feeders`, `insulation-monitor` |
 
 The number of copies follows the parameters (12 racks, 4 breakers …). Each sub-device has its own 3D model, its place in the unit, a description, and live values from the simulation (rack current, IGBT losses and junction temperature, winding current, breaker state, CT secondary current …).
 

@@ -1,6 +1,6 @@
 ---
 name: power-grid-library
-description: Turn a plain-text description of a battery energy storage station (BESS) into a three.js 3D model and a one-file HTML lecture deck with live electrical values, down to the sub-devices inside each piece of equipment (racks, IGBTs, windings, breakers). Use when someone asks for a storage station model, a BESS lecture, slides about energy storage or about one device (PCS, transformer, switchgear …), or a 3D power station from text.
+description: Turn a plain-text description of a battery energy storage station (BESS) into a three.js 3D model and a one-file HTML lecture deck with live electrical values, down to the sub-devices inside each piece of equipment (racks, IGBTs, windings, breakers, relays). Use when someone asks for a storage station model, a BESS lecture, slides about energy storage or about one device (PCS, transformer, switchgear, SVG, switchyard bay, protection …), or a 3D power station from text.
 ---
 
 # power-grid-library: plain text → 3D storage station → HTML lecture
@@ -47,6 +47,10 @@ or `pgl_equipment_lecture({ "type": "pcs" })` (optional `params`, e.g. `{ "rated
    | `mvKV` | collection voltage | 35 kV |
    | `architecture` | `pcs-string` (small), `mv-skid` (large), `dc-coupled`, `auto` | auto |
    | `svgMvar` | SVG / STATCOM size | 0 (none) |
+   | `hvBay` | 110/220 kV switchyard bay (breaker, disconnectors, CTs, CVT, arrester) between the main transformer and the grid | on when the grid is above 52 kV |
+   | `grounding` | `resistor` (35 kV grounding transformer + neutral resistor, for the `earth-fault` event), `none`, `auto` | auto: resistor when there is a main transformer |
+   | `protection` | protection, metering and dispatch panels | true |
+   | `dcSystem` | station DC system (220 V chargers, battery, feeders) | true |
    | `containers`, `containerMWh`, `pcsMW`, `chemistry` (LFP/NMC/NaIon), `frequencyHz` (50/60), `name` | | |
 
 2. `pgl_design_storage_station(spec)` → `layout_id`, summary, notes, check.
@@ -56,7 +60,7 @@ or `pgl_equipment_lecture({ "type": "pcs" })` (optional `params`, e.g. `{ "rated
 
 ## Whole unit or sub-devices: choose by the condition
 
-Every equipment type has its whole model AND its sub-device models (`pgl_catalog` lists them: PCS → `dc-switch`, `dc-link`, `igbt`, `lcl-filter`, `ac-breaker`, `controller`, `cooling`; transformer → `core`, `lv-winding`, `hv-winding`, `tap-changer`, bushings, `radiators`, `conservator`; switchgear → `busbar`, `vcb`, `ct`, `relay`, `vt`; battery container → `rack`, `dc-panel`, `bms`; and so on). A slide chooses with two fields:
+Every equipment type has its whole model AND its sub-device models (`pgl_catalog` lists them: PCS → `dc-switch`, `dc-link`, `igbt`, `lcl-filter`, `ac-breaker`, `controller`, `cooling`; transformer → `core`, `lv-winding`, `hv-winding`, `tap-changer`, bushings, `radiators`, `conservator`; switchgear → `busbar`, `vcb`, `ct`, `relay`, `vt`; battery container → `rack`, `dc-panel`, `bms`; hv-bay → `breaker`, `mechanism`, `ct`, `tx-disconnector`, `line-disconnector`, `cvt`, `arrester`; grounding-transformer → `core-windings`, `neutral-bushing`, `neutral-ct`, `resistor`; protection-panels → `line-protection`, `transformer-protection`, `busbar-protection`, `fault-recorder`, `metering`, `dispatch`; dc-system → `chargers`, `battery`, `dc-feeders`, `insulation-monitor`; and so on). A slide chooses with two fields:
 
 | Condition | Use |
 |---|---|
@@ -70,7 +74,7 @@ Sub-device slides show that sub-device's own live values (current, voltage, loss
 
 ## Rules
 
-- Never invent equipment ids for `focus`: use `"overview"`, an id from the layout, a type id (`"pcs"`, `"transformer"`, `"switchgear"`, `"battery-container"`, `"mv-skid"`, `"dc-combiner"`, `"grid"`, `"svg"`, `"ems"`, `"aux-transformer"`), or one of those followed by `:<part id>` from `pgl_catalog`.
+- Never invent equipment ids for `focus`: use `"overview"`, an id from the layout, a type id (`"pcs"`, `"transformer"`, `"switchgear"`, `"battery-container"`, `"mv-skid"`, `"dc-combiner"`, `"grid"`, `"svg"`, `"ems"`, `"aux-transformer"`, `"hv-bay"`, `"grounding-transformer"`, `"protection-panels"`, `"dc-system"`), or one of those followed by `:<part id>` from `pgl_catalog`.
 - Numbers on your slides must come from the tool results (summary, check.simulation), not from memory.
 - If `check.ok` is false, read `issues`, fix the spec or layout, and check again before exporting.
 - To edit a layout by hand: `pgl_get_layout` → change it → `pgl_check_layout({ layout })` (gives a new `layout_id`). Equipment types and ports: `pgl_catalog` or `reference/catalog.md`. Layout format: `pgl_schema({ name: "layout" })`.

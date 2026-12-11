@@ -1,4 +1,4 @@
-/*! power-grid-library 0.3.0 | MIT License */
+/*! power-grid-library 0.4.0 | MIT License */
 var __defProp = Object.defineProperty;
 var __export = (target, all) => {
   for (var name in all)
@@ -302,24 +302,36 @@ function cabinetDoors(ctx, o) {
 var subparts_exports = {};
 __export(subparts_exports, {
   airBreaker: () => airBreaker,
+  arresterOnSupport: () => arresterOnSupport,
+  batteryCabinet: () => batteryCabinet,
   batteryRack: () => batteryRack,
+  breakerDrive: () => breakerDrive,
   busbar3: () => busbar3,
   capacitorBank: () => capacitorBank,
   conservator: () => conservator,
   core3: () => core3,
+  ctHead: () => ctHead,
   ctSet: () => ctSet,
+  cvtColumn: () => cvtColumn,
   dcSwitch: () => dcSwitch,
   disconnector: () => disconnector,
+  drawParts: () => drawParts,
   electronicsCabinet: () => electronicsCabinet,
   fanUnit: () => fanUnit,
   fuseRow: () => fuseRow,
   gpsAntenna: () => gpsAntenna,
+  hvDisconnector: () => hvDisconnector,
   igbtStack: () => igbtStack,
   insulatorString: () => insulatorString,
+  kiosk: () => kiosk,
   networkBox: () => networkBox,
   radiatorBank: () => radiatorBank,
   reactor3: () => reactor3,
+  relayPanel: () => relayPanel,
   relayUnit: () => relayUnit,
+  resistorCage: () => resistorCage,
+  sf6Pole: () => sf6Pole,
+  support: () => support,
   surgeArrester: () => surgeArrester,
   tapChanger: () => tapChanger,
   upsCabinet: () => upsCabinet,
@@ -557,6 +569,147 @@ function insulatorString(ctx, l, discs) {
   ctx.bushing(l, 0.025, 0.1, discs, "insulatorGrey", 0, 0, 0);
   ctx.box(0.06, 0.06, 0.06, "galvanized", 0, l, 0);
 }
+function support(ctx, h, w = 0.22) {
+  ctx.box(w, h, w, "galvanized", 0, h / 2, 0);
+  ctx.box(w * 2.2, 0.05, w * 2.2, "galvanized", 0, h - 0.025, 0);
+  if (!ctx.low) ctx.box(w * 2.6, 0.12, w * 2.6, "concrete", 0, 0.06, 0);
+}
+function sf6Pole(ctx, hs, hi) {
+  support(ctx, hs, 0.24);
+  ctx.box(0.4, 0.32, 0.4, "galvanized", 0, hs + 0.16, 0);
+  const h1 = hi * 0.5;
+  ctx.bushing(h1, 0.1, 0.17, Math.max(4, Math.round(h1 * 8)), "insulatorGrey", 0, hs + 0.32, 0);
+  const y1 = hs + 0.32 + h1;
+  ctx.cyl(0.17, 0.17, 0.1, "galvanized", 0, y1 + 0.05, 0, { seg: 16 });
+  ctx.box(0.3, 0.05, 0.12, "copper", 0.25, y1 + 0.05, 0);
+  const h2 = hi * 0.5;
+  ctx.bushing(h2, 0.13, 0.2, Math.max(4, Math.round(h2 * 8)), "insulatorGrey", 0, y1 + 0.1, 0);
+  const y2 = y1 + 0.1 + h2;
+  ctx.cyl(0.2, 0.2, 0.16, "galvanized", 0, y2 + 0.08, 0, { seg: 16 });
+  ctx.box(0.3, 0.05, 0.12, "copper", -0.25, y2 + 0.08, 0);
+  if (!ctx.low) ctx.box(0.1, 0.12, 0.06, "dark", 0, hs + 0.2, 0.23);
+  return y2 + 0.16;
+}
+function breakerDrive(ctx, hs, ph) {
+  ctx.rbox(0.62, 0.95, 0.45, "cabinet", 0, 1.25, 0.36, { r: 0.02 });
+  if (!ctx.low) {
+    ctx.box(0.2, 0.08, 0.01, "red", -0.12, 1.5, 0.586);
+    ctx.box(0.2, 0.08, 0.01, "screenGreen", 0.12, 1.5, 0.586);
+    ctx.handle(0.24, 1.2, 0.585);
+  }
+  ctx.box(0.05, hs - 1.7, 0.05, "steel", 0, (hs + 1.7) / 2 - 0.05, 0.36);
+  ctx.box(0.06, 0.06, 2 * ph, "steel", 0, hs + 0.16, 0.24);
+}
+function ctHead(ctx, hs, hp) {
+  support(ctx, hs, 0.22);
+  ctx.box(0.5, 0.25, 0.5, "tank", 0, hs + 0.125, 0);
+  ctx.bushing(hp, 0.1, 0.18, Math.max(5, Math.round(hp * 8)), "porcelainBrown", 0, hs + 0.25, 0);
+  const y = hs + 0.25 + hp;
+  ctx.cyl(0.24, 0.24, 0.62, "tank", 0, y + 0.22, 0, { rz: Math.PI / 2, seg: 20 });
+  for (const sx of [-1, 1]) ctx.box(0.12, 0.05, 0.1, "copper", sx * 0.37, y + 0.24, 0);
+  if (!ctx.low) ctx.cyl(0.06, 0.06, 0.1, "glass", 0, y + 0.5, 0, { seg: 10 });
+  return y + 0.46;
+}
+function cvtColumn(ctx, hs, hc) {
+  support(ctx, hs, 0.2);
+  ctx.rbox(0.55, 0.55, 0.45, "tank", 0, hs + 0.275, 0, { r: 0.03 });
+  if (!ctx.low) ctx.box(0.22, 0.22, 0.04, "dark", 0, hs + 0.25, 0.24);
+  const n = Math.max(4, Math.round(hc * 7));
+  ctx.bushing(hc / 2, 0.09, 0.16, Math.round(n / 2), "porcelainBrown", 0, hs + 0.55, 0);
+  ctx.cyl(0.14, 0.14, 0.06, "galvanized", 0, hs + 0.55 + hc / 2, 0, { seg: 16 });
+  ctx.bushing(hc / 2, 0.09, 0.16, Math.round(n / 2), "porcelainBrown", 0, hs + 0.58 + hc / 2, 0);
+  const y = hs + 0.58 + hc;
+  ctx.cyl(0.16, 0.16, 0.1, "galvanized", 0, y + 0.05, 0, { seg: 16 });
+  ctx.box(0.06, 0.2, 0.06, "copper", 0, y + 0.2, 0);
+  return y + 0.3;
+}
+function hvDisconnector(ctx, hs, span, hp, o = {}) {
+  for (const x of [-span / 2, span / 2]) ctx.within(ctx.group(x, 0, 0), () => support(ctx, hs, 0.18));
+  ctx.box(span + 0.5, 0.16, 0.16, "galvanized", 0, hs + 0.08, 0);
+  for (const x of [-span / 2, span / 2]) {
+    ctx.cyl(0.12, 0.12, 0.1, "galvanized", x, hs + 0.21, 0, { seg: 12 });
+    ctx.bushing(hp, 0.06, 0.12, Math.max(4, Math.round(hp * 6)), "insulatorGrey", x, hs + 0.26, 0);
+  }
+  const yb = hs + 0.26 + hp + 0.05;
+  ctx.box(span, 0.05, 0.06, "copper", 0, yb, 0);
+  for (const x of [-span / 2, span / 2]) ctx.box(0.16, 0.08, 0.14, "galvanized", x, yb, 0);
+  ctx.box(0.3, 0.45, 0.25, "cabinet", 0, 1, 0.25);
+  if (o.earth !== false) {
+    const ex = (o.earth === "left" ? -1 : 1) * span / 2;
+    ctx.box(0.05, hp * 0.9, 0.05, "red", ex + Math.sign(ex) * 0.22, hs + 0.26 + hp * 0.45, 0);
+  }
+  return yb + 0.04;
+}
+function arresterOnSupport(ctx, hs, ha) {
+  support(ctx, hs, 0.2);
+  ctx.within(ctx.group(0, hs, 0), () => surgeArrester(ctx, ha));
+  return hs + ha + 0.05;
+}
+function kiosk(ctx, w, h, d) {
+  ctx.box(w + 0.1, 0.15, d + 0.1, "concrete", 0, 0.075, 0);
+  ctx.rbox(w, h, d, "cabinet", 0, 0.15 + h / 2, 0, { r: 0.02 });
+  if (!ctx.low) {
+    ctx.box(w * 0.9, 0.04, d + 0.06, "cabinet", 0, 0.17 + h, 0);
+    ctx.handle(w * 0.36, 0.15 + h * 0.5, d / 2 + 1e-3);
+    ctx.box(w * 0.3, 0.05, 0.01, "screenGreen", -w * 0.2, 0.15 + h * 0.8, d / 2 + 6e-3);
+  }
+}
+function resistorCage(ctx, w, h, d) {
+  for (const x of [-w / 2 + 0.05, w / 2 - 0.05]) for (const z of [-d / 2 + 0.05, d / 2 - 0.05]) ctx.box(0.06, 0.45, 0.06, "galvanized", x, 0.225, z);
+  ctx.box(w, 0.05, d, "galvanized", 0, 0.475, 0);
+  ctx.box(w, h, d, "vent", 0, 0.5 + h / 2, 0, { uv: [3, 4] });
+  ctx.box(w + 0.06, 0.06, d + 0.06, "galvanized", 0, 0.5 + h + 0.03, 0);
+  if (!ctx.low) {
+    for (let k2 = 0; k2 < 4; k2++) ctx.box(w * 0.8, 0.05, d * 0.7, "heatsink", 0, 0.65 + k2 * (h - 0.3) / 3, 0);
+    ctx.bushing(0.35, 0.03, 0.07, 3, "insulatorGrey", 0, 0.5 + h + 0.06, 0);
+  }
+}
+function relayPanel(ctx, w, h, d, o = {}) {
+  ctx.rbox(w, h, d, "cabinet", 0, h / 2, 0, { r: 0.015 });
+  if (!ctx.low) ctx.box(w * 0.86, h * 0.86, 0.01, "steel", 0, h * 0.5, d / 2 + 1e-3);
+  const devices = o.devices || 4;
+  for (let k2 = 0; k2 < devices; k2++) {
+    const y = h * 0.82 - k2 * (h * 0.6) / Math.max(1, devices);
+    ctx.box(w * 0.7, h * 0.09, 0.02, "dark", 0, y, d / 2 + 5e-3);
+    if (!ctx.low) {
+      ctx.box(w * 0.18, h * 0.04, 0.01, o.screen === k2 ? "screenGreen" : "screen", -w * 0.18, y, d / 2 + 0.018);
+      ctx.row(3, 0.02, 0.02, 0.01, "led", w * 0.08, y + h * 0.015, d / 2 + 0.018, [0.04, 0, 0]);
+    }
+  }
+  if (!ctx.low) {
+    doorFrame(ctx, w, h, d);
+    ctx.handle(w * 0.4, h * 0.5, d / 2 + 0.035);
+    for (let k2 = 0; k2 < 6; k2++) ctx.box(0.05, 0.05, 0.01, k2 % 3 === 0 ? "red" : "black", -w * 0.3 + k2 * 0.1, h * 0.15, d / 2 + 6e-3);
+  }
+}
+function batteryCabinet(ctx, w, h, d, shelves = 5) {
+  ctx.rbox(w, h, d, "cabinet", 0, h / 2, 0, { r: 0.015 });
+  if (!ctx.low) {
+    ctx.box(w * 0.86, h * 0.9, 0.01, "steel", 0, h * 0.5, d / 2 + 1e-3);
+    const sh = (h - 0.35) / shelves;
+    for (let k2 = 0; k2 < shelves; k2++) {
+      const y = 0.15 + k2 * sh;
+      ctx.box(w * 0.84, 0.025, 0.08, "darkSteel", 0, y, d / 2 + 0.04);
+      ctx.row(5, w * 0.15, sh * 0.72, 0.07, "black", -w * 0.34, y + 0.0125 + sh * 0.36, d / 2 + 0.04, [w * 0.17, 0, 0]);
+      ctx.row(5, 0.025, 0.02, 0.01, "red", -w * 0.37, y + sh * 0.72 + 0.02, d / 2 + 0.08, [w * 0.17, 0, 0]);
+    }
+    doorFrame(ctx, w, h, d);
+  }
+}
+function doorFrame(ctx, w, h, d) {
+  const z = d / 2 + 0.025;
+  for (const x of [-w * 0.45, w * 0.45]) ctx.box(0.03, h * 0.9, 0.02, "cabinet", x, h * 0.5, z);
+  for (const y of [h * 0.05, h * 0.95]) ctx.box(w * 0.93, 0.03, 0.02, "cabinet", 0, y, z);
+}
+function drawParts(ctx, p, list) {
+  for (const part of list) {
+    const ats = Array.isArray(part.at?.[0]) ? part.at : [part.at || [0, 0, 0]];
+    ats.forEach((at, i) => {
+      const r = Array.isArray(part.rot) ? part.rot[i] || 0 : part.rot || 0;
+      ctx.within(ctx.group(at[0], at[1], at[2], r * Math.PI / 180), () => part.build(ctx, p, i));
+    });
+  }
+}
 
 // src/equipment/grid/transformer.js
 var transformer_default = defineEquipment({
@@ -651,6 +804,29 @@ function draw(ctx, p) {
   const b = transformerBody(ctx, { s, hvKV: p.hvVoltage / 1e3, lvGroups: lvGroups(p) });
   ctx.plate([`${fmt(p.ratedMVA, p.ratedMVA < 10 ? 1 : 0)} MVA  ${fmtVoltage(p.hvVoltage)}/${fmtVoltage(p.lvVoltage)}`, `${p.vectorGroup}  uk ${fmt(p.uk * 100, 1)} %  ${p.cooling}`], 0.62, 0.2, b.W / 2 + 0.02, 0.2 + b.H * 0.45, 0.3 * s, Math.PI / 2);
   if (ctx.high) ctx.sign(b.W / 2 + 0.02, 0.2 + b.H * 0.45, -0.3 * s, Math.PI / 2, 0.2);
+  const n = neutralOf(p);
+  if (n) {
+    ctx.bushing(n.hb, 0.05, 0.1, Math.max(3, Math.round(n.hb * 8)), "porcelainBrown", ...n.bushing);
+    ctx.within(ctx.group(...n.device), () => neutralDevice(ctx));
+    if (!ctx.low) ctx.pipe([[n.bushing[0], n.bushing[1] + n.hb, n.bushing[2]], [n.bushing[0] + 0.2, n.bushing[1] + n.hb + 0.1, n.bushing[2] - 0.1], [n.device[0], n.device[1] + 2.05, n.device[2]]], 0.02, "wire");
+  }
+}
+function neutralOf(p) {
+  if (!(p.hvVoltage > 52e3 && /^yn/i.test(p.vectorGroup))) return null;
+  const s = p.s;
+  const top = 0.2 + 1.7 * s;
+  return { hb: 0.35 + p.hvVoltage / 1e3 * 5e-3, bushing: [0.35 * s, top, -1 * s], device: [0.7 * s + 0.6 * s, 0.2, -1.3 * s - 0.35 * s] };
+}
+function neutralDevice(ctx) {
+  for (const x of [-0.42, 0.42]) ctx.box(0.08, 1.1, 0.08, "galvanized", x, 0.55, 0);
+  ctx.box(1, 0.08, 0.4, "galvanized", 0, 1.14, 0);
+  ctx.bushing(0.6, 0.04, 0.08, 4, "insulatorGrey", -0.3, 1.18, 0);
+  ctx.box(0.04, 0.5, 0.04, "copper", -0.3, 2, 0.08);
+  ctx.box(0.2, 0.3, 0.16, "cabinet", -0.3, 0.75, 0.15);
+  ctx.bushing(0.45, 0.03, 0.07, 3, "insulatorGrey", 0.08, 1.18, 0);
+  ctx.box(0.25, 0.025, 0.025, "steel", 0.08, 1.7, 0);
+  ctx.box(0.025, 0.25, 0.025, "steel", 0.2, 1.82, 0);
+  ctx.within(ctx.group(0.36, 1.18, 0), () => surgeArrester(ctx, 0.75));
 }
 var PHASES = ["Phase A", "Phase B", "Phase C"];
 var k = (s) => Math.max(0, s.loading || 0);
@@ -808,7 +984,19 @@ function partsOf(p) {
       explode: [0, 1.2 * s, 0.9 * s],
       build: (ctx) => conservator(ctx, 0.2 * s, 1.2 * s, 0.75 * s),
       live: (st) => [["Oil level (model)", fmt(45 + 30 * Math.min(1, (oilTop(st) - 25) / 60), 0) + " %"], ["Buchholz relay", "no gas (normal)"]]
-    }
+    },
+    ...neutralOf(p) ? [{
+      id: "neutral-device",
+      name: "HV neutral grounding device",
+      group: "protection",
+      description: `The star point of the ${fmtVoltage(p.hvVoltage)} winding (${p.vectorGroup}) comes out through the small bushing on the cover and goes to this device. The disconnector earths the neutral when the grid dispatch asks for it; when it is open, the rod gap and the surge arrester protect the neutral insulation from overvoltage. The MV winding is delta: the MV side needs its own grounding transformer.`,
+      at: [neutralOf(p).device],
+      size: [1, 2.1, 0.45],
+      explode: [0.8, 0, -0.8],
+      view: [0.8, 0.5, -1],
+      build: (ctx) => neutralDevice(ctx),
+      live: (st) => [["Neutral disconnector", "closed (neutral earthed)"], ["Neutral current", on(st) ? "\u2248 0 A (balanced load)" : "0 A"], ["Rod gap", "not sparked"], ["Arrester counter", "0"]]
+    }] : []
   ];
 }
 
@@ -823,6 +1011,7 @@ var switchgear_default = defineEquipment({
     feeders: { default: 2, min: 1, max: 30, integer: true, label: "Storage feeder panels" },
     aux: { default: true, options: [true, false], label: "Auxiliary transformer panel" },
     pt: { default: true, options: [true, false], label: "Voltage transformer (PT) panel" },
+    gnd: { default: false, options: [true, false], label: "Grounding transformer panel" },
     incomers: { default: 1, options: [1, 2], label: "Grid line panels" },
     voltage: { default: 35e3, min: 3e3, max: 52e3, unit: "V", label: "Rated voltage" },
     busbarCurrent: { default: 1250, min: 400, max: 4e3, unit: "A", label: "Busbar rated current" },
@@ -832,6 +1021,7 @@ var switchgear_default = defineEquipment({
     const panels = [];
     for (let i = 1; i <= p.feeders; i++) panels.push({ id: "f" + i, name: "F" + i, kind: "feeder" });
     if (p.aux) panels.push({ id: "aux", name: "AUX", kind: "feeder" });
+    if (p.gnd) panels.push({ id: "gnd", name: "GND", kind: "feeder" });
     if (p.pt) panels.push({ id: "pt", name: "PT", kind: "pt" });
     for (let i = 1; i <= p.incomers; i++) panels.push({ id: p.incomers > 1 ? "line" + i : "line", name: p.incomers > 1 ? "LINE " + i : "LINE", kind: "line" });
     const w = p.voltage > 24e3 ? 1.4 : 0.9;
@@ -846,7 +1036,7 @@ var switchgear_default = defineEquipment({
     ratedCurrent: x.kind === "line" ? p.busbarCurrent : p.feederCurrent,
     position: [0.2, 0.3, zOf(p, p.panels.indexOf(x))],
     normal: [0, -1, 0],
-    optional: x.id === "aux"
+    optional: x.id === "aux" || x.id === "gnd"
   })),
   breakers: (p) => p.panels.filter((x) => x.kind !== "pt").map((x) => x.id),
   view: [-1, 0.5, 0.75],
@@ -858,8 +1048,10 @@ var switchgear_default = defineEquipment({
     for (const x of p.panels) {
       if (x.kind === "pt") continue;
       const f = s.ports?.[x.id];
-      const closed = station ? station.sim.isBreakerClosed(inst.id, x.id) : true;
-      rows.push([`Panel ${x.name}`, (closed ? "closed" : "OPEN") + (f ? ` \xB7 ${fmt(Math.abs(f.I), 1)} A` : "")]);
+      const closed2 = station ? station.sim.isBreakerClosed(inst.id, x.id) : true;
+      const ef = station?.sim.earthFault;
+      const trip = ef && ef.id === inst?.id && ef.port === x.id ? ef.tripped ? " \xB7 tripped (earth fault)" : " \xB7 EARTH FAULT" : "";
+      rows.push([`Panel ${x.name}`, (closed2 ? "closed" : "OPEN") + (f ? ` \xB7 ${fmt(Math.abs(f.I), 1)} A` : "") + trip]);
     }
     return rows;
   },
@@ -918,8 +1110,8 @@ function partsOf2(p) {
     const r = rated(x);
     return r <= 630 ? Math.ceil(r / 100) * 100 : Math.ceil(r / 250) * 250;
   };
-  const closed = (inst, station, x) => station && inst ? station.sim.isBreakerClosed(inst.id, x.id) : true;
-  const amps = (s, x) => Math.abs(s.ports?.[x.id]?.I || 0);
+  const closed2 = (inst, station, x) => station && inst ? station.sim.isBreakerClosed(inst.id, x.id) : true;
+  const amps2 = (s, x) => Math.abs(s.ports?.[x.id]?.I || 0);
   const busAmps = (s) => Math.hypot(s.P || 0, s.Q || 0) * 1e6 / (SQRT3 * p.voltage);
   const out = [
     {
@@ -949,8 +1141,8 @@ function partsOf2(p) {
       build: (ctx) => vcbTruck(ctx, w * 0.62, 1, 0.8),
       live: (s, q, inst, station, i) => {
         const x = power[i];
-        const c = closed(inst, station, x);
-        return [["State", c ? "closed" : "OPEN"], ["Current", fmt(c ? amps(s, x) : 0, 1) + " A"], ["Rated current", rated(x) + " A"], ["Breaking capacity", "31.5 kA"]];
+        const c = closed2(inst, station, x);
+        return [["State", c ? "closed" : "OPEN"], ["Current", fmt(c ? amps2(s, x) : 0, 1) + " A"], ["Rated current", rated(x) + " A"], ["Breaking capacity", "31.5 kA"]];
       }
     },
     {
@@ -967,7 +1159,7 @@ function partsOf2(p) {
       live: (s, q, inst, station, i) => {
         const x = power[i];
         const r = ctRatio(x);
-        const I = closed(inst, station, x) ? amps(s, x) : 0;
+        const I = closed2(inst, station, x) ? amps2(s, x) : 0;
         return [["Ratio", r + " / 1 A"], ["Primary current", fmt(I, 1) + " A"], ["Secondary current", fmt(I / r, 3) + " A"]];
       }
     },
@@ -985,8 +1177,12 @@ function partsOf2(p) {
       live: (s, q, inst, station, i) => {
         const x = p.panels[i];
         if (x.kind === "pt") return [["Function", "Bus voltage, under / over voltage (27/59)"], ["Bus voltage", s.energized === false ? "0 kV" : fmtVoltage(p.voltage)]];
-        const c = closed(inst, station, x);
-        return [["Functions", x.kind === "line" ? "50/51, 50N/51N, 87L (line)" : "50/51, 50N/51N"], ["Overcurrent pick-up", fmt(rated(x) * 1.2, 0) + " A"], ["Status", c ? "healthy, breaker closed" : "breaker OPEN"]];
+        const c = closed2(inst, station, x);
+        const ef = station?.sim.earthFault;
+        const mine = ef && inst && ef.id === inst.id && ef.port === x.id;
+        const status = mine ? ef.tripped ? "TRIPPED by earth fault (51N)" : `EARTH FAULT: I0 = ${fmt(ef.current, 0)} A, trip in ${fmt(Math.max(0, ef.tripAfter - ef.t), 1)} s` : c ? "healthy, breaker closed" : "breaker OPEN";
+        const fn = x.id === "gnd" ? "50/51, neutral overcurrent (51N, backup)" : x.kind === "line" ? "50/51, 50N/51N, 87L (line)" : "50/51, 50N/51N";
+        return [["Functions", fn], ["Overcurrent pick-up", fmt(rated(x) * 1.2, 0) + " A"], ["Earth-fault pick-up (51N)", "40 A"], ["Status", status]];
       }
     }
   ];
@@ -1444,7 +1640,7 @@ function partsOf5(p) {
   const zs = [-ph, 0, ph];
   const kv = p.voltage / 1e3;
   const ue = fmtVoltage(p.voltage / Math.sqrt(3));
-  const amps = (s) => fmt(Math.abs(s.I || 0), 1) + " A";
+  const amps2 = (s) => fmt(Math.abs(s.I || 0), 1) + " A";
   const meter = {
     id: "meter",
     name: "Revenue meter",
@@ -1467,7 +1663,7 @@ function partsOf5(p) {
         size: [0.12, 0.32, 0.12],
         explode: zs.map((z) => [-0.8, 0, z * 0.3]),
         build: (ctx) => ctx.bushing(0.32, 0.025, 0.06, 3, "polymer", 0, 0, 0),
-        live: (s) => [["Current", amps(s)], ["Voltage to earth", ue]]
+        live: (s) => [["Current", amps2(s)], ["Voltage to earth", ue]]
       },
       {
         id: "surge-arrester",
@@ -1495,7 +1691,7 @@ function partsOf5(p) {
         size: [0.18, 0.55, 0.18],
         explode: zs.map((z) => [0, 0.8, z * 0.2]),
         build: (ctx) => ctx.bushing(0.55, 0.03, 0.09, 6, "insulatorGrey", 0, 0, 0),
-        live: (s) => [["Voltage to earth", ue], ["Line current", amps(s)]]
+        live: (s) => [["Voltage to earth", ue], ["Line current", amps2(s)]]
       },
       {
         ...meter,
@@ -1522,7 +1718,7 @@ function partsOf5(p) {
       size: [0.3, dh, 1.6],
       explode: zs.map((z) => [-1.5, 0, z * 0.2]),
       build: (ctx) => disconnector(ctx, 1.4, dh),
-      live: (s) => [["State", "closed"], ["Current", amps(s)], ["Rule", "open only without load"]]
+      live: (s) => [["State", "closed"], ["Current", amps2(s)], ["Rule", "open only without load"]]
     },
     {
       id: "surge-arrester",
@@ -1550,7 +1746,7 @@ function partsOf5(p) {
       size: [0.24, n * 0.15, 0.24],
       explode: zs.map((z) => [0, 0, z * 0.25]),
       build: (ctx) => ctx.bushing(n * 0.15, 0.03, 0.12, n, "insulatorGrey", 0, 0, 0),
-      live: (s) => [["Voltage to earth", ue], ["Line current", amps(s)]]
+      live: (s) => [["Voltage to earth", ue], ["Line current", amps2(s)]]
     },
     {
       ...meter,
@@ -1632,7 +1828,7 @@ function partsOf6(p) {
   const span = L - 1.4;
   const cw = Math.min(1.4, span / 3 - 0.12);
   const cells = Math.max(4, Math.min(24, Math.round(p.voltage / 1e3 * 0.35)));
-  const amps = (s) => Math.abs(s.Q || 0) * 1e6 / (SQRT3 * p.voltage);
+  const amps2 = (s) => Math.abs(s.Q || 0) * 1e6 / (SQRT3 * p.voltage);
   const load = (s) => Math.min(1.2, Math.abs(s.Q || 0) / p.ratedMvar);
   return [
     {
@@ -1657,7 +1853,7 @@ function partsOf6(p) {
       size: [cw, 2.2, 0.8],
       explode: PH2.map(() => [0, 0, 1.6]),
       build: (ctx) => electronicsCabinet(ctx, cw, 2.2, 0.8, { rows: Math.min(10, cells), moduleMat: "module" }),
-      live: (s, q, inst, station, i) => [[PH2[i] + " current", fmt(amps(s), 1) + " A"], ["H-bridge cells in series (model)", String(cells)], ["Mode", !s.running ? "Not switching" : (s.Q || 0) >= 0 ? "Capacitive (gives Q)" : "Inductive (absorbs Q)"], ["Losses, this phase", fmt((s.loss || 0) / 3, 1) + " kW"]]
+      live: (s, q, inst, station, i) => [[PH2[i] + " current", fmt(amps2(s), 1) + " A"], ["H-bridge cells in series (model)", String(cells)], ["Mode", !s.running ? "Not switching" : (s.Q || 0) >= 0 ? "Capacitive (gives Q)" : "Inductive (absorbs Q)"], ["Losses, this phase", fmt((s.loss || 0) / 3, 1) + " kW"]]
     },
     {
       id: "cooling",
@@ -1685,13 +1881,683 @@ function partsOf6(p) {
         ctx.lathe([[0.2, 0], [0.36, 0], [0.36, 0.9], [0.2, 0.9], [0.2, 0]], "winding", 0, 0.6, 0, { seg: 24 });
         for (const y of [0.6, 1.5]) ctx.box(0.78, 0.04, 0.06, "darkSteel", 0, y, 0);
       },
-      live: (s, q, inst, station, i) => [[PH2[i] + " current", fmt(amps(s), 1) + " A"], ["Voltage across (model)", fmt(0.15 * load(s) * (p.voltage / SQRT3 / 1e3), 2) + " kV"]]
+      live: (s, q, inst, station, i) => [[PH2[i] + " current", fmt(amps2(s), 1) + " A"], ["Voltage across (model)", fmt(0.15 * load(s) * (p.voltage / SQRT3 / 1e3), 2) + " kV"]]
+    }
+  ];
+}
+
+// src/equipment/grid/hv-bay.js
+var hv_bay_default = defineEquipment({
+  type: "hv-bay",
+  name: "HV switchyard bay",
+  category: "switching",
+  role: "bus",
+  open: true,
+  description: "The outdoor high-voltage bay between the main transformer and the grid line: an SF6 circuit breaker that can switch and clear faults, disconnectors with earthing switches for a visible gap, current and voltage transformers for protection and metering, and surge arresters.",
+  params: {
+    voltage: { default: 11e4, min: 35e3, max: 55e4, unit: "V", label: "Rated voltage" },
+    ratedCurrent: { default: 2e3, options: [1250, 2e3, 3150, 4e3], unit: "A", label: "Breaker rated current" },
+    breakingKA: { default: 40, options: [31.5, 40, 50, 63], unit: "kA", label: "Breaking current" },
+    ctPrimary: { default: 600, min: 50, max: 5e3, unit: "A", label: "CT primary current" }
+  },
+  derive: (p) => {
+    const kv = p.voltage / 1e3;
+    const g = {
+      kv,
+      ph: Math.max(1.5, 0.5 + kv * 0.0155),
+      hs: 2.2 + kv * 25e-4,
+      dx: Math.max(3.2, 1.8 + kv * 0.019),
+      hp: 0.6 + kv * 95e-4,
+      hi: 0.9 + kv * 0.0115,
+      hct: 0.6 + kv * 8e-3,
+      hcv: 0.6 + kv * 0.0125,
+      ha: 0.4 + kv * 85e-4,
+      span: 0.8 + kv * 0.011
+    };
+    g.xs = [0, 1, 2, 3, 4, 5].map((i) => (i - 2.5) * g.dx);
+    g.tops = [
+      g.hs + g.ha + 0.05,
+      // arrester
+      g.hs + 0.35 + g.hp,
+      // transformer-side disconnector
+      g.hs + 0.58 + g.hi,
+      // breaker
+      g.hs + 0.71 + g.hct,
+      // CT
+      g.hs + 0.35 + g.hp,
+      // line disconnector
+      g.hs - 0.3 + 0.88 + g.hcv
+      // CVT
+    ];
+    g.H = Math.max(...g.tops) + 0.4;
+    g.L = 5 * g.dx + 2.4;
+    return g;
+  },
+  size: (p) => [p.L, p.H, 2 * p.ph + 2.4],
+  center: (p) => [0, p.H / 2, -0.7],
+  ports: (p) => [
+    { id: "tx", kind: "ac", label: "Transformer side (breaker)", voltage: p.voltage, ratedCurrent: p.ratedCurrent, position: [p.xs[0] - 0.9, p.tops[0] + 0.4, 0], normal: [-1, 0, 0] },
+    { id: "line", kind: "ac", label: "Line side", voltage: p.voltage, ratedCurrent: p.ratedCurrent, position: [p.xs[5] + 0.9, p.tops[5] + 0.3, 0], normal: [1, 0, 0] }
+  ],
+  breakers: () => ["tx"],
+  view: [0.4, 0.55, 1],
+  statusLamp: (p) => [p.xs[2], 1.55, -(p.ph + 1.4) + 0.31],
+  labelHeight: (p) => p.H + 1,
+  summary: (s, p) => `${fmt(amps(s, p), 0)} A`,
+  live: (s, p, inst, station) => [
+    ["Circuit breaker", breakerState(inst, station)],
+    ["Current", fmt(amps(s, p), 1) + " A"],
+    ["Active power P", fmt(s.P || 0, 3) + " MW"],
+    ["Reactive power Q", fmt(s.Q || 0, 3) + " Mvar"],
+    ["Voltage", s.energized === false ? "0 kV" : fmtVoltage(p.voltage)]
+  ],
+  rated: (p) => [["Voltage", fmtVoltage(p.voltage)], ["Breaker", `${p.ratedCurrent} A, ${p.breakingKA} kA, SF6`], ["CT ratio", `${p.ctPrimary}/1 A`]],
+  parts: (p) => partsOf7(p),
+  build: {
+    high(ctx, p) {
+      drawParts(ctx, p, partsOf7(p));
+    },
+    medium(ctx, p) {
+      drawParts(ctx, p, partsOf7(p));
+    },
+    low(ctx, p) {
+      drawParts(ctx, p, partsOf7(p));
+    }
+  }
+});
+var PH3 = ["Phase A", "Phase B", "Phase C"];
+var amps = (s, p) => {
+  const port = s.ports?.tx || s.ports?.line;
+  if (port && Number.isFinite(port.I)) return Math.abs(port.I);
+  return Math.hypot(s.P || 0, s.Q || 0) * 1e6 / (SQRT3 * p.voltage);
+};
+var closed = (inst, station) => !station || !inst || station.sim.isBreakerClosed(inst.id, "tx");
+var breakerState = (inst, station) => closed(inst, station) ? "closed" : "open";
+function partsOf7(p) {
+  const zs = [-p.ph, 0, p.ph];
+  const kv = p.kv;
+  const ue = fmtVoltage(p.voltage / SQRT3);
+  const phaseAt = (x, y = 0) => zs.map((z) => [x, y, z]);
+  const cur = (s) => fmt(amps(s, p), 1) + " A";
+  const zc = -(p.ph + 1.4);
+  return [
+    {
+      id: "arrester",
+      name: "Surge arresters",
+      group: "protection",
+      description: "Metal-oxide arresters next to the main transformer, one per phase. At normal voltage they are insulators; a lightning or switching surge makes them conduct to earth, so the surge never reaches the transformer windings. The counter at the base records each operation.",
+      at: phaseAt(p.xs[0]),
+      labels: PH3,
+      size: [0.5, p.tops[0], 0.5],
+      explode: zs.map((z) => [-1.2, 0, z * 0.2]),
+      build: (ctx) => arresterOnSupport(ctx, p.hs, p.ha),
+      live: () => [["Rated voltage Ur", fmt(kv * 0.93, 0) + " kV"], ["Leakage current (model)", "0.4 mA (resistive 0.08 mA)"], ["Operations counted", "0"]]
+    },
+    {
+      id: "tx-disconnector",
+      name: "Transformer disconnector and earthing switch",
+      group: "switching",
+      path: 3,
+      description: "Two rotating post insulators carry a blade: when they turn, the blade swings open and leaves a visible air gap. It may only move when the breaker is open (interlock). The red earthing blade connects the transformer side to earth for safe maintenance.",
+      at: phaseAt(p.xs[1]),
+      labels: PH3,
+      size: [p.span + 0.5, p.tops[1], 0.5],
+      explode: zs.map(() => [0, 0.9, 0]),
+      build: (ctx) => hvDisconnector(ctx, p.hs, p.span, p.hp, { earth: "left" }),
+      live: (s, q, inst, station) => [["Disconnector", "closed"], ["Earthing switch", "open"], ["Interlock", closed(inst, station) ? "locked: the breaker is closed" : "free: the breaker is open"], ["Current", cur(s)]]
+    },
+    {
+      id: "breaker",
+      name: "SF6 circuit breaker",
+      group: "switching",
+      path: 2,
+      breaker: "tx",
+      description: "The only device in the bay that can interrupt load current and short-circuit current. Each pole has an interrupter filled with SF6 gas: when the contacts part, the gas blows out the arc at the next current zero. Protection relays open it in about 50 ms after a fault.",
+      at: phaseAt(p.xs[2]),
+      labels: PH3,
+      size: [0.6, p.tops[2], 0.6],
+      explode: zs.map(() => [0, 1, 0]),
+      view: [0.3, 0.45, 1],
+      build: (ctx) => sf6Pole(ctx, p.hs, p.hi),
+      live: (s, q, inst, station) => [["State", breakerState(inst, station)], ["Current", cur(s)], ["Rated / breaking current", `${p.ratedCurrent} A / ${p.breakingKA} kA`], ["SF6 pressure (20 \xB0C)", "0.60 MPa (alarm 0.55, lock-out 0.50)"], ["Opening time", "\u2248 30 ms"]]
+    },
+    {
+      id: "mechanism",
+      name: "Breaker operating mechanism",
+      group: "control",
+      description: "A spring mechanism in the cabinet stores the energy for a fast open\u2013close\u2013open sequence. One drive moves all three poles through the linkage rod. A motor recharges the spring after each operation.",
+      at: [p.xs[2], 0, 0],
+      size: [0.7, p.hs + 0.3, 2 * p.ph],
+      explode: [0, 0, 0],
+      build: (ctx) => breakerDrive(ctx, p.hs, p.ph),
+      live: (s, q, inst, station) => [["Spring", "charged"], ["Position", breakerState(inst, station)], ["Control", "remote (from the protection and SCADA)"]]
+    },
+    {
+      id: "ct",
+      name: "Current transformers",
+      group: "measurement",
+      path: 1,
+      description: `Oil-filled current transformers: the line conductor passes through the head on top. Several secondary cores give ${p.ctPrimary}/1 A copies of the current: protection cores (5P30) for the relays and an accurate core (0.2S) for the revenue meter.`,
+      at: phaseAt(p.xs[3]),
+      labels: PH3,
+      size: [0.7, p.tops[3], 0.5],
+      explode: zs.map(() => [0.6, 0.9, 0]),
+      build: (ctx) => ctHead(ctx, p.hs, p.hct),
+      live: (s) => [["Primary current", cur(s)], ["Ratio", `${p.ctPrimary}/1 A`], ["Secondary current", fmt(amps(s, p) / p.ctPrimary, 3) + " A"], ["Cores", "5P30 (protection), 0.2S (metering)"]]
+    },
+    {
+      id: "line-disconnector",
+      name: "Line disconnector and earthing switch",
+      group: "switching",
+      path: 4,
+      description: "Isolates the bay from the line with a visible gap. Its earthing switch earths the line side before anyone works on the line; it is interlocked with the breaker and with the voltage on the line.",
+      at: phaseAt(p.xs[4]),
+      labels: PH3,
+      size: [p.span + 0.5, p.tops[4], 0.5],
+      explode: zs.map(() => [0, 0.9, 0]),
+      build: (ctx) => hvDisconnector(ctx, p.hs, p.span, p.hp, { earth: "right" }),
+      live: (s, q, inst, station) => [["Disconnector", "closed"], ["Earthing switch", "open"], ["Line voltage", s.energized === false ? "0 kV" : fmtVoltage(p.voltage)], ["Current", cur(s)]]
+    },
+    {
+      id: "cvt",
+      name: "Capacitor voltage transformers",
+      group: "measurement",
+      path: 5,
+      description: `A capacitor divider in the porcelain column and an electromagnetic unit in the base turn ${ue} into ${fmt(100 / SQRT3, 1)} V for protection, metering and synchronising. The same capacitor can carry carrier signals on the line.`,
+      at: phaseAt(p.xs[5]),
+      labels: PH3,
+      size: [0.6, p.tops[5], 0.5],
+      explode: zs.map(() => [1.2, 0, 0]),
+      build: (ctx) => cvtColumn(ctx, p.hs - 0.3, p.hcv),
+      live: (s) => [["Primary (phase to earth)", s.energized === false ? "0 kV" : ue], ["Secondary", fmt(s.energized === false ? 0 : 100 / SQRT3, 1) + " V"], ["Accuracy", "0.2 / 3P"]]
+    },
+    {
+      id: "conductors",
+      name: "Bay conductors",
+      group: "conductor",
+      description: "Aluminium conductors join the devices of each phase, high above the ground for safety. The whole bay current flows through them.",
+      at: [0, 0, 0],
+      size: [p.L - 1.6, 0.4, 2 * p.ph + 0.2],
+      explode: [0, 1.6, 0],
+      build: (ctx) => {
+        for (const z of zs) {
+          const pts = [[p.xs[0] - 0.9, p.tops[0] + 0.4, z * 0.4]];
+          p.xs.forEach((x, i) => {
+            if (i > 0) pts.push([(p.xs[i - 1] + x) / 2, Math.min(p.tops[i - 1], p.tops[i]) + 0.05, z]);
+            pts.push([x, p.tops[i] + 0.12, z]);
+          });
+          pts.push([p.xs[5] + 0.9, p.tops[5] + 0.3, z * 0.4]);
+          if (ctx.low) ctx.pipe(pts.filter((_, i) => i % 2 === 0), 0.03, "wire");
+          else ctx.tube(pts, 0.03, "wire", { tension: 0.3 });
+        }
+      },
+      live: (s) => [["Current per phase", cur(s)], ["P / Q", fmt(s.P || 0, 2) + " MW / " + fmt(s.Q || 0, 2) + " Mvar"]]
+    },
+    {
+      id: "control-cabinet",
+      name: "Local control cabinet",
+      group: "control",
+      description: "The bay control cabinet: local / remote switch, position indication, interlocking logic, heaters and the terminals where the CT and VT wires go to the protection panels.",
+      at: [p.xs[2], 0, zc],
+      size: [0.8, 1.7, 0.5],
+      explode: [0, 0, -1],
+      build: (ctx) => kiosk(ctx, 0.8, 1.5, 0.5),
+      live: (s, q, inst, station) => [["Control", "remote"], ["Breaker", breakerState(inst, station)], ["Interlocks", "healthy"], ["Heater", "auto"]]
+    }
+  ];
+}
+
+// src/equipment/grid/grounding-transformer.js
+var grounding_transformer_default = defineEquipment({
+  type: "grounding-transformer",
+  name: "Grounding transformer and neutral resistor",
+  category: "protection",
+  role: "load",
+  description: "A zig-zag transformer that makes a neutral point for the MV system (the main transformer MV winding is delta and has none), and a resistor between that neutral and earth. In an earth fault the resistor limits the current to a known value, so the feeder relay trips only the faulty cable and the overvoltage stays low.",
+  params: {
+    voltage: { default: 35e3, min: 6e3, max: 52e3, unit: "V", label: "System voltage" },
+    faultCurrentA: { default: 400, min: 50, max: 2e3, unit: "A", label: "Earth-fault current (resistor)" },
+    ratingSeconds: { default: 10, options: [5, 10, 30], unit: "s", label: "Resistor time rating" },
+    ratedKVA: { default: 500, min: 50, max: 5e3, unit: "kVA", label: "Continuous rating" }
+  },
+  derive: (p) => {
+    const s = Math.max(0.55, Math.min(0.9, Math.cbrt(p.ratedKVA / 1e3) * 0.85));
+    const W = 1.4 * s;
+    return { s, W, D: 2.6 * s * 0.75, H: 1.7 * s, hvH: 0.35 + p.voltage / 1e3 * 0.015, ohm: p.voltage / SQRT3 / p.faultCurrentA, rx: -(W / 2 + 1.35) };
+  },
+  size: (p) => [p.W + 1.35 + 0.6 + 0.5, 0.16 + p.H + p.hvH + 0.1, Math.max(p.D, 1.3) + 0.4],
+  center: (p) => [(p.W / 2 + 0.25 + p.rx - 0.75) / 2, (0.26 + p.H + p.hvH) / 2, 0],
+  ports: (p) => [{ id: "hv", kind: "ac", label: "MV supply (GND panel)", voltage: p.voltage, ratedPowerMW: p.ratedKVA / 1e3, position: [0.35 * p.s, 0.16 + p.H + p.hvH, 0], normal: [0, 1, 0], exit: [1, 0, 0], stub: 0.7 }],
+  electrical: (p) => ({ pKW: Math.max(0.5, p.ratedKVA * 2e-3), qKvar: p.ratedKVA * 5e-3, faultCurrentA: p.faultCurrentA }),
+  view: [1, 0.55, 0.75],
+  statusLamp: (p) => [p.W / 2 + 0.02, 0.16 + p.H * 0.8, -p.D * 0.3],
+  summary: (s, p, inst, station) => `${fmt(neutralA(inst, station), 0)} A`,
+  live: (s, p, inst, station) => [
+    ["Neutral current", fmt(neutralA(inst, station), 1) + " A"],
+    ["State", stateText(inst, station)],
+    ["Neutral resistor", fmt(p.ohm, 1) + " \u03A9, " + p.faultCurrentA + " A for " + p.ratingSeconds + " s"],
+    ["System grounding", "low-resistance"],
+    ["Supply", s.energized === false ? "No voltage" : "On (" + fmtVoltage(p.voltage) + ")"]
+  ],
+  rated: (p) => [["Voltage", fmtVoltage(p.voltage)], ["Earth-fault current", p.faultCurrentA + " A for " + p.ratingSeconds + " s"], ["Resistor", fmt(p.ohm, 1) + " \u03A9"], ["Winding", "ZN (zig-zag)"]],
+  parts: (p) => partsOf8(p),
+  build: {
+    high(ctx, p) {
+      draw6(ctx, p);
+    },
+    medium(ctx, p) {
+      draw6(ctx, p);
+    },
+    low(ctx, p) {
+      draw6(ctx, p);
+    }
+  }
+});
+function faultOf(inst, station) {
+  const ef = station?.sim.earthFault;
+  return ef && inst && ef.gt === inst.id ? ef : null;
+}
+function neutralA(inst, station) {
+  const ef = faultOf(inst, station);
+  if (ef && !ef.tripped) return ef.current;
+  return inst?.state?.energized === false ? 0 : 0.3;
+}
+function stateText(inst, station) {
+  const ef = faultOf(inst, station);
+  if (!ef) return "normal: no earth fault";
+  return ef.tripped ? `fault cleared: ${ef.id}.${ef.port} tripped` : `EARTH FAULT on ${ef.id}.${ef.port} (phase ${ef.phase})`;
+}
+function draw6(ctx, p) {
+  const s = p.s;
+  ctx.pad(p.W + 0.5, Math.max(p.D, 1.2) + 0.3, 0.16, { x: 0 });
+  ctx.pad(1.3, 1.5, 0.12, { x: p.rx });
+  const b = transformerBody(ctx, { s, hvKV: p.voltage / 1e3, lvGroups: [], padY: 0.16, small: true, depthK: 0.75 });
+  if (!ctx.low) for (const sx of [-1, 1]) ctx.row(5, 0.22 * s, b.H * 0.7, 0.02, "tank", 0, 0.16 + b.H * 0.5, -b.D * 0.32, [0, 0, b.D * 0.16], { parent: ctx.group(sx * (b.W / 2 + 0.12 * s), 0, 0) });
+  const nb = neutralBushing(p);
+  ctx.bushing(nb.h, 0.04, 0.08, 3, "porcelainBrown", nb.x, nb.y, nb.z);
+  const yTop = nb.y + nb.h;
+  const xc = ctAt(p)[0];
+  ctx.pipe([[nb.x, yTop, nb.z], [xc, yTop, nb.z], [xc, 0.6, nb.z], [p.rx + 0.45, 0.6, 0], [p.rx + 0.45, 1.2, 0]], 0.025, "wire");
+  ctx.within(ctx.group(...ctAt(p)), () => neutralCT(ctx));
+  ctx.within(ctx.group(p.rx, 0.12, 0), () => resistorCage(ctx, 0.9, 1.25, 1.1));
+  if (!ctx.low) {
+    ctx.plate([`GROUNDING TRANSFORMER  ${fmtVoltage(p.voltage)}`, `ZN  ${p.faultCurrentA} A / ${p.ratingSeconds} s  ${fmt(p.ohm, 1)} \u03A9`], 0.5, 0.15, b.W / 2 + 0.02, 0.16 + b.H * 0.5, 0.1, Math.PI / 2);
+    ctx.sign(p.rx + 0.46, 1.4, 0, Math.PI / 2, 0.18);
+  }
+}
+var neutralBushing = (p) => ({ x: -0.3 * p.s, y: 0.16 + p.H, z: 0, h: 0.35 });
+var ctAt = (p) => [-(p.W / 2) - 0.45, 0.85, 0];
+function neutralCT(ctx) {
+  ctx.box(0.05, 0.5, 0.05, "steel", -0.12, 0.25, 0);
+  ctx.cyl(0.11, 0.11, 0.09, "dark", 0, 0.3, 0, { seg: 20 });
+  if (!ctx.low) ctx.box(0.06, 0.08, 0.04, "black", 0.12, 0.3, 0);
+}
+var PH4 = ["Phase A", "Phase B", "Phase C"];
+function partsOf8(p) {
+  const s = p.s;
+  const y0 = 0.16;
+  const pitch = 0.45 * s;
+  const limbW = 0.17 * s;
+  const coreH = 1.42 * s;
+  const yoke = limbW * 1.1;
+  const wH = coreH - 2 * yoke - 0.06 * s;
+  const rk = Math.max(0.6, Math.min(1, s));
+  const nb = neutralBushing(p);
+  const Ue = p.voltage / SQRT3;
+  const nice = [50, 75, 100, 150, 200, 300, 400, 600, 800, 1e3, 1500, 2e3, 3e3];
+  const ctP = nice.find((x) => x >= p.faultCurrentA * 1.25) || 3e3;
+  const fault = (inst, station) => faultOf(inst, station);
+  const flowing = (inst, station) => {
+    const ef = fault(inst, station);
+    return !!ef && !ef.tripped;
+  };
+  return [
+    {
+      id: "core-windings",
+      view: [1, 0.6, 0.35],
+      name: "Zig-zag core and windings",
+      group: "magnetic",
+      path: 1,
+      description: "Each limb carries two half-windings of two different phases, wound in opposite directions. Normal three-phase currents cancel in each limb, so only a tiny magnetising current flows. An earth fault current is the same in all three phases (zero sequence): it does not cancel, flows easily and returns to the faulty phase.",
+      at: [0, y0 + 0.08 * s, 0],
+      size: [0.44 * s, coreH, 0.9 * s + 0.36 * s],
+      explode: [0, 0, 0],
+      build: (ctx) => {
+        core3(ctx, limbW, coreH, pitch);
+        for (const z of [-pitch, 0, pitch]) {
+          ctx.within(ctx.group(0, yoke + 0.03 * s, z), () => winding(ctx, 0.11 * s, 0.16 * s, wH * 0.48));
+          ctx.within(ctx.group(0, yoke + 0.03 * s + wH * 0.52, z), () => winding(ctx, 0.11 * s, 0.16 * s, wH * 0.48, "epoxy"));
+        }
+      },
+      live: (st, q, inst, station) => {
+        const I = flowing(inst, station) ? fault(inst, station).current : 0;
+        return [["Current in each limb", fmt(I / 3, 1) + " A" + (I ? " (one third of the fault current)" : "")], ["Magnetising current (model)", st.energized === false ? "0 A" : "0.4 A"], ["Zero-sequence impedance", "low: about " + fmt(p.ohm * 0.05, 1) + " \u03A9 per phase"]];
+      }
+    },
+    {
+      id: "hv-bushing",
+      name: "MV bushings",
+      group: "conductor",
+      description: "Bring the three phases from the GND panel of the switchgear into the tank.",
+      at: [-0.6 * s, 0, 0.6 * s].map((z) => [0.35 * s, y0 + p.H, z]),
+      labels: PH4,
+      size: [0.24 * rk, p.hvH, 0.24 * rk],
+      explode: [0, 0.6 * s, 0],
+      build: (ctx) => ctx.bushing(p.hvH, 0.06 * rk, 0.12 * rk, Math.max(4, Math.round(p.hvH * 9)), "porcelainBrown", 0, 0, 0),
+      live: (st, q, inst, station, i) => [["Voltage to earth", st.energized === false ? "0 kV" : fmtVoltage(Ue)], ["Current", fmt(flowing(inst, station) ? fault(inst, station).current / 3 : 0, 1) + " A"]]
+    },
+    {
+      id: "neutral-bushing",
+      name: "Neutral bushing",
+      group: "conductor",
+      path: 2,
+      description: "The star point of the zig-zag winding comes out here. Normally it sits at earth potential; in an earth fault it rises to the phase voltage minus the drop in the winding.",
+      at: [nb.x, nb.y, nb.z],
+      size: [0.16, nb.h, 0.16],
+      explode: [0, 0.6 * s, 0],
+      build: (ctx) => ctx.bushing(nb.h, 0.04, 0.08, 3, "porcelainBrown", 0, 0, 0),
+      live: (st, q, inst, station) => [["Neutral voltage", flowing(inst, station) ? fmt(fault(inst, station).current * p.ohm / 1e3, 1) + " kV" : "\u2248 0 kV"], ["Neutral current", fmt(neutralA(inst, station), 1) + " A"]]
+    },
+    {
+      id: "neutral-ct",
+      name: "Neutral current transformer",
+      group: "measurement",
+      path: 3,
+      description: "Measures the current from the neutral to earth. Its relay is the backup: if a feeder relay fails to clear an earth fault, it trips the grounding panel and then the main transformer MV breaker.",
+      at: ctAt(p),
+      size: [0.3, 0.5, 0.25],
+      explode: [-0.4, 0.5, 0.6],
+      build: (ctx) => neutralCT(ctx),
+      live: (st, q, inst, station) => [["Ratio", ctP + "/1 A"], ["Primary current", fmt(neutralA(inst, station), 1) + " A"], ["Secondary current", fmt(neutralA(inst, station) / ctP, 3) + " A"], ["Backup trip", "after 2.0 s"]]
+    },
+    {
+      id: "resistor",
+      name: "Neutral resistor (NGR)",
+      group: "protection",
+      path: 4,
+      description: `Stainless-steel resistor grids in a ventilated cage, ${fmt(p.ohm, 1)} \u03A9 between the neutral and earth. They limit the earth-fault current to ${p.faultCurrentA} A: enough for the relays to detect, small enough to keep damage and overvoltage low. The fault energy heats the grids for a few seconds.`,
+      at: [p.rx, 0.12, 0],
+      size: [0.9, 1.85, 1.1],
+      explode: [-1, 0, 0],
+      build: (ctx) => resistorCage(ctx, 0.9, 1.25, 1.1),
+      live: (st, q, inst, station) => {
+        const ef = fault(inst, station);
+        const I = flowing(inst, station) ? ef.current : 0;
+        const dT = ef ? Math.min(ef.t, ef.tripAfter) * (I || ef.tripped ? 1 : 0) * 18 : 0;
+        return [["Resistance", fmt(p.ohm, 1) + " \u03A9"], ["Current", fmt(I, 1) + " A"], ["Power", fmt(I * I * p.ohm / 1e6, 2) + " MW"], ["Grid temperature (model)", fmt(25 + dT, 0) + " \xB0C (limit 760 \xB0C)"], ["Rating", p.faultCurrentA + " A for " + p.ratingSeconds + " s"]];
+      }
+    }
+  ];
+}
+
+// src/equipment/grid/protection-panels.js
+var protection_panels_default = defineEquipment({
+  type: "protection-panels",
+  name: "Protection and metering panels",
+  category: "protection",
+  role: "passive",
+  open: true,
+  description: "The secondary equipment: protection relays for the grid line, the main transformer and the MV busbar, a fault recorder, the revenue meters at the grid connection and the dispatch link (AGC / AVC, PMU). They read current and voltage transformers and decide in milliseconds which breaker must open.",
+  params: {
+    transformer: { default: true, options: [true, false], label: "Main transformer protection panel" },
+    lineVoltage: { default: 11e4, min: 400, max: 765e3, unit: "V", label: "Grid line voltage" }
+  },
+  derive: (p) => {
+    const panels = ["line-protection", ...p.transformer ? ["transformer-protection"] : [], "busbar-protection", "fault-recorder", "metering", "dispatch"];
+    return { panels, n: panels.length, length: panels.length * 0.8 };
+  },
+  size: (p) => [1.2, 2.45, p.length + 0.4],
+  view: [-1, 0.45, 0.6],
+  statusLamp: (p) => [-0.33, 2.3, p.length / 2 - 0.2],
+  nameplate: () => ({ position: [-0.33, 2.32, 0], rotationY: -Math.PI / 2, size: [0.9, 0.1] }),
+  summary: (s, p, inst, station) => station?.sim.earthFault ? "trip" : "healthy",
+  live: (s, p, inst, station) => {
+    if (!station) return [["Panels", String(p.n)]];
+    const sim = station.sim;
+    const ef = sim.earthFault;
+    return [
+      ["Panels", String(p.n)],
+      ["Protection", ef ? ef.tripped ? `tripped ${ef.id}.${ef.port} (earth fault)` : `EARTH FAULT on ${ef.id}.${ef.port}` : "all healthy, no pick-up"],
+      ["Fault records", String(sim.faultRecords || 0)],
+      ["Energy exported / imported", fmt(sim.energy.exportedMWh, 2) + " / " + fmt(sim.energy.importedMWh, 2) + " MWh"],
+      ["Time sync", "GPS, \xB11 \xB5s"]
+    ];
+  },
+  rated: (p) => [["Panels", p.panels.length + " \xD7 800 mm"], ["Auxiliary supply", "220 V DC"]],
+  parts: (p) => partsOf9(p),
+  build: {
+    high(ctx, p) {
+      draw7(ctx, p);
+    },
+    medium(ctx, p) {
+      draw7(ctx, p);
+    },
+    low(ctx, p) {
+      ctx.pad(1.2, p.length + 0.4, 0.16);
+      ctx.box(0.6, 2.26, p.length, "cabinet", 0, 0.16 + 1.13, 0);
+    }
+  }
+});
+var zOf2 = (p, i) => -p.length / 2 + 0.4 + i * 0.8;
+function draw7(ctx, p) {
+  ctx.pad(1.2, p.length + 0.4, 0.16);
+  p.panels.forEach((id, i) => ctx.within(ctx.group(0, 0.16, zOf2(p, i), -Math.PI / 2), () => relayPanel(ctx, 0.78, 2.26, 0.6, { devices: DEVICES[id], screen: 0 })));
+  ctx.box(0.62, 0.06, p.length, "cabinet", 0, 0.16 + 2.29, 0);
+  if (!ctx.low) ctx.plate(["PROTECTION \xB7 METERING \xB7 DISPATCH"], 0.9, 0.1, -0.335, 2.32, 0, -Math.PI / 2, { bg: "#1d2329", fg: "#fff", center: true, border: false });
+}
+var DEVICES = { "line-protection": 3, "transformer-protection": 4, "busbar-protection": 3, "fault-recorder": 2, metering: 4, dispatch: 3 };
+function find(station) {
+  const all = station ? [...station.model.equipment.values()] : [];
+  const trs = all.filter((e) => e.type === "transformer");
+  return {
+    grid: all.find((e) => e.role === "grid"),
+    mt: trs.find((t) => t.params.lvVoltage >= 1e3) || null,
+    bay: all.find((e) => e.type === "hv-bay") || null,
+    swg: all.find((e) => e.type === "switchgear") || null
+  };
+}
+function partsOf9(p) {
+  const at = (i) => [0, 0.16, zOf2(p, i)];
+  const cab = (id) => (ctx) => relayPanel(ctx, 0.78, 2.26, 0.6, { devices: DEVICES[id], screen: 0 });
+  const common = { rot: -90, size: [0.78, 2.26, 0.6], explode: [-1.2, 0, 0] };
+  const info = {
+    "line-protection": {
+      name: "Line protection",
+      group: "protection",
+      path: 1,
+      description: `Protects the ${fmtVoltage(p.lineVoltage)} line to the grid. Distance protection (21) measures the impedance to a fault and trips fast for faults on this line; line differential (87L) compares the currents at both ends over a fibre link. Auto-reclose closes the breaker again after a short lightning fault.`,
+      live: (s, q, inst, station) => {
+        const { grid, bay } = find(station);
+        const I = grid?.state.I || 0;
+        const cb = bay && station ? station.sim.isBreakerClosed(bay.id, "tx") ? "closed" : "open" : "\u2014";
+        return [["Line current", fmt(I, 1) + " A"], ["P / Q at the grid", fmt(grid?.state.P || 0, 2) + " MW / " + fmt(grid?.state.Q || 0, 2) + " Mvar"], ["Distance zones 1/2/3", "no pick-up"], ["Line differential (87L)", fmt(I * 4e-3, 1) + " A (trip at " + fmt(Math.max(80, I * 0.3), 0) + " A)"], ["HV breaker", cb]];
+      }
+    },
+    "transformer-protection": {
+      name: "Main transformer protection",
+      group: "protection",
+      path: 2,
+      description: "Differential protection (87T) adds the currents that enter and leave the transformer, corrected for the ratio and the vector group. Inside a healthy transformer they balance; a winding fault makes a difference and trips both breakers in about 30 ms. Overcurrent, Buchholz and temperature trips are the backups.",
+      live: (s, q, inst, station) => {
+        const { mt } = find(station);
+        if (!mt) return [["Main transformer", "none in this station"]];
+        const S = mt.state.S || 0;
+        const ihv = S * 1e6 / (SQRT3 * mt.params.hvVoltage);
+        const ilv = S * 1e6 / (SQRT3 * mt.params.lvVoltage);
+        return [["HV / MV current", fmt(ihv, 1) + " A / " + fmt(ilv, 0) + " A"], ["Differential current (model)", fmt(5e-3 * 100, 1) + " % of rated (magnetising)"], ["Pick-up", "30 % of rated, biased"], ["Buchholz relay", "no gas"], ["Loading", fmt((mt.state.loading || 0) * 100, 0) + " %"]];
+      }
+    },
+    "busbar-protection": {
+      name: "MV busbar and feeder protection",
+      group: "protection",
+      path: 3,
+      description: "Busbar differential (87B): the current into the MV busbar must equal the current out. It also collects the earth-fault (zero-sequence) signals of the feeders, so a cable fault trips only its own feeder breaker.",
+      live: (s, q, inst, station) => {
+        const { swg } = find(station);
+        const ef = station?.sim.earthFault;
+        const I = swg ? Math.hypot(swg.state.P || 0, swg.state.Q || 0) * 1e6 / (SQRT3 * swg.params.voltage) : 0;
+        return [["Busbar current", fmt(I, 1) + " A"], ["Differential (in \u2212 out)", "0.0 A"], ["Feeder earth fault (51N)", ef ? ef.tripped ? `tripped ${ef.port.toUpperCase()}` : `pick-up on ${ef.port.toUpperCase()}: ${fmt(ef.current, 0)} A` : "no pick-up"]];
+      }
+    },
+    "fault-recorder": {
+      name: "Fault recorder",
+      group: "measurement",
+      description: "Records every current and voltage thousands of times per second. When a relay picks up it keeps the waveforms from before to after the fault, so engineers can see exactly what happened and which relay acted.",
+      live: (s, q, inst, station) => {
+        const sim = station?.sim;
+        const ef = sim?.earthFault;
+        return [["Records", String(sim?.faultRecords || 0)], ["Last event", ef ? `earth fault ${ef.id}.${ef.port}, phase ${ef.phase}, ${fmt(ef.current, 0)} A` + (ef.tripped ? ", cleared" : "") : "none"], ["Sampling", "10 kHz, 96 analog channels"], ["Time sync", "GPS"]];
+      }
+    },
+    metering: {
+      name: "Revenue metering",
+      group: "measurement",
+      path: 4,
+      description: "The billing meters of the station: a main and a check meter, class 0.2S, fed by the metering cores of the CTs and VTs at the grid connection. They count the energy exported and imported; the station is paid by these numbers.",
+      live: (s, q, inst, station) => {
+        const sim = station?.sim;
+        const { grid } = find(station);
+        return [["Exported", fmt(sim?.energy.exportedMWh || 0, 3) + " MWh"], ["Imported", fmt(sim?.energy.importedMWh || 0, 3) + " MWh"], ["P / Q now", fmt(grid?.state.P || 0, 3) + " MW / " + fmt(grid?.state.Q || 0, 3) + " Mvar"], ["Accuracy", "class 0.2S, main + check meter"]];
+      }
+    },
+    dispatch: {
+      name: "Dispatch: AGC / AVC and PMU",
+      group: "communication",
+      path: 5,
+      description: "The link to the grid dispatch centre. AGC (automatic generation control) sends the power target, AVC (automatic voltage control) sends the reactive power or voltage target, and the PMU reports synchronised voltage and frequency 50 times per second.",
+      live: (s, q, inst, station) => {
+        const sim = station?.sim;
+        const { grid } = find(station);
+        return [["AGC power target", fmt(sim?.Ptarget || 0, 2) + " MW"], ["Measured at the grid", fmt(grid?.state.P || 0, 2) + " MW"], ["AVC target", "Q = " + fmt(sim?.control.qMvar || 0, 2) + " Mvar"], ["PMU frequency", fmt(sim?.f || 50, 3) + " Hz"]];
+      }
+    }
+  };
+  return p.panels.map((id, i) => ({ id, ...common, ...info[id], at: at(i), build: cab(id) }));
+}
+
+// src/equipment/grid/dc-system.js
+var dc_system_default = defineEquipment({
+  type: "dc-system",
+  name: "Station DC power system",
+  category: "auxiliary",
+  role: "passive",
+  open: true,
+  description: "Chargers, a station battery and DC feeder panels. Relays, breaker coils and control systems run on this DC supply, so the station can still trip a breaker and report alarms when the AC auxiliary supply is lost.",
+  params: {
+    voltage: { default: 220, options: [110, 220], unit: "V", label: "DC voltage" },
+    batteryAh: { default: 200, min: 50, max: 1e3, unit: "Ah", label: "Battery capacity" },
+    loadA: { default: 15, min: 1, max: 200, unit: "A", label: "Continuous DC load" },
+    chargerModules: { default: 4, min: 2, max: 12, integer: true, label: "Charger modules (N+1)" }
+  },
+  derive: (p) => ({ cells: p.voltage === 110 ? 52 : 104, length: 4 * 0.8 }),
+  size: (p) => [1.2, 2.45, p.length + 0.4],
+  view: [-1, 0.45, 0.6],
+  statusLamp: (p) => [-0.33, 2.3, p.length / 2 - 0.2],
+  nameplate: () => ({ position: [-0.33, 2.32, 0], rotationY: -Math.PI / 2, size: [0.8, 0.1] }),
+  summary: (s, p, inst, station) => `${fmt(busV(p, station), 0)} V`,
+  live: (s, p, inst, station) => [
+    ["DC bus voltage", fmt(busV(p, station), 1) + " V"],
+    ["Source", acOn(station) ? "chargers (battery on float)" : "BATTERY (AC supply lost)"],
+    ["DC load", fmt(p.loadA, 1) + " A"],
+    ["Backup time on battery", fmt(p.batteryAh * 0.8 / p.loadA, 1) + " h"]
+  ],
+  rated: (p) => [["Voltage", p.voltage + " V DC, " + p.cells + " cells"], ["Battery", p.batteryAh + " Ah VRLA"], ["Chargers", p.chargerModules + " \xD7 " + fmt(Math.ceil((p.loadA + p.batteryAh * 0.1) / (p.chargerModules - 1)), 0) + " A (N+1)"]],
+  parts: (p) => partsOf10(p),
+  build: {
+    high(ctx, p) {
+      draw8(ctx, p);
+    },
+    medium(ctx, p) {
+      draw8(ctx, p);
+    },
+    low(ctx, p) {
+      ctx.pad(1.2, p.length + 0.4, 0.16);
+      ctx.box(0.6, 2.26, p.length, "cabinet", 0, 0.16 + 1.13, 0);
+    }
+  }
+});
+function acOn(station) {
+  if (!station) return true;
+  const aux = [...station.model.equipment.values()].find((e) => e.type === "aux-transformer");
+  return !aux || aux.state.energized !== false;
+}
+var busV = (p, station) => p.cells * (acOn(station) ? 2.25 : 2.05);
+var zOf3 = (p, i) => -p.length / 2 + 0.4 + i * 0.8;
+function draw8(ctx, p) {
+  ctx.pad(1.2, p.length + 0.4, 0.16);
+  const ps = partsOf10(p);
+  for (const part of ps) {
+    const ats = Array.isArray(part.at[0]) ? part.at : [part.at];
+    ats.forEach((at, i) => ctx.within(ctx.group(at[0], at[1], at[2], -Math.PI / 2), () => part.build(ctx, p, i)));
+  }
+  ctx.box(0.62, 0.06, p.length, "cabinet", 0, 0.16 + 2.29, 0);
+  if (!ctx.low) ctx.plate([`DC SYSTEM ${p.voltage} V`], 0.8, 0.1, -0.335, 2.32, 0, -Math.PI / 2, { bg: "#1d2329", fg: "#fff", center: true, border: false });
+}
+function partsOf10(p) {
+  const at = (i) => [0, 0.16, zOf3(p, i)];
+  const modA = Math.ceil((p.loadA + p.batteryAh * 0.1) / (p.chargerModules - 1));
+  const backup = p.batteryAh * 0.8 / p.loadA;
+  return [
+    {
+      id: "chargers",
+      name: "Chargers (rectifier modules)",
+      group: "conversion",
+      path: 1,
+      description: `${p.chargerModules} high-frequency rectifier modules (N+1: one spare) turn the 400 V AC auxiliary supply into ${p.voltage} V DC. They feed the DC loads and keep the battery on float charge.`,
+      at: at(0),
+      rot: -90,
+      size: [0.78, 2.26, 0.6],
+      explode: [-1.2, 0, 0],
+      build: (ctx) => electronicsCabinet(ctx, 0.78, 2.26, 0.6, { rows: p.chargerModules, screen: true, moduleMat: "module" }),
+      live: (s, q, inst, station) => acOn(station) ? [["AC input", "400 V from the auxiliary supply"], ["Output", fmt(busV(p, station), 1) + " V (float, 2.25 V per cell)"], ["Output current", fmt(p.loadA + 2e-3 * p.batteryAh, 1) + " A"], ["Modules", `${p.chargerModules} \xD7 ${modA} A, one spare`]] : [["AC input", "LOST"], ["Output", "0 A (stopped)"], ["Modules", `${p.chargerModules} \xD7 ${modA} A`]]
+    },
+    {
+      id: "battery",
+      name: "Station battery",
+      group: "storage",
+      path: 2,
+      description: `${p.cells} valve-regulated lead-acid cells of 2 V in series, ${p.batteryAh} Ah, in two cabinets. Normally on float charge and doing nothing; when the AC supply fails it carries all DC loads for about ${fmt(backup, 1)} hours without a gap.`,
+      at: [at(1), at(2)],
+      rot: -90,
+      labels: ["Battery cabinet 1", "Battery cabinet 2"],
+      size: [0.78, 2.26, 0.6],
+      explode: [[-1.2, 0, 0], [-1.2, 0, 0]],
+      build: (ctx) => batteryCabinet(ctx, 0.78, 2.26, 0.6, 5),
+      live: (s, q, inst, station, i) => acOn(station) ? [["Cells (this cabinet)", String(p.cells / 2) + " \xD7 2 V"], ["State", "float charge, full"], ["Float current", fmt(2e-3 * p.batteryAh, 2) + " A"], ["Backup time", fmt(backup, 1) + " h at " + p.loadA + " A"]] : [["Cells (this cabinet)", String(p.cells / 2) + " \xD7 2 V"], ["State", "DISCHARGING " + fmt(p.loadA, 1) + " A"], ["Cell voltage", "2.05 V"], ["Time left", fmt(backup, 1) + " h"]]
+    },
+    {
+      id: "dc-feeders",
+      name: "DC feeder panel",
+      group: "switching",
+      path: 3,
+      description: "Miniature circuit breakers for every DC circuit: protection relays, breaker trip and close coils, the EMS and SCADA, communication and emergency lighting. Trip circuits come from two separate feeders, so one blown circuit cannot stop a breaker from tripping.",
+      at: at(3),
+      rot: -90,
+      size: [0.78, 2.26, 0.6],
+      explode: [-1.2, 0, 0],
+      build: (ctx) => relayPanel(ctx, 0.78, 2.26, 0.6, { devices: 5, screen: 0 }),
+      live: (s, q, inst, station) => [["Bus voltage", fmt(busV(p, station), 1) + " V"], ["Load current", fmt(p.loadA, 1) + " A"], ["Circuits", "relays, trip and close coils, EMS / SCADA, lighting"], ["Feeder breakers", "all closed"]]
+    },
+    {
+      id: "insulation-monitor",
+      name: "Insulation monitor",
+      group: "measurement",
+      description: "The DC system is not earthed. This device measures the insulation of the + and \u2212 poles to earth all the time; a first earth fault only gives an alarm, so it can be found before a second one causes a false trip.",
+      at: [-0.37, 0.16 + 1.55, zOf3(p, 3) - 0.2],
+      rot: -90,
+      size: [0.22, 0.16, 0.06],
+      explode: [-0.9, 0.4, 0],
+      build: (ctx) => {
+        ctx.box(0.22, 0.16, 0.05, "dark", 0, 0.08, 0);
+        ctx.box(0.12, 0.05, 0.01, "screenGreen", 0, 0.1, 0.03);
+      },
+      live: () => [["R(+) to earth", "> 999 k\u03A9"], ["R(\u2212) to earth", "> 999 k\u03A9"], ["Alarm below", "25 k\u03A9"], ["State", "healthy"]]
     }
   ];
 }
 
 // src/equipment/grid/index.js
-var gridEquipment = [transformer_default, svg_default, switchgear_default, aux_transformer_default, ems_default, grid_default];
+var gridEquipment = [transformer_default, svg_default, switchgear_default, aux_transformer_default, ems_default, grid_default, hv_bay_default, grounding_transformer_default, protection_panels_default, dc_system_default];
 
 // src/sim/battery.js
 var CURVES = {
@@ -1777,7 +2643,7 @@ var battery_container_default = defineEquipment({
     ["DC voltage", fmtVoltage(p.dcVoltage) + " (" + Math.round(p.dcMin) + "\u2013" + Math.round(p.dcMax) + " V)"],
     ["Max power", fmt(p.pMaxMW, 2) + " MW (" + p.cRate + "C)"]
   ],
-  parts: (p) => partsOf7(p),
+  parts: (p) => partsOf11(p),
   build: {
     high(ctx, p) {
       body(ctx, p, true);
@@ -1857,7 +2723,7 @@ function rackLayout(p) {
   }
   return { at, rot, w };
 }
-function partsOf7(p) {
+function partsOf11(p) {
   const r = rackLayout(p);
   const modules = Math.max(4, Math.min(10, Math.round(p.cellsSeries / 52)));
   const xe = p.length / 2 - 0.42;
@@ -1968,7 +2834,7 @@ var pcs_default = defineEquipment({
     ["DC window", Math.round(p.dcMin) + "\u2013" + Math.round(p.dcMax) + " V"],
     ["Efficiency", fmt(p.eta * 100, 1) + " %"]
   ],
-  parts: (p) => partsOf8(p),
+  parts: (p) => partsOf12(p),
   build: {
     high(ctx, p) {
       cabinet(ctx, p, true);
@@ -2023,7 +2889,7 @@ function sections(p) {
 }
 var vdcOf = (s) => (s.storages && s.storages[0] && s.storages[0].state ? s.storages[0].state.Vdc : 0) || 0;
 var iac = (s, p) => Math.hypot(s.P || 0, s.Q || 0) * 1e6 / (SQRT3 * p.acVoltage);
-function partsOf8(p) {
+function partsOf12(p) {
   const S = sections(p);
   const y = 0.32;
   const x = 0.02;
@@ -2168,13 +3034,13 @@ var mv_skid_default = defineEquipment({
     ["State", !s.energized ? "No grid voltage" : s.limited ? "Limited by battery" : s.running ? "Running" : "Standby"]
   ],
   rated: (p) => [["Rating", `${p.pcsCount} \xD7 ${fmt(p.pcsMW, 2)} MW = ${fmt(p.pMaxMW, 2)} MW`], ["MV side", fmtVoltage(p.mvVoltage)], ["DC window", `${p.dcMin}\u2013${p.dcMax} V`]],
-  parts: (p) => partsOf9(p),
+  parts: (p) => partsOf13(p),
   build: {
     high(ctx, p) {
-      draw6(ctx, p, true);
+      draw9(ctx, p, true);
     },
     medium(ctx, p) {
-      draw6(ctx, p, false);
+      draw9(ctx, p, false);
     },
     low(ctx, p) {
       ctx.box(p.length, 0.3, 2.6, "lowDark", 0, 0.15, 0);
@@ -2191,7 +3057,7 @@ function pcsX(p, i) {
 function txX(p) {
   return -p.length / 2 + 0.2 + p.pcsCount * 1.25 + p.txLen / 2;
 }
-function draw6(ctx, p, high) {
+function draw9(ctx, p, high) {
   const L = p.length;
   ctx.rbox(L, 0.3, 2.7, "darkSteel", 0, 0.15, 0, { r: 0.02 });
   if (high) for (const z of [-1.3, 1.3]) for (let k2 = 0; k2 < 6; k2++) ctx.box(0.12, 0.08, 0.1, "yellow", -L / 2 + 0.3 + k2 * (L - 0.6) / 5, 0.32, z);
@@ -2229,7 +3095,7 @@ function draw6(ctx, p, high) {
     ctx.box(0.5, 0.25, 0.35, "cabinet", x0 + pcsLen + 0.2, 2.25, 0);
   }
 }
-function partsOf9(p) {
+function partsOf13(p) {
   const s = p.s;
   const rx = p.length / 2 - 0.75;
   const pitch = 0.45 * s;
@@ -2332,7 +3198,7 @@ var dc_combiner_default = defineEquipment({
   summary: (s) => `${fmt(Math.abs(s.P), 2)} MW`,
   live: (s) => [["DC power (to PCS)", fmt(s.P, 3) + " MW"]],
   rated: (p) => [["Inputs", String(p.inputs)], ["Busbar", p.ratedCurrent + " A, " + p.vMin + "\u2013" + p.vMax + " V"]],
-  parts: (p) => partsOf10(p),
+  parts: (p) => partsOf14(p),
   build: {
     medium(ctx, p) {
       const W = p.width;
@@ -2354,12 +3220,12 @@ var dc_combiner_default = defineEquipment({
     }
   }
 });
-function partsOf10(p) {
+function partsOf14(p) {
   const W = p.width;
   const zs = Array.from({ length: p.inputs }, (_, i) => -W / 2 + 0.2 + (i + 0.5) * (W - 0.4) / p.inputs);
   const fw = Math.min(0.3, (W - 0.4) / p.inputs - 0.04);
   const fuseA = Math.round(p.ratedCurrent / p.inputs * 1.25);
-  const amps = (s) => zs.map((_, i) => Math.abs(s.ports?.["in" + (i + 1)]?.I || 0));
+  const amps2 = (s) => zs.map((_, i) => Math.abs(s.ports?.["in" + (i + 1)]?.I || 0));
   return [
     {
       id: "fuses",
@@ -2372,7 +3238,7 @@ function partsOf10(p) {
       labels: zs.map((_, i) => `Input ${i + 1}`),
       size: [fw, 0.4, 0.2],
       build: (ctx) => fuseRow(ctx, fw, 0.4, 0.2, 2),
-      live: (s, q, e, st, i) => [["Input current", fmt(amps(s)[i], 0) + " A"], ["Fuse rating", fuseA + " A"]]
+      live: (s, q, e, st, i) => [["Input current", fmt(amps2(s)[i], 0) + " A"], ["Fuse rating", fuseA + " A"]]
     },
     {
       id: "busbar",
@@ -2387,7 +3253,7 @@ function partsOf10(p) {
         ctx.box(0.05, 0.08, W - 0.2, "copper", 0.05, 0.1, 0);
         for (const z of [-(W - 0.4) / 2, 0, (W - 0.4) / 2]) ctx.box(0.2, 0.04, 0.05, "epoxy", 0, 0.03, z);
       },
-      live: (s) => [["DC power", fmt(s.P || 0, 3) + " MW"], ["Total current", fmt(amps(s).reduce((a, b) => a + b, 0), 0) + " A"], ["Rated current", p.ratedCurrent + " A"]]
+      live: (s) => [["DC power", fmt(s.P || 0, 3) + " MW"], ["Total current", fmt(amps2(s).reduce((a, b) => a + b, 0), 0) + " A"], ["Rated current", p.ratedCurrent + " A"]]
     },
     {
       id: "dc-switch",
@@ -2411,7 +3277,7 @@ function partsOf10(p) {
       size: [0.3, 0.22, 0.12],
       build: (ctx) => relayUnit(ctx, 0.3, 0.22, 0.12),
       live: (s) => {
-        const a = amps(s);
+        const a = amps2(s);
         const mx = Math.max(...a);
         const mn = Math.min(...a);
         return [["Highest / lowest input", fmt(mx, 0) + " / " + fmt(mn, 0) + " A"], ["Imbalance", mx > 1 ? fmt((mx - mn) / mx * 100, 1) + " %" : "\u2014"]];
@@ -3581,6 +4447,10 @@ var DESIGN_SPEC_SCHEMA = Object.freeze({
     auxKVA: { type: "number", minimum: 0, maximum: 1e4, description: "Auxiliary (station service) transformer in kVA. Default from the number of containers." },
     frequencyHz: { type: "number", enum: [50, 60], description: "Grid frequency. Default 50." },
     ems: { type: "boolean", description: "Add an EMS / SCADA cabinet. Default true." },
+    hvBay: { type: "boolean", description: "Add an outdoor HV switchyard bay (SF6 breaker, disconnectors, CTs, CVTs, arresters) between the main transformer and the grid line. Default true when the grid voltage is above 52 kV." },
+    grounding: { type: "string", enum: ["auto", "resistor", "none"], description: "MV system grounding. resistor: a grounding (zig-zag) transformer with a neutral resistor on its own switchgear panel, needed because the main transformer MV winding is delta. auto (default): resistor when there is a main transformer." },
+    protection: { type: "boolean", description: "Add the protection, metering and dispatch panels. Default true." },
+    dcSystem: { type: "boolean", description: "Add the station DC power system (chargers, battery, DC feeders) for relays and breaker coils. Default true." },
     fence: { type: "boolean", description: "Draw a fence around the site. Default true from 20 MW." },
     initialSOC: { type: "number", minimum: 0, maximum: 1, description: "State of charge at the start of the animation. Default 0.6." },
     mode: { type: "string", enum: ["discharge", "charge", "idle"], description: "Operating mode at the start of the animation. Default discharge." }
@@ -3644,6 +4514,11 @@ function normalizeSpec(input = {}) {
   s.initialSOC = s.initialSOC >= 0 && s.initialSOC <= 1 ? s.initialSOC : 0.6;
   s.mode = ["discharge", "charge", "idle"].includes(s.mode) ? s.mode : "discharge";
   s.svgMvar = s.svgMvar > 0 ? r2(Number(s.svgMvar)) : 0;
+  const hasMT = s.gridKV !== s.mvKV;
+  s.hvBay = hasMT && s.gridKV > 52 ? s.hvBay !== false : false;
+  s.grounding = hasMT && s.mvKV >= 6 ? s.grounding === "none" ? "none" : "resistor" : "none";
+  s.protection = s.protection !== false;
+  s.dcSystem = s.dcSystem !== false;
   return { spec: s, notes };
 }
 function designStation(input) {
@@ -3711,15 +4586,62 @@ function mainTx(s, mva) {
     hvVoltage: s.gridKV * 1e3,
     lvVoltage: s.mvKV * 1e3,
     lvWindings: 1,
+    vectorGroup: s.gridKV > 52 ? "YNd11" : "Dyn11",
     uk: ratedMVA <= 20 ? 0.08 : ratedMVA <= 63 ? 0.105 : ratedMVA <= 180 ? 0.12 : 0.14,
     cooling: ratedMVA <= 40 ? "ONAN" : "ONAF"
   });
 }
-function switchgearLength(feeders, aux, pt, incomers) {
+function switchgearLength(feeders, aux, pt, incomers, gnd = false) {
   const def = getEquipmentType("switchgear");
-  const p = resolveParams(def, { feeders, aux, pt, incomers });
+  const p = resolveParams(def, { feeders, aux, pt, incomers, gnd });
   const size = typeof def.size === "function" ? def.size(p) : def.size;
   return size[2];
+}
+function lengthOf(type, params, axis = 0) {
+  const def = getEquipmentType(type);
+  const p = resolveParams(def, params);
+  const size = typeof def.size === "function" ? def.size(p) : def.size;
+  return size[axis];
+}
+function hvChain(s, equipment, connections, o) {
+  const mt = mainTx(s, o.mva);
+  const mtSize = Math.cbrt(mt.ratedMVA || 5.5) * 1.75 + 2;
+  const mtX = o.x0 + mtSize / 2;
+  equipment.push({ id: o.mtId, type: "transformer", label: "Main transformer" + (o.sfx ? " " + o.sfx : ""), at: [r2(mtX), 0, r2(o.z)], params: mt });
+  let from = `${o.mtId}.hv`;
+  let x = mtX + mtSize / 2;
+  if (s.hvBay) {
+    const bp = only("hv-bay", { voltage: s.gridKV * 1e3, ctPrimary: up([200, 300, 400, 600, 800, 1e3, 1250, 1500, 2e3, 3e3], mt.ratedMVA * 1e6 / (SQRT3 * s.gridKV * 1e3) * 1.2) });
+    const L = lengthOf("hv-bay", bp);
+    const bx = x + 2.5 + L / 2;
+    const id = "HVB" + (o.sfx || "");
+    equipment.push({ id, type: "hv-bay", at: [r2(bx), 0, r2(o.z)], ...Object.keys(bp).length ? { params: bp } : {} });
+    connections.push({ from, to: `${id}.tx`, type: "overhead" });
+    from = `${id}.line`;
+    x = bx + L / 2;
+  }
+  const gx = x + (s.hvBay ? 6 : 9);
+  equipment.push({ id: o.gridId, type: "grid", at: [r2(gx), 0, r2(o.z)], params: gridParams(s) });
+  connections.push({ from, to: `${o.gridId}.line`, ...s.gridKV > 52 ? { type: "overhead" } : {} });
+  return { mva: mt.ratedMVA };
+}
+function secondaryRow(s, equipment, start, fixed, rot, feeders) {
+  const along = (c2) => rot ? [r2(c2), 0, r2(fixed)] : [r2(fixed), 0, r2(c2)];
+  let c = start;
+  if (s.protection) {
+    const pp = only("protection-panels", { transformer: s.gridKV !== s.mvKV, lineVoltage: s.gridKV * 1e3 });
+    const L = lengthOf("protection-panels", pp, 2);
+    equipment.push({ id: "PROT", type: "protection-panels", at: along(c + L / 2), ...rot ? { rot } : {}, ...Object.keys(pp).length ? { params: pp } : {} });
+    c += L + 0.6;
+  }
+  if (s.dcSystem) {
+    const loadA = Math.round(clamp(10 + feeders * 1.5, 10, 60));
+    const dp = only("dc-system", { loadA, batteryAh: loadA > 25 ? 300 : 200 });
+    const L = lengthOf("dc-system", dp, 2);
+    equipment.push({ id: "DC", type: "dc-system", at: along(c + L / 2), ...rot ? { rot } : {}, ...Object.keys(dp).length ? { params: dp } : {} });
+    c += L + 0.6;
+  }
+  return c;
 }
 function designSkid(s, notes) {
   const per = s.pcsPerSkid > 0 ? clamp(Math.round(s.pcsPerSkid), 1, 4) : 2;
@@ -3799,11 +4721,18 @@ function designSkid(s, notes) {
     const hasAux = sec === 0;
     const feeders = feeder + (hasSvg ? 1 : 0);
     const busA = up(BUSBAR_A, (secMVA + (hasSvg ? s.svgMvar : 0)) * 1e6 / (SQRT3 * V) * 1.15);
-    const swgLen = switchgearLength(feeders, hasAux, true, 1);
+    const gnd = s.grounding === "resistor";
+    const swgLen0 = switchgearLength(feeders, hasAux, true, 1);
+    const swgLen = switchgearLength(feeders, hasAux, true, 1, gnd);
     const zc = z0 + (rows - 1) * rowStep / 2;
-    equipment.push({ id: swgId, type: "switchgear", at: [r2(swgX), 0, r2(zc)], params: only("switchgear", { feeders, aux: hasAux, voltage: V, busbarCurrent: busA }) });
+    equipment.push({ id: swgId, type: "switchgear", at: [r2(swgX), 0, r2(zc)], params: only("switchgear", { feeders, aux: hasAux, gnd, voltage: V, busbarCurrent: busA }) });
+    if (gnd) {
+      const gtId = "GT" + sfx;
+      equipment.push({ id: gtId, type: "grounding-transformer", at: [r2(swgX + 5.5), 0, r2(zc - swgLen / 2 - 5)], params: only("grounding-transformer", { voltage: V }) });
+      connections.push({ from: `${swgId}.gnd`, to: `${gtId}.hv` });
+    }
     if (hasSvg) {
-      equipment.push({ id: "SVG", type: "svg", at: [r2(swgX - 2), 0, r2(zc + swgLen / 2 + 6)], params: only("svg", { ratedMvar: s.svgMvar, voltage: V }) });
+      equipment.push({ id: "SVG", type: "svg", at: [r2(swgX - 2), 0, r2(zc + swgLen0 / 2 + 6)], params: only("svg", { ratedMvar: s.svgMvar, voltage: V }) });
       connections.push({ from: "SVG.ac", to: `${swgId}.f${feeders}` });
     }
     if (hasAux) {
@@ -3814,20 +4743,19 @@ function designSkid(s, notes) {
     const gridId = "GRID" + sfx;
     if (s.gridKV !== s.mvKV) {
       const mtId = "MT" + sfx;
-      const mt = mainTx(s, secMVA + (hasSvg ? s.svgMvar : 0));
-      const mtSize = Math.cbrt(mt.ratedMVA || 5.5) * 1.75 + 2;
-      const mtX = swgX + 8 + mtSize / 2;
-      equipment.push({ id: mtId, type: "transformer", label: "Main transformer" + (sfx ? " " + sfx : ""), at: [r2(mtX), 0, r2(zc)], params: mt });
-      equipment.push({ id: gridId, type: "grid", at: [r2(mtX + mtSize / 2 + 9), 0, r2(zc)], params: gridParams(s) });
+      const hv = hvChain(s, equipment, connections, { mva: secMVA + (hasSvg ? s.svgMvar : 0), x0: swgX + 8, z: zc, mtId, gridId, sfx });
       connections.push({ from: `${swgId}.line`, to: `${mtId}.lv` });
-      connections.push({ from: `${mtId}.hv`, to: `${gridId}.line`, ...s.gridKV > 52 ? { type: "overhead" } : {} });
-      secInfo.push({ mva: mt.ratedMVA });
+      secInfo.push({ mva: hv.mva });
     } else {
       equipment.push({ id: gridId, type: "grid", at: [r2(swgX + 11), 0, r2(zc)], params: gridParams(s) });
       connections.push({ from: `${swgId}.line`, to: `${gridId}.line` });
       secInfo.push({ mva: 0 });
     }
-    if (sec === 0 && s.ems) equipment.push({ id: "EMS", type: "ems", at: [r2(swgX + 7), 0, r2(zc + swgLen / 2 + (hasSvg ? 11 : 6))], rot: 90 });
+    if (sec === 0) {
+      const ez = zc + swgLen0 / 2 + (hasSvg ? 11 : 6);
+      if (s.ems) equipment.push({ id: "EMS", type: "ems", at: [r2(swgX + 7), 0, r2(ez)], rot: 90 });
+      secondaryRow(s, equipment, swgX + 7 + (s.ems ? 1.7 : -1), ez, 90, nFeeders);
+    }
   }
   const summary = {
     architecture: "mv-skid",
@@ -3846,10 +4774,21 @@ function designSkid(s, notes) {
     mvKV: s.mvKV,
     gridKV: s.gridKV,
     mainTransformersMVA: secInfo.map((x) => x.mva).filter(Boolean),
-    svgMvar: s.svgMvar
+    svgMvar: s.svgMvar,
+    hvBay: s.hvBay,
+    grounding: s.grounding,
+    protection: s.protection,
+    dcSystem: s.dcSystem
   };
-  const description = `${nSk} power blocks, each with ${nC} battery containers (${fmtN(bat.eC, 2)} MWh ${s.chemistry}) and one MV power station (${per} \xD7 ${fmtN(pcsMW, 2)} MW PCS, transformer, RMU), on ${nFeeders} ${s.mvKV} kV feeders` + (s.gridKV !== s.mvKV ? `, ${nSec > 1 ? nSec + " main transformers" : "a main transformer"} ${s.mvKV}/${s.gridKV} kV` : "") + (s.svgMvar ? `, an SVG of ${fmtN(s.svgMvar)} Mvar` : "") + `${s.ems ? ", the EMS" : ""} and a ${s.gridKV} kV grid connection.`;
+  const description = `${nSk} power blocks, each with ${nC} battery containers (${fmtN(bat.eC, 2)} MWh ${s.chemistry}) and one MV power station (${per} \xD7 ${fmtN(pcsMW, 2)} MW PCS, transformer, RMU), on ${nFeeders} ${s.mvKV} kV feeders` + (s.gridKV !== s.mvKV ? `, ${nSec > 1 ? nSec + " main transformers" : "a main transformer"} ${s.mvKV}/${s.gridKV} kV` : "") + (s.svgMvar ? `, an SVG of ${fmtN(s.svgMvar)} Mvar` : "") + extrasText(s) + `${s.ems ? ", the EMS" : ""} and a ${s.gridKV} kV grid connection${s.hvBay ? " through an HV switchyard bay" : ""}.`;
   return { equipment, connections, summary, description };
+}
+function extrasText(s) {
+  const x = [];
+  if (s.grounding === "resistor") x.push("a grounding transformer with a neutral resistor");
+  if (s.protection) x.push("protection and metering panels");
+  if (s.dcSystem) x.push("a station DC system");
+  return x.length ? ", " + x.join(", ") : "";
 }
 function designString(s, notes) {
   const dc = s.architecture === "dc-coupled";
@@ -3901,29 +4840,29 @@ function designString(s, notes) {
   const hasSvg = s.svgMvar > 0;
   const feeders = nTx + (hasSvg ? 1 : 0);
   const totalMVA = nPCS * pcsMW * 1.1 + s.svgMvar;
-  const swgLen = switchgearLength(feeders, true, true, 1);
+  const gnd = s.grounding === "resistor";
+  const swgLen = switchgearLength(feeders, true, true, 1, gnd);
   const swgX = 6.2;
   const busA = up(BUSBAR_A, totalMVA * 1e6 / (SQRT3 * V) * 1.15);
-  equipment.push({ id: "SWG", type: "switchgear", at: [swgX, 0, 0], params: only("switchgear", { feeders, voltage: V, busbarCurrent: busA }) });
+  equipment.push({ id: "SWG", type: "switchgear", at: [swgX, 0, 0], params: only("switchgear", { feeders, gnd, voltage: V, busbarCurrent: busA }) });
+  if (gnd) {
+    equipment.push({ id: "GT", type: "grounding-transformer", at: [r2(swgX + 5), 0, r2(-(swgLen / 2 + 3.5))], params: only("grounding-transformer", { voltage: V }) });
+    connections.push({ from: "SWG.gnd", to: "GT.hv" });
+  }
   for (let g = 0; g < nTx; g++) connections.push({ from: `T${g + 1}.hv`, to: `SWG.f${g + 1}` });
   const a = auxSize(s, bat.count);
   equipment.push({ id: "AUX", type: "aux-transformer", at: [swgX, 0, r2(-(swgLen / 2 + 3.5))], params: only("aux-transformer", { ratedKVA: a.ratedKVA, loadKW: a.loadKW, hvVoltage: V }) });
   connections.push({ from: "SWG.aux", to: "AUX.hv" });
   if (s.ems) equipment.push({ id: "EMS", type: "ems", at: [swgX, 0, r2(swgLen / 2 + 4)] });
+  secondaryRow(s, equipment, swgLen / 2 + (s.ems ? 5.7 : 3), swgX, 0, feeders);
   if (hasSvg) {
     equipment.push({ id: "SVG", type: "svg", at: [r2(swgX + 9), 0, r2(swgLen / 2 + 7)], params: only("svg", { ratedMvar: s.svgMvar, voltage: V }) });
     connections.push({ from: "SVG.ac", to: `SWG.f${feeders}` });
   }
   let mtMVA = 0;
   if (s.gridKV !== s.mvKV) {
-    const mt = mainTx(s, totalMVA);
-    mtMVA = mt.ratedMVA;
-    const mtSize = Math.cbrt(mt.ratedMVA || 5.5) * 1.75 + 2;
-    const mtX = swgX + 8 + mtSize / 2;
-    equipment.push({ id: "MT", type: "transformer", label: "Main transformer", at: [r2(mtX), 0, 0], params: mt });
-    equipment.push({ id: "GRID", type: "grid", at: [r2(mtX + mtSize / 2 + 9), 0, 0], params: gridParams(s) });
+    mtMVA = hvChain(s, equipment, connections, { mva: totalMVA, x0: swgX + 8, z: 0, mtId: "MT", gridId: "GRID", sfx: "" }).mva;
     connections.push({ from: "SWG.line", to: "MT.lv" });
-    connections.push({ from: "MT.hv", to: "GRID.line", ...s.gridKV > 52 ? { type: "overhead" } : {} });
   } else {
     equipment.push({ id: "GRID", type: "grid", at: [17, 0, 0], params: gridParams(s) });
     connections.push({ from: "SWG.line", to: "GRID.line" });
@@ -3944,14 +4883,19 @@ function designString(s, notes) {
     mvKV: s.mvKV,
     gridKV: s.gridKV,
     mainTransformersMVA: mtMVA ? [mtMVA] : [],
-    svgMvar: s.svgMvar
+    svgMvar: s.svgMvar,
+    hvBay: s.hvBay,
+    grounding: s.grounding,
+    protection: s.protection,
+    dcSystem: s.dcSystem
   };
-  const description = `${bat.count} battery containers (${fmtN(bat.eC, 2)} MWh ${s.chemistry})${combine ? ` on ${nPCS} DC combiners` : ""}, ${nPCS} PCS of ${fmtN(pcsMW, 2)} MW, ${nTx} step-up transformer${nTx > 1 ? "s" : ""} 0.69/${s.mvKV} kV, a ${s.mvKV} kV switchgear` + (s.gridKV !== s.mvKV ? `, a main transformer ${s.mvKV}/${s.gridKV} kV` : "") + (hasSvg ? `, an SVG of ${fmtN(s.svgMvar)} Mvar` : "") + `, the auxiliary supply${s.ems ? ", the EMS" : ""} and a ${s.gridKV} kV grid connection.`;
+  const description = `${bat.count} battery containers (${fmtN(bat.eC, 2)} MWh ${s.chemistry})${combine ? ` on ${nPCS} DC combiners` : ""}, ${nPCS} PCS of ${fmtN(pcsMW, 2)} MW, ${nTx} step-up transformer${nTx > 1 ? "s" : ""} 0.69/${s.mvKV} kV, a ${s.mvKV} kV switchgear` + (s.gridKV !== s.mvKV ? `, a main transformer ${s.mvKV}/${s.gridKV} kV` : "") + (hasSvg ? `, an SVG of ${fmtN(s.svgMvar)} Mvar` : "") + `, the auxiliary supply` + extrasText(s) + `${s.ems ? ", the EMS" : ""} and a ${s.gridKV} kV grid connection${s.hvBay ? " through an HV switchyard bay" : ""}.`;
   return { equipment, connections, summary, description };
 }
 
 // src/sim/Simulator.js
 var EPS = 1e-6;
+var nowMs = () => globalThis.performance?.now ? globalThis.performance.now() : Date.now();
 var Simulator = class {
   /**
    * @param {import('../core/model.js').StationModel} model
@@ -3974,6 +4918,8 @@ var Simulator = class {
     this.energy = { importedMWh: 0, exportedMWh: 0 };
     this.summary = null;
     this.alarms = [];
+    this.earthFault = null;
+    this.faultRecords = 0;
     this._initStates();
     this.rebuild();
     this.step(0);
@@ -4044,9 +4990,9 @@ var Simulator = class {
     if ("hour" in c) this.hour = c.hour;
   }
   /** Opens or closes the breaker at a port ("SWG", "f1"). */
-  setBreaker(id, port, closed) {
+  setBreaker(id, port, closed2) {
     const k2 = `${id}.${port}`;
-    if (closed) this.openPorts.delete(k2);
+    if (closed2) this.openPorts.delete(k2);
     else this.openPorts.add(k2);
     this.rebuild();
   }
@@ -4056,6 +5002,50 @@ var Simulator = class {
   /** Sets the state of charge of all batteries (0..1) or of one battery. */
   setSOC(soc, id) {
     for (const s of this.model.byRole("storage")) if (!id || s.id === id) s.state.soc = clamp(soc, 0, 1);
+  }
+  /**
+   * Starts a single-phase earth fault on a MV feeder cable. Needs a grounding
+   * transformer on the switchgear: the fault current flows back through its
+   * neutral resistor, the feeder relay (51N) sees it and trips the feeder
+   * breaker after o.tripAfter real seconds (default 3, slowed down to watch).
+   * Returns false when the station has no energised grounding transformer.
+   */
+  triggerEarthFault(o = {}) {
+    const gt = [...this.model.equipment.values()].find((g) => g.type === "grounding-transformer" && g.state.energized);
+    if (!gt) return false;
+    const c = this.model.connections.find((x) => x.valid && x.kind !== "data" && (x.from.inst === gt || x.to.inst === gt));
+    if (!c) return false;
+    const swg = c.from.inst === gt ? c.to.inst : c.from.inst;
+    const feeders = [...swg.ports.keys()].filter((k2) => /^f\d+$/.test(k2) && (swg.links.get(k2) || []).length && this.isBreakerClosed(swg.id, k2));
+    const port = o.port && swg.ports.has(o.port) ? o.port : feeders[0];
+    if (!port) return false;
+    this.clearEarthFault();
+    this.faultRecords = (this.faultRecords || 0) + 1;
+    this.earthFault = { id: swg.id, port, gt: gt.id, phase: o.phase || "A", t: 0, start: nowMs(), tripAfter: o.tripAfter ?? 3, tripped: false, current: gt.electrical.faultCurrentA || 400 };
+    gt.state.status = "fault";
+    return true;
+  }
+  /** Ends an earth fault and closes the feeder breaker it tripped. */
+  clearEarthFault() {
+    const ef = this.earthFault;
+    if (ef && ef.tripped) this.setBreaker(ef.id, ef.port, true);
+    if (ef) {
+      const gt = this.model.get(ef.gt);
+      if (gt) gt.state.status = "ok";
+    }
+    this.earthFault = null;
+  }
+  _earthFaultStep(dt) {
+    const ef = this.earthFault;
+    if (!ef || ef.tripped) return;
+    ef.t = dt > 0 ? (nowMs() - ef.start) / 1e3 : ef.t;
+    if (ef.t >= ef.tripAfter) {
+      ef.tripped = true;
+      ef.trippedAt = this.time;
+      const gt = this.model.get(ef.gt);
+      if (gt) gt.state.status = "ok";
+      this.setBreaker(ef.id, ef.port, false);
+    }
   }
   /** Starts a grid frequency dip (for the frequency strategy). */
   triggerFrequencyEvent(depthHz = 0.25) {
@@ -4083,6 +5073,7 @@ var Simulator = class {
     this.time += dts;
     this.hour = (this.hour + hours) % 24;
     this._frequency(dt);
+    this._earthFaultStep(dt);
     const storages = this.model.byRole("storage");
     const socAvg = this._avgSOC(storages);
     const strat = getStrategy(this.control.strategy);
@@ -4393,6 +5384,8 @@ var Simulator = class {
         if (e.state.soc >= (e.electrical.socMax ?? 0.95) - 2e-3) alarms.push({ level: "note", ids: [e.id], message: `${e.id} is full (SOC at the upper limit)` });
       }
     }
+    const ef = this.earthFault;
+    if (ef) alarms.push({ level: "alarm", ids: [ef.id, ef.gt], message: ef.tripped ? `Earth fault on ${ef.id}.${ef.port} cleared: the feeder breaker tripped` : `Earth fault on ${ef.id}.${ef.port}: ${Math.round(ef.current)} A in the neutral resistor` });
     for (const k2 of this.openPorts) alarms.push({ level: "note", ids: [k2.split(".")[0]], message: `Breaker ${k2} is open` });
     const off = this.model.byRole("converter").filter((c) => !c.state.energized).length;
     if (off) alarms.push({ level: "note", ids: [], message: `${off} PCS without grid voltage` });
@@ -6280,6 +7273,7 @@ var Station = class _Station extends EventTarget {
       ports,
       parts: e.parts.map((x) => ({ id: x.id, ref: `${e.id}:${x.id}`, name: x.name, group: x.group, count: x.copies.length, path: x.path })),
       partsMode: this.parts.modeOf(e.id),
+      open: !!def.open,
       issues: this.issues.filter((i) => (i.ids || []).includes(e.id))
     };
   }
@@ -6307,8 +7301,8 @@ var Station = class _Station extends EventTarget {
   setControl(c) {
     this.sim.setControl(c);
   }
-  setBreaker(id, port, closed) {
-    this.sim.setBreaker(id, port, closed);
+  setBreaker(id, port, closed2) {
+    this.sim.setBreaker(id, port, closed2);
   }
   setLevel(level) {
     this.equipment.setLevel(level);
@@ -6755,7 +7749,7 @@ function buildEquipmentModel(type, params = {}, level = "high", o = {}) {
 }
 
 // src/index.js
-var VERSION = "0.3.0";
+var VERSION = "0.4.0";
 export {
   Builder,
   CHEMISTRIES,

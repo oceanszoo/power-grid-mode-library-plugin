@@ -15,7 +15,7 @@ Role: `transformer`. Changes the AC voltage: the PCS output (for example 690 V) 
 Role: `bus`. Collects the storage feeders on the MV busbar and connects the station to the grid line. Each panel has a vacuum circuit breaker, current transformers and protection relays.
 
 - Ports (with default parameters): `f1` AC 35 kV, `f2` AC 35 kV, `aux` AC 35 kV (optional), `line` AC 35 kV
-- Parameters: `feeders`=2 (1–30), `aux`=true (true/false), `pt`=true (true/false), `incomers`=1 (1/2), `voltage`=35000 V (3000–52000), `busbarCurrent`=1250 A (400–4000), `feederCurrent`=630 A (100–2500)
+- Parameters: `feeders`=2 (1–30), `aux`=true (true/false), `pt`=true (true/false), `gnd`=false (true/false), `incomers`=1 (1/2), `voltage`=35000 V (3000–52000), `busbarCurrent`=1250 A (400–4000), `feederCurrent`=630 A (100–2500)
 - Breakers: `f1`, `f2`, `aux`, `line`
 - Sub-devices (focus `ID:part`, `ID:part#2` for one copy): `busbar` Main busbar (power path 2), `vcb` ×4 Vacuum circuit breaker (power path 1), `ct` ×4 Current transformers, `relay` ×5 Protection relay, `vt` Voltage transformers
 
@@ -50,6 +50,39 @@ Role: `converter`. A static var generator: a converter without a battery that gi
 - Ports (with default parameters): `ac` AC 35 kV, `data` data
 - Parameters: `ratedMvar`=5 Mvar (0.5–200), `voltage`=35000 V (400–66000), `eta`=0.99 (0.95–0.999)
 - Sub-devices (focus `ID:part`, `ID:part#2` for one copy): `controller` SVG controller, `power-modules` ×3 Power module chain (power path 1), `cooling` Cooling fans, `reactor` ×3 Connection reactors (power path 2)
+
+### hv-bay: HV switchyard bay
+
+Role: `bus`. The outdoor high-voltage bay between the main transformer and the grid line: an SF6 circuit breaker that can switch and clear faults, disconnectors with earthing switches for a visible gap, current and voltage transformers for protection and metering, and surge arresters.
+
+- Ports (with default parameters): `tx` AC 110 kV, `line` AC 110 kV
+- Parameters: `voltage`=110000 V (35000–550000), `ratedCurrent`=2000 A (1250/2000/3150/4000), `breakingKA`=40 kA (31.5/40/50/63), `ctPrimary`=600 A (50–5000)
+- Breakers: `tx`
+- Sub-devices (focus `ID:part`, `ID:part#2` for one copy): `arrester` ×3 Surge arresters, `tx-disconnector` ×3 Transformer disconnector and earthing switch (power path 3), `breaker` ×3 SF6 circuit breaker (power path 2), `mechanism` Breaker operating mechanism, `ct` ×3 Current transformers (power path 1), `line-disconnector` ×3 Line disconnector and earthing switch (power path 4), `cvt` ×3 Capacitor voltage transformers (power path 5), `conductors` Bay conductors, `control-cabinet` Local control cabinet
+
+### grounding-transformer: Grounding transformer and neutral resistor
+
+Role: `load`. A zig-zag transformer that makes a neutral point for the MV system (the main transformer MV winding is delta and has none), and a resistor between that neutral and earth. In an earth fault the resistor limits the current to a known value, so the feeder relay trips only the faulty cable and the overvoltage stays low.
+
+- Ports (with default parameters): `hv` AC 35 kV
+- Parameters: `voltage`=35000 V (6000–52000), `faultCurrentA`=400 A (50–2000), `ratingSeconds`=10 s (5/10/30), `ratedKVA`=500 kVA (50–5000)
+- Sub-devices (focus `ID:part`, `ID:part#2` for one copy): `core-windings` Zig-zag core and windings (power path 1), `hv-bushing` ×3 MV bushings, `neutral-bushing` Neutral bushing (power path 2), `neutral-ct` Neutral current transformer (power path 3), `resistor` Neutral resistor (NGR) (power path 4)
+
+### protection-panels: Protection and metering panels
+
+Role: `passive`. The secondary equipment: protection relays for the grid line, the main transformer and the MV busbar, a fault recorder, the revenue meters at the grid connection and the dispatch link (AGC / AVC, PMU). They read current and voltage transformers and decide in milliseconds which breaker must open.
+
+- Ports (with default parameters): 
+- Parameters: `transformer`=true (true/false), `lineVoltage`=110000 V (400–765000)
+- Sub-devices (focus `ID:part`, `ID:part#2` for one copy): `line-protection` Line protection (power path 1), `transformer-protection` Main transformer protection (power path 2), `busbar-protection` MV busbar and feeder protection (power path 3), `fault-recorder` Fault recorder, `metering` Revenue metering (power path 4), `dispatch` Dispatch: AGC / AVC and PMU (power path 5)
+
+### dc-system: Station DC power system
+
+Role: `passive`. Chargers, a station battery and DC feeder panels. Relays, breaker coils and control systems run on this DC supply, so the station can still trip a breaker and report alarms when the AC auxiliary supply is lost.
+
+- Ports (with default parameters): 
+- Parameters: `voltage`=220 V (110/220), `batteryAh`=200 Ah (50–1000), `loadA`=15 A (1–200), `chargerModules`=4 (2–12)
+- Sub-devices (focus `ID:part`, `ID:part#2` for one copy): `chargers` Chargers (rectifier modules) (power path 1), `battery` ×2 Station battery (power path 2), `dc-feeders` DC feeder panel (power path 3), `insulation-monitor` Insulation monitor
 
 ### battery-container: Battery container
 
