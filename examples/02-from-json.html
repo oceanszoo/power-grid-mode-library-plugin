@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>power-grid-library · 2 · Station from a JSON layout</title>
+<style>
+html,body{margin:0;height:100%;background:#10171b;font:15px/1.4 Barlow,"Segoe UI",Arial,sans-serif;color:#e8eef1}
+#stage{position:absolute;inset:0}
+#bar{position:absolute;left:12px;top:12px;display:flex;gap:6px;flex-wrap:wrap;z-index:2}
+#bar button{font:inherit;padding:6px 12px;border-radius:8px;border:1px solid #33434c;background:#18232a;color:inherit;cursor:pointer}
+#bar button[aria-pressed=true]{background:#2fbaff;color:#071017;border-color:#2fbaff}
+#info{position:absolute;right:12px;top:12px;width:300px;max-height:calc(100% - 24px);overflow:auto;background:rgba(16,23,27,.88);border:1px solid #33434c;border-radius:10px;padding:10px 12px;z-index:2;font-size:14px}
+#info h2{margin:0 0 4px;font-size:16px}#info table{width:100%;border-collapse:collapse}#info td{padding:2px 0;border-bottom:1px solid #24313a}#info td+td{text-align:right}
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+  "power-grid-library": "../src/index.js"
+} }
+</script>
+</head>
+<body>
+<div id="stage"></div>
+<div id="bar" role="group" aria-label="Mode">
+  <button data-m="charge">Charge</button><button data-m="idle">Idle</button><button data-m="discharge" aria-pressed="true">Discharge</button>
+</div>
+<div id="info">Click any equipment or cable.</div>
+<script type="module">
+import { Viewer, Station, fmt } from 'power-grid-library';
+
+// ?layout=layouts/xyz.json picks another layout file
+const file = new URLSearchParams(location.search).get('layout') || 'layouts/lecture-10mw-20mwh.json';
+const viewer = new Viewer(document.getElementById('stage'));
+const station = await Station.load(file, { labels: viewer.overlay });
+viewer.add(station);
+window.viewer = viewer; window.station = station;
+
+document.getElementById('bar').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  document.querySelectorAll('#bar button').forEach((x) => x.setAttribute('aria-pressed', x === b));
+  station.setControl({ strategy: 'manual', mode: b.dataset.m });
+});
+
+const info = document.getElementById('info');
+const row = (k, v) => `<tr><td>${k}</td><td>${v}</td></tr>`;
+function show() {
+  if (station.selected) {
+    const d = station.describe(station.selected);
+    info.innerHTML = `<h2>${d.title} · ${d.typeName}</h2><table>${[...d.live, ...d.rated].map(([k, v]) => row(k, v)).join('')}</table>`;
+  } else if (station.selectedConnection) {
+    const d = station.describeConnection(station.selectedConnection);
+    info.innerHTML = `<h2>${d.title}</h2><table>${d.rows.map(([k, v]) => row(k, v)).join('')}</table>`;
+  } else {
+    const s = station.sim.summary;
+    info.innerHTML = `<h2>${station.model.name}</h2><table>${row('Power at grid', fmt(s.P, 2) + ' MW')}${row('State of charge', fmt(s.soc * 100, 1) + ' %')}${row('Losses', fmt(s.losses.total * 1000, 0) + ' kW')}</table>`;
+  }
+}
+station.addEventListener('update', show);
+station.addEventListener('select', show);
+</script>
+</body>
+</html>

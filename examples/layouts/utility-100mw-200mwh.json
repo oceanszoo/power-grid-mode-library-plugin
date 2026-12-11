@@ -1,0 +1,38 @@
+{
+  "format": "power-grid-library/station@1",
+  "name": "Utility station: 100 MW / 200 MWh",
+  "description": "20 power blocks, each with 2 battery containers and one MV power station (2 × 2.5 MW PCS, transformer, RMU). Five blocks are chained on each 35 kV feeder. A 35 kV switchgear, a 120 MVA main transformer 35/110 kV, an SVG for reactive power, the EMS and a 110 kV grid gantry.",
+  "vars": { "cols": 5, "rows": 4 },
+  "templates": {
+    "block": {
+      "equipment": [
+        { "id": "B1", "type": "battery-container", "at": [-1.8, 0, -5.6], "rot": -90 },
+        { "id": "B2", "type": "battery-container", "at": [1.8, 0, -5.6], "rot": -90 },
+        { "id": "SK", "type": "mv-skid", "at": [0, 0, 0] }
+      ],
+      "connections": [
+        { "from": "B1.dc", "to": "SK.dc1" },
+        { "from": "B2.dc", "to": "SK.dc2" }
+      ]
+    }
+  },
+  "equipment": [
+    { "id": "BLK", "use": "block", "at": [0, 0, 0], "repeat": { "count": "cols * rows", "columns": "cols", "step": [9.5, 0, 0], "rowStep": [0, 0, 14] } },
+    { "id": "SWG", "type": "switchgear", "at": [54, 0, 21], "params": { "feeders": 5, "incomers": 1, "busbarCurrent": 2500 } },
+    { "id": "AUX", "type": "aux-transformer", "at": [54, 0, 6], "params": { "ratedKVA": 800, "loadKW": 480 } },
+    { "id": "SVG", "type": "svg", "at": [52, 0, 36], "params": { "ratedMvar": 12 } },
+    { "id": "EMS", "type": "ems", "at": [46, 0, 34], "rot": 90 },
+    { "id": "MT", "type": "transformer", "label": "Main transformer", "at": [66, 0, 21], "params": { "ratedMVA": 120, "hvVoltage": 110000, "lvVoltage": 35000, "lvWindings": 1, "uk": 0.105, "cooling": "ONAF" } },
+    { "id": "GRID", "type": "grid", "at": [82, 0, 21], "params": { "voltage": 110000, "span": 26 } }
+  ],
+  "connections": [
+    { "from": "BLK${(r - 1) * cols + c}/SK.mvOut", "to": "BLK${(r - 1) * cols + c + 1}/SK.mvIn", "repeat": { "r": [1, "rows"], "c": [1, "cols - 1"] } },
+    { "from": "BLK${r * cols}/SK.mvOut", "to": "SWG.f${r}", "repeat": { "r": [1, "rows"] } },
+    { "from": "SVG.ac", "to": "SWG.f5" },
+    { "from": "SWG.aux", "to": "AUX.hv" },
+    { "from": "SWG.line", "to": "MT.lv" },
+    { "from": "MT.hv", "to": "GRID.line", "type": "overhead" }
+  ],
+  "control": { "strategy": "manual", "mode": "discharge", "powerMW": 80, "speed": 120 },
+  "site": { "yard": true, "fence": true, "margin": 7 }
+}

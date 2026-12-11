@@ -1,0 +1,139 @@
+#!/usr/bin/env node
+/**
+ * power-grid: command line for power-grid-library.
+ * Run "power-grid help" for the commands.
+ */
+import { readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { createToolbox, toolDefinitions, openAITools, anthropicTools, mcpTools } from '../src/agent/tools.js';
+import { catalogMarkdown } from '../src/agent/catalog.js';
+import { startMcpServer } from '../src/agent/mcp.js';
+
+const HELP = `power-grid: plain text → three.js storage station → HTML lecture
+
+Usage
+  power-grid lecture "<description>" [-o lecture.html] [--title T] [--author A] [--lang en] [--cdn]
+  power-grid design  "<description>" | --power 20 [--energy 40] [--grid-kv 110] ... [-o layout.json]
+  power-grid check   layout.json
+  power-grid deck    layout.json [-o deck.json] [--title T]
+  power-grid export  layout.json [--deck deck.json] [-o lecture.html] [--viewer] [--cdn]
+  power-grid plan    layout.json [-o plan.svg]
+  power-grid parse   "<description>"
+  power-grid catalog [type] [--md]
+  power-grid tools   [--format openai|anthropic|mcp]
+  power-grid run     <tool name> '<json arguments>'
+  power-grid mcp     (MCP server on stdio; files go to $PGL_OUT or ./power-grid-out)
+
+Design options
+  --power MW  --energy MWh  --hours h  --grid-kv kV  --mv-kv kV  --arch auto|mv-skid|pcs-string|dc-coupled
+  --pcs MW  --containers n  --chemistry LFP|NMC|NaIon  --svg Mvar  --hz 50|60  --name "Name"  --spec '{json}'
+
+Examples
+  power-grid lecture "20 MW / 40 MWh storage station, 110 kV grid, with a 5 Mvar SVG" -o lecture.html
+  power-grid design --power 100 --energy 400 --grid-kv 220 -o big.json && power-grid export big.json
+`;
+
+function parseArgs(argv) {
+  const pos = [];
+  const opt = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '-o') opt.o = argv[++i];
+    else if (a.startsWith('--')) {
+      const [k, v] = a.slice(2).split('=');
+      if (v !== undefined) opt[k] = v;
+      else if (i + 1 < argv.length && !argv[i + 1].startsWith('--') && !['viewer', 'cdn', 'md', 'json'].includes(k)) opt[k] = argv[++i];
+      else opt[k] = true;
+    } else pos.push(a);
+  }
+  return { pos, opt };
+}
+
+const SPEC_FLAGS = { power: 'powerMW', energy: 'energyMWh', hours: 'durationH', 'grid-kv': 'gridKV', 'mv-kv': 'mvKV', arch: 'architecture', pcs: 'pcsMW', containers: 'containers', chemistry: 'chemistry', svg: 'svgMvar', hz: 'frequencyHz', name: 'name', 'container-mwh': 'containerMWh' };
+const NUMERIC = new Set(['powerMW', 'energyMWh', 'durationH', 'gridKV', 'mvKV', 'pcsMW', 'containers', 'svgMvar', 'frequencyHz', 'containerMWh']);
+
+function specFrom(opt) {
+  const spec = opt.spec ? JSON.parse(opt.spec) : {};
+  for (const [f, k] of Object.entries(SPEC_FLAGS)) if (opt[f] !== undefined) spec[k] = NUMERIC.has(k) ? Number(opt[f]) : opt[f];
+  return spec;
+}
+
+const meta = (opt) => Object.fromEntries(['title', 'subtitle', 'author', 'date', 'lang'].filter((k) => typeof opt[k] === 'string').map((k) => [k, opt[k]]));
+const print = (x) => process.stdout.write((typeof x === 'string' ? x : JSON.stringify(x, null, 2)) + '\n');
+const readJSON = (f) => JSON.parse(readFileSync(resolve(f), 'utf8'));
+
+async function main() {
+  const [cmd, ...rest] = process.argv.slice(2);
+  const { pos, opt } = parseArgs(rest);
+  const tb = createToolbox({ outDir: process.cwd(), anyPath: true });
+  const mode = opt.cdn ? 'cdn' : undefined;
+  switch (cmd) {
+    case 'lecture': {
+      const text = pos.join(' ');
+      const spec = specFrom(opt);
+      const r = tb.run('pgl_build_lecture', { ...(text ? { text } : {}), ...(Object.keys(spec).length ? { spec } : {}), ...meta(opt), file: opt.o, mode });
+      print({ file: r.file, layout_file: r.layout_file, slides: r.slides, bytes: r.bytes, station: r.station, check: { ok: r.check.ok, errors: r.check.errors, warnings: r.check.warnings }, design_notes: r.design_notes, read_from_text: r.read_from_text?.found });
+      break;
+    }
+    case 'design': {
+      const text = pos.join(' ');
+      let spec = specFrom(opt);
+      if (text) spec = { ...tb.run('pgl_parse_description', { text }).spec, ...spec };
+      const r = tb.run('pgl_design_storage_station', { ...spec, return_layout: true });
+      const file = resolve(opt.o || 'layout.json');
+      writeFileSync(file, JSON.stringify(r.layout, null, 2));
+      print({ file, name: r.name, summary: r.summary, notes: r.notes, check: r.check });
+      break;
+    }
+    case 'check':
+      print(tb.run('pgl_check_layout', { layout_path: pos[0], include_info: !!opt.all }));
+      break;
+    case 'deck': {
+      const r = tb.run('pgl_default_deck', { layout_path: pos[0], ...meta(opt) });
+      const file = resolve(opt.o || 'deck.json');
+      writeFileSync(file, JSON.stringify(r.deck, null, 2));
+      print({ file, slides: r.slides });
+      break;
+    }
+    case 'export': {
+      const deck = opt.deck ? readJSON(opt.deck) : undefined;
+      print(tb.run('pgl_export_html', { layout_path: pos[0], deck, format: opt.viewer ? 'viewer' : 'deck', file: opt.o, mode, ...meta(opt) }));
+      break;
+    }
+    case 'plan':
+      print(tb.run('pgl_plan_svg', { layout_path: pos[0], file: opt.o }));
+      break;
+    case 'parse':
+      print(tb.run('pgl_parse_description', { text: pos.join(' ') }));
+      break;
+    case 'catalog':
+      if (opt.md) print(catalogMarkdown());
+      else print(tb.run('pgl_catalog', pos[0] ? { type: pos[0] } : {}));
+      break;
+    case 'tools': {
+      const f = opt.format || 'neutral';
+      print(f === 'openai' ? openAITools() : f === 'anthropic' ? anthropicTools() : f === 'mcp' ? mcpTools() : toolDefinitions());
+      break;
+    }
+    case 'run':
+      print(tb.run(pos[0], pos[1] ? JSON.parse(pos[1]) : {}));
+      break;
+    case 'mcp':
+      startMcpServer();
+      return;
+    case undefined:
+    case 'help':
+    case '--help':
+    case '-h':
+      print(HELP);
+      break;
+    default:
+      process.stderr.write(`Unknown command "${cmd}".\n\n${HELP}`);
+      process.exitCode = 2;
+  }
+}
+
+main().catch((e) => {
+  process.stderr.write('Error: ' + e.message + '\n');
+  process.exitCode = 1;
+});

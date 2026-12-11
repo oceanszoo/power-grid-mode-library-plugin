@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>power-grid-library · 5 · Equipment catalogue</title>
+<style>
+html,body{margin:0;height:100%;background:#10171b;font:15px/1.4 Barlow,"Segoe UI",Arial,sans-serif;color:#e8eef1}
+#stage{position:absolute;inset:0 340px 0 0}
+#side{position:absolute;right:0;top:0;bottom:0;width:340px;overflow:auto;background:#141d22;border-left:1px solid #2a3740;padding:12px 14px;box-sizing:border-box}
+#side h1{font-size:18px;margin:0 0 8px}#side h2{font-size:16px;margin:12px 0 4px}
+#types button{display:block;width:100%;text-align:left;font:inherit;margin:3px 0;padding:6px 10px;border-radius:8px;border:1px solid #2f3e47;background:#18232a;color:inherit;cursor:pointer}
+#types button[aria-pressed=true]{border-color:#2fbaff;background:#123247}
+table{width:100%;border-collapse:collapse;font-size:13px}td{padding:2px 4px;border-bottom:1px solid #24313a;vertical-align:top}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+.port-lab{font:600 11px Barlow,Arial,sans-serif;padding:1px 5px;border-radius:4px;background:rgba(16,23,27,.85);white-space:nowrap}
+#lod{display:flex;gap:4px;margin:8px 0}#lod button{flex:1;font:inherit;padding:4px;border-radius:6px;border:1px solid #2f3e47;background:#18232a;color:inherit;cursor:pointer}#lod button[aria-pressed=true]{background:#2fbaff;color:#071017}
+@media (max-width:760px){#stage{inset:0 0 45% 0}#side{top:55%;width:100%;border-left:0;border-top:1px solid #2a3740}}
+#side .back{color:#9fd8ff;font-size:13px;text-decoration:none}#side .back:hover{text-decoration:underline}
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+  "power-grid-library": "../src/index.js"
+} }
+</script>
+</head>
+<body>
+<div id="stage"></div>
+<aside id="side">
+  <a class="back" href="../demo/index.html">← Back to the demo</a>
+  <h1>Equipment catalogue</h1>
+  <p style="margin:0;font-size:13px;color:#9fb0b9">Every built-in type with its ports. Port colours: <span class="dot" style="background:#ff8a3d"></span>DC <span class="dot" style="background:#2fbaff"></span>LV AC <span class="dot" style="background:#b08cff"></span>MV AC <span class="dot" style="background:#ff6b8b"></span>HV AC <span class="dot" style="background:#4ee08a"></span>data</p>
+  <div id="lod" role="group" aria-label="Level of detail"><button data-l="high" aria-pressed="true">High</button><button data-l="medium">Medium</button><button data-l="low">Low</button><button data-l="auto">Auto</button></div>
+  <div id="types"></div>
+  <div id="detail"></div>
+</aside>
+<script type="module">
+import * as THREE from 'three';
+import { Viewer, Station, listEquipmentTypes, resolveParams, typeSize, LabelLayer, VOLTAGE_CLASS, fmtVoltage } from 'power-grid-library';
+
+const types = listEquipmentTypes();
+let x = 0;
+const equipment = types.map((t) => {
+  const size = typeSize(t, resolveParams(t, {}));
+  const w = t.type === 'grid' ? 8 : size[0];
+  const e = { id: t.type, type: t.type, at: [x + w / 2, 0, 0], label: t.name };
+  x += w + 6;
+  return e;
+});
+const viewer = new Viewer(document.getElementById('stage'));
+const station = new Station({ name: 'Catalogue', equipment, connections: [], control: { autoLink: false } }, { lod: 'high', flow: false, site: false, nameplates: false });
+viewer.add(station);
+window.viewer = viewer; window.station = station;
+
+// port markers
+let current = null;
+const portLabels = new LabelLayer(viewer.overlay, { max: 200, maxDistance: 60, filter: (it) => it.id.startsWith(current + '.') });
+const geo = new THREE.SphereGeometry(0.09, 12, 8);
+for (const e of station.model.equipment.values()) {
+  for (const p of e.ports.values()) {
+    const w = e.worldPort(p.id);
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: VOLTAGE_CLASS[p.vclass].color, toneMapped: false }));
+    m.position.set(...w.position);
+    station.object.add(m);
+    portLabels.add({ id: e.id + '.' + p.id, position: w.position, title: p.id, text: () => '' });
+  }
+}
+portLabels.items.forEach((it) => { it.d.className = 'port-lab'; });
+viewer.onFrame(() => portLabels.update(viewer.camera, false));
+
+const list = document.getElementById('types');
+const detail = document.getElementById('detail');
+list.innerHTML = types.map((t) => `<button data-t="${t.type}">${t.name}</button>`).join('');
+function show(type) {
+  current = type;
+  list.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.t === type));
+  const t = types.find((x) => x.type === type);
+  const e = station.model.get(type);
+  viewer.flyTo(station.viewOf(type));
+  const params = Object.values(t.params).map((s) => `<tr><td><code>${s.key}</code></td><td>${s.label}</td><td>${s.default}${s.unit ? ' ' + s.unit : ''}</td></tr>`).join('');
+  const ports = [...e.ports.values()].map((p) => `<tr><td><span class="dot" style="background:#${VOLTAGE_CLASS[p.vclass].color.toString(16).padStart(6, '0')}"></span><code>${p.id}</code></td><td>${p.label}</td><td>${p.kind === 'data' ? 'data' : p.kind.toUpperCase() + ' ' + fmtVoltage(p.voltage)}</td></tr>`).join('');
+  detail.innerHTML = `<h2>${t.name}</h2><p style="font-size:13px;margin:0 0 6px">${t.description}</p><p style="font-size:13px;margin:0 0 6px">Type id <code>${t.type}</code> · role <code>${t.role}</code></p><h2>Ports</h2><table>${ports}</table><h2>Parameters</h2><table>${params}</table>`;
+}
+list.addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (b) show(b.dataset.t); });
+document.getElementById('lod').addEventListener('click', (ev) => {
+  const b = ev.target.closest('button'); if (!b) return;
+  document.querySelectorAll('#lod button').forEach((x) => x.setAttribute('aria-pressed', x === b));
+  station.setLevel(b.dataset.l);
+});
+station.addEventListener('select', (ev) => { if (ev.detail.id) show(ev.detail.id); });
+// ?type=pcs or #pcs picks the type shown first
+const want = new URLSearchParams(location.search).get('type') || decodeURIComponent(location.hash.slice(1));
+show(types.some((t) => t.type === want) ? want : 'battery-container');
+</script>
+</body>
+</html>

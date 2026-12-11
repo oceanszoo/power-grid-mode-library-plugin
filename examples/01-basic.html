@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>power-grid-library · 1 · Basic station</title>
+<style>html,body{margin:0;height:100%;background:#10171b}#stage{position:absolute;inset:0}</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+  "power-grid-library": "../src/index.js"
+} }
+</script>
+</head>
+<body>
+<div id="stage"></div>
+<script type="module">
+import { Viewer, Station } from 'power-grid-library';
+
+// A small station written directly in code: 1 battery, 1 PCS, 1 transformer, the grid.
+const layout = {
+  name: 'Smallest station',
+  equipment: [
+    { id: 'B1', type: 'battery-container', at: [-9, 0, 0] },
+    { id: 'P1', type: 'pcs', at: [-2, 0, 0] },
+    { id: 'T1', type: 'transformer', at: [5, 0, 0], params: { ratedMVA: 3, lvWindings: 1 } },
+    { id: 'GRID', type: 'grid', at: [14, 0, 0], params: { span: 0 } },
+  ],
+  connections: [
+    { from: 'B1.dc', to: 'P1.dc' },
+    { from: 'P1.ac', to: 'T1.lv' },
+    { from: 'T1.hv', to: 'GRID.line' },
+  ],
+  control: { mode: 'discharge', powerMW: 2 },
+};
+
+const viewer = new Viewer(document.getElementById('stage'));
+const station = new Station(layout, { labels: viewer.overlay });
+viewer.add(station);
+console.table(station.issues.map((i) => ({ level: i.level, message: i.message })));
+window.station = station; // try: station.setControl({ mode: 'charge' })
+</script>
+</body>
+</html>

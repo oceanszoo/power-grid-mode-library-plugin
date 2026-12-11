@@ -1,0 +1,17 @@
+{
+  "format": "power-grid-library/station@1",
+  "name": "Smallest station: 2.5 MW / 5 MWh",
+  "description": "One battery container, one PCS, one transformer and the grid. The shortest valid layout.",
+  "equipment": [
+    { "id": "B1", "type": "battery-container", "at": [-9, 0, 0] },
+    { "id": "P1", "type": "pcs", "at": [-2, 0, 0] },
+    { "id": "T1", "type": "transformer", "at": [5, 0, 0], "params": { "ratedMVA": 3, "lvWindings": 1 } },
+    { "id": "GRID", "type": "grid", "at": [14, 0, 0], "params": { "span": 0 } }
+  ],
+  "connections": [
+    { "from": "B1.dc", "to": "P1.dc" },
+    { "from": "P1.ac", "to": "T1.lv" },
+    { "from": "T1.hv", "to": "GRID.line" }
+  ],
+  "control": { "mode": "discharge", "powerMW": 2 }
+}

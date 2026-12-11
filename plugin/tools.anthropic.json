@@ -1,0 +1,598 @@
+[
+  {
+    "name": "pgl_build_lecture",
+    "description": "Plain text to finished lecture in one step. Reads a description of a battery energy storage station (power, energy, voltages, options) or a spec, designs a complete valid station (equipment, wiring, ratings, positions), checks it with a power-flow simulation and saves a slide-style HTML lecture: every slide shows the live 3D model with electrical values; arrow keys change slides, N shows speaker notes. Use the separate tools when you want to change the slides.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "The user's description, e.g. \"20 MW / 40 MWh station, 110 kV grid, with a 5 Mvar SVG\". English or Chinese."
+        },
+        "spec": {
+          "type": "object",
+          "description": "Station numbers you already know. Fields here win over what is read from text. Give text, spec or both.",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "Station name shown in the page title."
+            },
+            "description": {
+              "type": "string",
+              "description": "One or two sentences about the station."
+            },
+            "powerMW": {
+              "type": "number",
+              "minimum": 0.5,
+              "maximum": 2000,
+              "description": "Rated power at the grid connection in MW."
+            },
+            "energyMWh": {
+              "type": "number",
+              "minimum": 0.25,
+              "maximum": 8000,
+              "description": "Usable energy in MWh. If missing, powerMW × durationH."
+            },
+            "durationH": {
+              "type": "number",
+              "minimum": 0.25,
+              "maximum": 12,
+              "description": "Hours at full power (used when energyMWh is missing). Default 2."
+            },
+            "gridKV": {
+              "type": "number",
+              "minimum": 0.4,
+              "maximum": 765,
+              "description": "Grid (point of connection) voltage in kV. Default: 35 up to 50 MW, 110 up to 200 MW, else 220."
+            },
+            "mvKV": {
+              "type": "number",
+              "minimum": 6,
+              "maximum": 40.5,
+              "description": "Medium-voltage collection voltage in kV. Default 35 (or gridKV when gridKV is below 35)."
+            },
+            "architecture": {
+              "type": "string",
+              "enum": [
+                "auto",
+                "mv-skid",
+                "pcs-string",
+                "dc-coupled"
+              ],
+              "description": "mv-skid: power blocks of containers + MV power station (PCS, transformer, RMU on one skid), for large sites. pcs-string: separate PCS cabinets and step-up transformers, for small sites. dc-coupled: several containers on a DC combiner and one central PCS. auto: pcs-string up to 20 MW, else mv-skid."
+            },
+            "pcsMW": {
+              "type": "number",
+              "minimum": 0.5,
+              "maximum": 8,
+              "description": "Power of one PCS in MW (default 2.5; 5 for dc-coupled). Adjusted slightly so the total matches powerMW."
+            },
+            "pcsPerSkid": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4,
+              "description": "PCS units per MV power station (mv-skid). Default 2."
+            },
+            "containerMWh": {
+              "type": "number",
+              "minimum": 0.5,
+              "maximum": 12,
+              "description": "Energy of one battery container in MWh. Default 5.016 (20 ft LFP). Adjusted so the total matches energyMWh."
+            },
+            "containers": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2000,
+              "description": "Wanted number of battery containers (optional). Sets the container energy."
+            },
+            "chemistry": {
+              "type": "string",
+              "enum": [
+                "LFP",
+                "NMC",
+                "NaIon"
+              ],
+              "description": "Cell chemistry. Default LFP."
+            },
+            "blocksPerFeeder": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10,
+              "description": "Power blocks chained on one MV feeder (mv-skid). Default from the feeder current, at most 5."
+            },
+            "svgMvar": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 500,
+              "description": "Size of an SVG/STATCOM for reactive power in Mvar. 0 = none (default)."
+            },
+            "auxKVA": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000,
+              "description": "Auxiliary (station service) transformer in kVA. Default from the number of containers."
+            },
+            "frequencyHz": {
+              "type": "number",
+              "enum": [
+                50,
+                60
+              ],
+              "description": "Grid frequency. Default 50."
+            },
+            "ems": {
+              "type": "boolean",
+              "description": "Add an EMS / SCADA cabinet. Default true."
+            },
+            "fence": {
+              "type": "boolean",
+              "description": "Draw a fence around the site. Default true from 20 MW."
+            },
+            "initialSOC": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "State of charge at the start of the animation. Default 0.6."
+            },
+            "mode": {
+              "type": "string",
+              "enum": [
+                "discharge",
+                "charge",
+                "idle"
+              ],
+              "description": "Operating mode at the start of the animation. Default discharge."
+            }
+          },
+          "required": [
+            "powerMW"
+          ],
+          "additionalProperties": false
+        },
+        "title": {
+          "type": "string",
+          "description": "Lecture title (default: the station name)."
+        },
+        "subtitle": {
+          "type": "string"
+        },
+        "author": {
+          "type": "string",
+          "description": "Lecturer name for the title slide."
+        },
+        "date": {
+          "type": "string"
+        },
+        "lang": {
+          "type": "string",
+          "description": "Language tag of the slide text, e.g. \"en\" or \"zh-CN\". The default outline is written in English; translate the deck yourself and pass it to pgl_export_html."
+        },
+        "file": {
+          "type": "string",
+          "description": "File name for the result, e.g. \"my-lecture.html\". Saved in the output folder."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "inline",
+            "cdn"
+          ],
+          "description": "inline (default): one self-contained file that works offline (about 0.9 MB). cdn: a small file that loads the runtime from jsDelivr (needs internet)."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "pgl_design_storage_station",
+    "description": "Designs a complete battery energy storage station from a few numbers. Only powerMW is required. Returns a layout_id, a summary (equipment counts, ratings) and design notes. The designer picks standard ratings, splits feeders and busbar sections, sizes cables and places everything on the site.",
+    "input_schema": {
+      "type": "object",
+      "description": "A battery energy storage station described by a few numbers. Only powerMW is required; every other field has a sensible default.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Station name shown in the page title."
+        },
+        "description": {
+          "type": "string",
+          "description": "One or two sentences about the station."
+        },
+        "powerMW": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 2000,
+          "description": "Rated power at the grid connection in MW."
+        },
+        "energyMWh": {
+          "type": "number",
+          "minimum": 0.25,
+          "maximum": 8000,
+          "description": "Usable energy in MWh. If missing, powerMW × durationH."
+        },
+        "durationH": {
+          "type": "number",
+          "minimum": 0.25,
+          "maximum": 12,
+          "description": "Hours at full power (used when energyMWh is missing). Default 2."
+        },
+        "gridKV": {
+          "type": "number",
+          "minimum": 0.4,
+          "maximum": 765,
+          "description": "Grid (point of connection) voltage in kV. Default: 35 up to 50 MW, 110 up to 200 MW, else 220."
+        },
+        "mvKV": {
+          "type": "number",
+          "minimum": 6,
+          "maximum": 40.5,
+          "description": "Medium-voltage collection voltage in kV. Default 35 (or gridKV when gridKV is below 35)."
+        },
+        "architecture": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "mv-skid",
+            "pcs-string",
+            "dc-coupled"
+          ],
+          "description": "mv-skid: power blocks of containers + MV power station (PCS, transformer, RMU on one skid), for large sites. pcs-string: separate PCS cabinets and step-up transformers, for small sites. dc-coupled: several containers on a DC combiner and one central PCS. auto: pcs-string up to 20 MW, else mv-skid."
+        },
+        "pcsMW": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 8,
+          "description": "Power of one PCS in MW (default 2.5; 5 for dc-coupled). Adjusted slightly so the total matches powerMW."
+        },
+        "pcsPerSkid": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4,
+          "description": "PCS units per MV power station (mv-skid). Default 2."
+        },
+        "containerMWh": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 12,
+          "description": "Energy of one battery container in MWh. Default 5.016 (20 ft LFP). Adjusted so the total matches energyMWh."
+        },
+        "containers": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2000,
+          "description": "Wanted number of battery containers (optional). Sets the container energy."
+        },
+        "chemistry": {
+          "type": "string",
+          "enum": [
+            "LFP",
+            "NMC",
+            "NaIon"
+          ],
+          "description": "Cell chemistry. Default LFP."
+        },
+        "blocksPerFeeder": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "description": "Power blocks chained on one MV feeder (mv-skid). Default from the feeder current, at most 5."
+        },
+        "svgMvar": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 500,
+          "description": "Size of an SVG/STATCOM for reactive power in Mvar. 0 = none (default)."
+        },
+        "auxKVA": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000,
+          "description": "Auxiliary (station service) transformer in kVA. Default from the number of containers."
+        },
+        "frequencyHz": {
+          "type": "number",
+          "enum": [
+            50,
+            60
+          ],
+          "description": "Grid frequency. Default 50."
+        },
+        "ems": {
+          "type": "boolean",
+          "description": "Add an EMS / SCADA cabinet. Default true."
+        },
+        "fence": {
+          "type": "boolean",
+          "description": "Draw a fence around the site. Default true from 20 MW."
+        },
+        "initialSOC": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "State of charge at the start of the animation. Default 0.6."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "discharge",
+            "charge",
+            "idle"
+          ],
+          "description": "Operating mode at the start of the animation. Default discharge."
+        },
+        "return_layout": {
+          "type": "boolean",
+          "description": "Also return the full layout JSON (large). Default false."
+        }
+      },
+      "required": [
+        "powerMW"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "pgl_parse_description",
+    "description": "Reads station numbers out of plain text with simple rules (MW, MWh, hours, kV, containers, SVG, chemistry, architecture; English and some Chinese). Returns a spec for pgl_design_storage_station. You can also fill the spec yourself.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "pgl_catalog",
+    "description": "Lists the equipment types of the library (battery container, PCS, MV power station, DC combiner, transformer, switchgear, auxiliary transformer, SVG, EMS, grid). With \"type\": its parameters, ports with voltages, and breakers, so you can write or edit a layout by hand.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "One type id, e.g. \"pcs\" or \"switchgear\"."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "pgl_schema",
+    "description": "Returns a JSON Schema: \"layout\" (station layout file), \"deck\" (lecture slides) or \"spec\" (input of the designer).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "enum": [
+            "layout",
+            "deck",
+            "spec"
+          ]
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "pgl_get_layout",
+    "description": "Returns the full layout JSON of a layout_id, for example to edit equipment, parameters or connections.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "layout_id": {
+          "type": "string",
+          "description": "Id of a layout returned by pgl_build_lecture, pgl_design_storage_station or pgl_check_layout (e.g. \"L1\")."
+        }
+      },
+      "required": [
+        "layout_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "pgl_check_layout",
+    "description": "Validates a station layout (ports, voltages, ratings, cable sizes) and runs a short power-flow simulation. A layout passed inline is stored and gets a new layout_id. Fix every error before exporting.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "layout_id": {
+          "type": "string",
+          "description": "Id of a layout returned by pgl_build_lecture, pgl_design_storage_station or pgl_check_layout (e.g. \"L1\")."
+        },
+        "layout": {
+          "type": "object",
+          "description": "A complete station layout JSON (format \"power-grid-library/station@1\"), for example one you edited."
+        },
+        "layout_path": {
+          "type": "string",
+          "description": "Path of a layout .json file, or of an exported lecture .html file."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "discharge",
+            "charge",
+            "idle"
+          ]
+        },
+        "include_info": {
+          "type": "boolean",
+          "description": "Also list info-level notes. Default false."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "pgl_default_deck",
+    "description": "Writes a full lecture outline (about 16 to 18 slides) for a station from its real numbers: overview, power path, battery and BMS, combiner, PCS, transformers, switchgear with a breaker demo, grid connection, SVG, auxiliary supply, EMS, frequency response, charging, losses, summary, free exploration. Returns the deck JSON: rewrite titles, bullets and notes, translate, reorder or remove slides, then call pgl_export_html with it.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "layout_id": {
+          "type": "string",
+          "description": "Id of a layout returned by pgl_build_lecture, pgl_design_storage_station or pgl_check_layout (e.g. \"L1\")."
+        },
+        "layout": {
+          "type": "object",
+          "description": "A complete station layout JSON (format \"power-grid-library/station@1\"), for example one you edited."
+        },
+        "layout_path": {
+          "type": "string",
+          "description": "Path of a layout .json file, or of an exported lecture .html file."
+        },
+        "title": {
+          "type": "string",
+          "description": "Lecture title (default: the station name)."
+        },
+        "subtitle": {
+          "type": "string"
+        },
+        "author": {
+          "type": "string",
+          "description": "Lecturer name for the title slide."
+        },
+        "date": {
+          "type": "string"
+        },
+        "lang": {
+          "type": "string",
+          "description": "Language tag of the slide text, e.g. \"en\" or \"zh-CN\". The default outline is written in English; translate the deck yourself and pass it to pgl_export_html."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "pgl_check_deck",
+    "description": "Checks a deck against a station: titles, focus ids, breakers, slide kinds.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "layout_id": {
+          "type": "string",
+          "description": "Id of a layout returned by pgl_build_lecture, pgl_design_storage_station or pgl_check_layout (e.g. \"L1\")."
+        },
+        "layout": {
+          "type": "object",
+          "description": "A complete station layout JSON (format \"power-grid-library/station@1\"), for example one you edited."
+        },
+        "layout_path": {
+          "type": "string",
+          "description": "Path of a layout .json file, or of an exported lecture .html file."
+        },
+        "deck": {
+          "type": "object",
+          "description": "Deck JSON (see pgl_schema name \"deck\")."
+        }
+      },
+      "required": [
+        "deck"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "pgl_plan_svg",
+    "description": "Draws a top-view site plan of the station as an SVG file (footprints by role, cables by voltage, ids, scale bar). Good for a quick look without a browser.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "layout_id": {
+          "type": "string",
+          "description": "Id of a layout returned by pgl_build_lecture, pgl_design_storage_station or pgl_check_layout (e.g. \"L1\")."
+        },
+        "layout": {
+          "type": "object",
+          "description": "A complete station layout JSON (format \"power-grid-library/station@1\"), for example one you edited."
+        },
+        "layout_path": {
+          "type": "string",
+          "description": "Path of a layout .json file, or of an exported lecture .html file."
+        },
+        "file": {
+          "type": "string",
+          "description": "File name for the result, e.g. \"my-lecture.html\". Saved in the output folder."
+        },
+        "return_svg": {
+          "type": "boolean",
+          "description": "Also return the SVG text. Default false."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "pgl_export_html",
+    "description": "Saves the final deliverable as ONE html file: format \"deck\" (default) is the slide lecture with the live 3D model on every slide; format \"viewer\" is a single interactive 3D page. Pass your edited deck JSON in \"deck\"; without it the default outline is used. The file can be opened from disk or put on any static web host.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "layout_id": {
+          "type": "string",
+          "description": "Id of a layout returned by pgl_build_lecture, pgl_design_storage_station or pgl_check_layout (e.g. \"L1\")."
+        },
+        "layout": {
+          "type": "object",
+          "description": "A complete station layout JSON (format \"power-grid-library/station@1\"), for example one you edited."
+        },
+        "layout_path": {
+          "type": "string",
+          "description": "Path of a layout .json file, or of an exported lecture .html file."
+        },
+        "format": {
+          "type": "string",
+          "enum": [
+            "deck",
+            "viewer"
+          ]
+        },
+        "deck": {
+          "type": "object",
+          "description": "Deck JSON from pgl_default_deck, edited as you like."
+        },
+        "title": {
+          "type": "string",
+          "description": "Lecture title (default: the station name)."
+        },
+        "subtitle": {
+          "type": "string"
+        },
+        "author": {
+          "type": "string",
+          "description": "Lecturer name for the title slide."
+        },
+        "date": {
+          "type": "string"
+        },
+        "lang": {
+          "type": "string",
+          "description": "Language tag of the slide text, e.g. \"en\" or \"zh-CN\". The default outline is written in English; translate the deck yourself and pass it to pgl_export_html."
+        },
+        "file": {
+          "type": "string",
+          "description": "File name for the result, e.g. \"my-lecture.html\". Saved in the output folder."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "inline",
+            "cdn"
+          ],
+          "description": "inline (default): one self-contained file that works offline (about 0.9 MB). cdn: a small file that loads the runtime from jsDelivr (needs internet)."
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+]

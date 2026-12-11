@@ -1,1 +1,527 @@
-# power-grid-mode-library-plugin
+# power-grid-library
+
+**Open-source three.js equipment library for power grids, with a plugin that lets any AI agent turn plain text into a 3D station and a slide-style HTML lecture.**
+
+Energy storage is the first module. Every piece of equipment is a parametric 3D model that also knows its electrical side: ports (DC, AC, data), voltages, ratings and losses. From a short description, power-grid-library:
+
+- designs a complete, valid station (standard ratings, feeders, busbar sections, cable sizes, positions),
+- builds the 3D scene, with cables, busbars and overhead lines routed between the ports,
+- checks the wiring (wrong voltage, AC to DC, missing transformer, overloaded cable, islands, …),
+- runs a live power-flow simulation (charge, discharge, EMS strategies, frequency response, losses, state of charge),
+- stays fast on very large sites (level of detail, instancing, label and particle limits),
+- and exports **one HTML file**: a lecture deck where every slide drives the live 3D model.
+
+```bash
+git clone https://github.com/oceanszoo/power-grid-mode-library-plugin power-grid-library && cd power-grid-library
+npm install && npm run build
+node bin/power-grid.js lecture "20 MW / 40 MWh storage station, 110 kV grid, with a 5 Mvar SVG" -o lecture.html
+# open lecture.html in a browser: arrow keys change slides, N = speaker notes, G = all slides, F = full screen
+```
+
+> Status: 0.2.0. The API can still change.
+
+---
+
+## Contents
+
+1. [AI plugin: plain text → lecture](#ai-plugin-plain-text--lecture)
+2. [The lecture deck](#the-lecture-deck)
+3. [Deploy](#deploy)
+4. [Quick start (library)](#quick-start)
+5. [Examples and demo](#examples-and-demo)
+6. [Equipment in the library](#equipment-in-the-library)
+7. [Station layout JSON](#station-layout-json)
+8. [Ports and connection rules](#ports-and-connection-rules)
+9. [Layout check (validation)](#layout-check-validation)
+10. [Simulation](#simulation)
+11. [Large sites: detail levels and performance](#large-sites-detail-levels-and-performance)
+12. [Add your own equipment](#add-your-own-equipment)
+13. [API](#api)
+14. [Project structure and tests](#project-structure-and-tests)
+
+---
+
+## AI plugin: plain text → lecture
+
+The agent does what it is good at (reading the request, writing the slide text). The library does the engineering and the three.js code, so the result is always a valid, working model.
+
+```
+"50 MW / 100 MWh, 110 kV, with SVG"
+        │  agent reads the numbers (or pgl_parse_description)
+        ▼
+pgl_design_storage_station  →  layout (equipment, wiring, ratings, positions) + check + simulation
+        ▼
+pgl_default_deck            →  16–18 slides written from the real numbers
+        ▼  agent rewrites titles, bullets, notes, language for the audience
+pgl_export_html             →  lecture.html (one file, works offline)
+```
+
+`pgl_build_lecture` does all of it in one call.
+
+### Use it from any agent
+
+| Agent / platform | How |
+|---|---|
+| Claude Code, Claude Desktop, Cursor, VS Code, any MCP client | MCP server: `node bin/power-grid-mcp.js` (config in [`plugin/mcp.json`](plugin/mcp.json)) |
+| Claude Code / Agent SDK skills | Copy [`skills/power-grid-library`](skills/power-grid-library/SKILL.md) into your skills folder |
+| Codex, Aider, other coding agents | [`AGENTS.md`](AGENTS.md) + the CLI |
+| Claude API (tool use) | [`plugin/tools.anthropic.json`](plugin/tools.anthropic.json) + `createToolbox().run(name, input)` |
+| OpenAI-style function calling (GPT, DeepSeek, Qwen, Kimi, GLM, local models …) | [`plugin/tools.openai.json`](plugin/tools.openai.json) + `createToolbox().run(name, args)` |
+| Python agents (LangChain, LlamaIndex, AutoGen …) | [`plugin/python/power_grid_tools.py`](plugin/python/power_grid_tools.py) |
+| Chat-only models | paste [`plugin/system-prompt.md`](plugin/system-prompt.md); the model writes a spec, the user pastes it into an empty lecture file |
+| Anything else | [`llms.txt`](llms.txt) |
+
+### Tools
+
+| Tool | What it does |
+|---|---|
+| `pgl_build_lecture` | text or spec → designed, checked station → lecture.html (+ layout.json) |
+| `pgl_design_storage_station` | spec (only `powerMW` required) → `layout_id`, summary, notes, check |
+| `pgl_parse_description` | rule-based reader for MW, MWh, hours, kV, containers, SVG, chemistry, architecture (English and Chinese) |
+| `pgl_default_deck` | full lecture outline for a station, as editable JSON |
+| `pgl_check_deck` | checks titles, focus ids, breakers, slide kinds |
+| `pgl_export_html` | layout + deck → one html file (`format: "deck"` or `"viewer"`) |
+| `pgl_check_layout` | validation + short power-flow simulation; stores an edited layout |
+| `pgl_get_layout`, `pgl_catalog`, `pgl_schema`, `pgl_plan_svg` | full layout JSON, equipment types and ports, JSON Schemas, top-view SVG plan |
+
+### In JavaScript
+
+```js
+import { createToolbox } from 'power-grid-library/agent';
+
+const tb = createToolbox({ outDir: 'out' });
+const d = tb.run('pgl_design_storage_station', { powerMW: 50, energyMWh: 100, gridKV: 110, svgMvar: 10 });
+const { deck } = tb.run('pgl_default_deck', { layout_id: d.layout_id, author: 'Dr. Li' });
+deck.slides[0].subtitle = 'Lecture 7: grid-scale storage';
+tb.run('pgl_export_html', { layout_id: d.layout_id, deck, file: 'lecture-7.html' });
+```
+
+Lower level: `designStation(spec)`, `checkLayout(layout)`, `defaultDeck(layout)`, `exportDeck(layout, deck, { file })`, `planSVG(layout)`, `parseDescription(text)`.
+
+### Command line
+
+```
+power-grid lecture "<description>" [-o lecture.html] [--title T] [--author A] [--lang en] [--cdn]
+power-grid design  "<description>" | --power 20 --energy 40 --grid-kv 110 --svg 5 [-o layout.json]
+power-grid check   layout.json
+power-grid deck    layout.json [-o deck.json]
+power-grid export  layout.json [--deck deck.json] [-o lecture.html] [--viewer]
+power-grid plan    layout.json [-o plan.svg]
+power-grid catalog [type] | tools [--format openai|anthropic|mcp] | run <tool> '<json>' | mcp
+```
+
+---
+
+## The lecture deck
+
+A deck is JSON (`power-grid-library/deck@1`, full reference in [`skills/power-grid-library/reference/deck.md`](skills/power-grid-library/reference/deck.md)). Each slide has text and tells the 3D station what to do:
+
+```json
+{ "title": "A feeder trips", "kind": "full", "focus": "overview", "openBreakers": ["SWG.f1"], "live": "station",
+  "bullets": ["The breaker opens", "The other feeders keep running"], "notes": "Ask: where does the power go now?" }
+```
+
+- **Kinds:** `title`, `split` (model left, text right), `full` (model fills the slide), `text`, `explore` (model with controls).
+- **Station control per slide:** camera `focus` (overview, an equipment id or a type), `mode` (charge, idle, discharge), EMS `strategy` (manual, time-shift, frequency), `powerPct`, `speed`, `openBreakers`, `event: "frequency-drop"`, `labels`, `flow`, `data`, `lod`, `autoRotate`.
+- **Live card:** `live: "station"`, `"equipment"` or a list of values (`P Q pf soc energy losses frequency clock target`), updated four times a second from the simulation.
+- **In the page:** arrow keys / Page Up / Page Down / space, swipe on phones, `#slide-5` links, N notes, G slide overview, F full screen, Charge / Idle / Discharge buttons, click any equipment for its live values. The **⋯** menu shows the lecture JSON: edit it and press Apply, or save a new HTML or JSON file.
+- **Empty file:** an exported deck with `null` data asks for JSON (layout, `{ layout, deck }` or a spec) or one line like "20 MW / 40 MWh at 110 kV", and builds the lecture in the browser.
+
+In your own page: `import { mountDeck } from 'power-grid-library/deck'; mountDeck(element, { layout, deck });`
+
+---
+
+## Deploy
+
+The exported file is the whole application: no server code, no build step.
+
+- **Offline / USB stick / email:** the default `inline` export (about 0.9 MB) contains three.js and the library. Fonts fall back to system fonts without internet.
+- **Static hosting:** upload the html to GitHub Pages, Netlify, Cloudflare Pages, an S3 bucket, a school web server, or a learning platform that accepts html.
+- **Small files:** `--cdn` / `mode: "cdn"` writes a small file (10 to 40 KB) that loads `dist/power-grid-deck.min.js` from jsDelivr (needs internet; the repository must be public).
+- **Embed:** put the file in an `<iframe>`; `#slide-3` opens a given slide.
+- **Browser bundle:** `dist/power-grid-deck.min.js` defines `window.PowerGridDeck` (`mountDeck`, `designStation`, `defaultDeck`, `parseDescription`, `deckShell`) and mounts any `<script type="application/json" id="pgl-data">` on the page by itself.
+
+---
+
+## Quick start
+
+The library itself is plain ES modules with `three` as a peer dependency (three r160 or newer; tested with r170).
+
+```bash
+npm install three github:oceanszoo/power-grid-mode-library-plugin   # not on npm yet
+```
+
+In a page without a bundler, use an import map:
+
+```html
+<div id="stage" style="height:600px"></div>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+  "power-grid-library": "./node_modules/power-grid-library/src/index.js"
+} }
+</script>
+<script type="module">
+import { Viewer, Station } from 'power-grid-library';
+
+const layout = {
+  name: 'Smallest station',
+  equipment: [
+    { id: 'B1', type: 'battery-container', at: [-9, 0, 0] },
+    { id: 'P1', type: 'pcs', at: [-2, 0, 0] },
+    { id: 'T1', type: 'transformer', at: [5, 0, 0], params: { ratedMVA: 3, lvWindings: 1 } },
+    { id: 'GRID', type: 'grid', at: [14, 0, 0] },
+  ],
+  connections: [
+    { from: 'B1.dc', to: 'P1.dc' },
+    { from: 'P1.ac', to: 'T1.lv' },
+    { from: 'T1.hv', to: 'GRID.line' },
+  ],
+  control: { mode: 'discharge', powerMW: 2 },
+};
+
+const viewer = new Viewer(document.getElementById('stage'));   // renderer, lights, camera, picking
+const station = new Station(layout, { labels: viewer.overlay }); // model + check + simulation + 3D
+viewer.add(station);
+
+console.log(station.issues);          // layout check results
+station.setControl({ mode: 'charge' }); // change the EMS command at any time
+</script>
+```
+
+You can also put `station.object` into your own three.js scene and call `station.update(dt, camera)` every frame. `Viewer` is only a convenience.
+
+Without three.js (for example in Node, for checks or studies) use the core:
+
+```js
+import 'power-grid-library/equipment';                      // registers the built-in types
+import { StationModel, Simulator } from 'power-grid-library/core';
+
+const model = new StationModel(layout);
+console.log(model.validate());
+const sim = new Simulator(model, { mode: 'discharge', speed: 60 });
+for (let i = 0; i < 600; i++) sim.step(0.1);
+console.log(sim.summary.P, sim.summary.losses);
+```
+
+---
+
+## Examples and demo
+
+Serve the repository with any static server (`npm run serve`) and open:
+
+| Page | What it shows |
+|---|---|
+| `demo/index.html` | The full demo: choose a sample station or edit its JSON, charge and discharge it, open breakers, read the layout check and the performance numbers. |
+| `examples/01-basic.html` | The quick-start station above, in 30 lines. |
+| `examples/02-from-json.html` | Load a layout file: `?layout=layouts/utility-100mw-200mwh.json`. |
+| `examples/03-custom-equipment.html` | Define a new type (a ring main unit) and use it in a station. |
+| `examples/04-large-site.html` | Generate a 50 to 200 MW site in code from one template, with performance numbers. |
+| `examples/05-catalog.html` | Every equipment type at every detail level, with its ports marked. |
+
+Sample layouts in `examples/layouts/`:
+
+| File | Station |
+|---|---|
+| `minimal.json` | 1 container, 1 PCS, 1 transformer: 2.5 MW / 5 MWh |
+| `lecture-10mw-20mwh.json` | 4 containers, 4 PCS, 2 transformers, 35 kV switchgear, auxiliary supply, EMS: 10 MW / 20 MWh |
+| `dc-coupled-combiner.json` | 4 containers on a DC combiner and one central PCS, busbar to the transformer |
+| `utility-100mw-200mwh.json` | 20 power blocks (40 containers, 20 MV power stations), 5 feeders, SVG, 35/110 kV main transformer, overhead line |
+| `utility-300mw-600mwh.json` | Stress test: 120 containers, 60 MV power stations, two 35/220 kV transformers, built from a nested template |
+
+---
+
+## Equipment in the library
+
+Equipment is grouped in modules, so new parts of the power grid can be added next to storage:
+
+| Module | Import | Types |
+|---|---|---|
+| `grid` | `power-grid-library/equipment/grid` | `transformer`, `switchgear`, `aux-transformer`, `grid`, `ems`, `svg` |
+| `storage` | `power-grid-library/equipment/storage` | `battery-container`, `pcs`, `mv-skid`, `dc-combiner` (loads `grid` too) |
+| planned | | substations (GIS / AIS bays, busbars), solar (PV arrays, inverters), wind (turbines, collector systems) |
+
+| Type id | Equipment | Role | Main parameters | Ports |
+|---|---|---|---|---|
+| `battery-container` | Battery container with racks and BMS | storage | `energyMWh`, `racks`, `cellsSeries`, `chemistry` (LFP, NMC, NaIon), `cRate`, `soc`, `socMin`, `socMax` | `dc`, `data` |
+| `pcs` | PCS (bidirectional inverter) | converter | `pMaxMW`, `ratedMVA`, `acVoltage`, `dcMin`, `dcMax`, `eta` | `dc`, `ac`, `data` |
+| `transformer` | Step-up transformer (oil, ONAN/ONAF) | transformer | `ratedMVA`, `hvVoltage`, `lvVoltage`, `lvWindings` (1 or 2), `uk`, `vectorGroup`, `cooling`, `noLoadKW`, `loadLossKW` | `lv` or `lv1`+`lv2`, `hv` |
+| `mv-skid` | MV power station: PCS + transformer + RMU on one skid | converter | `pcsCount`, `pcsMW`, `mvVoltage`, `dcMin`, `dcMax`, `eta`, `rmuCurrent` | `dc1…dcN`, `mvIn`, `mvOut`, `data` |
+| `switchgear` | MV switchgear line-up | bus | `feeders`, `aux`, `pt`, `incomers`, `voltage`, `busbarCurrent`, `feederCurrent` | `f1…fN`, `aux`, `line` (or `line1`, `line2`) |
+| `aux-transformer` | Auxiliary (station service) transformer | load | `ratedKVA`, `hvVoltage`, `lvVoltage`, `loadKW`, `pf` | `hv` |
+| `ems` | EMS / SCADA cabinet with antenna | controller | `cabinets`, `mast` | `net` |
+| `grid` | Grid connection point (pole or gantry, line to the grid) | grid | `voltage`, `frequency`, `scMVA`, `style`, `span` | `line` |
+| `dc-combiner` | DC combiner cabinet | bus | `inputs`, `voltage`, `vMin`, `vMax`, `ratedCurrent` | `in1…inN`, `out` |
+| `svg` | SVG / STATCOM for reactive power | converter | `ratedMvar`, `voltage`, `eta` | `ac`, `data` |
+
+Each type has three 3D models (high, medium, low detail), a size that follows its parameters, a status lamp, a nameplate, live values for the info panel and a rating table. Run `listEquipmentTypes()` to get them in code, and open `examples/05-catalog.html` to see them.
+
+The colours follow one rule everywhere: **DC orange, AC up to 1 kV cyan, AC 1–52 kV violet, AC above 52 kV pink, EMS data green.**
+
+---
+
+## Station layout JSON
+
+A layout is one JSON object. Only `equipment` is required. The JSON Schema is in `schema/station.schema.json` (add `"$schema"` to get auto-complete in your editor).
+
+```jsonc
+{
+  "format": "power-grid-library/station@1",
+  "name": "10 MW / 20 MWh storage station",
+  "vars": { "blocks": 4 },                       // variables for ${...}
+  "defaults": { "battery-container": { "chemistry": "LFP" } },
+  "equipment": [
+    { "id": "B", "type": "battery-container", "at": [-22, 0, "${i * 5}"], "repeat": { "count": "blocks" } },
+    { "id": "SWG", "type": "switchgear", "at": [6, 0, 0], "rot": 90, "params": { "feeders": 2 } }
+  ],
+  "connections": [
+    { "from": "B${i}.dc", "to": "P${i}.dc", "repeat": { "i": [1, "blocks"] } },
+    { "from": "T1.hv", "to": "SWG.f1", "type": "cable", "spec": { "crossSection": 240 } }
+  ],
+  "control": { "strategy": "manual", "mode": "discharge", "powerMW": 8 },
+  "site": { "fence": true }
+}
+```
+
+### Equipment
+
+| Key | Meaning |
+|---|---|
+| `id` | Unique id. With `repeat` and no `${…}` in it, the number is added: `B` → `B1`, `B2`, … |
+| `type` | An equipment type id (see the table above), **or** `use`: the name of a template. |
+| `at` | Position `[x, y, z]` or `[x, z]` in metres. y is up. |
+| `rot` | Rotation about the vertical axis, in degrees. |
+| `params` | Parameters of the type. Missing ones use the type's defaults, then `defaults` of the layout. Bad values are clamped and reported. |
+| `label` | Name shown in labels and panels (the id is used when missing). |
+| `repeat` | `{ "count": 20, "columns": 5, "step": [9.5, 0, 0], "rowStep": [0, 0, 14] }`. Gives the variables `i` (1…n), `i0` (0…n−1), `col`, `row` and `n`. |
+
+### Connections
+
+| Key | Meaning |
+|---|---|
+| `from`, `to` | `"equipmentId.portId"`, for example `"P1.ac"`. |
+| `type` | `cable` (default for power), `busbar`, `overhead` or `data` (default for data ports). |
+| `spec` | Conductor: `conductor` (`Cu`/`Al`), `crossSection` (mm²), `parallel`, `ampacity`. Missing values are **sized automatically** from the rating of the equipment behind the cable. Also `length` and a fixed `route`. |
+| `via` | Points the route must pass, for example to follow a cable trench. |
+| `repeat` | `{ "i": [1, 4] }`, several variables give all combinations, `{ "count": 4 }` gives `i`. |
+| `if` | Expression; the connection is made only when it is true, e.g. `"i % 5 != 0"`. |
+
+Cables are routed automatically in orthogonal trenches, busbars go straight, overhead lines get a catenary sag.
+
+If the station has exactly one EMS, its data links to all PCS and batteries are **added automatically** (set `"control": { "autoLink": false }` to turn this off).
+
+### Templates
+
+Templates keep a big site file short. A template is a group of equipment and connections (for example a power block). Ids inside a template are scoped: item `B1` in block `BLK3` becomes `BLK3/B1`. Start an id with `/` to point outside the template.
+
+```json
+{
+  "vars": { "cols": 5, "rows": 4 },
+  "templates": {
+    "block": {
+      "equipment": [
+        { "id": "B1", "type": "battery-container", "at": [-2.2, 0, -5], "rot": -90 },
+        { "id": "B2", "type": "battery-container", "at": [2.2, 0, -5], "rot": -90 },
+        { "id": "SK", "type": "mv-skid", "at": [0, 0, 2] }
+      ],
+      "connections": [
+        { "from": "B1.dc", "to": "SK.dc1" },
+        { "from": "B2.dc", "to": "SK.dc2" }
+      ]
+    }
+  },
+  "equipment": [
+    { "id": "BLK", "use": "block", "repeat": { "count": "cols * rows", "columns": "cols", "step": [9.5, 0, 0], "rowStep": [0, 0, 14] } }
+  ],
+  "connections": [
+    { "from": "BLK${(r - 1) * cols + c}/SK.mvOut", "to": "BLK${(r - 1) * cols + c + 1}/SK.mvIn", "repeat": { "r": [1, "rows"], "c": [1, "cols - 1"] } },
+    { "from": "BLK${r * cols}/SK.mvOut", "to": "SWG.f${r}", "repeat": { "r": [1, "rows"] } }
+  ]
+}
+```
+
+Templates can use other templates (see `utility-300mw-600mwh.json`, which places two plant halves).
+
+### Expressions
+
+`${…}` works in ids, positions, parameters and connection names. A string that is only one `${…}` becomes a number. The language is small and safe (no `eval`): numbers, variables, `+ - * / % **`, comparisons, `a ? b : c`, and `floor ceil round min max abs pad`. Example: `"T${pad(i, 2)}"` → `T07`.
+
+---
+
+## Ports and connection rules
+
+A port has a `kind` (`dc`, `ac` or `data`), a voltage (and for DC a window `range: [min, max]`), a rated current or power, a position and a direction (`normal`) where the cable leaves. Power ports take one connection; data ports take many.
+
+When two ports are connected the library checks:
+
+| Code | Level | When |
+|---|---|---|
+| `kind-mismatch` | error | DC joined to AC, or power joined to data. |
+| `voltage-mismatch` | error | AC voltages differ by more than 10 % (a transformer is missing). |
+| `voltage-tolerance` | warning | AC voltages differ by 3–10 %. |
+| `dc-window` | error | The DC voltage windows do not overlap (battery and PCS do not fit). |
+| `dc-window-partial` | warning | They overlap only partly (less than 97 % of the narrower window). |
+
+## Layout check (validation)
+
+`station.issues` (or `model.validate()`) gives a list of `{ level, code, message, ids }`, sorted errors first. Besides the port rules:
+
+| Code | Level | Meaning |
+|---|---|---|
+| `unknown-type`, `unknown-equipment`, `unknown-port`, `duplicate-id`, `param` | error / warning | Mistakes in the layout file. |
+| `port-overused`, `duplicate-link` | error | A power port is used twice. |
+| `no-grid`, `multi-grid`, `island`, `loop` | error / warning | Network topology: no grid point, equipment not connected to the grid, a ring. |
+| `no-battery`, `battery-unconnected` | warning | A PCS without battery, or a battery without PCS. |
+| `undersized-battery`, `oversized-battery` | info | Battery power and PCS power do not fit well. |
+| `transformer-overload` | warning | The PCS behind a transformer can deliver more than its rating. |
+| `cable-small` | warning | A given cable is too small for the design current. |
+| `no-ems`, `multi-ems`, `not-controlled` | info / warning | EMS questions. |
+| `unused-ports` | info | Optional ports that are free (spare feeders and so on). |
+
+---
+
+## Simulation
+
+The simulator is quasi-static (no transients), fast enough for hundreds of pieces of equipment in real time:
+
+- **EMS strategies**: `manual` (charge / idle / discharge at a power), `time-shift` (price arbitrage over 24 h), `schedule` (24 hourly set-points) and `frequency` (droop with dead band). Add your own with `defineStrategy()`.
+- **EMS control loop**: the set-point is held at the grid connection, so PCS, transformer, cable and auxiliary losses are made up. Reactive power is held at the target (`qMvar`, unity power factor by default) by the converters that can give Q.
+- **Dispatch** between PCS by state of charge, within PCS and BMS limits.
+- **Battery**: open-circuit voltage curve per chemistry, internal resistance, SOC window, temperature, BMS power limits that fall near empty and full.
+- **PCS**: efficiency curve (no-load plus load losses), current limit, ramp.
+- **Transformers**: no-load and load losses, reactive power, loading.
+- **Cables**: I²R losses and loading against the conductor rating.
+- **Breakers**: open them with `station.setBreaker('SWG', 'f1', false)`; what is no longer fed goes dark.
+- **Results**: `station.sim.summary` gives P, Q, power factor, current, frequency, SOC, stored energy, losses by part, energy in and out, round-trip efficiency and alarms. Every piece of equipment and connection has a live `state` / `flow`.
+
+Values for the sample plant (10 MW / 20 MWh lecture station, discharging 8 MW): PCS losses 99 kW, transformers 55 kW, cables 11 kW, auxiliary supply 120 kW.
+
+---
+
+## Large sites: detail levels and performance
+
+Sites with hundreds of containers must still run smoothly in a browser. power-grid-library does this automatically:
+
+1. **Three detail levels per type.** High (doors, vents, bushings, nameplates), medium (main shapes) and low (a few boxes). The level is chosen from the camera distance and the size of the equipment. `lodBias` moves the switch distances (`> 1` keeps detail further away).
+2. **Merged geometry.** Each model is baked into one mesh per material, so a container is a handful of draw calls, not hundreds.
+3. **Instancing.** Equal equipment (same type and parameters) that appears 12 times or more is drawn with one `InstancedMesh` per material and level. Each instance still picks its own detail level, and instances outside the view are skipped.
+4. **Merged cables and particles.** All cables of one colour are one mesh. Power-flow particles have a total budget and are only drawn near the camera.
+5. **Labels.** Only the nearest labels are shown, and labels that would overlap are hidden.
+
+Measured with software rendering (no GPU), so frame rates on a normal computer are much higher:
+
+| Station | Equipment | Connections | Draw calls | Triangles |
+|---|---|---|---|---|
+| Lecture 10 MW / 20 MWh | 14 | 20 | 85 | 63 k |
+| Utility 100 MW / 200 MWh | 66 | 125 | 69 | 145 k |
+| Stress test 300 MW / 600 MWh | 189 | 366 | 54–68 | 120–170 k |
+
+Options on `Station`: `lod` (`'auto'`, or force `'high'`, `'medium'`, `'low'`), `mode` (`'auto'`, `'objects'`, `'instanced'`), `instanceThreshold`, `lodBias`, `particleBudget`, `maxLabels`, `shadows`, `showData`.
+
+---
+
+## Add your own equipment
+
+One call to `defineEquipment()` registers a new type. After that it can be used in layouts, it is checked, simulated and drawn like the built-in types. See `examples/03-custom-equipment.html` for a complete page.
+
+```js
+import { defineEquipment, fmt } from 'power-grid-library';
+
+defineEquipment({
+  type: 'ring-main-unit',                 // id used in layouts
+  name: 'Ring main unit (RMU)',
+  category: 'switching',
+  role: 'bus',                            // grid | bus | transformer | converter | storage | load | controller | passive
+  description: 'Compact MV switchgear with two ring panels and one transformer panel.',
+  params: {
+    voltage: { default: 35000, min: 6000, max: 40500, unit: 'V', label: 'Rated voltage' },
+    current: { default: 630, min: 200, max: 1250, unit: 'A', label: 'Rated current' },
+  },
+  size: [1.6, 1.9, 1.1],                  // or (params) => [x, y, z]; origin at the ground, in the middle
+  ports: (p) => [
+    { id: 'ring1', kind: 'ac', voltage: p.voltage, ratedCurrent: p.current, position: [-0.5, 0.2, 0.6], normal: [0, 0, 1] },
+    { id: 'ring2', kind: 'ac', voltage: p.voltage, ratedCurrent: p.current, position: [0, 0.2, 0.6], normal: [0, 0, 1], optional: true },
+    { id: 'tx', kind: 'ac', voltage: p.voltage, ratedCurrent: 200, position: [0.5, 0.2, 0.6], normal: [0, 0, 1] },
+  ],
+  breakers: () => ['ring1', 'ring2', 'tx'],
+  statusLamp: () => [0.65, 1.7, 0.56],
+  summary: (state) => `${fmt(Math.abs(state.P || 0), 2)} MW`,   // label text
+  rated: (p) => [['Voltage', p.voltage / 1000 + ' kV']],          // info panel
+  build: {
+    high(ctx, p) {                         // ctx: drawing helper (box, rbox, cyl, bushing, pipe, plate, sign, …)
+      ctx.pad(1.6, 1.1, 0.12);
+      ctx.rbox(1.5, 1.7, 0.9, 'cabinet', 0, 0.97, 0, { r: 0.03 });
+    },
+    low(ctx) {
+      ctx.box(1.5, 1.7, 0.9, 'lowGrey', 0, 0.97, 0);
+    },
+  },
+});
+```
+
+Notes:
+
+- **Roles** decide the electrical behaviour. `storage` and `converter` types return their ratings from `electrical(params)` (for example `{ energyMWh, pMaxMW, ratedMVA, eta }`); see `src/equipment/` for each role.
+- `build` needs at least one level; missing levels use the nearest one. Materials are names from `MaterialLibrary` (`cabinet`, `containerWall`, `copper`, `porcelainBrown`, `galvanized`, …) or your own `THREE.Material`.
+- Optional hooks: `derive(params)` for computed values, `live(state, params)` for the info panel, `view` for the camera direction of "zoom to", `labelHeight`, `lodDistances`.
+- Put several types in one file or package and import it once; that is a plugin.
+
+---
+
+## API
+
+| Export | What it is |
+|---|---|
+| `Station(layout, options)` | Model + check + simulation + 3D. Properties: `object` (THREE.Group), `model`, `sim`, `issues`. Methods: `update(dt, camera)`, `setControl()`, `setBreaker()`, `setLevel()`, `select()`, `selectConnection()`, `describe(id)`, `describeConnection(id)`, `viewOf(id)`, `bounds()`, `stats()`, `pick(raycaster)`, `dispose()`. Events: `update` (4 per second), `select`. `Station.load(url, options)` loads a JSON file. |
+| `Viewer(element, options)` | Ready-made scene: renderer, light, ground, orbit camera, picking and hover tooltip, light/dark theme. `add()`, `remove()`, `fit()`, `flyTo()`, `onFrame()`, `info()`, `dispose()`. |
+| `StationModel(layout)` | The station without 3D: `equipment` (Map), `connections`, `validate()`, `topology()`, `summary()`, `byRole()`. |
+| `Simulator(model, control)` | Power flow: `step(dt)`, `setControl()`, `setBreaker()`, `setSOC()`, `triggerFrequencyEvent()`, `summary`. |
+| `defineEquipment()`, `getEquipmentType()`, `listEquipmentTypes()` | Equipment registry. |
+| `defineStrategy()`, `listStrategies()` | EMS strategies. |
+| `expandLayout()`, `checkLink()`, `sizeConnection()`, `routePorts()` | Lower-level helpers. |
+| `buildEquipmentModel(type, params, level)` | One equipment model as a THREE.Group (for catalogs and thumbnails). |
+| `Builder`, `MaterialLibrary`, `EquipmentRenderer`, `CableRenderer`, `FlowRenderer`, `LabelLayer` | Building blocks if you want to draw things your own way. |
+
+Entry points: `power-grid-library` (everything), `power-grid-library/core` (no three.js, works in Node), `power-grid-library/equipment` (registers the built-in types; or `/equipment/grid`, `/equipment/storage`), `power-grid-library/agent` (designer, checks, deck, exporter, tools; Node), `power-grid-library/deck` (browser lecture runtime), `power-grid-library/mcp` (MCP server).
+
+---
+
+## Project structure and tests
+
+```
+src/core/            registry, ports, layout expansion, expressions, cable sizing, routing, station model, checks, designStation
+src/sim/             simulator, EMS strategies, battery curves
+src/equipment/grid/  grid module: transformer, switchgear, auxiliary transformer, grid connection, EMS, SVG
+src/equipment/storage/  storage module: battery container, PCS, MV power station, DC combiner
+src/three/           rendering: builder, materials, baking, LOD and instancing, cables, flow, labels, site, Station, Viewer
+src/agent/           AI plugin: catalog, check, parse, deck outline, deck runtime and styles, exporter, tools, MCP server
+bin/                 power-grid (CLI) and power-grid-mcp (MCP server)
+plugin/              tool JSON for OpenAI-style and Claude APIs, MCP config, system prompt, Python wrapper
+skills/              skill for agents (SKILL.md + references)
+dist/                built browser runtime (power-grid-deck.min.js) and ES module bundle
+schema/              JSON Schema for layout files
+examples/, demo/     example pages, sample layouts, interactive demo
+test/                Node tests (core, simulation, designer, deck, tools, CLI, MCP)
+tools/               build script and headless-browser screenshot scripts
+```
+
+```bash
+npm run build   # dist/ bundles, plugin/tools.*.json, skills/.../reference/catalog.md
+npm test        # Node tests
+npm run serve   # static server for the examples and the demo
+```
+
+## Adding a new module (substation, solar, wind …)
+
+1. Make `src/equipment/<module>/` with one file per type (`defineEquipment({ type, name, role, params, ports, build, … })`, see [Add your own equipment](#add-your-own-equipment)) and an `index.js` that imports them.
+2. Import the module in `src/equipment/index.js` and add it to `MODULES`.
+3. For AI use: a designer next to `src/core/design.js` (spec → layout) and a tool in `src/agent/tools.js`; the deck, checks, exporter and MCP server work for any layout already.
+
+## Ideas for next versions
+
+Substation, solar and wind modules; more equipment (HV GIS bay, cable joint pits, station service building); a designer for hybrid PV + storage sites; import of real single-line diagrams; short-circuit and protection checks; glTF export.
+
+## Licence
+
+[MIT](LICENSE). three.js is MIT as well.

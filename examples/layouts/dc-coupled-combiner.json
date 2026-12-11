@@ -1,0 +1,21 @@
+{
+  "format": "power-grid-library/station@1",
+  "name": "DC-coupled: 4 containers on one central PCS",
+  "description": "Four battery containers are joined on a DC combiner cabinet and share one central 6 MW PCS. Shows the DC combiner, an LV busbar to the transformer, and a 10 kV grid.",
+  "defaults": { "battery-container": { "cRate": 0.3 } },
+  "equipment": [
+    { "id": "B", "type": "battery-container", "at": [-14, 0, "${(i - 2.5) * 4.2}"], "repeat": { "count": 4 } },
+    { "id": "DCC", "type": "dc-combiner", "at": [-6, 0, 0], "params": { "inputs": 4 } },
+    { "id": "PCS", "type": "pcs", "at": [-1, 0, 0], "params": { "pMaxMW": 6, "ratedMVA": 6.6 } },
+    { "id": "T1", "type": "transformer", "at": [4.5, 0, 0], "params": { "ratedMVA": 6.6, "hvVoltage": 10000, "lvWindings": 1 } },
+    { "id": "EMS", "type": "ems", "at": [-6, 0, 9], "params": { "cabinets": 1 } },
+    { "id": "GRID", "type": "grid", "at": [13, 0, 0], "params": { "voltage": 10000, "span": 16 } }
+  ],
+  "connections": [
+    { "from": "B${i}.dc", "to": "DCC.in${i}", "repeat": { "i": [1, 4] } },
+    { "from": "DCC.out", "to": "PCS.dc" },
+    { "from": "PCS.ac", "to": "T1.lv", "type": "busbar" },
+    { "from": "T1.hv", "to": "GRID.line" }
+  ],
+  "control": { "mode": "discharge", "powerMW": 5 }
+}

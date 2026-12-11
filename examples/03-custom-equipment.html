@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>power-grid-library · 3 · Your own equipment type</title>
+<style>
+html,body{margin:0;height:100%;background:#10171b;font:15px/1.45 Barlow,"Segoe UI",Arial,sans-serif;color:#e8eef1}
+#stage{position:absolute;inset:0}
+#panel{position:absolute;left:12px;top:12px;width:340px;max-height:calc(100% - 24px);overflow:auto;background:rgba(16,23,27,.9);border:1px solid #33434c;border-radius:10px;padding:12px 14px;z-index:2}
+#panel h1{font-size:18px;margin:0 0 6px}#panel p{margin:4px 0 8px;color:#a9bac2}
+#panel ul{margin:0;padding-left:18px}#panel li{margin:3px 0}
+.error{color:#ff6b78}.warning{color:#ffb02e}.info{color:#93a4ad}
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+  "power-grid-library": "../src/index.js"
+} }
+</script>
+</head>
+<body>
+<div id="stage"></div>
+<div id="panel"><h1>Your own equipment type</h1><p>This page adds a new type, <b>ring-main-unit</b>, with <code>defineEquipment()</code> and uses it in a station. The library draws it, checks its ports and simulates it like the built-in types.</p><ul id="list"></ul></div>
+<script type="module">
+import { Viewer, Station, defineEquipment, fmt } from 'power-grid-library';
+
+// 1. Describe the equipment once: parameters, size, ports, electrical role and 3D model.
+defineEquipment({
+  type: 'ring-main-unit',
+  name: 'Ring main unit (RMU)',
+  category: 'switching',
+  role: 'bus', // all power ports are joined: like a small switchgear
+  description: 'Compact gas-insulated MV switchgear with two ring cable panels and one transformer panel.',
+  params: {
+    voltage: { default: 35000, min: 6000, max: 40500, unit: 'V', label: 'Rated voltage' },
+    current: { default: 630, min: 200, max: 1250, unit: 'A', label: 'Rated current' },
+  },
+  size: [1.6, 1.9, 1.1], // x, y, z in metres (origin at the ground, in the middle)
+  ports: (p) => [
+    // position is local; normal is the side the cable leaves from
+    { id: 'ring1', kind: 'ac', voltage: p.voltage, ratedCurrent: p.current, position: [-0.5, 0.2, 0.6], normal: [0, 0, 1], label: 'Ring cable 1' },
+    { id: 'ring2', kind: 'ac', voltage: p.voltage, ratedCurrent: p.current, position: [0, 0.2, 0.6], normal: [0, 0, 1], label: 'Ring cable 2', optional: true },
+    { id: 'tx', kind: 'ac', voltage: p.voltage, ratedCurrent: 200, position: [0.5, 0.2, 0.6], normal: [0, 0, 1], label: 'Transformer panel' },
+  ],
+  breakers: () => ['ring1', 'ring2', 'tx'], // the user can open these in the simulation
+  statusLamp: () => [0.65, 1.7, 0.56],
+  view: [0.3, 0.5, 1], // camera direction for "zoom to"
+  summary: (s) => `${fmt(Math.abs(s.P || 0), 2)} MW`,
+  rated: (p) => [['Voltage', p.voltage / 1000 + ' kV'], ['Current', p.current + ' A']],
+  build: {
+    // ctx is a small drawing helper; every level is merged into a few meshes automatically
+    high(ctx, p) {
+      ctx.pad(1.6, 1.1, 0.12);
+      ctx.rbox(1.5, 1.7, 0.9, 'cabinet', 0, 0.97, 0, { r: 0.03 });
+      for (const x of [-0.5, 0, 0.5]) {
+        ctx.rbox(0.44, 1.1, 0.03, 'cabinetDoor', x, 1.0, 0.46, { r: 0.01 });
+        ctx.cyl(0.06, 0.06, 0.03, 'red', x, 1.35, 0.48, { rx: Math.PI / 2 });
+        ctx.box(0.24, 0.08, 0.02, 'screen', x, 1.15, 0.48);
+      }
+      ctx.plate(['RMU  ' + p.voltage / 1000 + ' kV'], 0.8, 0.1, 0, 1.68, 0.46, 0, { bg: '#1d2329', fg: '#fff', center: true, border: false });
+    },
+    low(ctx) {
+      ctx.pad(1.6, 1.1, 0.12);
+      ctx.box(1.5, 1.7, 0.9, 'lowGrey', 0, 0.97, 0);
+    },
+  },
+});
+
+// 2. Use it in a layout like any built-in type.
+const layout = {
+  name: 'Station with a custom RMU',
+  equipment: [
+    { id: 'B1', type: 'battery-container', at: [-10, 0, 0] },
+    { id: 'P1', type: 'pcs', at: [-3, 0, 0] },
+    { id: 'T1', type: 'transformer', at: [3, 0, 0], params: { ratedMVA: 3, lvWindings: 1 } },
+    { id: 'RMU', type: 'ring-main-unit', at: [8, 0, -3] },
+    { id: 'GRID', type: 'grid', at: [16, 0, 0], params: { span: 0 } },
+  ],
+  connections: [
+    { from: 'B1.dc', to: 'P1.dc' },
+    { from: 'P1.ac', to: 'T1.lv' },
+    { from: 'T1.hv', to: 'RMU.tx' },
+    { from: 'RMU.ring1', to: 'GRID.line' },
+  ],
+  control: { mode: 'discharge', powerMW: 2 },
+};
+
+const viewer = new Viewer(document.getElementById('stage'));
+const station = new Station(layout, { labels: viewer.overlay });
+viewer.add(station);
+station.select('RMU');
+window.station = station; // try: station.setBreaker('RMU', 'tx', false)
+
+const list = document.getElementById('list');
+const show = () => {
+  const d = station.describe('RMU');
+  list.innerHTML = d.ports.map((p) => `<li><b>${p.id}</b> ${p.voltage} ${p.to.length ? '→ ' + p.to.join(', ') : '(free)'} ${p.flow ? '· ' + p.flow : ''}</li>`).join('')
+    + station.issues.map((i) => `<li class="${i.level}">${i.level}: ${i.message}</li>`).join('');
+};
+station.addEventListener('update', show);
+</script>
+</body>
+</html>

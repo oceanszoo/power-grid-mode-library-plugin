@@ -1,0 +1,18 @@
+/**
+ * power-grid-library/agent: everything an AI agent needs to go from plain text
+ * to a finished lecture (Node). For the browser runtime see ./deck-runtime.js.
+ *
+ *   import { createToolbox } from 'power-grid-library/agent';
+ *   const tb = createToolbox({ outDir: 'out' });
+ *   tb.run('pgl_build_lecture', { text: '20 MW / 40 MWh, 110 kV, with SVG' });
+ */
+import '../equipment/index.js';
+
+export { designStation, normalizeSpec, DESIGN_SPEC_SCHEMA } from '../core/design.js';
+export { catalog, catalogMarkdown } from './catalog.js';
+export { checkLayout, planSVG } from './check.js';
+export { parseDescription } from './parse.js';
+export { defaultDeck, checkDeck, DECK_SCHEMA, DECK_FORMAT } from './deck.js';
+export { deckShell, scriptJSON, scriptCode } from './shell.js';
+export { deckHTML, exportDeck, exportViewer, viewerDeck, runtimeSource, RUNTIME_PATH, CDN_BASE } from './export.js';
+export { createToolbox, toolDefinitions, anthropicTools, openAITools, mcpTools } from './tools.js';

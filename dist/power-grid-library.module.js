@@ -1,0 +1,5000 @@
+/*! power-grid-library 0.2.0 | MIT License */
+
+// src/core/registry.js
+var types = /* @__PURE__ */ new Map();
+var ROLE_NAMES = Object.freeze([
+  "grid",
+  // the point of connection to the utility grid (root of the network)
+  "bus",
+  // joins all its power ports together (switchgear, combiner box, ring main unit)
+  "transformer",
+  // changes AC voltage, has losses
+  "converter",
+  // PCS / inverter: DC <-> AC, controlled by the EMS
+  "storage",
+  // battery: stores energy on its DC port
+  "load",
+  // consumes power (auxiliary supply)
+  "controller",
+  // EMS / SCADA: data ports only, sends set-points
+  "passive"
+  // no electrical behaviour (fence, building, decoration)
+]);
+var LEVELS = Object.freeze(["high", "medium", "low"]);
+function normParam(key, spec) {
+  if (spec === null || typeof spec !== "object" || Array.isArray(spec)) return { key, default: spec, label: key };
+  if (!("default" in spec)) throw new Error(`Parameter "${key}" needs a default value`);
+  return { key, label: key, ...spec };
+}
+function defineEquipment(def) {
+  if (!def || typeof def.type !== "string" || !/^[a-z0-9][a-z0-9-]*$/.test(def.type)) {
+    throw new Error('defineEquipment: "type" must be a lower-case id like "battery-container"');
+  }
+  if (!def.name) throw new Error(`defineEquipment(${def.type}): "name" is required`);
+  const role = def.role || "passive";
+  if (!ROLE_NAMES.includes(role)) throw new Error(`defineEquipment(${def.type}): unknown role "${role}". Use one of ${ROLE_NAMES.join(", ")}`);
+  if (typeof def.size !== "function" && !Array.isArray(def.size)) throw new Error(`defineEquipment(${def.type}): "size" is required ([x, y, z] or (params) => [x, y, z])`);
+  const build = def.build || {};
+  if (!LEVELS.some((l) => typeof build[l] === "function")) throw new Error(`defineEquipment(${def.type}): "build" needs at least one of high / medium / low`);
+  const params = {};
+  for (const [k, v] of Object.entries(def.params || {})) params[k] = Object.freeze(normParam(k, v));
+  const out = Object.freeze({
+    category: "other",
+    description: "",
+    ports: () => [],
+    electrical: () => ({}),
+    breakers: () => [],
+    ...def,
+    role,
+    params: Object.freeze(params),
+    build: Object.freeze({ ...build })
+  });
+  types.set(def.type, out);
+  return out;
+}
+function getEquipmentType(type) {
+  return types.get(type) || null;
+}
+function hasEquipmentType(type) {
+  return types.has(type);
+}
+function listEquipmentTypes(category) {
+  const all = [...types.values()];
+  return category ? all.filter((t) => t.category === category) : all;
+}
+function removeEquipmentType(type) {
+  return types.delete(type);
+}
+function resolveParams(def, given = {}, defaults = {}, problems = []) {
+  const p = {};
+  for (const [k, s] of Object.entries(def.params)) {
+    let v = k in given ? given[k] : k in defaults ? defaults[k] : s.default;
+    if (typeof s.default === "number") {
+      if (typeof v !== "number" || !Number.isFinite(v)) {
+        problems.push(`${def.type}: parameter "${k}" must be a number, using ${s.default}`);
+        v = s.default;
+      }
+      if (s.min != null && v < s.min) {
+        problems.push(`${def.type}: "${k}" = ${v} is below the minimum ${s.min}`);
+        v = s.min;
+      }
+      if (s.max != null && v > s.max) {
+        problems.push(`${def.type}: "${k}" = ${v} is above the maximum ${s.max}`);
+        v = s.max;
+      }
+      if (s.integer) v = Math.round(v);
+    }
+    if (s.options && !s.options.includes(v)) {
+      problems.push(`${def.type}: "${k}" must be one of ${s.options.join(", ")}; using ${s.default}`);
+      v = s.default;
+    }
+    p[k] = v;
+  }
+  for (const k of Object.keys(given)) {
+    if (!(k in def.params)) problems.push(`${def.type}: unknown parameter "${k}" (ignored)`);
+  }
+  if (typeof def.derive === "function") Object.assign(p, def.derive(p));
+  return Object.freeze(p);
+}
+function typeSize(def, p) {
+  return typeof def.size === "function" ? def.size(p) : def.size;
+}
+function typeCenter(def, p, size = typeSize(def, p)) {
+  if (!def.center) return [0, size[1] / 2, 0];
+  return typeof def.center === "function" ? def.center(p) : def.center;
+}
+function paramsKey(type, p) {
+  const keys = Object.keys(p).sort();
+  return type + "|" + keys.map((k) => k + "=" + (typeof p[k] === "object" ? JSON.stringify(p[k]) : p[k])).join("|");
+}
+
+// src/core/units.js
+var KIND = Object.freeze({ DC: "dc", AC: "ac", DATA: "data" });
+var VOLTAGE_CLASS = Object.freeze({
+  dc: { id: "dc", name: "DC", color: 16747069, cable: 15233052 },
+  lv: { id: "lv", name: "Low voltage AC (up to 1 kV)", color: 3128063, cable: 2765368 },
+  mv: { id: "mv", name: "Medium voltage AC (1 to 52 kV)", color: 11570431, cable: 2764595 },
+  hv: { id: "hv", name: "High voltage AC (above 52 kV)", color: 16739211, cable: 5922920 },
+  data: { id: "data", name: "Data / control", color: 5169290, cable: 3120730 }
+});
+var STATUS = Object.freeze({
+  ok: 2284902,
+  limit: 16756782,
+  fault: 16724804,
+  off: 5662061,
+  idle: 3128063
+});
+function voltageClass(port) {
+  if (!port) return "lv";
+  if (port.kind === KIND.DATA) return "data";
+  if (port.kind === KIND.DC) return "dc";
+  const v = port.voltage || 0;
+  if (v <= 1e3) return "lv";
+  if (v <= 52e3) return "mv";
+  return "hv";
+}
+var SQRT3 = Math.sqrt(3);
+function fmt(x, d = 1) {
+  if (x == null || !Number.isFinite(x)) return "\u2014";
+  const v = Math.abs(x) < 0.5 * 10 ** -d ? 0 : x;
+  return v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+}
+function fmtVoltage(v) {
+  if (v == null) return "\u2014";
+  if (Math.abs(v) >= 1e3) {
+    const kv = v / 1e3;
+    return (Number.isInteger(kv) ? kv : fmt(kv, kv < 10 ? 2 : 1)) + " kV";
+  }
+  return Math.round(v) + " V";
+}
+function fmtPower(mw, unit = "W") {
+  if (mw == null || !Number.isFinite(mw)) return "\u2014";
+  const a = Math.abs(mw);
+  if (a >= 1) return fmt(mw, 2) + " M" + unit;
+  if (a >= 1e-3) return fmt(mw * 1e3, 1) + " k" + unit;
+  return fmt(mw * 1e6, 0) + " " + unit;
+}
+var clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+var lerp = (a, b, k) => a + (b - a) * k;
+
+// src/equipment/parts.js
+import * as THREE from "three";
+var m4 = () => new THREE.Matrix4();
+function transformerBody(ctx, o) {
+  const s = o.s;
+  const y0 = o.padY ?? 0.2;
+  const W = 1.4 * s;
+  const D = 2.6 * s * (o.depthK ?? 1);
+  const H = 1.7 * s;
+  const tank = o.tankMat || (ctx.low ? "lowTank" : "tank");
+  const top = y0 + H;
+  ctx.rbox(W, H, D, tank, 0, y0 + H / 2, 0, { r: 0.04 * s });
+  const hvH = 0.35 + o.hvKV * 0.015;
+  const lvH = 0.3 * Math.max(0.6, s);
+  const hvPos = [];
+  const lvPos = [];
+  const hvZ = o.hvZ || [-0.6 * s, 0, 0.6 * s];
+  const lvZ = [];
+  for (const zc of o.lvGroups) for (const dz of [-0.23 * s, 0, 0.23 * s]) lvZ.push(zc + dz);
+  if (ctx.low) {
+    if (!o.small) for (const sx of [-1, 1]) ctx.box(0.4 * s, 1.25 * H / 1.7, D * 0.88, tank, sx * (W / 2 + 0.22 * s), y0 + H * 0.52, 0);
+    for (const z of hvZ) ctx.cyl(0.07, 0.09, hvH, "porcelainBrown", 0.35 * s, top + hvH / 2, z, { seg: 6 });
+    if (!o.small) ctx.cyl(0.2 * s, 0.2 * s, 1.2 * s, tank, 0, top + 0.75 * s, D / 2 - 0.15 * s, { rz: Math.PI / 2, seg: 8 });
+  } else {
+    ctx.rbox(W + 0.1 * s, 0.06 * s, D + 0.1 * s, tank, 0, top + 0.03 * s, 0, { r: 0.02 });
+    for (const zz of [-0.35 * D, 0, 0.35 * D]) for (const sx of [-1, 1]) ctx.box(0.04 * s, H * 0.94, 0.08 * s, tank, sx * (W / 2 + 0.01), y0 + H / 2, zz);
+    if (!o.small) {
+      const nFin = ctx.high ? Math.round(24 * (D / (2.6 * s))) : Math.round(12 * (D / (2.6 * s)));
+      const finT = ctx.high ? 0.018 * s : 0.035 * s;
+      const fins = [];
+      const span = D * 0.88;
+      for (const sx of [-1, 1]) for (let j = 0; j < nFin; j++) fins.push(m4().makeTranslation(sx * (W / 2 + 0.25 * s), y0 + H * 0.52, -span / 2 + (j + 0.5) * (span / nFin)));
+      ctx.instanced(new THREE.BoxGeometry(0.4 * s, H * 0.72, finT), tank, fins);
+      for (const sx of [-1, 1]) for (const yy of [y0 + H * 0.9, y0 + H * 0.15]) ctx.box(0.4 * s, 0.07 * s, span, tank, sx * (W / 2 + 0.25 * s), yy, 0);
+      const cy = top + 0.75 * s;
+      const cz = D / 2 - 0.15 * s;
+      ctx.cyl(0.2 * s, 0.2 * s, 1.2 * s, tank, 0, cy, cz, { rz: Math.PI / 2, seg: 24 });
+      for (const dx of [-0.4 * s, 0.4 * s]) ctx.box(0.06 * s, 0.75 * s, 0.06 * s, tank, dx, top + 0.38 * s, cz);
+      if (ctx.high) {
+        ctx.pipe([[0.3 * s, cy - 0.15 * s, cz], [0.3 * s, top + 0.05, cz - 0.25 * s]], 0.03 * s, tank);
+        ctx.box(0.12 * s, 0.1 * s, 0.1 * s, "dark", 0.3 * s, top + 0.35 * s, cz - 0.12 * s);
+        ctx.cyl(0.05 * s, 0.05 * s, 0.25 * s, "glass", -0.62 * s, cy - 0.3 * s, cz, { seg: 12 });
+      }
+    }
+    const rk = Math.max(0.6, Math.min(1, s)) * Math.max(1, s * 0.7);
+    for (const z of hvZ) {
+      ctx.bushing(hvH, 0.06 * rk, 0.12 * rk, Math.max(4, Math.round(hvH * 9)), "porcelainBrown", 0.35 * s, top, z);
+      hvPos.push([0.35 * s, top + hvH, z]);
+    }
+    for (const z of lvZ) {
+      ctx.bushing(lvH, 0.06 * rk, 0.1 * rk, 2, "porcelainWhite", -0.3 * s, top, z);
+      lvPos.push([-0.3 * s, top + lvH, z]);
+    }
+    if (ctx.high) {
+      ctx.rbox(0.25 * s, 0.3 * s, 0.05, "dark", W / 2 + 0.03, y0 + H * 0.75, -D / 2 + 0.25 * s);
+      ctx.rbox(0.2 * s, 0.25 * s, 0.06, "dark", -W / 2 - 0.03, y0 + H * 0.7, D / 2 - 0.3 * s);
+      ctx.cyl(0.04, 0.04, 0.12, "steel", -W / 2 - 0.06, y0 + 0.15, -D / 2 + 0.3 * s, { rz: Math.PI / 2, seg: 12 });
+      for (const sz of [-1, 1]) ctx.box(0.1, 0.12, 0.04, "copper", sz * W * 0.3, y0 + 0.12, D / 2 + 0.02);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) ctx.box(0.06 * s, 0.12 * s, 0.03 * s, tank, sx * W * 0.4, top + 0.09 * s, sz * (D / 2 + 0.03));
+    }
+  }
+  return { top, hvH, lvH, W, D, H, hvPos, lvPos };
+}
+function lattice(ctx, x, z, h, b, t, o = {}) {
+  const legs = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  const P = (s, y) => [x + s[0] * (b + (t - b) * y / h), y, z + s[1] * (b + (t - b) * y / h)];
+  const mat = o.mat || "galvanized";
+  const sq = { square: true };
+  for (const s of legs) ctx.bar(P(s, 0), P(s, h), 0.1 * (o.k || 1), mat, sq);
+  const panels = ctx.low ? 0 : Math.max(3, Math.round(h / (ctx.high ? 2 : 3)));
+  for (let k = 0; k < panels; k++) {
+    const y0 = k * h / panels;
+    const y1 = (k + 1) * h / panels;
+    for (let j = 0; j < 4; j++) {
+      const s1 = legs[j];
+      const s2 = legs[(j + 1) % 4];
+      ctx.bar(P(s1, y1), P(s2, y1), 0.05, mat, sq);
+      ctx.bar(P(s1, y0), P(s2, y1), 0.04, mat, sq);
+    }
+  }
+}
+function cabinetDoors(ctx, o) {
+  const { fx, dir, y, h, z0, z1, n } = o;
+  const w = (z1 - z0) / n;
+  const out = [];
+  for (let k = 0; k < n; k++) {
+    const zc = z0 + w * (k + 0.5);
+    const g = ctx.group(fx, y, zc, dir < 0 ? -Math.PI / 2 : Math.PI / 2);
+    ctx.rbox(w - 0.03, h, 0.03, ctx.low ? "lowGrey" : "cabinetDoor", 0, 0, 0.015, { parent: g, r: 8e-3 });
+    if (!ctx.low && o.vents !== false) {
+      ctx.box(w * 0.6, 0.34, 6e-3, "vent", 0, h * 0.3, 0.033, { parent: g, uv: [1, 3] });
+      ctx.box(w * 0.6, 0.34, 6e-3, "vent", 0, -h * 0.32, 0.033, { parent: g, uv: [1, 3] });
+    }
+    ctx.handle(w / 2 - 0.08, 0, 0.03, { parent: g });
+    out.push(g);
+  }
+  return out;
+}
+
+// src/equipment/grid/transformer.js
+var transformer_default = defineEquipment({
+  type: "transformer",
+  name: "Step-up transformer",
+  category: "transformation",
+  role: "transformer",
+  description: "Changes the AC voltage: the PCS output (for example 690 V) goes up to the collection voltage (for example 35 kV). Losses: no-load (iron) losses all the time, load (copper) losses that grow with the square of the load.",
+  params: {
+    ratedMVA: { default: 5.5, min: 0.05, max: 1e3, unit: "MVA", label: "Rated power" },
+    hvVoltage: { default: 35e3, min: 1e3, max: 765e3, unit: "V", label: "HV voltage" },
+    lvVoltage: { default: 690, min: 200, max: 4e5, unit: "V", label: "LV voltage" },
+    lvWindings: { default: 2, options: [1, 2], label: "LV windings (2 = double split)" },
+    uk: { default: 0.07, min: 0.03, max: 0.2, label: "Short-circuit impedance uk" },
+    vectorGroup: { default: "Dyn11", label: "Vector group" },
+    cooling: { default: "ONAN", options: ["ONAN", "ONAF", "OFAF"], label: "Cooling" },
+    noLoadKW: { default: 0, min: 0, max: 500, unit: "kW", label: "No-load loss (0 = typical)" },
+    loadLossKW: { default: 0, min: 0, max: 5e3, unit: "kW", label: "Load loss at rated power (0 = typical)" }
+  },
+  derive: (p) => {
+    const s = Math.max(0.45, Math.min(4, Math.cbrt(p.ratedMVA / 5.5)));
+    return { s, hvH: 0.35 + p.hvVoltage / 1e3 * 0.015 };
+  },
+  size: (p) => [3 * p.s, 0.2 + 1.7 * p.s + Math.max(0.75 * p.s + 0.2 * p.s, p.hvH), 3.6 * p.s],
+  center: (p) => [0, (0.2 + 1.7 * p.s + Math.max(0.95 * p.s, p.hvH)) / 2, 0],
+  ports: (p) => lvGroups(p).map((zc, i, all) => ({
+    id: all.length > 1 ? "lv" + (i + 1) : "lv",
+    kind: "ac",
+    label: all.length > 1 ? `LV winding ${i + 1}` : "LV winding",
+    voltage: p.lvVoltage,
+    ratedPowerMW: p.ratedMVA / all.length,
+    position: [-0.3 * p.s, 0.2 + 1.7 * p.s + 0.3 * Math.max(0.6, p.s), zc],
+    normal: [0, 1, 0],
+    exit: [-1, 0, 0],
+    stub: 0.9 * Math.max(1, p.s)
+  })).concat([{
+    id: "hv",
+    kind: "ac",
+    label: "HV winding",
+    voltage: p.hvVoltage,
+    ratedPowerMW: p.ratedMVA,
+    position: [0.35 * p.s, 0.2 + 1.7 * p.s + p.hvH, 0],
+    normal: [0, 1, 0],
+    exit: [1, 0, 0],
+    stub: 0.9 * Math.max(1, p.s)
+  }]),
+  electrical: (p) => ({
+    ratedMVA: p.ratedMVA,
+    noLoadKW: p.noLoadKW || p.ratedMVA * 1e3 * 8e-4 * Math.pow(p.ratedMVA / 5.5, -0.15),
+    loadLossKW: p.loadLossKW || p.ratedMVA * 1e3 * 75e-4 * Math.pow(p.ratedMVA / 5.5, -0.15),
+    uk: p.uk,
+    i0: 5e-3
+  }),
+  statusLamp: (p) => [0.71 * p.s + 0.02, 0.2 + 1.7 * p.s * 0.9, -0.6 * p.s],
+  nameplate: (p) => ({ position: [0.72 * p.s, 0.2 + 1.7 * p.s * 0.72, 0.35 * p.s], rotationY: Math.PI / 2, size: [0.6, 0.14] }),
+  summary: (s) => `${fmt(s.loading * 100, 0)} %`,
+  live: (s, p) => [
+    ["Load", fmt(s.S, 2) + " MVA (" + fmt(s.loading * 100, 0) + " %)"],
+    ["HV side P / Q", fmt(s.P, 3) + " MW / " + fmt(s.Q, 3) + " Mvar"],
+    ["HV current", fmt(s.S * 1e6 / (SQRT3 * p.hvVoltage), 1) + " A"],
+    ["LV current (total)", fmt(s.S * 1e6 / (SQRT3 * p.lvVoltage), 0) + " A"],
+    ["Losses", fmt(s.loss, 1) + " kW"]
+  ],
+  rated: (p) => [
+    ["Rating", fmt(p.ratedMVA, 2) + " MVA, " + p.cooling],
+    ["Voltages", fmtVoltage(p.hvVoltage) + " / " + fmtVoltage(p.lvVoltage) + (p.lvWindings === 2 ? " (double split)" : "")],
+    ["Vector group", p.vectorGroup],
+    ["uk", fmt(p.uk * 100, 1) + " %"]
+  ],
+  build: {
+    high(ctx, p) {
+      draw(ctx, p);
+    },
+    medium(ctx, p) {
+      draw(ctx, p);
+    },
+    low(ctx, p) {
+      draw(ctx, p);
+    }
+  }
+});
+function lvGroups(p) {
+  return p.lvWindings === 2 ? [-0.62 * p.s, 0.62 * p.s] : [0];
+}
+function draw(ctx, p) {
+  const s = p.s;
+  ctx.pad(3 * s, 3.6 * s, 0.2);
+  const b = transformerBody(ctx, { s, hvKV: p.hvVoltage / 1e3, lvGroups: lvGroups(p) });
+  ctx.plate([`${fmt(p.ratedMVA, p.ratedMVA < 10 ? 1 : 0)} MVA  ${fmtVoltage(p.hvVoltage)}/${fmtVoltage(p.lvVoltage)}`, `${p.vectorGroup}  uk ${fmt(p.uk * 100, 1)} %  ${p.cooling}`], 0.62, 0.2, b.W / 2 + 0.02, 0.2 + b.H * 0.45, 0.3 * s, Math.PI / 2);
+  if (ctx.high) ctx.sign(b.W / 2 + 0.02, 0.2 + b.H * 0.45, -0.3 * s, Math.PI / 2, 0.2);
+}
+
+// src/equipment/grid/switchgear.js
+var switchgear_default = defineEquipment({
+  type: "switchgear",
+  name: "MV switchgear",
+  category: "switching",
+  role: "bus",
+  description: "Collects the storage feeders on the MV busbar and connects the station to the grid line. Each panel has a vacuum circuit breaker, current transformers and protection relays.",
+  params: {
+    feeders: { default: 2, min: 1, max: 30, integer: true, label: "Storage feeder panels" },
+    aux: { default: true, options: [true, false], label: "Auxiliary transformer panel" },
+    pt: { default: true, options: [true, false], label: "Voltage transformer (PT) panel" },
+    incomers: { default: 1, options: [1, 2], label: "Grid line panels" },
+    voltage: { default: 35e3, min: 3e3, max: 52e3, unit: "V", label: "Rated voltage" },
+    busbarCurrent: { default: 1250, min: 400, max: 4e3, unit: "A", label: "Busbar rated current" },
+    feederCurrent: { default: 630, min: 100, max: 2500, unit: "A", label: "Feeder rated current" }
+  },
+  derive: (p) => {
+    const panels = [];
+    for (let i = 1; i <= p.feeders; i++) panels.push({ id: "f" + i, name: "F" + i, kind: "feeder" });
+    if (p.aux) panels.push({ id: "aux", name: "AUX", kind: "feeder" });
+    if (p.pt) panels.push({ id: "pt", name: "PT", kind: "pt" });
+    for (let i = 1; i <= p.incomers; i++) panels.push({ id: p.incomers > 1 ? "line" + i : "line", name: p.incomers > 1 ? "LINE " + i : "LINE", kind: "line" });
+    const w = p.voltage > 24e3 ? 1.4 : 0.9;
+    return { panels, panelWidth: w, length: panels.length * w };
+  },
+  size: (p) => [3.2, 2.95, p.length + 0.4],
+  ports: (p) => p.panels.filter((x) => x.kind !== "pt").map((x) => ({
+    id: x.id,
+    kind: "ac",
+    label: x.kind === "line" ? "Grid line panel " + x.name : "Feeder panel " + x.name,
+    voltage: p.voltage,
+    ratedCurrent: x.kind === "line" ? p.busbarCurrent : p.feederCurrent,
+    position: [0.2, 0.3, zOf(p, p.panels.indexOf(x))],
+    normal: [0, -1, 0],
+    optional: x.id === "aux"
+  })),
+  breakers: (p) => p.panels.filter((x) => x.kind !== "pt").map((x) => x.id),
+  view: [-1, 0.5, 0.75],
+  statusLamp: (p) => [-1.25, 2.55, zOf(p, p.panels.length - 1) + 0.35],
+  nameplate: (p) => ({ position: [-1.23, 2.9, 0], rotationY: -Math.PI / 2, size: [Math.min(1.2, p.length * 0.5), 0.14] }),
+  summary: (s) => `${fmt(Math.abs(s.P), 2)} MW`,
+  live: (s, p, inst, station) => {
+    const rows = [["Busbar power (to grid)", fmt(s.P, 3) + " MW"], ["Reactive power", fmt(s.Q, 3) + " Mvar"]];
+    for (const x of p.panels) {
+      if (x.kind === "pt") continue;
+      const f = s.ports?.[x.id];
+      const closed = station ? station.sim.isBreakerClosed(inst.id, x.id) : true;
+      rows.push([`Panel ${x.name}`, (closed ? "closed" : "OPEN") + (f ? ` \xB7 ${fmt(Math.abs(f.I), 1)} A` : "")]);
+    }
+    return rows;
+  },
+  rated: (p) => [
+    ["Rated voltage", fmtVoltage(p.voltage) + " (equipment 40.5 kV class)"],
+    ["Busbar", p.busbarCurrent + " A"],
+    ["Panels", p.panels.map((x) => x.name).join(", ")]
+  ],
+  build: {
+    high(ctx, p) {
+      lineup(ctx, p, true);
+    },
+    medium(ctx, p) {
+      lineup(ctx, p, false);
+    },
+    low(ctx, p) {
+      ctx.pad(3.2, p.length + 0.4, 0.16);
+      ctx.box(2.4, 2.6, p.length - 0.02, "lowGrey", 0, 1.46, 0);
+      ctx.box(0.02, 0.5, p.length - 0.1, "lowDark", -1.21, 2.45, 0);
+    }
+  }
+});
+function zOf(p, i) {
+  return -p.length / 2 + p.panelWidth * (i + 0.5);
+}
+function lineup(ctx, p, high) {
+  const w = p.panelWidth;
+  ctx.pad(3.2, p.length + 0.4, 0.16);
+  p.panels.forEach((x, i) => {
+    const z = zOf(p, i);
+    ctx.rbox(2.4, 2.6, w - 0.02, "cabinet", 0, 1.46, z, { r: 0.02 });
+    for (const [y, h] of [[2.45, 0.55], [1.5, 1.2], [0.55, 0.6]]) ctx.rbox(0.03, h - 0.04, w - 0.1, "cabinetDoor", -1.215, y, z, { r: 8e-3 });
+    ctx.rbox(0.03, 0.26, w * 0.32, "dark", -1.235, 2.45, z - w * 0.14, { r: 8e-3 });
+    ctx.box(0.01, 0.2, w * 0.27, x.kind === "pt" ? "screen" : "screenGreen", -1.252, 2.45, z - w * 0.14);
+    ctx.box(0.01, 0.22, w * 0.21, "glass", -1.235, 1.6, z + w * 0.18);
+    ctx.plate([x.name], w * 0.22, 0.1, -1.235, 2.82, z, -Math.PI / 2, { bg: "#1d2329", fg: "#fff", center: true, border: false });
+    if (high) {
+      ctx.plate([x.kind === "pt" ? "VT  " + fmtVoltage(p.voltage) : "VCB  " + (x.kind === "line" ? p.busbarCurrent : p.feederCurrent) + " A"], w * 0.3, 0.07, -1.235, 1.3, z - w * 0.18, -Math.PI / 2, { bg: "#e8e8e8", center: true, border: false });
+      ctx.handle(-1.25, 1.5, z + w * 0.38, { ry: -Math.PI / 2 });
+      ctx.handle(-1.25, 0.55, z + w * 0.38, { ry: -Math.PI / 2 });
+      for (const [dz, m] of [[0.06, "red"], [0.15, "screenGreen"]]) ctx.cyl(0.028, 0.028, 0.03, m, -1.25, 2.3, z + w * dz, { rz: Math.PI / 2, seg: 14 });
+      ctx.rbox(1.2, 0.04, w * 0.4, "cabinet", -0.3, 2.78, z, { r: 0.01 });
+      ctx.rbox(0.5, 0.2, w - 0.06, "cabinet", 0.7, 2.86, z, { r: 0.01 });
+      ctx.sign(-1.236, 2.1, z + w * 0.3, -Math.PI / 2, 0.11);
+    }
+  });
+  for (const s of [-1, 1]) ctx.box(2.42, 2.62, 0.03, "cabinet", 0, 1.47, s * (p.length / 2 + 5e-3));
+}
+
+// src/equipment/grid/aux-transformer.js
+var aux_transformer_default = defineEquipment({
+  type: "aux-transformer",
+  name: "Auxiliary transformer",
+  category: "auxiliary",
+  role: "load",
+  description: "Supplies the station itself: BMS, PCS control, EMS, battery cooling and lighting. This is why a storage station uses some power even when it is idle.",
+  params: {
+    ratedKVA: { default: 250, min: 10, max: 5e3, unit: "kVA", label: "Rated power" },
+    hvVoltage: { default: 35e3, min: 1e3, max: 52e3, unit: "V", label: "HV voltage" },
+    lvVoltage: { default: 400, min: 200, max: 1e3, unit: "V", label: "LV voltage" },
+    loadKW: { default: 120, min: 0, max: 5e3, unit: "kW", label: "Auxiliary load" },
+    pf: { default: 0.95, min: 0.5, max: 1, label: "Power factor of the load" }
+  },
+  derive: (p) => ({ s: Math.max(0.45, Math.min(1.2, Math.cbrt(p.ratedKVA / 1e3) * 0.85)) }),
+  size: (p) => [Math.max(1.8, 2.2 * p.s), 1.2 + 1.7 * p.s, Math.max(1.8, 2.4 * p.s)],
+  ports: (p) => [{ id: "hv", kind: "ac", label: "HV supply", voltage: p.hvVoltage, ratedPowerMW: p.ratedKVA / 1e3, position: [0.35 * p.s, 0.16 + 1.7 * p.s + 0.35 + p.hvVoltage / 1e3 * 0.015, 0], normal: [0, 1, 0], exit: [1, 0, 0], stub: 0.7 }],
+  electrical: (p) => ({ pKW: p.loadKW, qKvar: p.loadKW * Math.tan(Math.acos(p.pf)) }),
+  statusLamp: (p) => [0.7 * p.s + 0.02, 0.16 + 1.4 * p.s, -0.5 * p.s],
+  summary: (s) => `${fmt(s.P * 1e3, 0)} kW`,
+  live: (s, p) => [["Auxiliary load", fmt(p.loadKW, 0) + " kW"], ["Reactive power", fmt(s.Q * 1e3, 0) + " kvar"], ["Supply", s.energized ? "On" : "No voltage"]],
+  rated: (p) => [["Rating", fmt(p.ratedKVA, 0) + " kVA"], ["Voltages", fmtVoltage(p.hvVoltage) + " / " + fmtVoltage(p.lvVoltage)]],
+  build: {
+    medium(ctx, p) {
+      draw2(ctx, p);
+    },
+    low(ctx, p) {
+      draw2(ctx, p);
+    }
+  }
+});
+function draw2(ctx, p) {
+  const s = p.s;
+  ctx.pad(Math.max(1.8, 2.2 * s), Math.max(1.8, 2.4 * s), 0.16);
+  const b = transformerBody(ctx, { s, hvKV: p.hvVoltage / 1e3, lvGroups: [0], padY: 0.16, small: true, depthK: 0.6 });
+  if (!ctx.low) {
+    ctx.rbox(0.18, 0.5 * s, 0.6 * s, "dark", -b.W / 2 - 0.09, 0.16 + b.H * 0.55, 0, { r: 0.015 });
+    for (const sx of [-1, 1]) ctx.row(6, 0.25 * s, b.H * 0.7, 0.02, "tank", 0, 0.16 + b.H * 0.5, -b.D * 0.35, [0, 0, b.D * 0.14], { parent: ctx.group(sx * (b.W / 2 + 0.13 * s), 0, 0) });
+    ctx.plate([`AUX ${fmt(p.ratedKVA, 0)} kVA`, `${fmtVoltage(p.hvVoltage)}/${fmtVoltage(p.lvVoltage)}`], 0.42, 0.14, 0.02, 0.16 + b.H * 0.45, b.D / 2 + 0.01, 0);
+  }
+}
+
+// src/sim/strategies.js
+var SAMPLE_PRICE = Object.freeze([0.35, 0.3, 0.28, 0.27, 0.28, 0.35, 0.5, 0.7, 0.8, 0.75, 0.65, 0.55, 0.5, 0.52, 0.6, 0.7, 0.85, 0.95, 1, 0.95, 0.85, 0.7, 0.55, 0.42]);
+var strategies = /* @__PURE__ */ new Map();
+function defineStrategy(id, s) {
+  if (typeof s.target !== "function") throw new Error(`Strategy "${id}" needs a target(ctx, control) function`);
+  strategies.set(id, { id, description: "", ...s });
+}
+function getStrategy(id) {
+  return strategies.get(id) || strategies.get("manual");
+}
+function listStrategies() {
+  return [...strategies.values()];
+}
+defineStrategy("manual", {
+  name: "Manual",
+  description: "You choose Charge, Idle or Discharge and the power. The EMS splits it between all PCS by state of charge.",
+  target(ctx, c) {
+    const p = Math.abs(c.powerMW ?? ctx.ratedMW);
+    if (typeof c.setpointMW === "number") return c.setpointMW;
+    return c.mode === "charge" ? -p : c.mode === "discharge" ? p : 0;
+  }
+});
+defineStrategy("time-shift", {
+  name: "Time shift (arbitrage)",
+  description: "Charge when the price signal is low (night), discharge when it is high (evening peak), inside the SOC window.",
+  target(ctx, c) {
+    const price = c.price || SAMPLE_PRICE;
+    const v = price[Math.floor(ctx.hour) % price.length];
+    const p = Math.abs(c.powerMW ?? ctx.ratedMW);
+    if (v <= (c.low ?? 0.4)) return -p;
+    if (v >= (c.high ?? 0.8)) return p;
+    return 0;
+  }
+});
+defineStrategy("schedule", {
+  name: "Schedule",
+  description: "Follows a 24-hour power schedule (MW for each hour, + is discharge).",
+  target(ctx, c) {
+    const s = c.schedule || [];
+    if (!s.length) return 0;
+    return Number(s[Math.floor(ctx.hour) % s.length]) || 0;
+  }
+});
+defineStrategy("frequency", {
+  name: "Frequency regulation",
+  description: "Power follows the grid frequency (droop). Low frequency \u2192 discharge, high frequency \u2192 charge.",
+  target(ctx, c) {
+    const db = c.deadbandHz ?? 0.02;
+    const droop = c.droopHz ?? 0.2;
+    const df = ctx.f - ctx.f0;
+    if (Math.abs(df) < db) return 0;
+    const p = Math.abs(c.powerMW ?? ctx.ratedMW);
+    return -Math.max(-1, Math.min(1, (df - Math.sign(df) * db) / droop)) * p;
+  }
+});
+
+// src/equipment/grid/ems.js
+var ems_default = defineEquipment({
+  type: "ems",
+  name: "EMS / SCADA",
+  category: "control",
+  role: "controller",
+  description: "The energy management system receives targets from the grid operator, reads every BMS (SOC, limits) and sends P and Q set-points to every PCS. SCADA shows all values and alarms to the operators.",
+  params: {
+    cabinets: { default: 2, min: 1, max: 6, integer: true, label: "Cabinets" },
+    mast: { default: true, options: [true, false], label: "Communication mast" }
+  },
+  size: (p) => [1.4, p.mast ? 6.7 : 2.4, 0.8 * p.cabinets + 0.6],
+  center: (p) => [0, p.mast ? 3.3 : 1.2, 0],
+  ports: (p) => [{ id: "net", kind: "data", label: "Station network", maxLinks: Infinity, position: [-0.45, 0.35, -0.4 * p.cabinets + 0.2], normal: [-1, 0, 0] }],
+  view: [-1, 0.5, 0.7],
+  statusLamp: (p) => [-0.42, 2.25, 0.4 * p.cabinets - 0.15],
+  nameplate: () => ({ position: [-0.42, 2.48, 0], rotationY: -Math.PI / 2, size: [0.6, 0.12] }),
+  summary: (s, p, inst, station) => station ? getStrategy(station.sim.control.strategy).name.toLowerCase() : "",
+  live: (s, p, inst, station) => {
+    if (!station) return [];
+    const sim = station.sim;
+    const sum = sim.summary;
+    return [
+      ["Strategy", getStrategy(sim.control.strategy).name],
+      ["Target at grid connection", fmt(sim.Ptarget, 2) + " MW"],
+      ["Measured at grid connection", fmt(sum.P, 2) + " MW"],
+      ["Average SOC", fmt(sum.soc * 100, 1) + " %"],
+      ["Controlled PCS", String(sim.converters.filter((c) => c.state.controlled).length)]
+    ];
+  },
+  build: {
+    high(ctx, p) {
+      draw3(ctx, p, true);
+    },
+    medium(ctx, p) {
+      draw3(ctx, p, false);
+    },
+    low(ctx, p) {
+      ctx.pad(1.2, 0.8 * p.cabinets + 0.4, 0.16);
+      ctx.box(0.8, 2.2, 0.8 * p.cabinets, "lowDark", 0, 1.26, 0);
+      if (p.mast) ctx.cyl(0.05, 0.06, 4, "steel", 0, 4.36, 0.4 * p.cabinets + 0.1, { seg: 6 });
+    }
+  }
+});
+function draw3(ctx, p, high) {
+  const n = p.cabinets;
+  ctx.pad(1.2, 0.8 * n + 0.4, 0.16);
+  for (let i = 0; i < n; i++) {
+    const z = -0.4 * n + 0.4 + i * 0.8;
+    ctx.rbox(0.8, 2.2, 0.76, "dark", 0, 1.26, z, { r: 0.02 });
+    ctx.box(0.02, 0.45, 0.55, "screenGreen", -0.41, 1.75, z);
+    if (high) {
+      ctx.box(0.015, 0.7, 0.6, "vent", -0.405, 0.75, z, { uv: [1, 4] });
+      ctx.handle(-0.41, 1.25, z + 0.3, { ry: -Math.PI / 2 });
+    }
+  }
+  ctx.plate(["EMS / SCADA"], 0.6, 0.12, -0.415, 2.2, 0, -Math.PI / 2, { bg: "#1d2329", fg: "#fff", center: true, border: false });
+  if (p.mast) {
+    const z = 0.4 * n + 0.1;
+    ctx.cyl(0.04, 0.06, 4, "steel", 0, 4.36, z, { seg: 10 });
+    ctx.box(0.3, 0.06, 0.06, "steel", 0.15, 6, z);
+    const dish = ctx.lathe([[1e-3, 0], [0.12, 0.01], [0.24, 0.04], [0.34, 0.09], [0.36, 0.11], [1e-3, 0.02]], "frame", 0.32, 6, z, { seg: 24 });
+    dish.rotation.z = -Math.PI / 2;
+    if (high) {
+      ctx.cyl(0.015, 0.015, 1.2, "steel", 0, 6.9, z, { seg: 6 });
+      ctx.box(0.08, 0.3, 0.05, "frame", 0.06, 5.6, z);
+    }
+  }
+}
+
+// src/equipment/grid/grid.js
+var grid_default = defineEquipment({
+  type: "grid",
+  name: "Grid connection (POI)",
+  category: "grid",
+  role: "grid",
+  description: "The point of interconnection with the utility grid. The revenue meter and the grid operator measure the station power here.",
+  params: {
+    voltage: { default: 35e3, min: 400, max: 765e3, unit: "V", label: "Grid voltage" },
+    frequency: { default: 50, options: [50, 60], unit: "Hz", label: "Frequency" },
+    scMVA: { default: 500, min: 10, max: 1e5, unit: "MVA", label: "Short-circuit power" },
+    style: { default: "auto", options: ["auto", "pole", "gantry"], label: "Style" },
+    span: { default: 19, min: 0, max: 80, unit: "m", label: "Line span to the next tower (0 = no tower)" }
+  },
+  derive: (p) => {
+    const st = p.style === "auto" ? p.voltage > 52e3 ? "gantry" : "pole" : p.style;
+    const kv = p.voltage / 1e3;
+    return { st, h: st === "pole" ? 8 : Math.max(9, 6 + kv * 0.035), phase: st === "pole" ? 1.4 : Math.max(2, 1 + kv * 0.012) };
+  },
+  size: (p) => [p.span + (p.st === "pole" ? 4 : 6), p.h + 5, p.st === "pole" ? 7 : 4 * p.phase + 4],
+  center: (p) => [p.span / 2, (p.h + 5) / 2, 0],
+  ports: (p) => p.st === "pole" ? [{ id: "line", kind: "ac", label: "Line terminal", voltage: p.voltage, position: [-0.35, p.h - 0.9, 0], normal: [0, -1, 0] }] : [{ id: "line", kind: "ac", label: "Gantry (line entry)", voltage: p.voltage, position: [-0.6, p.h - 0.6, 0], normal: [-1, 0, 0] }],
+  electrical: (p) => ({ voltage: p.voltage, frequency: p.frequency, scMVA: p.scMVA }),
+  statusLamp: (p) => [-0.35, 1.6, 0.3],
+  labelHeight: (p) => p.h + 1.2,
+  summary: (s) => `${fmt(s.P, 2)} MW`,
+  live: (s, p, inst, station) => [
+    ["Active power (+ export)", fmt(s.P, 3) + " MW"],
+    ["Reactive power", fmt(s.Q, 3) + " Mvar"],
+    ["Line current", fmt(s.I, 1) + " A"],
+    ["Frequency", station ? fmt(station.sim.f, 3) + " Hz" : "\u2014"],
+    ["Power factor", s.P || s.Q ? fmt(Math.abs(s.P) / Math.max(1e-9, Math.hypot(s.P, s.Q)), 3) : "\u2014"]
+  ],
+  rated: (p) => [["Voltage", fmtVoltage(p.voltage) + ", " + p.frequency + " Hz"], ["Short-circuit power", fmt(p.scMVA, 0) + " MVA"]],
+  build: {
+    high(ctx, p) {
+      draw4(ctx, p);
+    },
+    medium(ctx, p) {
+      draw4(ctx, p);
+    },
+    low(ctx, p) {
+      draw4(ctx, p);
+    }
+  }
+});
+function draw4(ctx, p) {
+  const ph = p.phase;
+  const zs = [-ph, 0, ph];
+  if (p.st === "pole") {
+    ctx.cyl(0.22, 0.32, p.h, "pole", 0, p.h / 2, 0, { seg: 16 });
+    ctx.rbox(0.2, 0.2, 3.4, "steel", 0, p.h - 0.4, 0, { r: 0.02 });
+    for (const z of zs) {
+      ctx.bushing(0.55, 0.03, 0.09, 6, "insulatorGrey", 0, p.h - 0.3, z);
+      if (!ctx.low) {
+        ctx.bushing(0.32, 0.025, 0.06, 3, "polymer", -0.35, p.h - 1.25, z * 0.25);
+        ctx.pipe([[-0.35, p.h - 0.92, z * 0.25], [-0.2, p.h - 0.55, z * 0.6], [0, p.h + 0.25, z]], 0.02, "wire");
+      }
+    }
+    if (!ctx.low) {
+      ctx.box(0.12, 0.6, 0.2, "steel", -0.3, p.h - 1.3, 0);
+      ctx.rbox(0.3, 0.45, 0.2, "cabinet", -0.32, 1.6, 0, { r: 0.02 });
+      ctx.plate(["POI  METER"], 0.26, 0.07, -0.475, 1.75, 0, -Math.PI / 2, { bg: "#1d2329", fg: "#fff", center: true, border: false });
+    }
+  } else {
+    const W = 2 * ph + 2;
+    for (const z of [-W / 2, W / 2]) lattice(ctx, 0, z, p.h, 0.45, 0.3, { k: 1.2 });
+    ctx.box(0.6, 0.6, W + 0.6, "galvanized", 0, p.h, 0);
+    if (!ctx.low) for (let k = 0; k <= 8; k++) ctx.bar([0, p.h - 0.3, -W / 2 + k * W / 8], [0, p.h + 0.3, -W / 2 + (k + 1) * W / 8], 0.04, "galvanized", { square: true });
+    for (const z of zs) {
+      const n = Math.max(4, Math.round(p.voltage / 15e3));
+      ctx.bushing(n * 0.15, 0.03, 0.12, n, "insulatorGrey", 0, p.h - n * 0.15 - 0.3, z);
+    }
+    if (!ctx.low) ctx.rbox(0.5, 0.6, 0.35, "cabinet", -0.8, 1.2, -W / 2, { r: 0.02 });
+  }
+  if (p.span > 0) {
+    const tx = p.span;
+    const th = p.h + 5;
+    const arm = ph * 2 + 1;
+    lattice(ctx, tx, 0, th, p.st === "pole" ? 1.6 : 2.2, 0.4);
+    for (const y of [th * 0.72, th * 0.88]) ctx.box(0.12, 0.12, arm * 2, "galvanized", tx, y, 0);
+    for (const z of zs) {
+      const zt = z * 2;
+      const ytop = th * 0.88 - 0.1;
+      ctx.bushing(0.6, 0.03, 0.09, 6, "insulatorGrey", tx, ytop - 0.6, zt);
+      const a = [p.st === "pole" ? 0 : 0, p.st === "pole" ? p.h + 0.25 : p.h - 0.3, z];
+      const b = [tx, ytop - 0.55, zt];
+      const pts = [];
+      for (let i = 0; i <= 10; i++) {
+        const t = i / 10;
+        pts.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - 0.9 * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t]);
+      }
+      if (ctx.low) ctx.bar(a, b, 0.03, "wire");
+      else ctx.pipe(pts, 0.03, "wire");
+    }
+  }
+}
+
+// src/equipment/grid/svg.js
+var svg_default = defineEquipment({
+  type: "svg",
+  name: "SVG / STATCOM (reactive power)",
+  category: "conversion",
+  role: "converter",
+  description: "A static var generator: a converter without a battery that gives or absorbs reactive power to support the grid voltage and keep the power factor at the grid connection.",
+  params: {
+    ratedMvar: { default: 5, min: 0.5, max: 200, unit: "Mvar", label: "Rated reactive power" },
+    voltage: { default: 35e3, min: 400, max: 66e3, unit: "V", label: "Connection voltage" },
+    eta: { default: 0.99, min: 0.95, max: 0.999, label: "Efficiency" }
+  },
+  derive: (p) => ({ length: Math.max(4, Math.min(14, 3 + p.ratedMvar * 0.9)) }),
+  size: (p) => [p.length + 3, 3.1, 3],
+  center: (p) => [1, 1.55, 0],
+  ports: (p) => [
+    { id: "ac", kind: "ac", label: "AC connection", voltage: p.voltage, ratedPowerMW: p.ratedMvar, position: [p.length / 2 + 2.3, 0.3, 0], normal: [0, -1, 0] },
+    { id: "data", kind: "data", label: "Control (EMS)", position: [-p.length / 2 - 0.05, 2.3, 0.6], normal: [-1, 0, 0] }
+  ],
+  electrical: (p) => ({ ratedMVA: p.ratedMvar, pMaxMW: 0, qMaxMvar: p.ratedMvar, eta: p.eta, needsStorage: false }),
+  view: [-0.8, 0.5, 1],
+  statusLamp: (p) => [-p.length / 2 - 0.04, 2, -0.4],
+  nameplate: (p) => ({ position: [-p.length / 2 - 0.035, 2.4, 0], rotationY: -Math.PI / 2, size: [0.7, 0.16] }),
+  summary: (s) => `${fmt(s.Q, 2)} Mvar`,
+  live: (s, p) => [["Reactive power Q", fmt(s.Q, 3) + " Mvar (" + fmt(Math.abs(s.Q) / p.ratedMvar * 100, 0) + " %)"], ["Losses", fmt(s.loss, 1) + " kW"], ["State", !s.energized ? "No grid voltage" : s.running ? "Running" : "Standby"]],
+  rated: (p) => [["Rating", "\xB1" + fmt(p.ratedMvar, 1) + " Mvar"], ["Voltage", fmtVoltage(p.voltage)]],
+  build: {
+    high(ctx, p) {
+      draw5(ctx, p, true);
+    },
+    medium(ctx, p) {
+      draw5(ctx, p, false);
+    },
+    low(ctx, p) {
+      const L = p.length;
+      ctx.pad(L + 0.4, 2.8);
+      ctx.box(L, 2.6, 2.42, 7309206, 0, 1.6, 0);
+      for (const z of [-0.7, 0, 0.7]) ctx.cyl(0.4, 0.4, 1, "lowGrey", L / 2 + 1.6, 1.4, z, { seg: 8 });
+    }
+  }
+});
+function draw5(ctx, p, high) {
+  const L = p.length;
+  ctx.pad(L + 0.4, 2.8);
+  ctx.box(L - 0.06, 2.6, 2.36, 7309206, 0, 1.6, 0);
+  ctx.box(L + 0.02, 0.1, 2.44, "frame", 0, 2.95, 0);
+  for (const x of [-L / 2 + 0.03, L / 2 - 0.03]) for (const z of [-1.16, 1.16]) ctx.rbox(0.14, 2.7, 0.14, "frame", x, 1.6, z, { r: 0.02 });
+  for (let k = 0; k < Math.max(2, Math.round(L / 1.5)); k++) ctx.box(0.9, 0.9, 0.012, "vent", -L / 2 + 0.9 + k * 1.5, 1.9, 1.185, { uv: [1, 5] });
+  for (let k = 0; k < Math.max(1, Math.round(L / 2.5)); k++) {
+    const x = -L / 2 + 1.2 + k * 2.5;
+    ctx.cyl(0.45, 0.45, 0.3, "dark", x, 3.15, 0, { seg: 20 });
+    if (high) ctx.cyl(0.4, 0.4, 0.01, "vent", x, 3.31, 0, { seg: 20 });
+  }
+  for (const z of [-0.8, 0, 0.8]) {
+    const x = L / 2 + 1.6;
+    ctx.bushing(0.6, 0.04, 0.09, 5, "insulatorGrey", x, 0.2, z);
+    ctx.cyl(0.36, 0.36, 0.9, 7307124, x, 1.25, z, { seg: 24, open: false });
+    if (high) ctx.cyl(0.2, 0.2, 0.92, "dark", x, 1.25, z, { seg: 16 });
+  }
+  ctx.plate(["SVG  \xB1" + fmt(p.ratedMvar, 1) + " Mvar"], 0.7, 0.14, -L / 2 - 0.035, 2, 0.5, -Math.PI / 2, { bg: "#1d2329", fg: "#fff", center: true, border: false });
+  ctx.sign(-L / 2 - 0.035, 1.5, 0.5, -Math.PI / 2, 0.2);
+}
+
+// src/equipment/grid/index.js
+var gridEquipment = [transformer_default, svg_default, switchgear_default, aux_transformer_default, ems_default, grid_default];
+
+// src/sim/battery.js
+var CURVES = {
+  // lithium iron phosphate: very flat in the middle
+  LFP: { soc: [0, 0.05, 0.1, 0.2, 0.3, 0.5, 0.7, 0.9, 0.95, 1], v: [2.8, 3.15, 3.21, 3.25, 3.28, 3.3, 3.32, 3.34, 3.37, 3.5], vNom: 3.2, vMin: 2.5, vMax: 3.6 },
+  // nickel manganese cobalt
+  NMC: { soc: [0, 0.05, 0.1, 0.2, 0.3, 0.5, 0.7, 0.9, 0.95, 1], v: [3, 3.35, 3.45, 3.55, 3.6, 3.7, 3.85, 4.05, 4.12, 4.2], vNom: 3.65, vMin: 2.8, vMax: 4.2 },
+  // sodium ion
+  NaIon: { soc: [0, 0.1, 0.3, 0.5, 0.7, 0.9, 1], v: [2, 2.6, 2.9, 3.05, 3.2, 3.5, 3.9], vNom: 3.1, vMin: 1.5, vMax: 4 }
+};
+var CHEMISTRIES = Object.keys(CURVES);
+function cellData(chem = "LFP") {
+  const c = CURVES[chem] || CURVES.LFP;
+  return { vNom: c.vNom, vMin: c.vMin, vMax: c.vMax };
+}
+function cellOCV(soc, chem = "LFP") {
+  const c = CURVES[chem] || CURVES.LFP;
+  const s = Math.max(0, Math.min(1, soc));
+  let i = 1;
+  while (i < c.soc.length - 1 && s > c.soc[i]) i++;
+  return c.v[i - 1] + (c.v[i] - c.v[i - 1]) * (s - c.soc[i - 1]) / (c.soc[i] - c.soc[i - 1]);
+}
+
+// src/equipment/storage/battery-container.js
+var battery_container_default = defineEquipment({
+  type: "battery-container",
+  name: "Battery container",
+  category: "storage",
+  role: "storage",
+  description: "Stores energy as DC. Battery racks work in parallel on one DC bus; the BMS watches every cell and gives the allowed charge and discharge power to the PCS and the EMS.",
+  params: {
+    energyMWh: { default: 5.016, min: 0.1, max: 12, unit: "MWh", label: "Rated energy" },
+    racks: { default: 12, min: 1, max: 24, integer: true, label: "Battery racks in parallel" },
+    cellsSeries: { default: 416, min: 50, max: 600, integer: true, label: "Cells in series per rack" },
+    chemistry: { default: "LFP", options: CHEMISTRIES, label: "Cell chemistry" },
+    cRate: { default: 0.5, min: 0.1, max: 4, unit: "C", label: "Maximum C-rate" },
+    length: { default: 6.06, min: 2.5, max: 13, unit: "m", label: "Container length (20 ft = 6.06, 40 ft = 12.19)" },
+    soc: { default: 0.6, min: 0, max: 1, label: "Initial state of charge" },
+    socMin: { default: 0.05, min: 0, max: 0.5, label: "Lowest allowed SOC" },
+    socMax: { default: 0.95, min: 0.5, max: 1, label: "Highest allowed SOC" }
+  },
+  derive: (p) => {
+    const c = cellData(p.chemistry);
+    return {
+      dcVoltage: p.cellsSeries * c.vNom,
+      dcMin: p.cellsSeries * cellOCV(0, p.chemistry),
+      dcMax: p.cellsSeries * c.vMax,
+      pMaxMW: p.energyMWh * p.cRate
+    };
+  },
+  size: (p) => [p.length + 0.4, 3, 2.8],
+  ports: (p) => [
+    { id: "dc", kind: "dc", label: "DC output (+/\u2212)", voltage: p.dcVoltage, range: [p.dcMin, p.dcMax], ratedPowerMW: p.pMaxMW, ratedCurrent: p.pMaxMW * 1e6 / p.dcMin, position: [p.length / 2 + 0.08, 1, 0.1], normal: [1, 0, 0] },
+    { id: "data", kind: "data", label: "BMS data", position: [p.length / 2 + 0.04, 2.45, 0.7], normal: [1, 0, 0] }
+  ],
+  electrical: (p) => ({
+    energyMWh: p.energyMWh,
+    pMaxMW: p.pMaxMW,
+    vNom: p.dcVoltage,
+    cellsSeries: p.cellsSeries,
+    chemistry: p.chemistry,
+    rOhm: p.cellsSeries * 28e-5 / p.racks,
+    socMin: p.socMin,
+    socMax: p.socMax,
+    soc0: p.soc
+  }),
+  statusLamp: (p) => [p.length / 2 + 0.05, 2.05, -0.55],
+  nameplate: (p) => ({ position: [p.length / 2 + 0.035, 2.4, -0.05], rotationY: Math.PI / 2, size: [0.75, 0.2] }),
+  summary: (s) => `${fmt(s.soc * 100, 0)} %`,
+  live: (s, p) => [
+    ["State of charge", fmt(s.soc * 100, 1) + " %"],
+    ["Energy stored", fmt(s.energyMWh, 2) + " of " + fmt(p.energyMWh, 2) + " MWh"],
+    ["DC power", fmt(s.Pdc, 3) + " MW" + (s.Pdc > 1e-3 ? " (discharge)" : s.Pdc < -1e-3 ? " (charge)" : "")],
+    ["DC voltage", fmt(s.Vdc, 0) + " V"],
+    ["DC current", fmt(s.Idc, 0) + " A"],
+    ["C-rate", fmt(s.cRate, 2) + " C"],
+    ["Allowed discharge / charge", fmt(s.limD, 2) + " / " + fmt(s.limC, 2) + " MW"],
+    ["Cell temperature (model)", fmt(s.tempC, 1) + " \xB0C"]
+  ],
+  rated: (p) => [
+    ["Energy", fmt(p.energyMWh, 3) + " MWh, " + p.chemistry],
+    ["Racks", p.racks + " \xD7 " + p.cellsSeries + "S"],
+    ["DC voltage", fmtVoltage(p.dcVoltage) + " (" + Math.round(p.dcMin) + "\u2013" + Math.round(p.dcMax) + " V)"],
+    ["Max power", fmt(p.pMaxMW, 2) + " MW (" + p.cRate + "C)"]
+  ],
+  build: {
+    high(ctx, p) {
+      body(ctx, p, true);
+    },
+    medium(ctx, p) {
+      body(ctx, p, false);
+    },
+    low(ctx, p) {
+      const L = p.length;
+      ctx.pad(L + 0.4, 2.8);
+      ctx.box(L, 2.67, 2.42, "lowWhite", 0, 1.635, 0);
+      ctx.box(L + 0.02, 0.12, 2.44, "lowDark", 0, 2.94, 0);
+    }
+  }
+});
+function body(ctx, p, high) {
+  const L = p.length;
+  const W = 2.44;
+  const y0 = 0.3;
+  const H = 2.67;
+  const yc = y0 + H / 2;
+  ctx.pad(L + 0.4, 2.8);
+  for (const x of [-L / 2 + 0.3, 0, L / 2 - 0.3]) for (const z of [-0.95, 0.95]) ctx.rbox(0.5, 0.12, 0.5, "concrete", x, 0.24, z, { r: 0.02 });
+  const k = 0.9;
+  ctx.box(L - 0.06, H, W - 0.08, "containerWall", 0, yc, 0, { uv: [L * k, 1] });
+  ctx.box(L + 0.02, 0.1, W, "frame", 0, y0 + H + 0.03, 0);
+  for (const z of [-W / 2 + 0.05, W / 2 - 0.05]) {
+    ctx.rbox(L + 0.02, 0.14, 0.12, "frame", 0, y0 + 0.06, z, { r: 0.02 });
+    ctx.rbox(L + 0.02, 0.12, 0.1, "frame", 0, y0 + H - 0.04, z, { r: 0.02 });
+  }
+  for (const x of [-L / 2 + 0.03, L / 2 - 0.03]) {
+    for (const z of [-W / 2 + 0.06, W / 2 - 0.06]) {
+      ctx.rbox(0.14, H + 0.08, 0.14, "frame", x, yc, z, { r: 0.02 });
+      for (const y of [y0 + 0.02, y0 + H + 0.02]) ctx.rbox(0.18, 0.16, 0.18, "dark", x, y, z, { r: 0.02 });
+    }
+  }
+  const bays = Math.max(2, Math.round((L - 0.6) / 0.85));
+  const bw = (L - 0.4) / bays;
+  for (let b = 0; b < bays; b++) {
+    const x = -L / 2 + 0.2 + bw * (b + 0.5);
+    for (const s of [-1, 1]) {
+      const z = s * (W / 2 - 0.035);
+      ctx.box(0.012, H - 0.3, 0.012, "dark", x - bw / 2, yc, z + s * 4e-3);
+      if (high) {
+        for (const dx of [-0.3, 0.3]) {
+          const rx = x + dx * (bw / 0.85) * 0.75;
+          ctx.cyl(0.012, 0.012, H - 0.2, "rod", rx, yc, z + s * 0.04, { seg: 8 });
+          for (const y of [y0 + 0.2, y0 + H - 0.2]) ctx.box(0.05, 0.04, 0.04, "rod", rx, y, z + s * 0.035);
+        }
+        ctx.handle(x + bw * 0.18, yc - 0.2, z + s * 0.01, { ry: s > 0 ? 0 : Math.PI });
+      }
+    }
+  }
+  ctx.plate([`BESS ${fmt(p.energyMWh, 1)} MWh  ${p.chemistry}`, `DC ${Math.round(p.dcMin)}\u2013${Math.round(p.dcMax)} V`, `Rated ${fmt(p.pMaxMW, 2)} MW (${p.cRate}C)`], 0.62, 0.3, L / 2 + 0.035, 1.75, 0.5, Math.PI / 2);
+  ctx.sign(L / 2 + 0.035, 1.75, -0.35, Math.PI / 2, 0.24);
+  ctx.rbox(0.14, 0.5, 0.6, "dark", L / 2 + 0.04, 1, 0.1, { r: 0.02 });
+  if (high) {
+    for (const z of [0.25, -0.05]) ctx.cyl(0.05, 0.05, 0.08, z > 0 ? "cableDC" : "black", L / 2 + 0.12, 1, z, { rz: Math.PI / 2, seg: 14 });
+    ctx.rbox(0.1, 0.18, 0.2, "dark", L / 2 + 0.03, 2.45, 0.7, { r: 0.01 });
+    for (const z of [-0.6, 0.6]) ctx.box(0.01, 0.5, 0.7, "vent", -L / 2 - 5e-3, 2.2, z, { uv: [1, 4] });
+    ctx.box(0.012, H - 0.3, 0.012, "dark", -L / 2 - 6e-3, yc, 0);
+    for (const z of [-0.35, 0.35]) ctx.cyl(0.012, 0.012, H - 0.2, "rod", -L / 2 - 0.04, yc, z, { seg: 8 });
+  }
+}
+
+// src/equipment/storage/pcs.js
+var pcs_default = defineEquipment({
+  type: "pcs",
+  name: "PCS (bidirectional inverter)",
+  category: "conversion",
+  role: "converter",
+  description: "Converts battery DC to three-phase AC when discharging, and AC to DC when charging. It follows the P and Q set-points from the EMS and respects the power limits from the BMS.",
+  params: {
+    pMaxMW: { default: 2.5, min: 0.05, max: 8, unit: "MW", label: "Rated active power" },
+    ratedMVA: { default: 2.75, min: 0.05, max: 9, unit: "MVA", label: "Rated apparent power" },
+    acVoltage: { default: 690, min: 200, max: 1500, unit: "V", label: "AC voltage" },
+    dcMin: { default: 1e3, min: 200, max: 1500, unit: "V", label: "Lowest DC voltage" },
+    dcMax: { default: 1500, min: 300, max: 2e3, unit: "V", label: "Highest DC voltage" },
+    eta: { default: 0.985, min: 0.9, max: 0.995, label: "Efficiency at rated power" }
+  },
+  derive: (p) => ({ depth: Math.max(1.4, Math.min(5.5, 1 + p.ratedMVA * 0.72)) }),
+  size: (p) => [1.5, 2.55, p.depth + 0.4],
+  ports: (p) => [
+    { id: "dc", kind: "dc", label: "DC input", voltage: (p.dcMin + p.dcMax) / 2, range: [p.dcMin, p.dcMax], ratedPowerMW: p.pMaxMW, ratedCurrent: p.pMaxMW * 1e6 / p.dcMin, position: [-0.6, 0.45, 0], normal: [-1, 0, 0] },
+    { id: "ac", kind: "ac", label: "AC output", voltage: p.acVoltage, ratedPowerMW: p.ratedMVA, position: [0.6, 0.45, 0], normal: [1, 0, 0] },
+    { id: "data", kind: "data", label: "Control (EMS)", position: [0.55, 2, -p.depth / 2 + 0.25], normal: [1, 0, 0] }
+  ],
+  electrical: (p) => ({ ratedMVA: p.ratedMVA, pMaxMW: p.pMaxMW, qMaxMvar: p.ratedMVA, eta: p.eta }),
+  view: [-1, 0.55, 0.8],
+  statusLamp: (p) => [-0.53, 2.25, p.depth / 2 - 0.2],
+  nameplate: () => ({ position: [-0.515, 2.25, 0], rotationY: -Math.PI / 2, size: [0.6, 0.12] }),
+  summary: (s) => `${fmt(s.P, 2)} MW`,
+  live: (s, p) => [
+    ["AC active power P", fmt(s.P, 3) + " MW"],
+    ["AC reactive power Q", fmt(s.Q, 3) + " Mvar"],
+    ["AC current", fmt(Math.hypot(s.P, s.Q) * 1e6 / (SQRT3 * p.acVoltage), 0) + " A"],
+    ["DC power", fmt(s.Pdc, 3) + " MW"],
+    ["Losses", fmt(s.loss, 1) + " kW"],
+    ["Limits (discharge / charge)", fmt(s.limD, 2) + " / " + fmt(s.limC, 2) + " MW"],
+    ["State", !s.energized ? "No grid voltage" : s.limited ? "Limited by battery" : s.running ? "Running" : "Standby"]
+  ],
+  rated: (p) => [
+    ["Rating", fmt(p.pMaxMW, 2) + " MW / " + fmt(p.ratedMVA, 2) + " MVA"],
+    ["AC side", fmtVoltage(p.acVoltage) + ", 3 phase"],
+    ["DC window", Math.round(p.dcMin) + "\u2013" + Math.round(p.dcMax) + " V"],
+    ["Efficiency", fmt(p.eta * 100, 1) + " %"]
+  ],
+  build: {
+    high(ctx, p) {
+      cabinet(ctx, p, true);
+    },
+    medium(ctx, p) {
+      cabinet(ctx, p, false);
+    },
+    low(ctx, p) {
+      ctx.pad(1.5, p.depth + 0.4, 0.16);
+      ctx.box(1, 2.2, p.depth, "lowGrey", 0, 1.28, 0);
+      ctx.box(1.06, 0.08, p.depth + 0.06, "lowDark", 0, 2.42, 0);
+    }
+  }
+});
+function cabinet(ctx, p, high) {
+  const D = p.depth;
+  ctx.pad(1.5, D + 0.4, 0.16);
+  ctx.rbox(1, 2.2, D, "cabinet", 0, 1.28, 0);
+  ctx.rbox(1.08, 0.06, D + 0.08, "dark", 0, 2.41, 0, { r: 0.02 });
+  ctx.rbox(1, 0.12, D, "dark", 0, 0.22, 0, { r: 0.01 });
+  const n = Math.max(2, Math.round(D / 0.6));
+  cabinetDoors(ctx, { fx: -0.5, dir: -1, y: 1.3, h: 2, z0: -D / 2 + 0.02, z1: D / 2 - 0.02, n });
+  ctx.plate([`PCS ${fmt(p.pMaxMW, 1)} MW`], 0.6, 0.12, -0.535, 2.25, 0, -Math.PI / 2, { bg: "#1d2329", fg: "#fff", center: true, border: false });
+  for (let k = 0; k < Math.max(1, n - 1); k++) {
+    const z = -D / 2 + (k + 1) * D / n;
+    ctx.box(0.01, 0.5, 0.4, "vent", 0.505, 1.9, z, { uv: [1, 3] });
+  }
+  ctx.rbox(0.1, 0.36, 0.5, "dark", -0.55, 0.45, 0, { r: 0.015 });
+  ctx.rbox(0.1, 0.36, 0.5, "dark", 0.55, 0.45, 0, { r: 0.015 });
+  if (high) {
+    ctx.rbox(0.03, 0.28, 0.36, "dark", -0.54, 1.55, -D / 2 + D / n / 2, { r: 0.01 });
+    ctx.box(0.01, 0.2, 0.28, "screen", -0.556, 1.55, -D / 2 + D / n / 2);
+    ctx.sign(-0.536, 1.95, D / 2 - D / n / 2, -Math.PI / 2, 0.14);
+    for (let k = 0; k < Math.max(1, Math.round(D / 1.2)); k++) {
+      const z = -D / 2 + (k + 0.5) * (D / Math.max(1, Math.round(D / 1.2)));
+      ctx.cyl(0.22, 0.22, 0.12, "dark", 0.1, 2.5, z, { seg: 20 });
+      ctx.cyl(0.18, 0.18, 0.01, "vent", 0.1, 2.565, z, { seg: 20 });
+    }
+    for (const [x, z, m] of [[-0.62, 0.12, "cableDC"], [-0.62, -0.12, "black"], [0.62, -0.15, "black"], [0.62, 0, "black"], [0.62, 0.15, "black"]]) ctx.cyl(0.045, 0.045, 0.06, m, x, 0.45, z, { rz: Math.PI / 2, seg: 12 });
+  }
+}
+
+// src/equipment/storage/mv-skid.js
+var mv_skid_default = defineEquipment({
+  type: "mv-skid",
+  name: "MV power station (PCS + transformer + RMU)",
+  category: "conversion",
+  role: "converter",
+  description: "PCS, step-up transformer and ring main unit on one skid. Battery DC goes in, medium-voltage AC comes out. Skids can be chained on one MV feeder through the RMU (mvIn \u2192 mvOut).",
+  params: {
+    pcsCount: { default: 2, min: 1, max: 4, integer: true, label: "PCS units" },
+    pcsMW: { default: 2.5, min: 0.5, max: 5, unit: "MW", label: "Power per PCS" },
+    mvVoltage: { default: 35e3, min: 6e3, max: 40500, unit: "V", label: "MV voltage" },
+    dcMin: { default: 1e3, min: 300, max: 1500, unit: "V", label: "Lowest DC voltage" },
+    dcMax: { default: 1500, min: 500, max: 2e3, unit: "V", label: "Highest DC voltage" },
+    eta: { default: 0.978, min: 0.9, max: 0.995, label: "Efficiency PCS + transformer" },
+    rmuCurrent: { default: 630, min: 200, max: 1250, unit: "A", label: "RMU rated current" }
+  },
+  derive: (p) => {
+    const pMax = p.pcsCount * p.pcsMW;
+    const s = Math.max(0.6, Math.min(1.3, Math.cbrt(pMax * 1.1 / 5.5)));
+    const tx = 2.3 * s;
+    return { pMaxMW: pMax, ratedMVA: pMax * 1.1, s, txLen: tx, length: p.pcsCount * 1.25 + tx + 1.3 + 0.4 };
+  },
+  size: (p) => [p.length + 0.3, 3.4, 3],
+  ports: (p) => {
+    const out = [];
+    for (let i = 0; i < p.pcsCount; i++) {
+      out.push({ id: "dc" + (i + 1), kind: "dc", label: `DC input ${i + 1}`, voltage: (p.dcMin + p.dcMax) / 2, range: [p.dcMin, p.dcMax], ratedPowerMW: p.pcsMW, ratedCurrent: p.pcsMW * 1e6 / p.dcMin, position: [pcsX(p, i), 0.4, -1.35], normal: [0, 0, -1] });
+    }
+    const x = p.length / 2 - 0.35;
+    out.push({ id: "mvIn", kind: "ac", label: "RMU incoming (from the next skid)", voltage: p.mvVoltage, ratedCurrent: p.rmuCurrent, position: [x, 0.35, 0.5], normal: [1, 0, 0], optional: true });
+    out.push({ id: "mvOut", kind: "ac", label: "RMU outgoing (to the switchgear)", voltage: p.mvVoltage, ratedCurrent: p.rmuCurrent, position: [x, 0.35, -0.5], normal: [1, 0, 0] });
+    out.push({ id: "data", kind: "data", label: "Control (EMS)", position: [pcsX(p, 0), 2.2, 0.63], normal: [0, 0, 1] });
+    return out;
+  },
+  breakers: () => ["mvOut", "mvIn"],
+  electrical: (p) => ({ ratedMVA: p.ratedMVA, pMaxMW: p.pMaxMW, qMaxMvar: p.ratedMVA, eta: p.eta }),
+  view: [0.45, 0.55, -1],
+  statusLamp: (p) => [p.length / 2 - 0.7, 2.25, -0.62],
+  nameplate: (p) => ({ position: [pcsX(p, 0), 2.38, -0.62], rotationY: Math.PI, size: [0.8, 0.13] }),
+  summary: (s) => `${fmt(s.P, 2)} MW`,
+  live: (s, p) => [
+    ["MV active power P", fmt(s.P, 3) + " MW"],
+    ["MV reactive power Q", fmt(s.Q, 3) + " Mvar"],
+    ["DC power", fmt(s.Pdc, 3) + " MW"],
+    ["Losses (PCS + transformer)", fmt(s.loss, 1) + " kW"],
+    ["Limits (discharge / charge)", fmt(s.limD, 2) + " / " + fmt(s.limC, 2) + " MW"],
+    ["State", !s.energized ? "No grid voltage" : s.limited ? "Limited by battery" : s.running ? "Running" : "Standby"]
+  ],
+  rated: (p) => [["Rating", `${p.pcsCount} \xD7 ${fmt(p.pcsMW, 2)} MW = ${fmt(p.pMaxMW, 2)} MW`], ["MV side", fmtVoltage(p.mvVoltage)], ["DC window", `${p.dcMin}\u2013${p.dcMax} V`]],
+  build: {
+    high(ctx, p) {
+      draw6(ctx, p, true);
+    },
+    medium(ctx, p) {
+      draw6(ctx, p, false);
+    },
+    low(ctx, p) {
+      ctx.box(p.length, 0.3, 2.6, "lowDark", 0, 0.15, 0);
+      const pcsLen = p.pcsCount * 1.25;
+      ctx.box(pcsLen, 2.2, 1.2, "lowGrey", -p.length / 2 + 0.2 + pcsLen / 2, 1.4, -0);
+      ctx.box(1.4 * p.s, 1.7 * p.s, 2 * p.s, "lowTank", txX(p), 0.3 + 0.85 * p.s, 0);
+      ctx.box(1.1, 1.9, 1.4, "lowGrey", p.length / 2 - 0.75, 1.25, 0);
+    }
+  }
+});
+function pcsX(p, i) {
+  return -p.length / 2 + 0.2 + 1.25 * (i + 0.5);
+}
+function txX(p) {
+  return -p.length / 2 + 0.2 + p.pcsCount * 1.25 + p.txLen / 2;
+}
+function draw6(ctx, p, high) {
+  const L = p.length;
+  ctx.rbox(L, 0.3, 2.7, "darkSteel", 0, 0.15, 0, { r: 0.02 });
+  if (high) for (const z of [-1.3, 1.3]) for (let k = 0; k < 6; k++) ctx.box(0.12, 0.08, 0.1, "yellow", -L / 2 + 0.3 + k * (L - 0.6) / 5, 0.32, z);
+  const pcsLen = p.pcsCount * 1.25;
+  const x0 = -L / 2 + 0.2;
+  ctx.rbox(pcsLen, 2.2, 1.2, "cabinet", x0 + pcsLen / 2, 1.4, 0, { r: 0.03 });
+  ctx.rbox(pcsLen + 0.06, 0.06, 1.28, "dark", x0 + pcsLen / 2, 2.53, 0, { r: 0.02 });
+  for (let i = 0; i < p.pcsCount; i++) {
+    const x = pcsX(p, i);
+    for (const dx of [-0.3, 0.3]) {
+      ctx.rbox(0.58, 2, 0.03, "cabinetDoor", x + dx, 1.42, -0.615, { r: 8e-3 });
+      ctx.box(0.36, 0.34, 6e-3, "vent", x + dx, 1.42 + 0.6, -0.633, { uv: [1, 3] });
+      ctx.box(0.36, 0.34, 6e-3, "vent", x + dx, 1.42 - 0.62, -0.633, { uv: [1, 3] });
+      if (high) ctx.handle(x + dx * 0.25, 1.42, -0.63, { ry: Math.PI });
+    }
+    ctx.plate([`PCS ${i + 1}  ${fmt(p.pcsMW, 1)} MW`], 0.7, 0.11, x, 2.3, -0.63, Math.PI, { bg: "#1d2329", fg: "#fff", center: true, border: false });
+    ctx.rbox(0.5, 0.3, 0.12, "dark", x, 0.45, -1.3 + 0.06, { r: 0.015 });
+    ctx.box(0.08, 0.08, 0.7, "cableDC", x, 0.4, -0.95);
+  }
+  const tg = ctx.group(txX(p), 0.3, 0);
+  const s = p.s;
+  ctx.within(tg, () => transformerBody(ctx, { s, hvKV: p.mvVoltage / 1e3, lvGroups: [-0.35 * s, 0.35 * s], hvZ: [-0.45 * s, 0, 0.45 * s], padY: 0, depthK: 0.75 }));
+  if (!high) ctx.box(0.02, 0.4, 0.6, "dark", txX(p) - 0.71 * s, 1.3, 0);
+  const rx = L / 2 - 0.75;
+  ctx.rbox(1.1, 1.9, 1.4, "cabinet", rx, 1.25, 0, { r: 0.02 });
+  for (let k = 0; k < 3; k++) {
+    const z = -0.45 + k * 0.45;
+    ctx.rbox(0.03, 1.2, 0.4, "cabinetDoor", rx + 0.56, 1.1, z, { r: 8e-3 });
+    ctx.box(0.01, 0.12, 0.2, k === 1 ? "screen" : "screenGreen", rx + 0.575, 1.85, z);
+  }
+  ctx.plate(["RMU  " + fmtVoltage(p.mvVoltage)], 0.5, 0.1, rx + 0.575, 2.08, 0, Math.PI / 2, { bg: "#1d2329", fg: "#fff", center: true, border: false });
+  if (high) {
+    ctx.sign(rx + 0.575, 0.55, 0.45, Math.PI / 2, 0.14);
+    ctx.handle(rx + 0.58, 1.1, -0.3, { ry: Math.PI / 2 });
+    ctx.box(0.5, 0.25, 0.35, "cabinet", x0 + pcsLen + 0.2, 2.25, 0);
+  }
+}
+
+// src/equipment/storage/dc-combiner.js
+var dc_combiner_default = defineEquipment({
+  type: "dc-combiner",
+  name: "DC combiner cabinet",
+  category: "switching",
+  role: "bus",
+  description: "Joins several battery DC outputs on one DC busbar, with a fuse and a switch-disconnector for each input, so that one PCS can use several battery containers.",
+  params: {
+    inputs: { default: 4, min: 2, max: 12, integer: true, label: "DC inputs" },
+    voltage: { default: 1331, min: 200, max: 2e3, unit: "V", label: "Nominal DC voltage" },
+    vMin: { default: 1e3, min: 100, max: 2e3, unit: "V", label: "Lowest DC voltage" },
+    vMax: { default: 1500, min: 200, max: 2e3, unit: "V", label: "Highest DC voltage" },
+    ratedCurrent: { default: 4e3, min: 100, max: 1e4, unit: "A", label: "Busbar rated current" }
+  },
+  derive: (p) => ({ width: Math.max(1.2, p.inputs * 0.35 + 0.4) }),
+  size: (p) => [1.3, 2.3, p.width + 0.3],
+  ports: (p) => {
+    const out = [];
+    for (let i = 0; i < p.inputs; i++) {
+      out.push({ id: "in" + (i + 1), kind: "dc", label: "DC input " + (i + 1), voltage: p.voltage, range: [p.vMin, p.vMax], ratedCurrent: p.ratedCurrent / p.inputs * 1.25, position: [-0.45, 0.35, -p.width / 2 + 0.2 + (i + 0.5) * (p.width - 0.4) / p.inputs], normal: [-1, 0, 0], optional: true });
+    }
+    out.push({ id: "out", kind: "dc", label: "DC output to PCS", voltage: p.voltage, range: [p.vMin, p.vMax], ratedCurrent: p.ratedCurrent, position: [0.45, 0.35, 0], normal: [1, 0, 0] });
+    return out;
+  },
+  breakers: (p) => Array.from({ length: p.inputs }, (_, i) => "in" + (i + 1)),
+  view: [-1, 0.5, 0.7],
+  statusLamp: (p) => [-0.42, 1.95, p.width / 2 - 0.15],
+  summary: (s) => `${fmt(Math.abs(s.P), 2)} MW`,
+  live: (s) => [["DC power (to PCS)", fmt(s.P, 3) + " MW"]],
+  rated: (p) => [["Inputs", String(p.inputs)], ["Busbar", p.ratedCurrent + " A, " + p.vMin + "\u2013" + p.vMax + " V"]],
+  build: {
+    medium(ctx, p) {
+      const W = p.width;
+      ctx.pad(1.3, W + 0.3, 0.16);
+      ctx.rbox(0.8, 1.9, W, "cabinet", 0, 1.11, 0, { r: 0.02 });
+      ctx.rbox(0.86, 0.05, W + 0.06, "dark", 0, 2.08, 0, { r: 0.01 });
+      for (let i = 0; i < p.inputs; i++) {
+        const z = -W / 2 + 0.2 + (i + 0.5) * (W - 0.4) / p.inputs;
+        ctx.box(0.02, 0.22, 0.12, "dark", -0.41, 1.5, z);
+        ctx.box(0.02, 0.06, 0.06, "red", -0.425, 1.5, z);
+      }
+      ctx.box(0.015, 0.5, W * 0.7, "vent", -0.405, 0.75, 0, { uv: [1, 3] });
+      ctx.plate(["DC COMBINER  " + p.inputs + " \xD7 IN"], Math.min(0.8, W * 0.6), 0.1, -0.41, 1.9, 0, -Math.PI / 2, { bg: "#1d2329", fg: "#fff", center: true, border: false });
+      ctx.sign(-0.41, 1.15, W / 2 - 0.18, -Math.PI / 2, 0.12);
+    },
+    low(ctx, p) {
+      ctx.pad(1.3, p.width + 0.3, 0.16);
+      ctx.box(0.8, 1.9, p.width, "lowGrey", 0, 1.11, 0);
+    }
+  }
+});
+
+// src/equipment/storage/index.js
+var storageEquipment = [battery_container_default, pcs_default, dc_combiner_default, mv_skid_default];
+
+// src/equipment/index.js
+var MODULES = Object.freeze({ grid: gridEquipment, storage: storageEquipment });
+var builtInEquipment = [...storageEquipment, ...gridEquipment];
+
+// src/core/ports.js
+function defaultNormal(pos) {
+  const [x, y, z] = pos;
+  if (Math.abs(x) < 1e-6 && Math.abs(z) < 1e-6) return [0, -1, 0];
+  return Math.abs(x) >= Math.abs(z) ? [Math.sign(x), 0, 0] : [0, 0, Math.sign(z)];
+}
+function normalizePort(raw, typeName = "?") {
+  if (!raw || !raw.id) throw new Error(`${typeName}: every port needs an "id"`);
+  if (![KIND.DC, KIND.AC, KIND.DATA].includes(raw.kind)) throw new Error(`${typeName}.${raw.id}: port kind must be "dc", "ac" or "data"`);
+  if (raw.kind !== KIND.DATA && !(raw.voltage > 0)) throw new Error(`${typeName}.${raw.id}: power ports need a "voltage" in volts`);
+  const position = raw.position ? [...raw.position] : [0, 0.3, 0];
+  const port = {
+    label: raw.id,
+    phases: raw.kind === KIND.AC ? 3 : raw.kind === KIND.DC ? 2 : 0,
+    maxLinks: raw.kind === KIND.DATA ? Infinity : 1,
+    ...raw,
+    position,
+    normal: raw.normal ? [...raw.normal] : defaultNormal(position)
+  };
+  if (port.ratedCurrent == null && port.ratedPowerMW > 0 && port.voltage > 0) {
+    port.ratedCurrent = port.kind === KIND.AC ? port.ratedPowerMW * 1e6 / (SQRT3 * port.voltage) : port.ratedPowerMW * 1e6 / port.voltage;
+  }
+  port.vclass = voltageClass(port);
+  return Object.freeze(port);
+}
+function resolvePorts(def, params) {
+  const raw = def.ports(params) || [];
+  const seen = /* @__PURE__ */ new Set();
+  return raw.map((r) => {
+    const p = normalizePort(r, def.type);
+    if (seen.has(p.id)) throw new Error(`${def.type}: duplicate port id "${p.id}"`);
+    seen.add(p.id);
+    return p;
+  });
+}
+function describe(p) {
+  if (p.kind === KIND.DATA) return "data";
+  if (p.kind === KIND.DC) return p.range ? `DC ${Math.round(p.range[0])}\u2013${Math.round(p.range[1])} V` : `DC ${fmtVoltage(p.voltage)}`;
+  return `AC ${fmtVoltage(p.voltage)}`;
+}
+function checkLink(a, b, an = "A", bn = "B") {
+  const out = [];
+  if (a.kind !== b.kind) {
+    let hint = "";
+    if (a.kind === KIND.DATA || b.kind === KIND.DATA) hint = " A data port can only connect to another data port.";
+    else hint = " DC and AC cannot be joined directly: put a PCS (inverter) between them.";
+    out.push({ level: "error", code: "kind-mismatch", message: `${an} is ${describe(a)} but ${bn} is ${describe(b)}.${hint}` });
+    return out;
+  }
+  if (a.kind === KIND.DATA) return out;
+  if (a.kind === KIND.AC) {
+    const r = Math.max(a.voltage, b.voltage) / Math.min(a.voltage, b.voltage);
+    if (r > 1.1) {
+      out.push({ level: "error", code: "voltage-mismatch", message: `Voltage does not match: ${an} is ${describe(a)} and ${bn} is ${describe(b)}. Use a transformer between them.` });
+    } else if (r > 1.03) {
+      out.push({ level: "warning", code: "voltage-tolerance", message: `${an} (${describe(a)}) and ${bn} (${describe(b)}) differ by ${Math.round((r - 1) * 100)} %. Check the transformer taps.` });
+    }
+    return out;
+  }
+  const ra = a.range || [a.voltage * 0.9, a.voltage * 1.1];
+  const rb = b.range || [b.voltage * 0.9, b.voltage * 1.1];
+  const lo = Math.max(ra[0], rb[0]);
+  const hi = Math.min(ra[1], rb[1]);
+  if (hi <= lo) {
+    out.push({ level: "error", code: "dc-window", message: `DC voltage windows do not overlap: ${an} ${describe(a)}, ${bn} ${describe(b)}. Choose a PCS with a matching DC range, or change the cells in series.` });
+  } else {
+    const narrow = Math.min(ra[1] - ra[0], rb[1] - rb[0]) || 1;
+    const share = (hi - lo) / narrow;
+    if (share < 0.97) {
+      out.push({ level: "warning", code: "dc-window-partial", message: `DC voltage windows overlap only partly (${Math.round(lo)}\u2013${Math.round(hi)} V): ${an} ${describe(a)}, ${bn} ${describe(b)}. Only ${Math.round(share * 100)} % of the narrower window can be used, so part of the battery capacity may not be usable.` });
+    }
+  }
+  return out;
+}
+
+// src/core/expr.js
+var FUNCS = {
+  floor: Math.floor,
+  ceil: Math.ceil,
+  round: Math.round,
+  min: Math.min,
+  max: Math.max,
+  abs: Math.abs,
+  pad: (n, w = 2) => String(n).padStart(w, "0")
+};
+function tokenize(src) {
+  const out = [];
+  let i = 0;
+  while (i < src.length) {
+    const c = src[i];
+    if (/\s/.test(c)) {
+      i++;
+      continue;
+    }
+    if (/[0-9.]/.test(c)) {
+      let j = i + 1;
+      while (j < src.length && /[0-9.eE]/.test(src[j])) j++;
+      out.push({ t: "num", v: parseFloat(src.slice(i, j)) });
+      i = j;
+      continue;
+    }
+    if (/[A-Za-z_]/.test(c)) {
+      let j = i + 1;
+      while (j < src.length && /[A-Za-z0-9_]/.test(src[j])) j++;
+      out.push({ t: "id", v: src.slice(i, j) });
+      i = j;
+      continue;
+    }
+    const two = src.slice(i, i + 2);
+    if (["**", "<=", ">=", "==", "!="].includes(two)) {
+      out.push({ t: "op", v: two });
+      i += 2;
+      continue;
+    }
+    if ("+-*/%(),?:<>".includes(c)) {
+      out.push({ t: "op", v: c });
+      i++;
+      continue;
+    }
+    throw new Error(`Unexpected "${c}" in expression "${src}"`);
+  }
+  return out;
+}
+function evaluate(src, vars = {}) {
+  const tk = tokenize(src);
+  let k = 0;
+  const peek = () => tk[k];
+  const eat = (v2) => {
+    const t = tk[k];
+    if (!t || v2 && t.v !== v2) throw new Error(`Expected "${v2}" in expression "${src}"`);
+    k++;
+    return t;
+  };
+  function primary() {
+    const t = peek();
+    if (!t) throw new Error(`Unexpected end of expression "${src}"`);
+    if (t.t === "num") {
+      k++;
+      return t.v;
+    }
+    if (t.v === "(") {
+      k++;
+      const v2 = ternary();
+      eat(")");
+      return v2;
+    }
+    if (t.v === "-") {
+      k++;
+      return -unary();
+    }
+    if (t.v === "+") {
+      k++;
+      return +unary();
+    }
+    if (t.t === "id") {
+      k++;
+      if (peek() && peek().v === "(") {
+        const fn = FUNCS[t.v];
+        if (!fn) throw new Error(`Unknown function "${t.v}" in "${src}"`);
+        k++;
+        const args = [];
+        if (peek() && peek().v !== ")") {
+          args.push(ternary());
+          while (peek() && peek().v === ",") {
+            k++;
+            args.push(ternary());
+          }
+        }
+        eat(")");
+        return fn(...args);
+      }
+      if (!(t.v in vars)) throw new Error(`Unknown variable "${t.v}" in "${src}"`);
+      return vars[t.v];
+    }
+    throw new Error(`Unexpected "${t.v}" in expression "${src}"`);
+  }
+  function unary() {
+    return primary();
+  }
+  function power() {
+    let v2 = unary();
+    while (peek() && peek().v === "**") {
+      k++;
+      v2 = v2 ** unary();
+    }
+    return v2;
+  }
+  function term() {
+    let v2 = power();
+    while (peek() && ["*", "/", "%"].includes(peek().v)) {
+      const op = tk[k++].v;
+      const r = power();
+      v2 = op === "*" ? v2 * r : op === "/" ? v2 / r : v2 % r;
+    }
+    return v2;
+  }
+  function sum() {
+    let v2 = term();
+    while (peek() && ["+", "-"].includes(peek().v)) {
+      const op = tk[k++].v;
+      const r = term();
+      v2 = op === "+" ? v2 + r : v2 - r;
+    }
+    return v2;
+  }
+  function compare() {
+    let v2 = sum();
+    while (peek() && ["<", "<=", ">", ">=", "==", "!="].includes(peek().v)) {
+      const op = tk[k++].v;
+      const r = sum();
+      v2 = op === "<" ? v2 < r : op === "<=" ? v2 <= r : op === ">" ? v2 > r : op === ">=" ? v2 >= r : op === "==" ? v2 == r : v2 != r;
+    }
+    return v2;
+  }
+  function ternary() {
+    const c = compare();
+    if (peek() && peek().v === "?") {
+      k++;
+      const a = ternary();
+      eat(":");
+      const b = ternary();
+      return c ? a : b;
+    }
+    return c;
+  }
+  const v = ternary();
+  if (k < tk.length) throw new Error(`Unexpected "${tk[k].v}" in expression "${src}"`);
+  return v;
+}
+var ONE = /^\$\{([^}]*)\}$/;
+var ANY = /\$\{([^}]*)\}/g;
+function interpolate(str, vars) {
+  if (typeof str !== "string" || !str.includes("${")) return str;
+  const m = str.match(ONE);
+  if (m) return evaluate(m[1], vars);
+  return str.replace(ANY, (_, e) => String(evaluate(e, vars)));
+}
+function interpolateDeep(value, vars) {
+  if (typeof value === "string") return interpolate(value, vars);
+  if (Array.isArray(value)) return value.map((v) => interpolateDeep(v, vars));
+  if (value && typeof value === "object") {
+    const o = {};
+    for (const [k, v] of Object.entries(value)) o[k] = interpolateDeep(v, vars);
+    return o;
+  }
+  return value;
+}
+
+// src/core/layout.js
+var LAYOUT_FORMAT = "power-grid-library/station@1";
+var DEG = Math.PI / 180;
+function toVec3(at) {
+  if (!at) return [0, 0, 0];
+  if (at.length === 2) return [Number(at[0]) || 0, 0, Number(at[1]) || 0];
+  return [Number(at[0]) || 0, Number(at[1]) || 0, Number(at[2]) || 0];
+}
+function rotateY([x, y, z], deg) {
+  if (!deg) return [x, y, z];
+  const a = deg * DEG;
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  return [x * c + z * s, y, -x * s + z * c];
+}
+function numExpr(x, vars) {
+  if (typeof x === "number") return x;
+  if (x == null) return NaN;
+  const s = String(x);
+  if (s.includes("${")) return Number(interpolate(s, vars));
+  if (/^\s*-?[0-9.]+\s*$/.test(s)) return Number(s);
+  return Number(evaluate(s, vars));
+}
+function splitRef(ref) {
+  const s = String(ref);
+  const k = s.lastIndexOf(".");
+  if (k <= 0 || k === s.length - 1) return null;
+  return { id: s.slice(0, k), port: s.slice(k + 1) };
+}
+function repeatVars(rep, base) {
+  if (!rep) return [base];
+  let list = [base];
+  const entries = Object.entries(rep);
+  for (const [name, range] of entries) {
+    let values;
+    if (name === "count") values = Array.from({ length: Math.max(0, numExpr(range, base) || 0) }, (_, i) => i + 1);
+    else if (Array.isArray(range) && range.length === 2 && range.every((x) => typeof x === "number" || typeof x === "string")) {
+      const a = numExpr(range[0], base);
+      const b = numExpr(range[1], base);
+      values = [];
+      for (let v = a; v <= b; v++) values.push(v);
+    } else if (Array.isArray(range)) values = range;
+    else throw new Error(`repeat "${name}" must be [first, last] or a list`);
+    const key = name === "count" ? "i" : name;
+    const next = [];
+    for (const vars of list) for (const v of values) next.push({ ...vars, [key]: v });
+    list = next;
+  }
+  return list;
+}
+function expandLayout(json) {
+  const problems = [];
+  const err = (code, message) => problems.push({ level: "error", code, message });
+  const warn = (code, message) => problems.push({ level: "warning", code, message });
+  if (!json || typeof json !== "object") {
+    err("layout", "The layout must be a JSON object.");
+    return { expanded: true, name: "", description: "", equipment: [], connections: [], control: {}, site: {}, defaults: {}, problems };
+  }
+  if (json.format && json.format !== LAYOUT_FORMAT && json.format !== "three-bess/station@1") warn("format", `Unknown layout format "${json.format}". Expected "${LAYOUT_FORMAT}".`);
+  const templates = json.templates || {};
+  const gvars = { ...json.vars || {} };
+  const equipment = [];
+  const connections = [];
+  function addConnections(list, vars, scope) {
+    for (const c of list || []) {
+      let combos;
+      try {
+        combos = repeatVars(c.repeat, vars);
+      } catch (e) {
+        err("repeat", `Connection ${c.from} \u2192 ${c.to}: ${e.message}`);
+        continue;
+      }
+      for (const v of combos) {
+        try {
+          if (c.if != null && !evaluate(String(c.if).replace(/^\$\{|\}$/g, ""), v)) continue;
+          const from = splitRef(interpolate(c.from, v));
+          const to = splitRef(interpolate(c.to, v));
+          if (!from || !to) {
+            err("ref", `Connection "${c.from}" \u2192 "${c.to}": use the form "equipmentId.portId".`);
+            continue;
+          }
+          from.id = scopeId(from.id, scope);
+          to.id = scopeId(to.id, scope);
+          const rest = interpolateDeep({ type: c.type, spec: c.spec, via: c.via, label: c.label, id: c.id }, v);
+          connections.push({
+            id: rest.id ? scopeId(rest.id, scope) : null,
+            from,
+            to,
+            type: rest.type || null,
+            spec: rest.spec || {},
+            via: Array.isArray(rest.via) ? rest.via.map((p) => toVec3(p.length === 2 ? [p[0], 0, p[1]] : p)) : null,
+            label: rest.label || null
+          });
+        } catch (e) {
+          err("expr", `Connection "${c.from}" \u2192 "${c.to}": ${e.message}`);
+        }
+      }
+    }
+  }
+  function scopeId(id, scope) {
+    if (id.startsWith("/")) return id.slice(1);
+    return scope ? scope + "/" + id : id;
+  }
+  function place(items, origin, rot, vars, scope, depth) {
+    if (depth > 8) {
+      err("template-depth", "Templates are nested too deeply (more than 8 levels). Is a template using itself?");
+      return;
+    }
+    for (const item of items || []) {
+      const rep = item.repeat;
+      let count = 1;
+      if (rep) {
+        try {
+          count = Math.max(0, Math.floor(numExpr(rep.count ?? 1, { ...vars, ...item.vars || {} }) || 0));
+        } catch (e) {
+          err("expr", `Equipment "${item.id}" repeat: ${e.message}`);
+          continue;
+        }
+      }
+      let columns = 1;
+      if (rep) {
+        try {
+          const dflt = rep.step || !rep.rowStep ? count : 1;
+          columns = Math.max(1, Math.floor(numExpr(rep.columns ?? dflt, { ...vars, ...item.vars || {} }) || dflt || 1));
+        } catch (e) {
+          err("expr", `Equipment "${item.id}" repeat columns: ${e.message}`);
+        }
+      }
+      const step = toVec3(rep && rep.step);
+      const rowStep = toVec3(rep && rep.rowStep);
+      for (let i0 = 0; i0 < count; i0++) {
+        const col = i0 % columns;
+        const row = Math.floor(i0 / columns);
+        const v = { ...vars, ...item.vars || {} };
+        if (rep) Object.assign(v, { i: i0 + 1, i0, col: col + 1, row: row + 1, n: count });
+        let it;
+        try {
+          it = interpolateDeep({ ...item, repeat: void 0, vars: void 0 }, v);
+        } catch (e) {
+          err("expr", `Equipment "${item.id}": ${e.message}`);
+          continue;
+        }
+        let id = String(it.id ?? "");
+        if (!id) {
+          err("id", `Equipment of type "${it.type || it.use}" has no "id".`);
+          continue;
+        }
+        if (rep && !String(item.id).includes("${")) id = id + (i0 + 1);
+        const local = toVec3(it.at);
+        local[0] += col * step[0] + row * rowStep[0];
+        local[1] += col * step[1] + row * rowStep[1];
+        local[2] += col * step[2] + row * rowStep[2];
+        const r = rotateY(local, rot);
+        const at = [origin[0] + r[0], origin[1] + r[1], origin[2] + r[2]];
+        const myRot = (rot || 0) + (Number(it.rot) || 0);
+        const fullId = scopeId(id, scope);
+        if (it.use) {
+          const tpl = templates[it.use];
+          if (!tpl) {
+            err("template", `Equipment "${fullId}" uses template "${it.use}", which is not defined in "templates".`);
+            continue;
+          }
+          const tv = { ...v, ...tpl.vars || {}, ...it.vars || {} };
+          place(tpl.equipment, at, myRot, tv, fullId, depth + 1);
+          addConnections(tpl.connections, tv, fullId);
+        } else {
+          if (!it.type) {
+            err("type", `Equipment "${fullId}" has no "type".`);
+            continue;
+          }
+          equipment.push({ id: fullId, type: it.type, at, rot: myRot, params: it.params || {}, label: it.label || null, tags: it.tags || [] });
+        }
+      }
+    }
+  }
+  place(json.equipment, [0, 0, 0], 0, gvars, "", 0);
+  addConnections(json.connections, gvars, "");
+  let n = 0;
+  const used = new Set(connections.filter((c) => c.id).map((c) => c.id));
+  for (const c of connections) {
+    if (!c.id) {
+      do
+        n++;
+      while (used.has("C" + n));
+      c.id = "C" + n;
+    }
+  }
+  return {
+    expanded: true,
+    name: json.name || "Storage station",
+    description: json.description || "",
+    equipment,
+    connections,
+    control: json.control || {},
+    site: json.site || {},
+    defaults: json.defaults || {},
+    problems
+  };
+}
+
+// src/core/connections.js
+var CONNECTION_TYPES = Object.freeze({
+  cable: { id: "cable", name: "Power cable", kinds: ["dc", "ac"] },
+  busbar: { id: "busbar", name: "Busbar / busduct", kinds: ["dc", "ac"] },
+  overhead: { id: "overhead", name: "Overhead line", kinds: ["ac"] },
+  data: { id: "data", name: "Data link (fibre or Ethernet)", kinds: ["data"] }
+});
+var CU_AMPACITY = Object.freeze([
+  [16, 100],
+  [25, 130],
+  [35, 160],
+  [50, 190],
+  [70, 235],
+  [95, 280],
+  [120, 320],
+  [150, 360],
+  [185, 405],
+  [240, 470],
+  [300, 530],
+  [400, 600],
+  [500, 670],
+  [630, 750]
+]);
+var MAX_SECTION = { dc: 300, lv: 300, mv: 400, hv: 630 };
+var MIN_SECTION = { dc: 16, lv: 16, mv: 50, hv: 95 };
+var RHO = { Cu: 22.5, Al: 36 };
+function ampacityOf(section, conductor) {
+  let a = CU_AMPACITY[CU_AMPACITY.length - 1][1];
+  for (const [s, i] of CU_AMPACITY) if (s >= section) {
+    a = i;
+    break;
+  }
+  return conductor === "Al" ? a * 0.78 : a;
+}
+function defaultConnectionType(port) {
+  return port.kind === "data" ? "data" : "cable";
+}
+function sizeConnection(type, vclass, ratedCurrent, spec = {}) {
+  if (type === "data") return { conductor: "fibre", crossSection: 0, parallel: 1, ampacity: Infinity, rPerKm: 0, auto: false, text: spec.medium || "Fibre / Ethernet" };
+  const need = (ratedCurrent || 0) * (spec.margin ?? 1);
+  if (type === "busbar") {
+    const perBar = spec.ampacityPerBar || (vclass === "mv" || vclass === "hv" ? 1250 : 1800);
+    const bars = spec.parallel || Math.max(1, Math.ceil(need / perBar));
+    const ampacity2 = spec.ampacity || bars * perBar;
+    return { conductor: "Cu", crossSection: spec.crossSection || 1e3 * bars, parallel: bars, ampacity: ampacity2, rPerKm: RHO.Cu / (1e3 * bars), auto: !spec.parallel, text: `${bars} \xD7 Cu bar 100 \xD7 10 mm` };
+  }
+  if (type === "overhead") {
+    const per = spec.ampacityPerConductor || 645;
+    const n = spec.parallel || Math.max(1, Math.ceil(need / per));
+    return { conductor: "ACSR", crossSection: 240, parallel: n, ampacity: spec.ampacity || n * per, rPerKm: 0.12 / n, auto: !spec.parallel, text: `${n > 1 ? n + " \xD7 " : ""}ACSR 240/40` };
+  }
+  const conductor = spec.conductor || "Cu";
+  let section = spec.crossSection;
+  let parallel = spec.parallel;
+  let auto = false;
+  if (!section || !parallel) {
+    auto = true;
+    const max = MAX_SECTION[vclass] || 300;
+    const min = MIN_SECTION[vclass] || 16;
+    const sizes = CU_AMPACITY.map((r) => r[0]).filter((s) => s <= max && s >= min);
+    if (section && !parallel) {
+      parallel = Math.max(1, Math.ceil(need / ampacityOf(section, conductor)));
+    } else if (!section) {
+      outer: for (let n = parallel || 1; n <= (parallel || 24); n++) {
+        for (const s of sizes) {
+          if (ampacityOf(s, conductor) * n >= need) {
+            section = s;
+            parallel = n;
+            break outer;
+          }
+        }
+      }
+      if (!section) {
+        section = max;
+        parallel = parallel || Math.max(1, Math.ceil(need / ampacityOf(max, conductor)));
+      }
+    }
+  }
+  const ampacity = spec.ampacity || ampacityOf(section, conductor) * parallel;
+  const cores = vclass === "dc" ? "2 \xD7 " : "3 \xD7 ";
+  return {
+    conductor,
+    crossSection: section,
+    parallel,
+    ampacity,
+    rPerKm: RHO[conductor] / section / parallel,
+    auto,
+    text: `${parallel > 1 ? parallel + " runs of " : ""}${cores}${section} mm\xB2 ${conductor}`
+  };
+}
+
+// src/core/routing.js
+var add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+var scale = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+var same = (a, b) => Math.abs(a[0] - b[0]) < 1e-4 && Math.abs(a[1] - b[1]) < 1e-4 && Math.abs(a[2] - b[2]) < 1e-4;
+function simplifyPath(pts) {
+  const out = [];
+  for (const p of pts) if (!out.length || !same(out[out.length - 1], p)) out.push(p);
+  for (let i = out.length - 2; i > 0; i--) {
+    const a = out[i - 1];
+    const b = out[i];
+    const c = out[i + 1];
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const v = [c[0] - b[0], c[1] - b[1], c[2] - b[2]];
+    const cr = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const dot = u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+    if (Math.hypot(...cr) < 1e-6 && dot > 0) out.splice(i, 1);
+  }
+  return out;
+}
+function pathLength(pts) {
+  let L = 0;
+  for (let i = 1; i < pts.length; i++) L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1], pts[i][2] - pts[i - 1][2]);
+  return L;
+}
+function leave(port, toward, y, stub) {
+  const p = port.position;
+  const n = port.normal;
+  const pts = [p];
+  if (n[1] < -0.7) {
+    pts.push([p[0], y, p[2]]);
+  } else if (n[1] > 0.7) {
+    const up2 = add(p, [0, stub * 0.6, 0]);
+    let h = port.exit;
+    if (!h) {
+      const dx = toward[0] - p[0];
+      const dz = toward[2] - p[2];
+      h = Math.abs(dx) >= Math.abs(dz) ? [Math.sign(dx) || 1, 0, 0] : [0, 0, Math.sign(dz) || 1];
+    }
+    const out = add(up2, scale(h, stub * 2));
+    pts.push(up2, out, [out[0], y, out[2]]);
+  } else {
+    const out = add(p, scale([n[0], 0, n[2]], stub));
+    pts.push(out, [out[0], y, out[2]]);
+  }
+  return pts;
+}
+function orthogonal(a, b, firstAxis, lane, via) {
+  const pts = [a];
+  const stops = [...(via || []).map((v) => [v[0], a[1], v[2]]), b];
+  let cur = a;
+  let axis = firstAxis;
+  stops.forEach((s, k) => {
+    const last = k === stops.length - 1;
+    if (Math.abs(cur[0] - s[0]) < 1e-4 || Math.abs(cur[2] - s[2]) < 1e-4) {
+      pts.push(s);
+    } else if (last && !via?.length) {
+      if (axis === "x") {
+        const mx = (cur[0] + s[0]) / 2 + lane;
+        pts.push([mx, a[1], cur[2]], [mx, a[1], s[2]], s);
+      } else {
+        const mz = (cur[2] + s[2]) / 2 + lane;
+        pts.push([cur[0], a[1], mz], [s[0], a[1], mz], s);
+      }
+    } else {
+      pts.push(axis === "x" ? [s[0], a[1], cur[2]] : [cur[0], a[1], s[2]], s);
+      axis = axis === "x" ? "z" : "x";
+    }
+    cur = s;
+  });
+  return pts;
+}
+function routePorts(pa, pb, o = {}) {
+  const type = o.type || "cable";
+  const stub = o.stub ?? 0.45;
+  if (type === "overhead") {
+    const a2 = pa.position;
+    const b2 = pb.position;
+    const span = Math.hypot(b2[0] - a2[0], b2[2] - a2[2]);
+    const sag = o.sag ?? Math.min(3, 0.03 * span);
+    const pts = [];
+    const N = 16;
+    for (let i = 0; i <= N; i++) {
+      const t = i / N;
+      pts.push([a2[0] + (b2[0] - a2[0]) * t, a2[1] + (b2[1] - a2[1]) * t - sag * 4 * t * (1 - t), a2[2] + (b2[2] - a2[2]) * t]);
+    }
+    return pts;
+  }
+  if (type === "busbar") {
+    const a1 = add(pa.position, scale(pa.normal, Math.min(stub, 0.3)));
+    const b1 = add(pb.position, scale(pb.normal, Math.min(stub, 0.3)));
+    const mid2 = [b1[0], a1[1], a1[2]];
+    const mid22 = [b1[0], b1[1], a1[2]];
+    return simplifyPath([pa.position, a1, mid2, mid22, b1, pb.position]);
+  }
+  const y = o.y ?? 0.3;
+  const A = leave(pa, pb.position, y, pa.stub ?? stub);
+  const B = leave(pb, pa.position, y, pb.stub ?? stub);
+  const a = A[A.length - 1];
+  const b = B[B.length - 1];
+  const na = pa.normal;
+  let axis;
+  if (Math.abs(na[1]) < 0.7) axis = Math.abs(na[0]) >= Math.abs(na[2]) ? "x" : "z";
+  else axis = Math.abs(b[0] - a[0]) >= Math.abs(b[2] - a[2]) ? "x" : "z";
+  const mid = orthogonal(a, b, axis, o.lane || 0, o.via);
+  return simplifyPath([...A, ...mid.slice(1, -1), ...B.reverse()]);
+}
+
+// src/core/model.js
+var POWER_ROLES = /* @__PURE__ */ new Set(["grid", "bus", "transformer", "converter", "storage", "load"]);
+var EquipmentInstance = class {
+  constructor(spec, def, params) {
+    this.id = spec.id;
+    this.type = spec.type;
+    this.def = def;
+    this.label = spec.label || null;
+    this.tags = spec.tags || [];
+    this.at = spec.at;
+    this.rot = spec.rot || 0;
+    this.params = params;
+    this.size = typeSize(def, params);
+    this.center = typeCenter(def, params, this.size);
+    this.ports = new Map(resolvePorts(def, params).map((p) => [p.id, p]));
+    this.links = /* @__PURE__ */ new Map();
+    this.electrical = def.electrical(params) || {};
+    this.breakers = new Set(def.breakers(params) || []);
+    this.role = def.role;
+    this.state = null;
+  }
+  get name() {
+    return this.label || this.id;
+  }
+  /** World position and direction of a port. */
+  worldPort(portId) {
+    const p = this.ports.get(portId);
+    if (!p) return null;
+    const r = rotateY(p.position, this.rot);
+    const n = rotateY(p.normal, this.rot);
+    const out = { ...p, position: [this.at[0] + r[0], this.at[1] + r[1], this.at[2] + r[2]], normal: n };
+    if (p.exit) out.exit = rotateY(p.exit, this.rot);
+    return out;
+  }
+  /** World position of a local point. */
+  toWorld(local) {
+    const r = rotateY(local, this.rot);
+    return [this.at[0] + r[0], this.at[1] + r[1], this.at[2] + r[2]];
+  }
+  /** Axis-aligned world bounds {min:[x,y,z], max:[x,y,z]}. */
+  bounds() {
+    const [sx, sy, sz] = this.size;
+    const a = this.rot * Math.PI / 180;
+    const c = Math.abs(Math.cos(a));
+    const s = Math.abs(Math.sin(a));
+    const hx = (sx * c + sz * s) / 2;
+    const hz = (sx * s + sz * c) / 2;
+    const m = this.toWorld(this.center);
+    return { min: [m[0] - hx, m[1] - sy / 2, m[2] - hz], max: [m[0] + hx, m[1] + sy / 2, m[2] + hz] };
+  }
+  /** World centre of the bounding box and the radius of its bounding sphere. */
+  sphere() {
+    return { center: this.toWorld(this.center), radius: Math.hypot(...this.size) / 2 };
+  }
+};
+var Connection = class {
+  constructor(spec) {
+    this.id = spec.id;
+    this.from = spec.from;
+    this.to = spec.to;
+    this.type = spec.type;
+    this.spec = spec.spec || {};
+    this.via = spec.via || null;
+    this.label = spec.label || null;
+    this.valid = false;
+    this.kind = null;
+    this.vclass = null;
+    this.voltage = null;
+    this.ratedCurrent = null;
+    this.conductor = null;
+    this.route = null;
+    this.length = 0;
+    this.resistance = 0;
+    this.flow = null;
+  }
+  get name() {
+    return this.label || `${this.from.id}.${this.from.port} \u2192 ${this.to.id}.${this.to.port}`;
+  }
+};
+var StationModel = class {
+  constructor(layout, options = {}) {
+    const expanded = layout && layout.expanded === true ? layout : expandLayout(layout);
+    this.layout = expanded;
+    this.name = expanded.name;
+    this.description = expanded.description;
+    this.control = { ...expanded.control };
+    this.site = { ...expanded.site };
+    this.options = { cableY: 0.3, dataY: 0.12, ...options };
+    this.problems = [...expanded.problems];
+    this.equipment = /* @__PURE__ */ new Map();
+    this.connections = [];
+    this._issues = null;
+    for (const e of expanded.equipment) this._addEquipment(e);
+    for (const c of expanded.connections) this._addConnection(c);
+    if (this.control.autoLink !== false) this._autoLinkData();
+    this._sizeConductors();
+    this._route();
+  }
+  _addEquipment(e) {
+    const def = getEquipmentType(e.type);
+    if (!def) {
+      this.problems.push({ level: "error", code: "unknown-type", message: `Equipment "${e.id}" has unknown type "${e.type}".`, ids: [e.id] });
+      return;
+    }
+    if (this.equipment.has(e.id)) {
+      this.problems.push({ level: "error", code: "duplicate-id", message: `Two pieces of equipment have the id "${e.id}". Ids must be unique.`, ids: [e.id] });
+      return;
+    }
+    const msgs = [];
+    const params = resolveParams(def, e.params, this.layout.defaults[e.type] || {}, msgs);
+    for (const m of msgs) this.problems.push({ level: "warning", code: "param", message: `${e.id}: ${m}`, ids: [e.id] });
+    try {
+      this.equipment.set(e.id, new EquipmentInstance(e, def, params));
+    } catch (err) {
+      this.problems.push({ level: "error", code: "type-error", message: `${e.id}: ${err.message}`, ids: [e.id] });
+    }
+  }
+  _addConnection(c) {
+    const conn = new Connection(c);
+    this.connections.push(conn);
+    const a = this.equipment.get(c.from.id);
+    const b = this.equipment.get(c.to.id);
+    const P = (lvl, code, message) => this.problems.push({ level: lvl, code, message, ids: [c.from.id, c.to.id], conn: conn.id });
+    if (!a || !b) {
+      for (const [ref, inst] of [[c.from, a], [c.to, b]]) {
+        if (!inst) P("error", "unknown-equipment", `Connection ${conn.id} uses "${ref.id}", but there is no equipment with that id.`);
+      }
+      return;
+    }
+    const pa = a.ports.get(c.from.port);
+    const pb = b.ports.get(c.to.port);
+    if (!pa || !pb) {
+      for (const [ref, inst, p] of [[c.from, a, pa], [c.to, b, pb]]) {
+        if (!p) P("error", "unknown-port", `${inst.id} (${inst.def.name}) has no port "${ref.port}". Its ports are: ${[...inst.ports.keys()].join(", ")}.`);
+      }
+      return;
+    }
+    if (a === b) {
+      P("error", "self", `Connection ${conn.id} connects ${a.id} to itself.`);
+      return;
+    }
+    const an = `${a.id}.${pa.id}`;
+    const bn = `${b.id}.${pb.id}`;
+    const issues = checkLink(pa, pb, an, bn);
+    for (const i of issues) P(i.level, i.code, i.message);
+    if (issues.some((i) => i.level === "error")) return;
+    conn.from.inst = a;
+    conn.to.inst = b;
+    conn.kind = pa.kind;
+    conn.vclass = pa.vclass;
+    conn.voltage = pa.kind === "dc" ? (pa.voltage + pb.voltage) / 2 : pa.voltage;
+    const ratings = [pa.ratedCurrent, pb.ratedCurrent].filter((x) => x > 0);
+    conn.ratedCurrent = ratings.length ? Math.min(...ratings) : null;
+    conn.type = conn.type || defaultConnectionType(pa);
+    const ct = CONNECTION_TYPES[conn.type];
+    if (!ct) {
+      P("error", "connection-type", `Connection ${conn.id}: unknown type "${conn.type}". Use ${Object.keys(CONNECTION_TYPES).join(", ")}.`);
+      return;
+    }
+    if (!ct.kinds.includes(conn.kind)) {
+      P("error", "connection-kind", `Connection ${conn.id}: a ${ct.name.toLowerCase()} cannot carry ${conn.kind.toUpperCase()}.`);
+      return;
+    }
+    for (const [inst, p] of [[a, pa], [b, pb]]) {
+      const list = inst.links.get(p.id) || [];
+      list.push(conn);
+      inst.links.set(p.id, list);
+    }
+    conn.valid = true;
+  }
+  /** Adds data links from the EMS to every PCS and battery that has a free data port and no link yet. */
+  _autoLinkData() {
+    const ctrls = [...this.equipment.values()].filter((e) => e.role === "controller");
+    if (ctrls.length !== 1) return;
+    const ems = ctrls[0];
+    const net = [...ems.ports.values()].find((p) => p.kind === "data");
+    if (!net) return;
+    const ids = new Set(this.connections.map((c) => c.id));
+    let n = 0;
+    for (const e of this.equipment.values()) {
+      if (!["converter", "storage"].includes(e.role)) continue;
+      const dp = [...e.ports.values()].find((p) => p.kind === "data");
+      if (!dp || (e.links.get(dp.id) || []).length) continue;
+      let id;
+      do
+        id = `D${++n}`;
+      while (ids.has(id));
+      this._addConnection({ id, from: { id: ems.id, port: net.id }, to: { id: e.id, port: dp.id }, type: "data", spec: {} });
+      this.connections[this.connections.length - 1].auto = true;
+    }
+  }
+  /**
+   * Chooses conductors. The design current of a cable is the rating of the
+   * equipment behind it (PCS, batteries, loads), limited by the port ratings.
+   */
+  _sizeConductors() {
+    const topo = this.topology();
+    const sub = /* @__PURE__ */ new Map();
+    for (let k = topo.order.length - 1; k >= 0; k--) {
+      const n = topo.order[k];
+      const el = n.electrical;
+      let own = 0;
+      if (n.role === "converter") own = el.ratedMVA || el.pMaxMW || 0;
+      else if (n.role === "storage") own = el.pMaxMW || 0;
+      else if (n.role === "load") own = Math.hypot(el.pKW || 0, el.qKvar || 0) / 1e3;
+      let sum = own;
+      for (const c of topo.children.get(n)) {
+        if (n.role === "converter" && c.kind === "dc") continue;
+        const child = topo.parent.get(c.from.inst) === c ? c.from.inst : c.to.inst;
+        sum += sub.get(child) || 0;
+      }
+      sub.set(n, sum);
+    }
+    for (const c of this.connections) {
+      if (!c.valid) continue;
+      if (c.kind !== "data") {
+        const child = topo.parent.get(c.from.inst) === c ? c.from.inst : topo.parent.get(c.to.inst) === c ? c.to.inst : null;
+        const S = child ? sub.get(child) || 0 : 0;
+        if (S > 0) {
+          const pa = c.from.inst.ports.get(c.from.port);
+          const pb = c.to.inst.ports.get(c.to.port);
+          const vmin = c.kind === "dc" ? Math.max(...[pa, pb].map((p) => p.range ? p.range[0] : p.voltage * 0.9)) : c.voltage;
+          const I = c.kind === "dc" ? S * 1e6 / vmin : S * 1e6 / (SQRT3 * c.voltage);
+          c.designCurrent = I;
+          c.ratedCurrent = c.ratedCurrent ? Math.min(c.ratedCurrent, I) : I;
+        }
+      }
+      c.conductor = sizeConnection(c.type, c.vclass, c.ratedCurrent, c.spec);
+    }
+  }
+  /** Computes cable routes and lengths. */
+  _route() {
+    const lanes = /* @__PURE__ */ new Map();
+    for (const c of this.connections) {
+      if (!c.valid) continue;
+      const a = c.from.inst.worldPort(c.from.port);
+      const b = c.to.inst.worldPort(c.to.port);
+      const key = c.from.inst.id + ">" + c.to.inst.id;
+      const k = lanes.get(key) || 0;
+      lanes.set(key, k + 1);
+      const lane = ((c.id.length * 7 + c.id.charCodeAt(c.id.length - 1)) % 5 - 2) * 0.12 + k * 0.25;
+      c.route = c.spec.route || routePorts(a, b, {
+        type: c.type,
+        y: c.type === "data" ? this.options.dataY : this.options.cableY,
+        lane: c.type === "data" ? lane * 0.5 + 0.3 : lane,
+        via: c.via
+      });
+      c.length = c.spec.length || pathLength(c.route);
+      c.resistance = c.conductor.rPerKm * c.length / 1e3;
+    }
+  }
+  get(id) {
+    return this.equipment.get(id) || null;
+  }
+  /** Equipment that plays a role, e.g. model.byRole('storage'). */
+  byRole(role) {
+    return [...this.equipment.values()].filter((e) => e.role === role);
+  }
+  /** Station bounds {min, max} over all equipment. */
+  bounds() {
+    const min = [Infinity, 0, Infinity];
+    const max = [-Infinity, 0, -Infinity];
+    for (const e of this.equipment.values()) {
+      const b = e.bounds();
+      for (let k = 0; k < 3; k++) {
+        min[k] = Math.min(min[k], b.min[k]);
+        max[k] = Math.max(max[k], b.max[k]);
+      }
+    }
+    if (!Number.isFinite(min[0])) return { min: [-10, 0, -10], max: [10, 3, 10] };
+    return { min, max };
+  }
+  /**
+   * Network topology of the power connections.
+   * @param {Set<string>} [openPorts] "equipmentId.portId" of open breakers
+   * @returns {{order:EquipmentInstance[], parent:Map, children:Map, root:Map, ties:Connection[], energized:Set, components:object[]}}
+   */
+  topology(openPorts = /* @__PURE__ */ new Set()) {
+    const nodes = [...this.equipment.values()].filter((e) => POWER_ROLES.has(e.role));
+    const isOpen = (c) => openPorts.has(`${c.from.id}.${c.from.port}`) || openPorts.has(`${c.to.id}.${c.to.port}`);
+    const adj = new Map(nodes.map((n) => [n, []]));
+    for (const c of this.connections) {
+      if (!c.valid || c.kind === "data") continue;
+      if (!adj.has(c.from.inst) || !adj.has(c.to.inst)) continue;
+      const open = isOpen(c);
+      adj.get(c.from.inst).push({ c, other: c.to.inst, open });
+      adj.get(c.to.inst).push({ c, other: c.from.inst, open });
+    }
+    const parent = /* @__PURE__ */ new Map();
+    const children = new Map(nodes.map((n) => [n, []]));
+    const root = /* @__PURE__ */ new Map();
+    const order = [];
+    const ties = [];
+    const energized = /* @__PURE__ */ new Set();
+    const components = [];
+    const seen = /* @__PURE__ */ new Set();
+    const tieSet = /* @__PURE__ */ new Set();
+    const starts = [...nodes.filter((n) => n.role === "grid"), ...nodes.filter((n) => n.role !== "grid")];
+    for (const s of starts) {
+      if (seen.has(s)) continue;
+      const comp = { root: s, grounded: s.role === "grid", members: [] };
+      components.push(comp);
+      const queue = [s];
+      seen.add(s);
+      while (queue.length) {
+        const n = queue.shift();
+        order.push(n);
+        comp.members.push(n);
+        root.set(n, s);
+        if (comp.grounded) energized.add(n);
+        for (const { c, other, open } of adj.get(n)) {
+          if (open || c === parent.get(n)) continue;
+          if (seen.has(other)) {
+            if (parent.get(other) !== c && !tieSet.has(c)) {
+              tieSet.add(c);
+              ties.push(c);
+            }
+            continue;
+          }
+          seen.add(other);
+          parent.set(other, c);
+          children.get(n).push(c);
+          queue.push(other);
+        }
+      }
+    }
+    return { order, parent, children, root, ties, energized, components };
+  }
+  /**
+   * Checks the station and returns a list of issues, most serious first.
+   * Each issue: {level:'error'|'warning'|'info', code, message, ids?:string[]}
+   */
+  validate() {
+    if (this._issues) return this._issues;
+    const out = [...this.problems];
+    const add2 = (level, code, message, ids = []) => out.push({ level, code, message, ids });
+    const eq = [...this.equipment.values()];
+    for (const e of eq) {
+      for (const [pid, list] of e.links) {
+        const p = e.ports.get(pid);
+        if (list.length > p.maxLinks) add2("error", "port-overused", `Port ${e.id}.${pid} has ${list.length} connections but allows ${p.maxLinks}. Use a combiner box, a busbar or switchgear to join several cables.`, [e.id]);
+      }
+    }
+    const pairs = /* @__PURE__ */ new Set();
+    for (const c of this.connections) {
+      if (!c.valid) continue;
+      const k = [`${c.from.id}.${c.from.port}`, `${c.to.id}.${c.to.port}`].sort().join("|");
+      if (pairs.has(k)) add2("warning", "duplicate-link", `${c.name} is connected twice.`, [c.from.id, c.to.id]);
+      pairs.add(k);
+    }
+    const topo = this.topology();
+    const grids = eq.filter((e) => e.role === "grid");
+    if (!grids.length && eq.some((e) => POWER_ROLES.has(e.role))) add2("warning", "no-grid", 'There is no grid connection (type "grid"). Add one, otherwise no power can flow.');
+    for (const comp of topo.components) {
+      if (!comp.grounded && comp.members.length) {
+        const names = comp.members.slice(0, 6).map((m) => m.id).join(", ") + (comp.members.length > 6 ? ` and ${comp.members.length - 6} more` : "");
+        if (grids.length) add2("warning", "island", `Not connected to the grid: ${names}.`, comp.members.map((m) => m.id));
+      }
+      const g = comp.members.filter((m) => m.role === "grid");
+      if (g.length > 1) add2("warning", "multi-grid", `${g.map((x) => x.id).join(" and ")} are in the same network. Only ${g[0].id} is used as the grid.`, g.map((x) => x.id));
+    }
+    for (const t of topo.ties) add2("warning", "loop", `The network has a loop. The simulation keeps ${t.name} open (a normally-open point).`, [t.from.id, t.to.id]);
+    const dcSide = (conv) => {
+      const found = [];
+      const stack = [...topo.children.get(conv)].filter((c) => c.kind === "dc");
+      while (stack.length) {
+        const c = stack.pop();
+        const child = topo.parent.get(c.from.inst) === c ? c.from.inst : c.to.inst;
+        if (child.role === "storage") found.push(child);
+        else if (child.role === "bus") stack.push(...topo.children.get(child).filter((x) => x.kind === "dc"));
+      }
+      return found;
+    };
+    for (const conv of eq.filter((e) => e.role === "converter")) {
+      const st = topo.children.has(conv) ? dcSide(conv) : [];
+      const hasDcPort = [...conv.ports.values()].some((p) => p.kind === "dc");
+      if (hasDcPort && !st.length && conv.electrical.needsStorage !== false) add2("warning", "no-battery", `${conv.id} (${conv.def.name}) has no battery on its DC side.`, [conv.id]);
+      if (st.length) {
+        const pBat = st.reduce((a, s) => a + (s.electrical.pMaxMW || 0), 0);
+        const pConv = conv.electrical.pMaxMW || conv.electrical.ratedMVA || 0;
+        if (pConv && pBat < pConv * 0.8) add2("info", "undersized-battery", `${conv.id} is rated ${fmt(pConv, 2)} MW but its batteries can give only ${fmt(pBat, 2)} MW.`, [conv.id]);
+        else if (pConv && pBat > pConv * 1.3) add2("info", "oversized-battery", `The batteries on ${conv.id} can give ${fmt(pBat, 2)} MW but the PCS is rated ${fmt(pConv, 2)} MW.`, [conv.id]);
+      }
+    }
+    for (const s of eq.filter((e) => e.role === "storage")) {
+      const dc = [...s.ports.values()].filter((p) => p.kind === "dc");
+      if (dc.every((p) => !(s.links.get(p.id) || []).length)) add2("warning", "battery-unconnected", `${s.id} (${s.def.name}) is not connected to a PCS.`, [s.id]);
+    }
+    for (const t of eq.filter((e) => e.role === "transformer")) {
+      if (!topo.children.has(t)) continue;
+      let sum = 0;
+      const stack = [...topo.children.get(t)];
+      while (stack.length) {
+        const c = stack.pop();
+        const child = topo.parent.get(c.from.inst) === c ? c.from.inst : c.to.inst;
+        if (child.role === "converter") sum += child.electrical.ratedMVA || 0;
+        if (child.role !== "transformer") stack.push(...topo.children.get(child));
+      }
+      const r = t.electrical.ratedMVA;
+      if (r && sum > r * 1.05) add2("warning", "transformer-overload", `${t.id} is ${fmt(r, 2)} MVA but the PCS below it are ${fmt(sum, 2)} MVA in total (${Math.round(sum / r * 100)} %).`, [t.id]);
+    }
+    for (const c of this.connections) {
+      if (!c.valid || c.kind === "data" || !c.ratedCurrent) continue;
+      if (c.conductor.ampacity < c.ratedCurrent * 0.999) add2("warning", "cable-small", `${c.id} (${c.conductor.text}) is rated ${fmt(c.conductor.ampacity, 0)} A, but the equipment can drive ${fmt(c.ratedCurrent, 0)} A through it.`, [c.from.id, c.to.id]);
+    }
+    const ctrls = eq.filter((e) => e.role === "controller");
+    if (!ctrls.length) add2("info", "no-ems", "No EMS in this station: every PCS follows the station set-point directly.");
+    if (ctrls.length > 1) add2("warning", "multi-ems", `There are ${ctrls.length} EMS controllers. Only ${ctrls[0].id} is used.`, ctrls.map((c) => c.id));
+    if (ctrls.length) {
+      const linked = this.controlledBy(ctrls[0]);
+      const free = eq.filter((e) => e.role === "converter" && !linked.has(e));
+      if (free.length) add2("warning", "not-controlled", `No data link from ${ctrls[0].id} to: ${free.slice(0, 6).map((f) => f.id).join(", ")}${free.length > 6 ? " \u2026" : ""}. They will follow the station set-point.`, free.map((f) => f.id));
+    }
+    const unused = [];
+    for (const e of eq) for (const p of e.ports.values()) if (p.kind !== "data" && !p.optional && !(e.links.get(p.id) || []).length && e.role !== "passive") unused.push(`${e.id}.${p.id}`);
+    if (unused.length) add2("info", "unused-ports", `Unused power ports: ${unused.slice(0, 10).join(", ")}${unused.length > 10 ? ` and ${unused.length - 10} more` : ""}.`);
+    const rank = { error: 0, warning: 1, info: 2 };
+    out.sort((a, b) => rank[a.level] - rank[b.level]);
+    this._issues = out;
+    return out;
+  }
+  /** Equipment reachable from a controller through data links. */
+  controlledBy(ctrl) {
+    const set = /* @__PURE__ */ new Set();
+    for (const c of this.connections) {
+      if (!c.valid || c.kind !== "data") continue;
+      if (c.from.inst === ctrl) set.add(c.to.inst);
+      if (c.to.inst === ctrl) set.add(c.from.inst);
+    }
+    return set;
+  }
+  /** Short text summary, e.g. "4 × battery container, 4 × PCS …". */
+  summary() {
+    const counts = /* @__PURE__ */ new Map();
+    for (const e of this.equipment.values()) counts.set(e.def.name, (counts.get(e.def.name) || 0) + 1);
+    return [...counts].map(([n, k]) => `${k} \xD7 ${n}`).join(", ");
+  }
+  /** Rated totals: energy (MWh) and power (MW). */
+  ratings() {
+    let energy = 0;
+    let power = 0;
+    for (const e of this.equipment.values()) {
+      if (e.role === "storage") energy += e.electrical.energyMWh || 0;
+      if (e.role === "converter") power += e.electrical.pMaxMW ?? e.electrical.ratedMVA ?? 0;
+    }
+    return { energyMWh: energy, powerMW: power };
+  }
+  describePort(inst, p) {
+    if (p.kind === "data") return "data";
+    return `${p.kind.toUpperCase()} ${fmtVoltage(p.voltage)}`;
+  }
+};
+
+// src/core/design.js
+var DESIGN_SPEC_SCHEMA = Object.freeze({
+  type: "object",
+  description: "A battery energy storage station described by a few numbers. Only powerMW is required; every other field has a sensible default.",
+  properties: {
+    name: { type: "string", description: "Station name shown in the page title." },
+    description: { type: "string", description: "One or two sentences about the station." },
+    powerMW: { type: "number", minimum: 0.5, maximum: 2e3, description: "Rated power at the grid connection in MW." },
+    energyMWh: { type: "number", minimum: 0.25, maximum: 8e3, description: "Usable energy in MWh. If missing, powerMW \xD7 durationH." },
+    durationH: { type: "number", minimum: 0.25, maximum: 12, description: "Hours at full power (used when energyMWh is missing). Default 2." },
+    gridKV: { type: "number", minimum: 0.4, maximum: 765, description: "Grid (point of connection) voltage in kV. Default: 35 up to 50 MW, 110 up to 200 MW, else 220." },
+    mvKV: { type: "number", minimum: 6, maximum: 40.5, description: "Medium-voltage collection voltage in kV. Default 35 (or gridKV when gridKV is below 35)." },
+    architecture: {
+      type: "string",
+      enum: ["auto", "mv-skid", "pcs-string", "dc-coupled"],
+      description: "mv-skid: power blocks of containers + MV power station (PCS, transformer, RMU on one skid), for large sites. pcs-string: separate PCS cabinets and step-up transformers, for small sites. dc-coupled: several containers on a DC combiner and one central PCS. auto: pcs-string up to 20 MW, else mv-skid."
+    },
+    pcsMW: { type: "number", minimum: 0.5, maximum: 8, description: "Power of one PCS in MW (default 2.5; 5 for dc-coupled). Adjusted slightly so the total matches powerMW." },
+    pcsPerSkid: { type: "integer", minimum: 1, maximum: 4, description: "PCS units per MV power station (mv-skid). Default 2." },
+    containerMWh: { type: "number", minimum: 0.5, maximum: 12, description: "Energy of one battery container in MWh. Default 5.016 (20 ft LFP). Adjusted so the total matches energyMWh." },
+    containers: { type: "integer", minimum: 1, maximum: 2e3, description: "Wanted number of battery containers (optional). Sets the container energy." },
+    chemistry: { type: "string", enum: ["LFP", "NMC", "NaIon"], description: "Cell chemistry. Default LFP." },
+    blocksPerFeeder: { type: "integer", minimum: 1, maximum: 10, description: "Power blocks chained on one MV feeder (mv-skid). Default from the feeder current, at most 5." },
+    svgMvar: { type: "number", minimum: 0, maximum: 500, description: "Size of an SVG/STATCOM for reactive power in Mvar. 0 = none (default)." },
+    auxKVA: { type: "number", minimum: 0, maximum: 1e4, description: "Auxiliary (station service) transformer in kVA. Default from the number of containers." },
+    frequencyHz: { type: "number", enum: [50, 60], description: "Grid frequency. Default 50." },
+    ems: { type: "boolean", description: "Add an EMS / SCADA cabinet. Default true." },
+    fence: { type: "boolean", description: "Draw a fence around the site. Default true from 20 MW." },
+    initialSOC: { type: "number", minimum: 0, maximum: 1, description: "State of charge at the start of the animation. Default 0.6." },
+    mode: { type: "string", enum: ["discharge", "charge", "idle"], description: "Operating mode at the start of the animation. Default discharge." }
+  },
+  required: ["powerMW"],
+  additionalProperties: false
+});
+var NICE_MVA = [0.25, 0.4, 0.63, 1, 1.25, 1.6, 2, 2.5, 3.15, 4, 5, 6.3, 8, 10, 12.5, 16, 20, 25, 31.5, 40, 50, 63, 80, 100, 120, 150, 180, 240, 300, 360, 420, 500, 630, 800, 1e3];
+var NICE_KVA = [50, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1e3, 1250, 1600, 2e3, 2500, 3150, 4e3, 5e3];
+var BUSBAR_A = [630, 1250, 1600, 2e3, 2500, 3150, 4e3];
+var r2 = (x) => Math.round(x * 100) / 100;
+var r3 = (x) => Math.round(x * 1e3) / 1e3;
+var up = (list, x) => list.find((v) => v >= x - 1e-9) ?? list[list.length - 1];
+var fmtN = (x, d = 1) => String(r2(Number(x.toFixed(d))));
+function only(type, params) {
+  const def = getEquipmentType(type);
+  const out = {};
+  for (const [k, v] of Object.entries(params)) {
+    if (v === void 0) continue;
+    if (!def || !def.params[k] || def.params[k].default !== v) out[k] = v;
+  }
+  return out;
+}
+function portsOf(type, params) {
+  const def = getEquipmentType(type);
+  return resolvePorts(def, resolveParams(def, params));
+}
+function normalizeSpec(input = {}) {
+  const notes = [];
+  const s = { ...input };
+  const P = Number(s.powerMW);
+  if (!(P > 0)) throw new Error('designStation: "powerMW" (rated power in MW) is required and must be above 0.');
+  s.powerMW = clamp(P, 0.5, 2e3);
+  if (s.energyMWh > 0) s.energyMWh = clamp(Number(s.energyMWh), 0.25, 8e3);
+  else if (s.containers > 0 && !(s.durationH > 0)) {
+    s.energyMWh = r2(s.containers * (s.containerMWh > 0 ? s.containerMWh : 5.016));
+    notes.push(`No energy given: ${s.containers} containers \xD7 ${fmtN(s.containerMWh > 0 ? s.containerMWh : 5.016, 3)} MWh = ${fmtN(s.energyMWh)} MWh.`);
+  } else {
+    const h = s.durationH > 0 ? Number(s.durationH) : 2;
+    s.energyMWh = r2(s.powerMW * h);
+    if (!(s.durationH > 0)) notes.push(`No energy given: assumed 2 hours, ${fmtN(s.energyMWh)} MWh.`);
+  }
+  s.durationH = r2(s.energyMWh / s.powerMW);
+  if (!(s.gridKV > 0)) {
+    s.gridKV = s.powerMW <= 50 ? 35 : s.powerMW <= 200 ? 110 : 220;
+    notes.push(`No grid voltage given: chose ${s.gridKV} kV for ${fmtN(s.powerMW)} MW.`);
+  }
+  if (!(s.mvKV > 0)) s.mvKV = s.gridKV < 35 ? Math.max(6, s.gridKV) : 35;
+  s.mvKV = clamp(s.mvKV, 6, 40.5);
+  if (s.gridKV < s.mvKV) s.mvKV = Math.max(6, s.gridKV);
+  let arch = s.architecture && s.architecture !== "auto" ? s.architecture : s.powerMW <= 20 ? "pcs-string" : "mv-skid";
+  if (!["mv-skid", "pcs-string", "dc-coupled"].includes(arch)) {
+    notes.push(`Unknown architecture "${s.architecture}": used ${s.powerMW <= 20 ? "pcs-string" : "mv-skid"}.`);
+    arch = s.powerMW <= 20 ? "pcs-string" : "mv-skid";
+  }
+  s.architecture = arch;
+  s.chemistry = ["LFP", "NMC", "NaIon"].includes(s.chemistry) ? s.chemistry : "LFP";
+  s.frequencyHz = s.frequencyHz === 60 ? 60 : 50;
+  s.ems = s.ems !== false;
+  s.fence = typeof s.fence === "boolean" ? s.fence : s.powerMW >= 20;
+  s.initialSOC = s.initialSOC >= 0 && s.initialSOC <= 1 ? s.initialSOC : 0.6;
+  s.mode = ["discharge", "charge", "idle"].includes(s.mode) ? s.mode : "discharge";
+  s.svgMvar = s.svgMvar > 0 ? r2(Number(s.svgMvar)) : 0;
+  return { spec: s, notes };
+}
+function designStation(input) {
+  const { spec: s, notes } = normalizeSpec(input);
+  if (s.architecture !== "mv-skid") {
+    const pcs = s.pcsMW > 0 ? s.pcsMW : s.architecture === "dc-coupled" ? 5 : 2.5;
+    const groups = Math.ceil(Math.ceil(s.powerMW / pcs - 1e-9) / (s.architecture === "dc-coupled" ? 1 : 2));
+    if (groups > 12) {
+      notes.push(`${s.architecture} would need ${groups} transformers and feeders, so the design uses power blocks with MV power stations (mv-skid) instead.`);
+      s.architecture = "mv-skid";
+    }
+  }
+  const out = s.architecture === "mv-skid" ? designSkid(s, notes) : designString(s, notes);
+  const layout = {
+    format: LAYOUT_FORMAT,
+    name: s.name || `${fmtN(s.powerMW)} MW / ${fmtN(s.energyMWh)} MWh storage station`,
+    description: s.description || out.description,
+    generator: { tool: "power-grid-library designStation", spec: { ...s } },
+    equipment: out.equipment,
+    connections: out.connections,
+    control: { strategy: "manual", mode: s.mode, powerMW: r2(s.powerMW * 0.8), speed: s.powerMW >= 50 ? 120 : 60 },
+    site: { yard: true, fence: s.fence, margin: s.powerMW >= 50 ? 7 : 5 }
+  };
+  return { layout, summary: out.summary, notes, spec: s };
+}
+function batteryPlan(s, nPCS, notes) {
+  const pcsMW = s.powerMW / nPCS;
+  let k;
+  let eC;
+  if (s.containers > 0) {
+    k = Math.max(1, Math.round(s.containers / nPCS));
+    if (k * nPCS !== s.containers) notes.push(`${s.containers} containers do not split evenly over ${nPCS} PCS: used ${k * nPCS} (${k} per PCS).`);
+  } else {
+    const want = s.containerMWh > 0 ? s.containerMWh : 5.016;
+    k = Math.max(1, Math.round(s.energyMWh / (nPCS * want)));
+  }
+  if (s.architecture === "dc-coupled") k = Math.max(2, k);
+  k = Math.min(12, k);
+  eC = clamp(s.energyMWh / (nPCS * k), 0.1, 12);
+  const total = eC * nPCS * k;
+  if (Math.abs(total - s.energyMWh) > 0.01 * s.energyMWh) notes.push(`Energy limited by container size: ${fmtN(total)} MWh instead of ${fmtN(s.energyMWh)} MWh.`);
+  const cRate = clamp(Math.ceil(pcsMW / k / eC * 1.05 * 4) / 4, 0.25, 4);
+  const length = eC > 6.6 ? 12.19 : 6.06;
+  return {
+    k,
+    eC: r3(eC),
+    count: nPCS * k,
+    cRate,
+    length,
+    params: only("battery-container", { energyMWh: r3(eC), chemistry: s.chemistry, cRate, length, soc: s.initialSOC })
+  };
+}
+function auxSize(s, containers) {
+  const loadKW = Math.round(containers * 22 + 40);
+  const kva = s.auxKVA > 0 ? s.auxKVA : up(NICE_KVA, loadKW / 0.9 * 1.2);
+  return { loadKW: Math.min(loadKW, kva * 0.9), ratedKVA: kva };
+}
+function gridParams(s) {
+  return only("grid", { voltage: s.gridKV * 1e3, frequency: s.frequencyHz, span: s.gridKV > 150 ? 30 : s.gridKV > 52 ? 26 : 19 });
+}
+function mainTx(s, mva) {
+  const ratedMVA = up(NICE_MVA, mva);
+  return only("transformer", {
+    ratedMVA,
+    hvVoltage: s.gridKV * 1e3,
+    lvVoltage: s.mvKV * 1e3,
+    lvWindings: 1,
+    uk: ratedMVA <= 20 ? 0.08 : ratedMVA <= 63 ? 0.105 : ratedMVA <= 180 ? 0.12 : 0.14,
+    cooling: ratedMVA <= 40 ? "ONAN" : "ONAF"
+  });
+}
+function switchgearLength(feeders, aux, pt, incomers) {
+  const def = getEquipmentType("switchgear");
+  const p = resolveParams(def, { feeders, aux, pt, incomers });
+  const size = typeof def.size === "function" ? def.size(p) : def.size;
+  return size[2];
+}
+function designSkid(s, notes) {
+  const per = s.pcsPerSkid > 0 ? clamp(Math.round(s.pcsPerSkid), 1, 4) : 2;
+  const pcsWant = clamp(s.pcsMW > 0 ? s.pcsMW : 2.5, 0.5, 5);
+  const nSk = Math.max(1, Math.ceil(s.powerMW / (per * pcsWant) - 1e-9));
+  const pcsMW = r3(clamp(s.powerMW / (nSk * per), 0.5, 5));
+  if (Math.abs(pcsMW - pcsWant) > 0.01) notes.push(`PCS power set to ${fmtN(pcsMW, 2)} MW so that ${nSk * per} PCS give ${fmtN(s.powerMW)} MW.`);
+  const nPCS = nSk * per;
+  const bat = batteryPlan(s, nPCS, notes);
+  const V = s.mvKV * 1e3;
+  const skidParams = only("mv-skid", { pcsCount: per, pcsMW, mvVoltage: V });
+  const blockMVA = per * pcsMW * 1.1;
+  const feederMVA = SQRT3 * V * 630 / 1e6;
+  const bpf = s.blocksPerFeeder > 0 ? clamp(Math.round(s.blocksPerFeeder), 1, 10) : clamp(Math.floor(feederMVA * 0.9 / blockMVA), 1, 5);
+  if (blockMVA * bpf > feederMVA) notes.push(`${bpf} blocks on one feeder exceed 630 A at ${s.mvKV} kV; the check will report it.`);
+  const nFeeders = Math.ceil(nSk / bpf);
+  const totalMVA = nSk * blockMVA + s.svgMvar;
+  const secMax = SQRT3 * V * 4e3 * 0.9 / 1e6;
+  const nSec = Math.max(1, Math.ceil(totalMVA / secMax), Math.ceil(nFeeders / 28));
+  const rowsPerSec = Math.ceil(nFeeders / nSec);
+  if (nSec > 1) notes.push(`Split into ${nSec} sections (each with its own switchgear, main transformer and grid line) because one ${s.mvKV} kV busbar is limited to 4000 A.`);
+  const skPorts = portsOf("mv-skid", skidParams).filter((p) => p.kind === "dc");
+  const skLen = getEquipmentType("mv-skid").derive(resolveParams(getEquipmentType("mv-skid"), skidParams)).length + 0.3;
+  const nC = per * bat.k;
+  const cW = 3.6;
+  const cDepth = bat.length + 0.4;
+  const combine = bat.k > 1;
+  const cZ = combine ? -(1.5 + 3.4 + cDepth / 2) : -(1.5 + 0.9 + cDepth / 2);
+  const step = Math.max(9.5, nC * cW + 2.6, skLen + 2.6);
+  const rowStep = Math.ceil((-cZ + cDepth / 2 + 1.5 + 3.4) * 2) / 2;
+  const equipment = [];
+  const connections = [];
+  const swgX = (bpf - 1) * step + Math.max(14, skLen / 2 + 10);
+  let blk = 0;
+  const secInfo = [];
+  for (let sec = 0; sec < nSec; sec++) {
+    const rows = Math.min(rowsPerSec, nFeeders - sec * rowsPerSec);
+    if (rows <= 0) break;
+    const z0 = sec * (rowsPerSec * rowStep + 18);
+    const sfx = nSec > 1 ? String(sec + 1) : "";
+    const swgId = "SWG" + sfx;
+    let feeder = 0;
+    let secMVA = 0;
+    for (let r = 0; r < rows; r++) {
+      const inRow = Math.min(bpf, nSk - blk);
+      if (inRow <= 0) break;
+      feeder++;
+      const z = z0 + r * rowStep;
+      const ids = [];
+      for (let c = 0; c < inRow; c++) {
+        blk++;
+        const id = `BLK${blk}`;
+        ids.push(id);
+        const x = (bpf - inRow + c) * step;
+        equipment.push({ id: `${id}/SK`, type: "mv-skid", at: [r2(x), 0, r2(z)], ...Object.keys(skidParams).length ? { params: skidParams } : {} });
+        for (let i = 0; i < per; i++) {
+          const px = x + (combine ? (i - (per - 1) / 2) * 2.2 : skPorts[i].position[0]);
+          for (let j = 0; j < bat.k; j++) {
+            const n = i * bat.k + j;
+            const bx = x + (n - (nC - 1) / 2) * cW;
+            const bid = `${id}/B${n + 1}`;
+            equipment.push({ id: bid, type: "battery-container", at: [r2(bx), 0, r2(z + cZ)], rot: -90, ...Object.keys(bat.params).length ? { params: bat.params } : {} });
+            if (combine) connections.push({ from: `${bid}.dc`, to: `${id}/CB${i + 1}.in${j + 1}` });
+            else connections.push({ from: `${bid}.dc`, to: `${id}/SK.dc${i + 1}` });
+          }
+          if (combine) {
+            equipment.push({ id: `${id}/CB${i + 1}`, type: "dc-combiner", at: [r2(px), 0, r2(z - 3.2)], rot: -90, params: only("dc-combiner", { inputs: bat.k }) });
+            connections.push({ from: `${id}/CB${i + 1}.out`, to: `${id}/SK.dc${i + 1}` });
+          }
+        }
+        secMVA += blockMVA;
+      }
+      for (let c = 0; c < ids.length - 1; c++) connections.push({ from: `${ids[c]}/SK.mvOut`, to: `${ids[c + 1]}/SK.mvIn` });
+      connections.push({ from: `${ids[ids.length - 1]}/SK.mvOut`, to: `${swgId}.f${feeder}` });
+    }
+    const hasSvg = sec === 0 && s.svgMvar > 0;
+    const hasAux = sec === 0;
+    const feeders = feeder + (hasSvg ? 1 : 0);
+    const busA = up(BUSBAR_A, (secMVA + (hasSvg ? s.svgMvar : 0)) * 1e6 / (SQRT3 * V) * 1.15);
+    const swgLen = switchgearLength(feeders, hasAux, true, 1);
+    const zc = z0 + (rows - 1) * rowStep / 2;
+    equipment.push({ id: swgId, type: "switchgear", at: [r2(swgX), 0, r2(zc)], params: only("switchgear", { feeders, aux: hasAux, voltage: V, busbarCurrent: busA }) });
+    if (hasSvg) {
+      equipment.push({ id: "SVG", type: "svg", at: [r2(swgX - 2), 0, r2(zc + swgLen / 2 + 6)], params: only("svg", { ratedMvar: s.svgMvar, voltage: V }) });
+      connections.push({ from: "SVG.ac", to: `${swgId}.f${feeders}` });
+    }
+    if (hasAux) {
+      const a = auxSize(s, bat.count);
+      equipment.push({ id: "AUX", type: "aux-transformer", at: [r2(swgX), 0, r2(zc - swgLen / 2 - 5)], params: only("aux-transformer", { ratedKVA: a.ratedKVA, loadKW: a.loadKW, hvVoltage: V }) });
+      connections.push({ from: `${swgId}.aux`, to: "AUX.hv" });
+    }
+    const gridId = "GRID" + sfx;
+    if (s.gridKV !== s.mvKV) {
+      const mtId = "MT" + sfx;
+      const mt = mainTx(s, secMVA + (hasSvg ? s.svgMvar : 0));
+      const mtSize = Math.cbrt(mt.ratedMVA || 5.5) * 1.75 + 2;
+      const mtX = swgX + 8 + mtSize / 2;
+      equipment.push({ id: mtId, type: "transformer", label: "Main transformer" + (sfx ? " " + sfx : ""), at: [r2(mtX), 0, r2(zc)], params: mt });
+      equipment.push({ id: gridId, type: "grid", at: [r2(mtX + mtSize / 2 + 9), 0, r2(zc)], params: gridParams(s) });
+      connections.push({ from: `${swgId}.line`, to: `${mtId}.lv` });
+      connections.push({ from: `${mtId}.hv`, to: `${gridId}.line`, ...s.gridKV > 52 ? { type: "overhead" } : {} });
+      secInfo.push({ mva: mt.ratedMVA });
+    } else {
+      equipment.push({ id: gridId, type: "grid", at: [r2(swgX + 11), 0, r2(zc)], params: gridParams(s) });
+      connections.push({ from: `${swgId}.line`, to: `${gridId}.line` });
+      secInfo.push({ mva: 0 });
+    }
+    if (sec === 0 && s.ems) equipment.push({ id: "EMS", type: "ems", at: [r2(swgX + 7), 0, r2(zc + swgLen / 2 + (hasSvg ? 11 : 6))], rot: 90 });
+  }
+  const summary = {
+    architecture: "mv-skid",
+    powerMW: r2(nPCS * pcsMW),
+    energyMWh: r2(bat.count * bat.eC),
+    durationH: r2(bat.count * bat.eC / (nPCS * pcsMW)),
+    containers: bat.count,
+    containerMWh: bat.eC,
+    containersPerPCS: bat.k,
+    pcs: nPCS,
+    pcsMW,
+    mvStations: nSk,
+    feeders: nFeeders,
+    blocksPerFeeder: bpf,
+    sections: nSec,
+    mvKV: s.mvKV,
+    gridKV: s.gridKV,
+    mainTransformersMVA: secInfo.map((x) => x.mva).filter(Boolean),
+    svgMvar: s.svgMvar
+  };
+  const description = `${nSk} power blocks, each with ${nC} battery containers (${fmtN(bat.eC, 2)} MWh ${s.chemistry}) and one MV power station (${per} \xD7 ${fmtN(pcsMW, 2)} MW PCS, transformer, RMU), on ${nFeeders} ${s.mvKV} kV feeders` + (s.gridKV !== s.mvKV ? `, ${nSec > 1 ? nSec + " main transformers" : "a main transformer"} ${s.mvKV}/${s.gridKV} kV` : "") + (s.svgMvar ? `, an SVG of ${fmtN(s.svgMvar)} Mvar` : "") + `${s.ems ? ", the EMS" : ""} and a ${s.gridKV} kV grid connection.`;
+  return { equipment, connections, summary, description };
+}
+function designString(s, notes) {
+  const dc = s.architecture === "dc-coupled";
+  const pcsWant = clamp(s.pcsMW > 0 ? s.pcsMW : dc ? 5 : 2.5, 0.5, 8);
+  const nPCS = Math.max(1, Math.ceil(s.powerMW / pcsWant - 1e-9));
+  const pcsMW = r3(clamp(s.powerMW / nPCS, 0.05, 8));
+  if (Math.abs(pcsMW - pcsWant) > 0.01) notes.push(`PCS power set to ${fmtN(pcsMW, 2)} MW so that ${nPCS} PCS give ${fmtN(s.powerMW)} MW.`);
+  const bat = batteryPlan(s, nPCS, notes);
+  const V = s.mvKV * 1e3;
+  const pcsParams = only("pcs", { pMaxMW: pcsMW, ratedMVA: r3(pcsMW * 1.1) });
+  const perTx = dc ? 1 : 2;
+  const nTx = Math.ceil(nPCS / perTx);
+  const groupPitch = Math.max(14, bat.k > 1 && perTx === 1 ? 4 + bat.k * 3.2 : 14);
+  const combine = bat.k > 1;
+  const pcsX2 = -13;
+  const cbX = -17.5;
+  const equipment = [];
+  const connections = [];
+  let pi = 0;
+  for (let g = 0; g < nTx; g++) {
+    const zc = (g - (nTx - 1) / 2) * groupPitch;
+    const inGroup = Math.min(perTx, nPCS - pi);
+    const tId = `T${g + 1}`;
+    const tParams = only("transformer", { ratedMVA: up(NICE_MVA, inGroup * pcsMW * 1.1), hvVoltage: V, lvWindings: inGroup === 2 ? 2 : 1 });
+    equipment.push({ id: tId, type: "transformer", at: [-5, 0, r2(zc)], ...Object.keys(tParams).length ? { params: tParams } : {} });
+    for (let q = 0; q < inGroup; q++) {
+      pi++;
+      const pz = inGroup === 2 ? zc + (q === 0 ? -2.5 : 2.5) : zc;
+      const pId = `P${pi}`;
+      equipment.push({ id: pId, type: "pcs", at: [pcsX2, 0, r2(pz)], ...Object.keys(pcsParams).length ? { params: pcsParams } : {} });
+      connections.push({ from: `${pId}.ac`, to: inGroup === 2 ? `${tId}.lv${q + 1}` : `${tId}.lv` });
+      if (combine) {
+        const cbId = `CB${pi}`;
+        equipment.push({ id: cbId, type: "dc-combiner", at: [cbX, 0, r2(pz)], params: only("dc-combiner", { inputs: bat.k }) });
+        connections.push({ from: `${cbId}.out`, to: `${pId}.dc` });
+        for (let j = 0; j < bat.k; j++) {
+          const bId = `B${pi}-${j + 1}`;
+          const bx = cbX - 2.4 - (bat.length + 0.4) / 2 - j * (bat.length + 1.2);
+          equipment.push({ id: bId, type: "battery-container", at: [r2(bx), 0, r2(pz)], ...Object.keys(bat.params).length ? { params: bat.params } : {} });
+          connections.push({ from: `${bId}.dc`, to: `${cbId}.in${j + 1}` });
+        }
+      } else {
+        const bId = `B${pi}`;
+        equipment.push({ id: bId, type: "battery-container", at: [-22, 0, r2(pz)], ...Object.keys(bat.params).length ? { params: bat.params } : {} });
+        connections.push({ from: `${bId}.dc`, to: `${pId}.dc` });
+      }
+    }
+  }
+  const hasSvg = s.svgMvar > 0;
+  const feeders = nTx + (hasSvg ? 1 : 0);
+  const totalMVA = nPCS * pcsMW * 1.1 + s.svgMvar;
+  const swgLen = switchgearLength(feeders, true, true, 1);
+  const swgX = 6.2;
+  const busA = up(BUSBAR_A, totalMVA * 1e6 / (SQRT3 * V) * 1.15);
+  equipment.push({ id: "SWG", type: "switchgear", at: [swgX, 0, 0], params: only("switchgear", { feeders, voltage: V, busbarCurrent: busA }) });
+  for (let g = 0; g < nTx; g++) connections.push({ from: `T${g + 1}.hv`, to: `SWG.f${g + 1}` });
+  const a = auxSize(s, bat.count);
+  equipment.push({ id: "AUX", type: "aux-transformer", at: [swgX, 0, r2(-(swgLen / 2 + 3.5))], params: only("aux-transformer", { ratedKVA: a.ratedKVA, loadKW: a.loadKW, hvVoltage: V }) });
+  connections.push({ from: "SWG.aux", to: "AUX.hv" });
+  if (s.ems) equipment.push({ id: "EMS", type: "ems", at: [swgX, 0, r2(swgLen / 2 + 4)] });
+  if (hasSvg) {
+    equipment.push({ id: "SVG", type: "svg", at: [r2(swgX + 9), 0, r2(swgLen / 2 + 7)], params: only("svg", { ratedMvar: s.svgMvar, voltage: V }) });
+    connections.push({ from: "SVG.ac", to: `SWG.f${feeders}` });
+  }
+  let mtMVA = 0;
+  if (s.gridKV !== s.mvKV) {
+    const mt = mainTx(s, totalMVA);
+    mtMVA = mt.ratedMVA;
+    const mtSize = Math.cbrt(mt.ratedMVA || 5.5) * 1.75 + 2;
+    const mtX = swgX + 8 + mtSize / 2;
+    equipment.push({ id: "MT", type: "transformer", label: "Main transformer", at: [r2(mtX), 0, 0], params: mt });
+    equipment.push({ id: "GRID", type: "grid", at: [r2(mtX + mtSize / 2 + 9), 0, 0], params: gridParams(s) });
+    connections.push({ from: "SWG.line", to: "MT.lv" });
+    connections.push({ from: "MT.hv", to: "GRID.line", ...s.gridKV > 52 ? { type: "overhead" } : {} });
+  } else {
+    equipment.push({ id: "GRID", type: "grid", at: [17, 0, 0], params: gridParams(s) });
+    connections.push({ from: "SWG.line", to: "GRID.line" });
+  }
+  const summary = {
+    architecture: s.architecture,
+    powerMW: r2(nPCS * pcsMW),
+    energyMWh: r2(bat.count * bat.eC),
+    durationH: r2(bat.count * bat.eC / (nPCS * pcsMW)),
+    containers: bat.count,
+    containerMWh: bat.eC,
+    containersPerPCS: bat.k,
+    pcs: nPCS,
+    pcsMW,
+    stepUpTransformers: nTx,
+    feeders,
+    sections: 1,
+    mvKV: s.mvKV,
+    gridKV: s.gridKV,
+    mainTransformersMVA: mtMVA ? [mtMVA] : [],
+    svgMvar: s.svgMvar
+  };
+  const description = `${bat.count} battery containers (${fmtN(bat.eC, 2)} MWh ${s.chemistry})${combine ? ` on ${nPCS} DC combiners` : ""}, ${nPCS} PCS of ${fmtN(pcsMW, 2)} MW, ${nTx} step-up transformer${nTx > 1 ? "s" : ""} 0.69/${s.mvKV} kV, a ${s.mvKV} kV switchgear` + (s.gridKV !== s.mvKV ? `, a main transformer ${s.mvKV}/${s.gridKV} kV` : "") + (hasSvg ? `, an SVG of ${fmtN(s.svgMvar)} Mvar` : "") + `, the auxiliary supply${s.ems ? ", the EMS" : ""} and a ${s.gridKV} kV grid connection.`;
+  return { equipment, connections, summary, description };
+}
+
+// src/sim/Simulator.js
+var EPS = 1e-6;
+var Simulator = class {
+  /**
+   * @param {import('../core/model.js').StationModel} model
+   * @param {object} [control] initial control settings (see setControl)
+   */
+  constructor(model, control = {}) {
+    this.model = model;
+    this.speed = control.speed ?? 60;
+    this.hour = control.startHour ?? 12;
+    this.control = { strategy: "manual", mode: "idle", ...model.control, ...control };
+    this.openPorts = new Set(control.openBreakers || model.control.openBreakers || []);
+    this.f0 = 50;
+    this.f = 50;
+    this._fNoise = 0;
+    this._fEvent = -1;
+    this._corr = 0;
+    this.Ptarget = 0;
+    this.Pcmd = 0;
+    this.time = 0;
+    this.energy = { importedMWh: 0, exportedMWh: 0 };
+    this.summary = null;
+    this.alarms = [];
+    this._initStates();
+    this.rebuild();
+    this.step(0);
+  }
+  _initStates() {
+    for (const e of this.model.equipment.values()) {
+      const el = e.electrical;
+      switch (e.role) {
+        case "storage":
+          e.state = { soc: clamp(el.soc0 ?? this.control.soc ?? 0.6, 0, 1), Pdc: 0, Vdc: 0, Idc: 0, limD: 0, limC: 0, tempC: 25, status: "ok" };
+          break;
+        case "converter":
+          e.state = { P: 0, Q: 0, Pcmd: 0, Qcmd: 0, Pdc: 0, loss: 0, I: 0, limD: 0, limC: 0, limited: false, running: false, storages: [], status: "ok" };
+          break;
+        case "transformer":
+          e.state = { P: 0, Q: 0, S: 0, loss: 0, loading: 0, I: 0, status: "ok" };
+          break;
+        case "grid":
+          this.f0 = el.frequency || 50;
+          this.f = this.f0;
+          e.state = { P: 0, Q: 0, I: 0, status: "ok" };
+          break;
+        default:
+          e.state = { P: 0, Q: 0, status: "ok" };
+      }
+      e.state.energized = false;
+      e.state.ports = {};
+    }
+    for (const c of this.model.connections) c.flow = { P: 0, Q: 0, I: 0, V: c.voltage || 0, loss: 0, loading: 0, Ppar: 0, Qpar: 0 };
+  }
+  /** Recomputes the network after a breaker change. */
+  rebuild() {
+    this.topo = this.model.topology(this.openPorts);
+    const { children, parent, energized } = this.topo;
+    for (const e of this.model.equipment.values()) e.state.energized = energized.has(e) || (e.role === "controller" || e.role === "passive");
+    for (const c of this.model.connections) {
+      if (!c.valid) continue;
+      const tree = parent.get(c.from.inst) === c || parent.get(c.to.inst) === c;
+      c.flow.inTree = tree;
+      c.flow.childIsFrom = parent.get(c.from.inst) === c;
+      c.flow.energized = c.kind === "data" ? true : tree && energized.has(c.from.inst);
+      if (!c.flow.energized) Object.assign(c.flow, { P: 0, Q: 0, I: 0, loss: 0, loading: 0, Ppar: 0, Qpar: 0 });
+    }
+    for (const conv of this.model.byRole("converter")) {
+      const found = [];
+      const stack = [...children.get(conv) || []].filter((c) => c.kind === "dc");
+      while (stack.length) {
+        const c = stack.pop();
+        const child = parent.get(c.from.inst) === c ? c.from.inst : c.to.inst;
+        if (child.role === "storage") found.push(child);
+        else if (child.role === "bus") stack.push(...children.get(child).filter((x) => x.kind === "dc"));
+      }
+      conv.state.storages = found;
+    }
+    for (const s of this.model.byRole("storage")) s.state.owner = null;
+    for (const conv of this.model.byRole("converter")) for (const s of conv.state.storages) s.state.owner = conv;
+    const ems = this.model.byRole("controller")[0] || null;
+    this.ems = ems;
+    const linked = ems ? this.model.controlledBy(ems) : null;
+    this.converters = this.model.byRole("converter");
+    for (const c of this.converters) c.state.controlled = !ems || linked.has(c) || this.model.control.autoLink !== false;
+    this.rated = this.converters.reduce((a, c) => a + (c.electrical.pMaxMW ?? c.electrical.ratedMVA ?? 0), 0);
+  }
+  /** Changes control settings, e.g. { strategy:'manual', mode:'discharge', powerMW: 8 }. */
+  setControl(c) {
+    Object.assign(this.control, c);
+    if ("speed" in c) this.speed = c.speed;
+    if ("hour" in c) this.hour = c.hour;
+  }
+  /** Opens or closes the breaker at a port ("SWG", "f1"). */
+  setBreaker(id, port, closed) {
+    const k = `${id}.${port}`;
+    if (closed) this.openPorts.delete(k);
+    else this.openPorts.add(k);
+    this.rebuild();
+  }
+  isBreakerClosed(id, port) {
+    return !this.openPorts.has(`${id}.${port}`);
+  }
+  /** Sets the state of charge of all batteries (0..1) or of one battery. */
+  setSOC(soc, id) {
+    for (const s of this.model.byRole("storage")) if (!id || s.id === id) s.state.soc = clamp(soc, 0, 1);
+  }
+  /** Starts a grid frequency dip (for the frequency strategy). */
+  triggerFrequencyEvent(depthHz = 0.25) {
+    this._fEvent = 0;
+    this._fDepth = depthHz;
+  }
+  _frequency(dt) {
+    this._fNoise += ((Math.random() - 0.5) * 0.05 - this._fNoise) * Math.min(1, dt * 0.6);
+    let fe = 0;
+    if (this._fEvent >= 0) {
+      const t = this._fEvent += dt;
+      const d = this._fDepth || 0.25;
+      fe = t < 1.5 ? -d * t / 1.5 : t < 10 ? -d + (d - 0.05) * ((t - 1.5) / 8.5) : t < 20 ? -0.05 * (1 - (t - 10) / 10) : 0;
+      if (t >= 20) this._fEvent = -1;
+    }
+    this.f = this.f0 + this._fNoise + fe;
+  }
+  /**
+   * Advances the simulation.
+   * @param {number} dt real seconds since the last step
+   */
+  step(dt) {
+    const dts = dt * this.speed;
+    const hours = dts / 3600;
+    this.time += dts;
+    this.hour = (this.hour + hours) % 24;
+    this._frequency(dt);
+    const storages = this.model.byRole("storage");
+    const socAvg = this._avgSOC(storages);
+    const strat = getStrategy(this.control.strategy);
+    const ctx = { hour: this.hour, f: this.f, f0: this.f0, ratedMW: this.rated, soc: socAvg };
+    const target = strat.target(ctx, this.control) || 0;
+    const rate = (this.control.strategy === "frequency" ? 3 : 0.8) * Math.max(this.rated, 0.1);
+    this.Ptarget += clamp(target - this.Ptarget, -rate * dt, rate * dt);
+    const Qtarget = this.control.qMvar || 0;
+    const convs = this.converters.filter((c) => c.state.energized && c.state.controlled);
+    for (const c of this.converters) this._convLimits(c);
+    const cap = convs.reduce((a, c) => ({ d: a.d + c.state.limD, c: a.c + c.state.limC }), { d: 0, c: 0 });
+    let Pcmd = 0;
+    if (Math.abs(this.Ptarget) > EPS && this.summary) {
+      const lastP = this.summary.P;
+      const sat = this.Ptarget > 0 && this.Pcmd >= cap.d - EPS || this.Ptarget < 0 && this.Pcmd <= -cap.c + EPS;
+      if (!sat) this._corr += (this.Ptarget - lastP) * Math.min(1, dt * 1.5);
+      const lim = 0.15 * Math.max(this.rated, 0.1) + 0.5;
+      this._corr = clamp(this._corr, -lim, lim);
+      Pcmd = clamp(this.Ptarget + this._corr, -cap.c, cap.d);
+    } else {
+      this._corr = 0;
+    }
+    this.Pcmd = Pcmd;
+    const qCapable = convs.filter((c) => Math.abs(c.state.P) > 1e-3 || Math.abs(Pcmd) > EPS || c.electrical.needsStorage === false);
+    let Qcmd = 0;
+    if (qCapable.length && this.summary && this.control.holdQ !== false) {
+      this._corrQ = clamp((this._corrQ || 0) + (Qtarget - this.summary.Q) * Math.min(1, dt * 1.5), -(0.4 * this.rated + 1), 0.4 * this.rated + 1);
+      Qcmd = Qtarget + this._corrQ;
+    } else {
+      this._corrQ = 0;
+      Qcmd = qCapable.length ? Qtarget : 0;
+    }
+    this.Qcmd = Qcmd;
+    this._dispatch(convs, Pcmd, Qcmd, qCapable);
+    for (const c of this.converters) if (!c.state.energized || !c.state.controlled) {
+      c.state.Pcmd = 0;
+      c.state.Qcmd = 0;
+    }
+    for (const c of this.converters) this._convStep(c, dt);
+    for (const s of storages) this._storageStep(s, dts);
+    this._sweep();
+    this._summarise(storages, hours);
+    return this.summary;
+  }
+  _avgSOC(storages) {
+    let a = 0;
+    let w = 0;
+    for (const s of storages) {
+      a += s.state.soc * (s.electrical.energyMWh || 1);
+      w += s.electrical.energyMWh || 1;
+    }
+    return w ? a / w : 0;
+  }
+  _convLimits(c) {
+    const el = c.electrical;
+    const st = c.state;
+    const pMax = el.pMaxMW ?? el.ratedMVA ?? 0;
+    const eta = el.eta ?? 0.985;
+    if (!st.energized) {
+      st.limD = st.limC = 0;
+      return;
+    }
+    if (el.needsStorage === false || !st.storages.length) {
+      st.limD = el.needsStorage === false ? pMax : 0;
+      st.limC = el.needsStorage === false ? pMax : 0;
+      return;
+    }
+    let d = 0;
+    let ch = 0;
+    for (const s of st.storages) {
+      d += s.state.limD;
+      ch += s.state.limC;
+    }
+    st.limD = Math.min(pMax, d * eta);
+    st.limC = Math.min(pMax, ch / eta);
+  }
+  _dispatch(convs, P, Q, qPool = convs) {
+    for (const c of convs) {
+      c.state.Pcmd = 0;
+      c.state.Qcmd = 0;
+    }
+    if (Math.abs(P) > EPS) {
+      const dis = P > 0;
+      let left = Math.abs(P);
+      let pool = convs.filter((c) => (dis ? c.state.limD : c.state.limC) > EPS && c.state.storages.length);
+      for (let pass = 0; pass < 4 && left > EPS && pool.length; pass++) {
+        const w = pool.map((c) => {
+          const soc = this._avgSOC(c.state.storages);
+          return (dis ? c.state.limD : c.state.limC) * ((dis ? soc : 1 - soc) + 0.05);
+        });
+        const sw = w.reduce((a, b) => a + b, 0) || 1;
+        const next = [];
+        let used = 0;
+        pool.forEach((c, i) => {
+          const lim = dis ? c.state.limD : c.state.limC;
+          const have = Math.abs(c.state.Pcmd);
+          const want = have + left * w[i] / sw;
+          const got = Math.min(lim, want);
+          used += got - have;
+          c.state.Pcmd = dis ? got : -got;
+          if (got < lim - EPS) next.push(c);
+        });
+        left -= used;
+        pool = next;
+      }
+    }
+    if (Math.abs(Q) > EPS && qPool.length) {
+      const qcap = qPool.map((c) => c.electrical.qMaxMvar ?? c.electrical.ratedMVA ?? 0);
+      const sq = qcap.reduce((a, b) => a + b, 0) || 1;
+      qPool.forEach((c, i) => {
+        c.state.Qcmd = clamp(Q * qcap[i] / sq, -qcap[i], qcap[i]);
+      });
+    }
+  }
+  _convStep(c, dt) {
+    const el = c.electrical;
+    const st = c.state;
+    const Sn = el.ratedMVA || el.pMaxMW || 1;
+    const rate = Sn * 2.5 * Math.max(dt, 0);
+    let Pt = st.energized ? st.Pcmd : 0;
+    let Qt = st.energized ? st.Qcmd : 0;
+    st.P += clamp(Pt - st.P, -rate, rate);
+    st.Q += clamp(Qt - st.Q, -rate, rate);
+    if (el.needsStorage !== false) st.P = clamp(st.P, -st.limC, st.limD);
+    if (!st.energized) {
+      st.P = 0;
+      st.Q = 0;
+    }
+    const qMax = Math.sqrt(Math.max(0, Sn * Sn - st.P * st.P));
+    st.Q = clamp(st.Q, -qMax, qMax);
+    const S = Math.hypot(st.P, st.Q);
+    st.running = st.energized && S > 1e-4;
+    st.loss = st.running ? 1e3 * Sn * (1 - (el.eta ?? 0.985)) * (0.1 + 0.9 * (S / Sn) ** 2) : 0;
+    st.limited = st.running && (st.Pcmd > 0 && st.Pcmd >= st.limD - 1e-3 && st.limD < (el.pMaxMW ?? Sn) - 1e-3 || st.Pcmd < 0 && -st.Pcmd >= st.limC - 1e-3 && st.limC < (el.pMaxMW ?? Sn) - 1e-3);
+    if (el.needsStorage === false || !st.storages.length) {
+      st.Pdc = 0;
+      st.Pac = st.P - st.loss / 1e3;
+    } else {
+      st.Pdc = st.P + st.loss / 1e3;
+      st.Pac = st.P;
+      const dis = st.Pdc > 0;
+      const list = st.storages;
+      const w = list.map((s) => (dis ? s.state.limD : s.state.limC) + 1e-9);
+      const sw = w.reduce((a, b) => a + b, 0);
+      list.forEach((s, i) => {
+        s.state.Pdc = st.Pdc * w[i] / sw;
+      });
+    }
+    st.status = !st.energized ? "off" : st.limited ? "limit" : "ok";
+  }
+  _storageStep(s, dts) {
+    const el = s.electrical;
+    const st = s.state;
+    if (!st.owner || !st.energized) st.Pdc = 0;
+    const n = el.cellsSeries || 416;
+    const Voc = n * (el.ocv ? el.ocv(st.soc) : cellOCV(st.soc, el.chemistry));
+    const R = el.rOhm ?? 0.01;
+    const Pw = st.Pdc * 1e6;
+    let disc = Voc * Voc - 4 * R * Pw;
+    if (disc < 0) disc = 0;
+    let I = R > 0 ? (Voc - Math.sqrt(disc)) / (2 * R) : Pw / Voc;
+    const Ah0 = (el.energyMWh || 1) * 1e6 / (el.vNom || Voc || 1);
+    if (dts > 0) {
+      const iMax = (st.soc - (el.socMin ?? 0.05) + 1e-3) * Ah0 * 3600 / dts;
+      const iMin = -(((el.socMax ?? 0.95) + 1e-3 - st.soc) * Ah0 * 3600) / dts;
+      if (I > iMax || I < iMin) {
+        I = clamp(I, Math.min(0, iMin), Math.max(0, iMax));
+        st.Pdc = (Voc - I * R) * I / 1e6;
+      }
+    }
+    st.Idc = I;
+    st.Vdc = Voc - I * R;
+    st.Voc = Voc;
+    const Ah = (el.energyMWh || 1) * 1e6 / (el.vNom || Voc || 1);
+    st.soc = clamp(st.soc - I * dts / 3600 / Ah, 0, 1);
+    const pMax = el.pMaxMW || 1;
+    const socMin = el.socMin ?? 0.05;
+    const socMax = el.socMax ?? 0.95;
+    st.limD = pMax * clamp((st.soc - socMin) / 0.02, 0, 1);
+    st.limC = pMax * clamp((socMax - st.soc) / 0.02, 0, 1);
+    const Irated = pMax * 1e6 / (el.vNom || Voc);
+    const Tss = 25 + 10 * (I / Irated) ** 2;
+    st.tempC += (Tss - st.tempC) * (1 - Math.exp(-dts / 900));
+    st.cRate = Math.abs(st.Pdc) / (el.energyMWh || 1);
+    st.energyMWh = st.soc * (el.energyMWh || 0);
+    st.status = !st.energized ? "off" : st.soc <= socMin + 2e-3 || st.soc >= socMax - 2e-3 ? "limit" : "ok";
+  }
+  _sweep() {
+    const { order, parent, children } = this.topo;
+    const up2 = /* @__PURE__ */ new Map();
+    for (let k = order.length - 1; k >= 0; k--) {
+      const n = order[k];
+      const st = n.state;
+      st.ports = {};
+      if (!st.energized) {
+        up2.set(n, { P: 0, Q: 0, V: 0 });
+        continue;
+      }
+      let P = 0;
+      let Q = 0;
+      let Pdc = 0;
+      let vdc = 0;
+      let wdc = 0;
+      for (const c of children.get(n)) {
+        const f = c.flow;
+        const childIsFrom = parent.get(c.from.inst) === c;
+        const portHere = childIsFrom ? c.to.port : c.from.port;
+        const pin = f.Ppar;
+        if (c.kind === "dc") {
+          Pdc += pin;
+          vdc += f.V * Math.abs(f.I) + 1e-9 * f.V;
+          wdc += Math.abs(f.I) + 1e-9;
+        } else {
+          P += pin;
+          Q += f.Qpar;
+        }
+        st.ports[portHere] = { P: -pin, Q: c.kind === "dc" ? 0 : -f.Qpar, I: f.I, V: f.V };
+      }
+      let Pu = 0;
+      let Qu = 0;
+      let V = 0;
+      const el = n.electrical;
+      switch (n.role) {
+        case "storage":
+          Pu = st.Pdc;
+          Qu = 0;
+          V = st.Vdc;
+          break;
+        case "converter":
+          Pu = (st.Pac ?? st.P) + P;
+          Qu = st.Q + Q;
+          break;
+        case "transformer": {
+          const Sn = el.ratedMVA || 1;
+          const S = Math.hypot(P, Q);
+          const loss = ((el.noLoadKW ?? 76e-5 * Sn * 1e3) + (el.loadLossKW ?? 75e-4 * Sn * 1e3) * (S / Sn) ** 2) / 1e3;
+          Pu = P - loss;
+          Qu = Q - ((el.i0 ?? 5e-3) * Sn + (el.uk ?? 0.07) * S * S / Sn);
+          Object.assign(st, { P: Pu, Q: Qu, S: Math.hypot(Pu, Qu), loss: loss * 1e3, loading: S / Sn });
+          st.status = st.loading > 1 ? "fault" : st.loading > 0.9 ? "limit" : "ok";
+          break;
+        }
+        case "load":
+          Pu = P + Pdc - (el.pKW || 0) / 1e3;
+          Qu = Q - (el.qKvar || 0) / 1e3;
+          st.P = (el.pKW || 0) / 1e3;
+          st.Q = (el.qKvar || 0) / 1e3;
+          break;
+        case "grid":
+          st.P = P + Pdc;
+          st.Q = Q;
+          break;
+        default:
+          Pu = P + Pdc;
+          Qu = Q;
+          if (wdc > 0) V = vdc / wdc;
+          st.P = Pu;
+          st.Q = Qu;
+      }
+      up2.set(n, { P: Pu, Q: Qu, V });
+      const pc = parent.get(n);
+      if (pc) {
+        const f = pc.flow;
+        const childIsFrom = pc.from.inst === n;
+        const portHere = childIsFrom ? pc.from.port : pc.to.port;
+        const v = pc.kind === "dc" ? V || pc.voltage : n.ports.get(portHere).voltage;
+        const I = pc.kind === "dc" ? Pu * 1e6 / Math.max(v, 1) : Math.hypot(Pu, Qu) * 1e6 / (SQRT3 * v);
+        const loss = (pc.kind === "dc" ? 2 : 3) * I * I * pc.resistance / 1e6;
+        f.V = v;
+        f.I = I;
+        f.loss = loss * 1e3;
+        f.loading = pc.conductor.ampacity ? Math.abs(I) / pc.conductor.ampacity : 0;
+        f.Ppar = Pu - loss;
+        f.Qpar = Qu;
+        const Pmid = Pu - loss / 2;
+        f.P = childIsFrom ? Pmid : -Pmid;
+        f.Q = childIsFrom ? Qu : -Qu;
+        st.ports[portHere] = { P: Pu, Q: pc.kind === "dc" ? 0 : Qu, I, V: v };
+        st.flowUp = { P: Pu, Q: Qu, I, V: v };
+      }
+    }
+  }
+  _summarise(storages, hours) {
+    const grids = this.model.byRole("grid").filter((g) => g.state.energized);
+    const P = grids.reduce((a, g) => a + g.state.P, 0);
+    const Q = grids.reduce((a, g) => a + g.state.Q, 0);
+    const gv = grids[0]?.electrical.voltage || 35e3;
+    const I = Math.hypot(P, Q) * 1e6 / (SQRT3 * gv);
+    for (const g of grids) g.state.I = I;
+    if (P > 0) this.energy.exportedMWh += P * hours;
+    else this.energy.importedMWh -= P * hours;
+    const losses = { pcs: 0, transformer: 0, cable: 0, aux: 0 };
+    for (const e of this.model.equipment.values()) {
+      if (e.role === "converter") losses.pcs += e.state.loss / 1e3;
+      if (e.role === "transformer" && e.state.energized) losses.transformer += e.state.loss / 1e3;
+      if (e.role === "load" && e.state.energized) losses.aux += (e.electrical.pKW || 0) / 1e3;
+    }
+    for (const c of this.model.connections) if (c.flow && c.flow.energized && c.kind !== "data") losses.cable += (c.flow.loss || 0) / 1e3;
+    losses.total = losses.pcs + losses.transformer + losses.cable + losses.aux;
+    const rated = storages.reduce((a, s) => a + (s.electrical.energyMWh || 0), 0);
+    const stored = storages.reduce((a, s) => a + s.state.soc * (s.electrical.energyMWh || 0), 0);
+    const alarms = [];
+    for (const c of this.model.connections) if (c.flow?.loading > 1) alarms.push({ level: "alarm", ids: [c.from.id, c.to.id], message: `Cable ${c.id} overloaded: ${Math.round(c.flow.loading * 100)} %` });
+    for (const e of this.model.equipment.values()) {
+      if (e.role === "transformer" && e.state.loading > 1) alarms.push({ level: "alarm", ids: [e.id], message: `${e.id} overloaded: ${Math.round(e.state.loading * 100)} %` });
+      if (e.role === "storage" && e.state.energized) {
+        if (e.state.soc <= (e.electrical.socMin ?? 0.05) + 2e-3) alarms.push({ level: "note", ids: [e.id], message: `${e.id} is empty (SOC at the lower limit)` });
+        if (e.state.soc >= (e.electrical.socMax ?? 0.95) - 2e-3) alarms.push({ level: "note", ids: [e.id], message: `${e.id} is full (SOC at the upper limit)` });
+      }
+    }
+    for (const k of this.openPorts) alarms.push({ level: "note", ids: [k.split(".")[0]], message: `Breaker ${k} is open` });
+    const off = this.model.byRole("converter").filter((c) => !c.state.energized).length;
+    if (off) alarms.push({ level: "note", ids: [], message: `${off} PCS without grid voltage` });
+    this.alarms = alarms;
+    this.summary = {
+      P,
+      Q,
+      S: Math.hypot(P, Q),
+      pf: Math.hypot(P, Q) > 0.01 ? Math.abs(P) / Math.hypot(P, Q) : null,
+      I,
+      f: this.f,
+      hour: this.hour,
+      target: this.Ptarget,
+      soc: this._avgSOC(storages),
+      energyMWh: stored,
+      energyRatedMWh: rated,
+      ratedMW: this.rated,
+      losses,
+      imported: this.energy.importedMWh,
+      exported: this.energy.exportedMWh,
+      roundTrip: this.energy.importedMWh > 0.05 && this.energy.exportedMWh > 0.05 ? this.energy.exportedMWh / this.energy.importedMWh : null,
+      mode: P > 5e-3 ? "discharge" : P < -5e-3 ? "charge" : "idle",
+      alarms
+    };
+  }
+};
+
+// src/three/materials.js
+import * as THREE2 from "three";
+function canvas(w, h) {
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  return c;
+}
+function noiseTex(n, rgb, amp) {
+  const c = canvas(n, n);
+  const g = c.getContext("2d");
+  const d = g.createImageData(n, n);
+  let seed = 12345;
+  const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  for (let i = 0; i < n * n; i++) {
+    const v = (rnd() - 0.5) * amp + (rnd() < 0.02 ? -amp : 0);
+    d.data[i * 4] = rgb[0] + v;
+    d.data[i * 4 + 1] = rgb[1] + v;
+    d.data[i * 4 + 2] = rgb[2] + v;
+    d.data[i * 4 + 3] = 255;
+  }
+  g.putImageData(d, 0, 0);
+  const t = new THREE2.CanvasTexture(c);
+  t.colorSpace = THREE2.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE2.RepeatWrapping;
+  t.anisotropy = 8;
+  return t;
+}
+function heightCanvas(w, h, fn) {
+  const c = canvas(w, h);
+  const g = c.getContext("2d");
+  g.fillStyle = "#808080";
+  g.fillRect(0, 0, w, h);
+  fn(g, w, h);
+  return c;
+}
+function normalFrom(hc, str = 2) {
+  const w = hc.width;
+  const h = hc.height;
+  const src = hc.getContext("2d").getImageData(0, 0, w, h).data;
+  const c = canvas(w, h);
+  const g = c.getContext("2d");
+  const d = g.createImageData(w, h);
+  const H = (x, y) => src[((y + h) % h * w + (x + w) % w) * 4] / 255;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const dx = (H(x + 1, y) - H(x - 1, y)) * str;
+      const dy = (H(x, y + 1) - H(x, y - 1)) * str;
+      const l = Math.hypot(dx, dy, 1);
+      const i = (y * w + x) * 4;
+      d.data[i] = (-dx / l * 0.5 + 0.5) * 255;
+      d.data[i + 1] = (dy / l * 0.5 + 0.5) * 255;
+      d.data[i + 2] = (1 / l * 0.5 + 0.5) * 255;
+      d.data[i + 3] = 255;
+    }
+  }
+  g.putImageData(d, 0, 0);
+  const t = new THREE2.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE2.RepeatWrapping;
+  return t;
+}
+var seed2 = 99;
+var rnd2 = () => (seed2 = seed2 * 16807 % 2147483647) / 2147483647;
+var NORMALS = {
+  // corrugated steel wall (4 waves per texture width)
+  corr: () => normalFrom(heightCanvas(128, 8, (g, w) => {
+    for (let x = 0; x < w; x++) {
+      const v = Math.round(128 + 100 * Math.sin(x / w * Math.PI * 2 * 4));
+      g.fillStyle = `rgb(${v},${v},${v})`;
+      g.fillRect(x, 0, 1, 8);
+    }
+  }), 3),
+  // ventilation louvers (8 blades per texture height)
+  louver: () => normalFrom(heightCanvas(8, 128, (g, w, h) => {
+    for (let y = 0; y < h; y++) {
+      const t = y % 16 / 16;
+      const v = Math.round(t < 0.7 ? 60 + 190 * t / 0.7 : 250 - 190 * (t - 0.7) / 0.3);
+      g.fillStyle = `rgb(${v},${v},${v})`;
+      g.fillRect(0, y, w, 1);
+    }
+  }), 4),
+  // brushed metal
+  brush: () => normalFrom(heightCanvas(256, 256, (g, w, h) => {
+    for (let i = 0; i < 1400; i++) {
+      const v = 110 + rnd2() * 40;
+      g.fillStyle = `rgba(${v},${v},${v},.35)`;
+      g.fillRect(rnd2() * w, rnd2() * h, 40 + rnd2() * 120, 1);
+    }
+  }), 1.2),
+  // painted steel
+  paint: () => normalFrom(heightCanvas(128, 128, (g, w, h) => {
+    for (let i = 0; i < 3e3; i++) {
+      const v = 118 + rnd2() * 20;
+      g.fillStyle = `rgb(${v},${v},${v})`;
+      g.fillRect(rnd2() * w, rnd2() * h, 2, 2);
+    }
+  }), 0.6)
+};
+var RECIPES = {
+  concrete: (L) => ({ map: L.tex("concrete"), roughness: 0.92, metalness: 0 }),
+  gravel: (L) => ({ map: L.tex("gravel"), roughness: 1, metalness: 0 }),
+  ground: (L) => ({ map: L.tex("ground"), roughness: 1, metalness: 0 }),
+  containerWall: (L) => ({ color: 15527660, roughness: 0.42, metalness: 0.35, normalMap: L.normal("corr") }),
+  containerEnd: (L) => ({ color: 15133158, roughness: 0.42, metalness: 0.35, normalMap: L.normal("corr") }),
+  frame: (L) => ({ color: 14672607, roughness: 0.4, metalness: 0.45, normalMap: L.normal("paint") }),
+  cabinet: (L) => ({ color: 13883349, roughness: 0.42, metalness: 0.35, normalMap: L.normal("paint") }),
+  cabinetDoor: (L) => ({ color: 14475229, roughness: 0.4, metalness: 0.35, normalMap: L.normal("paint") }),
+  vent: (L) => ({ color: 12896711, roughness: 0.45, metalness: 0.4, normalMap: L.normal("louver") }),
+  tank: (L) => ({ color: 8227718, roughness: 0.5, metalness: 0.4, normalMap: L.normal("paint") }),
+  dark: (L) => ({ color: 2501424, roughness: 0.5, metalness: 0.45, normalMap: L.normal("paint") }),
+  darkSteel: () => ({ color: 3159612, roughness: 0.45, metalness: 0.55 }),
+  copper: (L) => ({ color: 13666384, roughness: 0.28, metalness: 0.9, normalMap: L.normal("brush") }),
+  steel: (L) => ({ color: 10989749, roughness: 0.3, metalness: 0.85, normalMap: L.normal("brush") }),
+  rod: () => ({ color: 10134440, roughness: 0.3, metalness: 0.85 }),
+  galvanized: (L) => ({ color: 9213595, roughness: 0.4, metalness: 0.75, normalMap: L.normal("brush") }),
+  porcelainBrown: () => ({ color: 8010527, roughness: 0.22, metalness: 0.05 }),
+  porcelainWhite: () => ({ color: 15263455, roughness: 0.3, metalness: 0.05 }),
+  polymer: () => ({ color: 9057572, roughness: 0.4, metalness: 0.05 }),
+  insulatorGrey: () => ({ color: 14277846, roughness: 0.3, metalness: 0.05 }),
+  handle: () => ({ color: 2237994, roughness: 0.35, metalness: 0.6 }),
+  red: () => ({ color: 14165532, roughness: 0.4, metalness: 0.1 }),
+  yellow: () => ({ color: 16765471, roughness: 0.45, metalness: 0.1 }),
+  black: () => ({ color: 1908514, roughness: 0.5, metalness: 0.1 }),
+  cableDC: () => ({ color: 15233052, roughness: 0.45, metalness: 0.05 }),
+  cableAC: () => ({ color: 2765368, roughness: 0.5, metalness: 0.05 }),
+  cableMV: () => ({ color: 2764595, roughness: 0.5, metalness: 0.05 }),
+  wire: () => ({ color: 5922920, roughness: 0.35, metalness: 0.85 }),
+  dataLink: () => ({ color: 3120730, roughness: 0.5, metalness: 0.05, emissive: 3120730, emissiveIntensity: 0.4 }),
+  glass: () => ({ color: 2240568, roughness: 0.05, metalness: 0.3 }),
+  screen: () => ({ color: 993850, roughness: 0.3, metalness: 0.2, emissive: 2789328, emissiveIntensity: 0.6 }),
+  screenGreen: () => ({ color: 993850, roughness: 0.3, metalness: 0.2, emissive: 5169290, emissiveIntensity: 0.7 }),
+  pole: (L) => ({ map: L.tex("pole"), roughness: 0.85, metalness: 0 }),
+  fence: () => ({ color: 10134440, roughness: 0.5, metalness: 0.6, transparent: true, opacity: 0.35, depthWrite: false, side: THREE2.DoubleSide }),
+  lowWhite: () => ({ color: 15001572, roughness: 0.55, metalness: 0.2 }),
+  lowGrey: () => ({ color: 13225676, roughness: 0.55, metalness: 0.2 }),
+  lowTank: () => ({ color: 8227718, roughness: 0.6, metalness: 0.3 }),
+  lowDark: () => ({ color: 2896439, roughness: 0.6, metalness: 0.3 }),
+  lowConcrete: () => ({ color: 11841962, roughness: 0.95, metalness: 0 })
+};
+var MaterialLibrary = class {
+  constructor() {
+    this.cache = /* @__PURE__ */ new Map();
+    this.textures = /* @__PURE__ */ new Map();
+  }
+  /** Procedural colour texture by name. */
+  tex(name) {
+    if (this.textures.has(name)) return this.textures.get(name);
+    const recipes = {
+      concrete: () => noiseTex(256, [180, 177, 170], 22),
+      gravel: () => noiseTex(256, [98, 96, 90], 36),
+      ground: () => noiseTex(256, [90, 95, 91], 38),
+      pole: () => noiseTex(64, [184, 180, 170], 20)
+    };
+    const t = recipes[name]();
+    this.textures.set(name, t);
+    return t;
+  }
+  /** Procedural normal map by name ('corr', 'louver', 'brush', 'paint'). */
+  normal(name) {
+    const key = "n:" + name;
+    if (this.textures.has(key)) return this.textures.get(key);
+    const t = NORMALS[name]();
+    this.textures.set(key, t);
+    return t;
+  }
+  /**
+   * Returns a shared material by recipe name, or a MeshStandardMaterial for a
+   * colour number. Unknown names fall back to a grey material.
+   */
+  get(name) {
+    if (name && name.isMaterial) return name;
+    const key = typeof name === "number" ? "c:" + name : name;
+    if (this.cache.has(key)) return this.cache.get(key);
+    let m;
+    if (typeof name === "number") m = new THREE2.MeshStandardMaterial({ color: name, roughness: 0.55, metalness: 0.25 });
+    else if (RECIPES[name]) m = new THREE2.MeshStandardMaterial(RECIPES[name](this));
+    else m = new THREE2.MeshStandardMaterial({ color: 10134440, roughness: 0.6, metalness: 0.25 });
+    m.name = String(key);
+    this.cache.set(key, m);
+    return m;
+  }
+  /** Registers your own material under a name, so builders can use it. */
+  set(name, material) {
+    material.name = name;
+    this.cache.set(name, material);
+    return material;
+  }
+  /** Material with text drawn on it (name plates). Cached by text. */
+  text(lines, o = {}) {
+    const key = "txt:" + JSON.stringify([lines, o]);
+    if (this.cache.has(key)) return this.cache.get(key);
+    const w = o.w || 512;
+    const h = o.h || Math.round(w * (o.aspect || 0.25));
+    const c = canvas(w, h);
+    const g = c.getContext("2d");
+    g.fillStyle = o.bg || "#c9ccc8";
+    g.fillRect(0, 0, w, h);
+    if (o.border !== false) {
+      g.strokeStyle = o.fg || "#222";
+      g.lineWidth = Math.max(2, h / 40);
+      g.strokeRect(3, 3, w - 6, h - 6);
+    }
+    g.fillStyle = o.fg || "#1c1c1c";
+    const size = o.size || Math.round(h / (lines.length + 1.4));
+    lines.forEach((l, i) => {
+      g.font = (i === 0 ? "700 " : "500 ") + size + 'px Barlow, "Segoe UI", Arial, sans-serif';
+      g.textAlign = o.center ? "center" : "left";
+      g.fillText(l, o.center ? w / 2 : w * 0.06, (i + 1) * h / (lines.length + 0.6));
+    });
+    const t = new THREE2.CanvasTexture(c);
+    t.colorSpace = THREE2.SRGBColorSpace;
+    t.anisotropy = 4;
+    const m = new THREE2.MeshStandardMaterial({ map: t, roughness: 0.45, metalness: 0.3 });
+    m.name = key;
+    this.cache.set(key, m);
+    return m;
+  }
+  /** The yellow high-voltage warning sign. */
+  sign() {
+    if (this.cache.has("sign")) return this.cache.get("sign");
+    const c = canvas(128, 112);
+    const g = c.getContext("2d");
+    g.fillStyle = "#ffd21f";
+    g.strokeStyle = "#111";
+    g.lineWidth = 7;
+    g.beginPath();
+    g.moveTo(64, 8);
+    g.lineTo(122, 106);
+    g.lineTo(6, 106);
+    g.closePath();
+    g.fill();
+    g.stroke();
+    g.fillStyle = "#111";
+    g.beginPath();
+    g.moveTo(70, 34);
+    g.lineTo(52, 70);
+    g.lineTo(66, 70);
+    g.lineTo(56, 96);
+    g.lineTo(80, 60);
+    g.lineTo(66, 60);
+    g.lineTo(76, 34);
+    g.closePath();
+    g.fill();
+    const t = new THREE2.CanvasTexture(c);
+    t.colorSpace = THREE2.SRGBColorSpace;
+    const m = new THREE2.MeshStandardMaterial({ map: t, transparent: true, alphaTest: 0.1, roughness: 0.4 });
+    m.name = "sign";
+    this.cache.set("sign", m);
+    return m;
+  }
+  dispose() {
+    for (const m of this.cache.values()) {
+      m.map?.dispose();
+      m.dispose();
+    }
+    for (const t of this.textures.values()) t.dispose();
+    this.cache.clear();
+    this.textures.clear();
+  }
+};
+
+// src/three/Builder.js
+import * as THREE3 from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+var UP = new THREE3.Vector3(0, 1, 0);
+function scaleUV(geo, u, v) {
+  const uv = geo.attributes.uv;
+  if (!uv) return geo;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * u, uv.getY(i) * v);
+  uv.needsUpdate = true;
+  return geo;
+}
+var Builder = class {
+  /**
+   * @param {import('./materials.js').MaterialLibrary} materials
+   * @param {'high'|'medium'|'low'} level
+   */
+  constructor(materials, level = "medium") {
+    this.materials = materials;
+    this.level = level;
+    this.root = new THREE3.Group();
+    this.THREE = THREE3;
+  }
+  get high() {
+    return this.level === "high";
+  }
+  get low() {
+    return this.level === "low";
+  }
+  /** Radial segments adapted to the level. */
+  seg(n) {
+    if (this.level === "high") return n;
+    if (this.level === "medium") return Math.max(8, Math.round(n * 0.6));
+    return Math.max(6, Math.round(n * 0.35));
+  }
+  mat(m) {
+    return this.materials.get(m);
+  }
+  /** A sub-group (for moving or rotating a set of parts). */
+  group(x = 0, y = 0, z = 0, ry = 0, parent = this.root) {
+    const g = new THREE3.Group();
+    g.position.set(x, y, z);
+    g.rotation.y = ry;
+    parent.add(g);
+    return g;
+  }
+  /** Runs fn with a sub-group as the default parent (draw a part in its own frame). */
+  within(group, fn) {
+    const saved = this.root;
+    this.root = group;
+    try {
+      return fn(this);
+    } finally {
+      this.root = saved;
+    }
+  }
+  /** Adds any geometry. Options: parent, rx, ry, rz, shadow (default true), name. */
+  mesh(geo, mat, x = 0, y = 0, z = 0, o = {}) {
+    const m = new THREE3.Mesh(geo, this.mat(mat));
+    m.position.set(x, y, z);
+    if (o.rx) m.rotation.x = o.rx;
+    if (o.ry) m.rotation.y = o.ry;
+    if (o.rz) m.rotation.z = o.rz;
+    if (o.quaternion) m.quaternion.copy(o.quaternion);
+    m.castShadow = o.shadow !== false;
+    m.receiveShadow = true;
+    if (o.name) m.name = o.name;
+    (o.parent || this.root).add(m);
+    return m;
+  }
+  /** Box. o.uv = [u, v] repeats the texture (for corrugated walls, louvers). */
+  box(w, h, d, mat, x, y, z, o = {}) {
+    const g = new THREE3.BoxGeometry(w, h, d);
+    if (o.uv) scaleUV(g, o.uv[0], o.uv[1]);
+    return this.mesh(g, mat, x, y, z, o);
+  }
+  /** Box with rounded edges (plain box at the low level). o.r = radius. */
+  rbox(w, h, d, mat, x, y, z, o = {}) {
+    if (this.level === "low") return this.box(w, h, d, mat, x, y, z, o);
+    const r = Math.min(o.r ?? 0.03, w / 2 - 1e-3, h / 2 - 1e-3, d / 2 - 1e-3);
+    const g = new RoundedBoxGeometry(w, h, d, this.level === "high" ? 3 : 2, Math.max(r, 1e-3));
+    if (o.uv) scaleUV(g, o.uv[0], o.uv[1]);
+    return this.mesh(g, mat, x, y, z, o);
+  }
+  /** Cylinder along Y. o.seg = radial segments. Use o.rx / o.rz to lay it down. */
+  cyl(rTop, rBot, h, mat, x, y, z, o = {}) {
+    return this.mesh(new THREE3.CylinderGeometry(rTop, rBot, h, this.seg(o.seg || 24), 1, !!o.open), mat, x, y, z, o);
+  }
+  sphere(r, mat, x, y, z, o = {}) {
+    return this.mesh(new THREE3.SphereGeometry(r, this.seg(o.seg || 20), Math.max(4, this.seg((o.seg || 20) / 2)), 0, Math.PI * 2, 0, o.thetaLength || Math.PI), mat, x, y, z, o);
+  }
+  /** Lathe (turned shape) from [[r, y], ...] points. */
+  lathe(points, mat, x, y, z, o = {}) {
+    return this.mesh(new THREE3.LatheGeometry(points.map((q) => new THREE3.Vector2(q[0], q[1])), this.seg(o.seg || 24)), mat, x, y, z, o);
+  }
+  /**
+   * Insulator or bushing with n sheds.
+   * @param {number} h height  @param {number} rb core radius  @param {number} rs shed radius
+   */
+  bushing(h, rb, rs, n, mat, x, y, z, o = {}) {
+    if (this.level === "low") return this.cyl(rs * 0.8, rs * 0.9, h, mat, x, y + h / 2, z, { ...o, seg: 8 });
+    const pts = [[1e-3, 0], [rb * 1.8, 0], [rb * 1.8, 0.04], [rb, 0.04]];
+    const nn = this.level === "high" ? n : Math.max(2, Math.ceil(n / 2));
+    const s = (h - 0.12) / nn;
+    for (let k = 0; k < nn; k++) {
+      const yy = 0.06 + k * s;
+      pts.push([rb, yy + s * 0.15], [rs, yy + s * 0.4], [rs, yy + s * 0.55], [rb, yy + s * 0.8]);
+    }
+    pts.push([rb, h], [1e-3, h]);
+    return this.lathe(pts, mat, x, y, z, o);
+  }
+  /** A round bar between two points (cables, pipes). */
+  bar(a, b, r, mat, o = {}) {
+    const A = new THREE3.Vector3(...a);
+    const B = new THREE3.Vector3(...b);
+    const L = A.distanceTo(B);
+    if (L < 1e-6) return null;
+    const q = new THREE3.Quaternion().setFromUnitVectors(UP, B.clone().sub(A).normalize());
+    const geo = o.square ? new THREE3.BoxGeometry(r, L, r) : new THREE3.CylinderGeometry(r, r, L + (o.extend ? 2 * r : 0), this.seg(o.seg || 8), 1, true);
+    return this.mesh(geo, mat, (A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2, { ...o, quaternion: q });
+  }
+  /** A polyline of round bars (cheap tube with sharp corners). */
+  pipe(points, r, mat, o = {}) {
+    const out = [];
+    for (let i = 1; i < points.length; i++) out.push(this.bar(points[i - 1], points[i], r, mat, { ...o, extend: true }));
+    return out;
+  }
+  /** A smooth tube through points (more triangles than pipe). */
+  tube(points, r, mat, o = {}) {
+    const curve = new THREE3.CatmullRomCurve3(points.map((p) => new THREE3.Vector3(...p)), false, "catmullrom", o.tension ?? 0.1);
+    return this.mesh(new THREE3.TubeGeometry(curve, o.segments || Math.max(8, points.length * 8), r, this.seg(o.seg || 8)), mat, 0, 0, 0, o);
+  }
+  /** A flat plate with text, facing +Z (turn it with ry). */
+  plate(lines, w, h, x, y, z, ry = 0, o = {}) {
+    if (this.level === "low") return null;
+    const px = Math.round(Math.min(1024, Math.max(128, w * 900)));
+    const m = this.materials.text(lines, { w: px, h: Math.round(px * h / w), ...o });
+    return this.mesh(new THREE3.PlaneGeometry(w, h), m, x, y, z, { ry, shadow: false, parent: o.parent });
+  }
+  /** High-voltage warning sign facing +Z. */
+  sign(x, y, z, ry = 0, size = 0.18, o = {}) {
+    if (this.level === "low") return null;
+    return this.mesh(new THREE3.PlaneGeometry(size, size * 0.875), this.materials.sign(), x, y, z, { ry, shadow: false, parent: o.parent });
+  }
+  /** Door handle (on a face pointing +Z of its parent). */
+  handle(x, y, z, o = {}) {
+    if (this.level !== "high") return null;
+    const g = this.group(x, y, z, o.ry || 0, o.parent);
+    const vert = o.vertical !== false;
+    this.box(0.025, vert ? 0.16 : 0.025, 0.025, "handle", 0, 0, 0.02, { parent: g });
+    this.box(0.04, 0.04, 0.02, "handle", 0, vert ? 0.07 : 0, 5e-3, { parent: g });
+    this.box(0.04, 0.04, 0.02, "handle", 0, vert ? -0.07 : 0, 5e-3, { parent: g });
+    return g;
+  }
+  /** Many copies of one geometry (fins, bolts). matrices: THREE.Matrix4[] */
+  instanced(geo, mat, matrices, o = {}) {
+    const im = new THREE3.InstancedMesh(geo, this.mat(mat), matrices.length);
+    matrices.forEach((m, i) => im.setMatrixAt(i, m));
+    im.castShadow = o.shadow !== false;
+    im.receiveShadow = true;
+    (o.parent || this.root).add(im);
+    return im;
+  }
+  /** A row of n copies of a box, spaced by step [dx, dy, dz] (merged later). */
+  row(n, w, h, d, mat, x, y, z, step, o = {}) {
+    const geo = new THREE3.BoxGeometry(w, h, d);
+    const ms = [];
+    for (let i = 0; i < n; i++) ms.push(new THREE3.Matrix4().makeTranslation(x + step[0] * i, y + step[1] * i, z + step[2] * i));
+    return this.instanced(geo, mat, ms, o);
+  }
+  /** Concrete foundation pad. */
+  pad(w, d, h = 0.18, o = {}) {
+    return this.rbox(w, h, d, o.mat || (this.level === "low" ? "lowConcrete" : "concrete"), o.x || 0, h / 2, o.z || 0, { r: 0.03, parent: o.parent });
+  }
+};
+
+// src/three/bake.js
+import * as THREE4 from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+var KEEP = ["position", "normal", "uv"];
+function prepare(geo, matrix) {
+  let g = geo.clone();
+  for (const name of Object.keys(g.attributes)) if (!KEEP.includes(name)) g.deleteAttribute(name);
+  if (!g.attributes.normal) g.computeVertexNormals();
+  if (!g.attributes.uv) g.setAttribute("uv", new THREE4.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+  if (!g.index) {
+    const n = g.attributes.position.count;
+    const idx = n > 65535 ? new Uint32Array(n) : new Uint16Array(n);
+    for (let i = 0; i < n; i++) idx[i] = i;
+    g.setIndex(new THREE4.BufferAttribute(idx, 1));
+  }
+  g.morphAttributes = {};
+  g.clearGroups();
+  g.applyMatrix4(matrix);
+  return g;
+}
+function bakeObject(root) {
+  root.updateMatrixWorld(true);
+  const inv = new THREE4.Matrix4().copy(root.matrixWorld).invert();
+  const buckets = /* @__PURE__ */ new Map();
+  const tmp = new THREE4.Matrix4();
+  const im = new THREE4.Matrix4();
+  const push = (mat, g, cast) => {
+    let b = buckets.get(mat);
+    if (!b) buckets.set(mat, b = { material: mat, geos: [], castShadow: false });
+    b.geos.push(g);
+    b.castShadow || (b.castShadow = cast);
+  };
+  root.traverse((o) => {
+    if (!o.isMesh || !o.visible) return;
+    if (Array.isArray(o.material)) throw new Error("bakeObject: multi-material meshes are not supported; use one material per mesh");
+    const local = new THREE4.Matrix4().multiplyMatrices(inv, o.matrixWorld);
+    if (o.isInstancedMesh) {
+      for (let i = 0; i < o.count; i++) {
+        o.getMatrixAt(i, im);
+        tmp.multiplyMatrices(local, im);
+        push(o.material, prepare(o.geometry, tmp), o.castShadow);
+      }
+    } else {
+      push(o.material, prepare(o.geometry, local), o.castShadow);
+    }
+  });
+  const out = [];
+  for (const b of buckets.values()) {
+    const geometry = b.geos.length === 1 ? b.geos[0] : mergeGeometries(b.geos, false);
+    for (const g of b.geos) if (g !== geometry) g.dispose();
+    geometry.computeBoundingSphere();
+    out.push({ geometry, material: b.material, castShadow: b.castShadow, triangles: geometry.index.count / 3 });
+  }
+  return out;
+}
+function bakedToGroup(parts) {
+  const g = new THREE4.Group();
+  for (const p of parts) {
+    const m = new THREE4.Mesh(p.geometry, p.material);
+    m.castShadow = p.castShadow;
+    m.receiveShadow = true;
+    g.add(m);
+  }
+  return g;
+}
+
+// src/three/render.js
+import * as THREE5 from "three";
+var DEG2 = Math.PI / 180;
+function lodDistances(size, bias = 1) {
+  const d = Math.max(size[0], size[2], size[1] * 0.7);
+  return { medium: (6 + 4 * d) * bias, low: (30 + 14 * d) * bias };
+}
+function levelBuilds(def) {
+  const out = {};
+  for (const l of LEVELS) {
+    if (def.build[l]) out[l] = l;
+  }
+  const order = { high: ["high", "medium", "low"], medium: ["medium", "high", "low"], low: ["low", "medium", "high"] };
+  for (const l of LEVELS) if (!out[l]) out[l] = order[l].find((x) => def.build[x]);
+  return out;
+}
+var InstancedGroup = class {
+  constructor(renderer, insts, baked, dist) {
+    this.insts = insts;
+    this.dist = dist;
+    this.levels = {};
+    this.object = new THREE5.Group();
+    this.object.name = "instanced:" + insts[0].type;
+    const n = insts.length;
+    for (const l of LEVELS) {
+      this.levels[l] = baked[l].map((p) => {
+        const m = new THREE5.InstancedMesh(p.geometry, p.material, n);
+        m.castShadow = p.castShadow && renderer.shadows && l !== "low";
+        m.receiveShadow = true;
+        m.frustumCulled = false;
+        m.count = 0;
+        m.userData.ids = [];
+        m.userData.level = l;
+        m.instanceMatrix.setUsage(THREE5.DynamicDrawUsage);
+        this.object.add(m);
+        return m;
+      });
+    }
+    this.matrices = insts.map((e) => new THREE5.Matrix4().compose(new THREE5.Vector3(...e.at), new THREE5.Quaternion().setFromAxisAngle(new THREE5.Vector3(0, 1, 0), e.rot * DEG2), new THREE5.Vector3(1, 1, 1)));
+    this.spheres = insts.map((e) => {
+      const s = e.sphere();
+      return new THREE5.Sphere(new THREE5.Vector3(...s.center), s.radius);
+    });
+    this.current = new Int8Array(n).fill(-1);
+  }
+  update(camera, frustum, forced, stats) {
+    const lists = { high: [], medium: [], low: [] };
+    const cp = camera.position;
+    for (let i = 0; i < this.insts.length; i++) {
+      const sp = this.spheres[i];
+      if (!frustum.intersectsSphere(sp)) {
+        this.current[i] = -1;
+        continue;
+      }
+      let l;
+      if (forced && forced !== "auto") l = forced;
+      else {
+        const d = cp.distanceTo(sp.center);
+        const prev = this.current[i];
+        const h = 0.06;
+        const dm = this.dist.medium * (prev === 0 ? 1 + h : 1 - h);
+        const dl = this.dist.low * (prev <= 1 && prev >= 0 ? 1 + h : 1 - h);
+        l = d < dm ? "high" : d < dl ? "medium" : "low";
+      }
+      this.current[i] = l === "high" ? 0 : l === "medium" ? 1 : 2;
+      lists[l].push(i);
+    }
+    for (const l of LEVELS) {
+      const idx = lists[l];
+      stats[l] += idx.length;
+      for (const m of this.levels[l]) {
+        m.count = idx.length;
+        const ids = m.userData.ids;
+        ids.length = idx.length;
+        for (let k = 0; k < idx.length; k++) {
+          m.setMatrixAt(k, this.matrices[idx[k]]);
+          ids[k] = this.insts[idx[k]].id;
+        }
+        m.instanceMatrix.needsUpdate = true;
+        m.boundingSphere = null;
+        m.boundingBox = null;
+        m.visible = idx.length > 0;
+      }
+    }
+  }
+};
+var EquipmentRenderer = class {
+  /**
+   * @param {import('../core/model.js').StationModel} model
+   * @param {import('./materials.js').MaterialLibrary} materials
+   * @param {object} o { lod:'auto'|'high'|'medium'|'low', mode:'auto'|'objects'|'instanced', instanceThreshold, lodBias, shadows, nameplates }
+   */
+  constructor(model, materials, o = {}) {
+    this.model = model;
+    this.materials = materials;
+    this.mode = o.mode || "auto";
+    this.lod = o.lod || "auto";
+    this.instanceThreshold = o.instanceThreshold ?? 12;
+    this.lodBias = o.lodBias ?? 1;
+    this.shadows = o.shadows !== false;
+    this.nameplates = o.nameplates !== false;
+    this.object = new THREE5.Group();
+    this.object.name = "equipment";
+    this.groups = [];
+    this.instanced = [];
+    this.objects = /* @__PURE__ */ new Map();
+    this.stats = { high: 0, medium: 0, low: 0, groups: 0, instancedGroups: 0, trianglesPerLevel: {} };
+    this._frustum = new THREE5.Frustum();
+    this._pm = new THREE5.Matrix4();
+    this.build();
+  }
+  build() {
+    const byKey = /* @__PURE__ */ new Map();
+    for (const e of this.model.equipment.values()) {
+      const k = paramsKey(e.type, e.params);
+      if (!byKey.has(k)) byKey.set(k, []);
+      byKey.get(k).push(e);
+    }
+    for (const insts of byKey.values()) {
+      const def = insts[0].def;
+      const p = insts[0].params;
+      const map = levelBuilds(def);
+      const baked = {};
+      const cache = {};
+      for (const l of LEVELS) {
+        const src = map[l];
+        if (!cache[src]) {
+          const b = new Builder(this.materials, src);
+          def.build[src](b, p);
+          cache[src] = bakeObject(b.root);
+          disposeTree(b.root, cache[src]);
+        }
+        baked[l] = cache[src];
+      }
+      const dist = def.lodDistances ? def.lodDistances(p) : lodDistances(insts[0].size, this.lodBias);
+      const useInstancing = this.mode === "instanced" || this.mode === "auto" && insts.length >= this.instanceThreshold;
+      const group = { def, params: p, insts, baked, dist, instanced: useInstancing };
+      this.groups.push(group);
+      if (useInstancing) {
+        const ig = new InstancedGroup(this, insts, baked, dist);
+        this.instanced.push(ig);
+        group.ig = ig;
+        this.object.add(ig.object);
+      } else {
+        const templates = {};
+        for (const l of LEVELS) templates[l] = bakedToGroup(baked[l]);
+        for (const e of insts) {
+          const lod = new THREE5.LOD();
+          lod.name = e.id;
+          lod.userData.equipmentId = e.id;
+          const lv = {};
+          for (const l of LEVELS) {
+            lv[l] = templates[l].clone();
+            for (const m of lv[l].children) {
+              m.castShadow = m.castShadow && this.shadows && l !== "low";
+              m.userData.equipmentId = e.id;
+            }
+          }
+          if (this.nameplates && def.nameplate) {
+            const np = def.nameplate(p);
+            const mat = this.materials.text([e.label || e.id], { w: 512, h: Math.round(512 * np.size[1] / np.size[0]), bg: "#1d2329", fg: "#ffffff", center: true, border: false });
+            for (const l of ["high", "medium"]) {
+              const m = new THREE5.Mesh(new THREE5.PlaneGeometry(np.size[0], np.size[1]), mat);
+              m.position.set(...np.position);
+              m.rotation.y = np.rotationY || 0;
+              m.userData.equipmentId = e.id;
+              lv[l].add(m);
+            }
+          }
+          lod.addLevel(lv.high, 0);
+          lod.addLevel(lv.medium, dist.medium);
+          lod.addLevel(lv.low, dist.low);
+          lod.userData.dist = dist;
+          lod.position.set(...e.at);
+          lod.rotation.y = e.rot * DEG2;
+          this.object.add(lod);
+          this.objects.set(e.id, lod);
+        }
+      }
+      for (const l of LEVELS) this.stats.trianglesPerLevel[def.type + ":" + l] = baked[l].reduce((a, b) => a + b.triangles, 0);
+    }
+    this.stats.groups = this.groups.length;
+    this.stats.instancedGroups = this.instanced.length;
+    this.setLevel(this.lod);
+  }
+  /** Forces a level for everything ('high' | 'medium' | 'low') or 'auto'. */
+  setLevel(level = "auto") {
+    this.lod = level;
+    for (const lod of this.objects.values()) {
+      const d = lod.userData.dist;
+      const L = lod.levels;
+      if (level === "auto") {
+        L[1].distance = d.medium;
+        L[2].distance = d.low;
+      } else if (level === "high") {
+        L[1].distance = 1e9;
+        L[2].distance = 1e9;
+      } else if (level === "medium") {
+        L[1].distance = 0;
+        L[2].distance = 1e9;
+      } else {
+        L[1].distance = 0;
+        L[2].distance = 0;
+      }
+      for (const lv of L) lv.hysteresis = 0.05;
+    }
+  }
+  /** Call once per frame (or when the camera moved). */
+  update(camera) {
+    camera.updateMatrixWorld();
+    this._pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    this._frustum.setFromProjectionMatrix(this._pm);
+    const stats = { high: 0, medium: 0, low: 0 };
+    for (const ig of this.instanced) ig.update(camera, this._frustum, this.lod, stats);
+    for (const lod of this.objects.values()) {
+      const k = lod.getCurrentLevel();
+      stats[LEVELS[k]]++;
+    }
+    Object.assign(this.stats, stats);
+  }
+  /** Meshes to raycast for picking. */
+  pickables() {
+    const out = [];
+    this.object.traverse((o) => {
+      if (o.isMesh && o.visible) out.push(o);
+    });
+    return out;
+  }
+  /** Equipment id from a raycast hit. */
+  idFromHit(hit) {
+    const o = hit.object;
+    if (o.isInstancedMesh && o.userData.ids) return o.userData.ids[hit.instanceId] || null;
+    let p = o;
+    while (p) {
+      if (p.userData && p.userData.equipmentId) return p.userData.equipmentId;
+      p = p.parent;
+    }
+    return null;
+  }
+  dispose() {
+    for (const g of this.groups) for (const l of LEVELS) for (const p of g.baked[l]) p.geometry.dispose();
+    this.object.removeFromParent();
+  }
+};
+function disposeTree(root, keep) {
+  const kept = new Set(keep.map((k) => k.geometry));
+  root.traverse((o) => {
+    if (o.geometry && !kept.has(o.geometry)) o.geometry.dispose();
+  });
+}
+
+// src/three/cables.js
+import * as THREE6 from "three";
+import { mergeGeometries as mergeGeometries2 } from "three/addons/utils/BufferGeometryUtils.js";
+var UP2 = new THREE6.Vector3(0, 1, 0);
+function segmentGeo(a, b, r, radial, square) {
+  const A = new THREE6.Vector3(...a);
+  const B = new THREE6.Vector3(...b);
+  const L = A.distanceTo(B);
+  if (L < 1e-5) return null;
+  const g = square ? new THREE6.BoxGeometry(r * 2, L + r * 2, r * 0.8) : new THREE6.CylinderGeometry(r, r, L + r * 1.6, radial, 1, true);
+  const dir = B.clone().sub(A).normalize();
+  const q = new THREE6.Quaternion().setFromUnitVectors(UP2, dir);
+  const m = new THREE6.Matrix4().compose(A.clone().add(B).multiplyScalar(0.5), q, new THREE6.Vector3(1, 1, 1));
+  g.applyMatrix4(m);
+  for (const n of Object.keys(g.attributes)) if (!["position", "normal", "uv"].includes(n)) g.deleteAttribute(n);
+  if (!g.index) {
+    const idx = [];
+    for (let i = 0; i < g.attributes.position.count; i++) idx.push(i);
+    g.setIndex(idx);
+  }
+  return g;
+}
+function cableRadius(c) {
+  if (c.type === "data") return 0.018;
+  if (c.type === "overhead") return 0.03;
+  if (c.type === "busbar") return 0.05;
+  const a = (c.conductor?.crossSection || 95) * (c.conductor?.parallel || 1) * (c.kind === "dc" ? 2 : 3);
+  return Math.max(0.035, Math.min(0.11, Math.sqrt(a) * 22e-4));
+}
+var CableRenderer = class {
+  /**
+   * @param {import('../core/model.js').StationModel} model
+   * @param {import('./materials.js').MaterialLibrary} materials
+   * @param {object} o { showData: true|false|'auto', shadows }
+   */
+  constructor(model, materials, o = {}) {
+    this.model = model;
+    this.materials = materials;
+    this.object = new THREE6.Group();
+    this.object.name = "cables";
+    this.meshes = {};
+    const data = model.connections.filter((c) => c.valid && c.kind === "data");
+    this.showData = o.showData === "auto" || o.showData == null ? data.length <= 80 : !!o.showData;
+    this.build(o);
+  }
+  build(o) {
+    const buckets = { cableDC: [], cableAC: [], cableMV: [], wire: [], copper: [], dataLink: [] };
+    for (const c of this.model.connections) {
+      if (!c.valid || !c.route) continue;
+      let key;
+      if (c.type === "data") key = "dataLink";
+      else if (c.type === "busbar") key = "copper";
+      else if (c.type === "overhead") key = "wire";
+      else key = c.vclass === "dc" ? "cableDC" : c.vclass === "lv" ? "cableAC" : "cableMV";
+      const r = cableRadius(c);
+      const radial = c.type === "data" ? 4 : 8;
+      for (let i = 1; i < c.route.length; i++) {
+        const g = segmentGeo(c.route[i - 1], c.route[i], r, radial, c.type === "busbar");
+        if (g) buckets[key].push(g);
+      }
+      if (c.vclass === "dc" && c.type === "cable") {
+        const off = r * 2.2;
+        const shifted = offsetPath(c.route, off);
+        for (let i = 1; i < shifted.length; i++) {
+          const g = segmentGeo(shifted[i - 1], shifted[i], r * 0.9, radial, false);
+          if (g) (buckets.black || (buckets.black = [])).push(g);
+        }
+      }
+    }
+    for (const [key, geos] of Object.entries(buckets)) {
+      if (!geos.length) continue;
+      const geo = mergeGeometries2(geos, false);
+      for (const g of geos) g.dispose();
+      const mesh = new THREE6.Mesh(geo, this.materials.get(key));
+      mesh.castShadow = o.shadows !== false && key !== "dataLink";
+      mesh.receiveShadow = true;
+      mesh.name = "cables:" + key;
+      mesh.userData.cableKind = key;
+      if (key === "dataLink") mesh.visible = this.showData;
+      this.meshes[key] = mesh;
+      this.object.add(mesh);
+    }
+  }
+  setDataVisible(v) {
+    this.showData = v;
+    if (this.meshes.dataLink) this.meshes.dataLink.visible = v;
+  }
+  /** The connection nearest to a world point (for picking cables). */
+  nearest(point, maxDist = 0.6) {
+    let best = null;
+    let bd = maxDist;
+    const p = point;
+    for (const c of this.model.connections) {
+      if (!c.valid || !c.route || c.type === "data" && !this.showData) continue;
+      for (let i = 1; i < c.route.length; i++) {
+        const d = distToSegment(p, c.route[i - 1], c.route[i]);
+        if (d < bd) {
+          bd = d;
+          best = c;
+        }
+      }
+    }
+    return best;
+  }
+  dispose() {
+    for (const m of Object.values(this.meshes)) m.geometry.dispose();
+    this.object.removeFromParent();
+  }
+};
+function offsetPath(pts, d) {
+  const out = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[Math.max(0, i - 1)];
+    const b = pts[Math.min(pts.length - 1, i + 1)];
+    let dx = b[0] - a[0];
+    let dz = b[2] - a[2];
+    const L = Math.hypot(dx, dz);
+    if (L < 1e-6) {
+      out.push([pts[i][0] + d, pts[i][1], pts[i][2]]);
+      continue;
+    }
+    dx /= L;
+    dz /= L;
+    out.push([pts[i][0] - dz * d, pts[i][1], pts[i][2] + dx * d]);
+  }
+  return out;
+}
+function distToSegment(p, a, b) {
+  const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const ap = [p.x - a[0], p.y - a[1], p.z - a[2]];
+  const L2 = ab[0] ** 2 + ab[1] ** 2 + ab[2] ** 2 || 1;
+  const t = Math.max(0, Math.min(1, (ap[0] * ab[0] + ap[1] * ab[1] + ap[2] * ab[2]) / L2));
+  return Math.hypot(ap[0] - ab[0] * t, ap[1] - ab[1] * t, ap[2] - ab[2] * t);
+}
+
+// src/three/flow.js
+import * as THREE7 from "three";
+var CLASSES = ["dc", "lv", "mv", "hv", "data"];
+var Track = class {
+  constructor(conn) {
+    this.conn = conn;
+    const pts = conn.route;
+    this.pts = pts;
+    this.cum = [0];
+    for (let i = 1; i < pts.length; i++) this.cum.push(this.cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1], pts[i][2] - pts[i - 1][2]));
+    this.length = this.cum[this.cum.length - 1];
+    const box = new THREE7.Box3();
+    for (const p of pts) box.expandByPoint(new THREE7.Vector3(...p));
+    this.sphere = box.getBoundingSphere(new THREE7.Sphere());
+    this.sphere.radius += 0.5;
+    this.phase = Math.random();
+  }
+  /** Point at distance s along the path, written into v. */
+  at(s, v) {
+    const c = this.cum;
+    let lo = 0;
+    let hi = c.length - 1;
+    while (hi - lo > 1) {
+      const m = lo + hi >> 1;
+      if (c[m] <= s) lo = m;
+      else hi = m;
+    }
+    const a = this.pts[lo];
+    const b = this.pts[hi];
+    const t = (s - c[lo]) / Math.max(1e-9, c[hi] - c[lo]);
+    return v.set(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t);
+  }
+};
+var FlowRenderer = class {
+  /**
+   * @param {import('../core/model.js').StationModel} model
+   * @param {object} o { budget: max particles, maxDistance: m, showData }
+   */
+  constructor(model, o = {}) {
+    this.model = model;
+    this.budget = o.budget ?? 6e3;
+    this.maxDistance = o.maxDistance ?? 260;
+    this.showData = o.showData ?? true;
+    this.enabled = true;
+    this.speedScale = 1;
+    this.object = new THREE7.Group();
+    this.object.name = "flow";
+    this.tracks = model.connections.filter((c) => c.valid && c.route && c.length > 0.05).map((c) => new Track(c));
+    this.meshes = {};
+    const geo = new THREE7.SphereGeometry(1, 10, 8);
+    for (const k of CLASSES) {
+      const mat = new THREE7.MeshBasicMaterial({ color: new THREE7.Color(VOLTAGE_CLASS[k].color).multiplyScalar(1.6), toneMapped: false });
+      const m = new THREE7.InstancedMesh(geo, mat, Math.max(16, Math.ceil(this.budget / (k === "data" ? 4 : 2))));
+      m.frustumCulled = false;
+      m.count = 0;
+      m.castShadow = false;
+      m.instanceMatrix.setUsage(THREE7.DynamicDrawUsage);
+      this.meshes[k] = m;
+      this.object.add(m);
+    }
+    this._v = new THREE7.Vector3();
+    this._m = new THREE7.Matrix4();
+    this._q = new THREE7.Quaternion();
+    this._s = new THREE7.Vector3();
+    this._frustum = new THREE7.Frustum();
+    this._pm = new THREE7.Matrix4();
+    this.count = 0;
+  }
+  /**
+   * @param {number} dt real seconds
+   * @param {THREE.Camera} camera
+   */
+  update(dt, camera) {
+    const counts = Object.fromEntries(CLASSES.map((k2) => [k2, 0]));
+    if (!this.enabled) {
+      for (const m of Object.values(this.meshes)) m.count = 0;
+      this.count = 0;
+      return;
+    }
+    this._pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    this._frustum.setFromProjectionMatrix(this._pm);
+    const cp = camera.position;
+    const work = [];
+    let want = 0;
+    for (const t of this.tracks) {
+      const c = t.conn;
+      const f = c.flow;
+      if (!f || !f.energized) continue;
+      const isData = c.kind === "data";
+      if (isData && !this.showData) continue;
+      let load;
+      let dir;
+      if (isData) {
+        const a = c.from.inst.state;
+        const b = c.to.inst.state;
+        const active = (a?.energized ?? true) && (b?.energized ?? true);
+        if (!active) continue;
+        load = 0.35;
+        dir = Math.sin(performance.now() / 1e3 / 3 + t.phase * 6) > 0 ? 1 : -1;
+      } else {
+        const rated = c.ratedCurrent || c.conductor?.ampacity || 1;
+        load = Math.min(1.5, Math.abs(f.I) / rated);
+        if (load < 0.01 && Math.abs(f.P) < 1e-4) continue;
+        dir = Math.sign(f.P) || 1;
+      }
+      if (!this._frustum.intersectsSphere(t.sphere)) continue;
+      const d = Math.max(0, cp.distanceTo(t.sphere.center) - t.sphere.radius);
+      if (d > this.maxDistance) continue;
+      const near = 1 / (1 + d / 60);
+      const spacing = (isData ? 1.6 : 1.1) / (0.35 + load) / Math.max(0.35, near);
+      const n = Math.max(2, Math.floor(t.length / spacing));
+      want += n;
+      work.push({ t, n, load, dir, isData, d });
+    }
+    const k = want > this.budget ? this.budget / want : 1;
+    for (const w of work) {
+      const { t, load, dir, isData } = w;
+      const n = Math.max(1, Math.floor(w.n * k));
+      const speed = (isData ? 2.2 : 0.8 + 3.2 * Math.min(1, load)) * this.speedScale;
+      t.phase = (t.phase + dir * speed * dt / Math.max(1, t.length)) % 1;
+      if (t.phase < 0) t.phase += 1;
+      const cls = isData ? "data" : t.conn.vclass;
+      const mesh = this.meshes[cls];
+      const size = (isData ? 0.06 : cls === "mv" || cls === "hv" ? 0.13 : 0.11) * (1 + Math.min(1, w.d / 120) * 0.8);
+      this._s.setScalar(size);
+      for (let i = 0; i < n; i++) {
+        if (counts[cls] >= mesh.instanceMatrix.count) break;
+        const u = (i / n + t.phase) % 1;
+        t.at(u * t.length, this._v);
+        this._v.y += 0.02;
+        this._m.compose(this._v, this._q, this._s);
+        mesh.setMatrixAt(counts[cls]++, this._m);
+      }
+    }
+    let total = 0;
+    for (const c of CLASSES) {
+      this.meshes[c].count = counts[c];
+      this.meshes[c].instanceMatrix.needsUpdate = true;
+      total += counts[c];
+    }
+    this.count = total;
+  }
+  dispose() {
+    for (const m of Object.values(this.meshes)) {
+      m.geometry.dispose();
+      m.material.dispose();
+    }
+    this.object.removeFromParent();
+  }
+};
+
+// src/three/labels.js
+import * as THREE8 from "three";
+var LabelLayer = class {
+  /**
+   * @param {HTMLElement} container element over the canvas (position: relative / absolute)
+   * @param {object} o { max: labels shown at once, maxDistance, onClick(id) }
+   */
+  constructor(container, o = {}) {
+    this.container = container;
+    this.max = o.max ?? 40;
+    this.maxDistance = o.maxDistance ?? 140;
+    this.onClick = o.onClick || null;
+    this.filter = o.filter || null;
+    this.visible = true;
+    this.items = [];
+    this.selected = null;
+    this.hovered = null;
+    this.el = document.createElement("div");
+    this.el.className = "pgl-labels";
+    Object.assign(this.el.style, { position: "absolute", inset: "0", pointerEvents: "none", overflow: "hidden" });
+    container.appendChild(this.el);
+    this._v = new THREE8.Vector3();
+    this._t = 0;
+  }
+  /** @param {{id:string, position:number[], title:string, text:()=>string}} item */
+  add(item) {
+    const d = document.createElement("div");
+    d.className = "pgl-label";
+    d.innerHTML = "<b></b> <span></span>";
+    d.firstChild.textContent = item.title;
+    d.style.position = "absolute";
+    d.style.left = "0";
+    d.style.top = "0";
+    d.style.pointerEvents = "auto";
+    d.style.display = "none";
+    d.addEventListener("click", () => this.onClick && this.onClick(item.id));
+    this.el.appendChild(d);
+    this.items.push({ ...item, d, v: new THREE8.Vector3(...item.position), shown: false });
+  }
+  clear() {
+    for (const it of this.items) it.d.remove();
+    this.items = [];
+  }
+  /** Call every frame. refresh = also update the text. */
+  update(camera, refresh) {
+    const w = this.container.clientWidth;
+    const h = this.container.clientHeight;
+    const cp = camera.position;
+    const cand = [];
+    for (const it of this.items) {
+      const pri = it.id === this.selected ? 2 : it.id === this.hovered ? 1 : 0;
+      if ((!this.visible || this.filter && !this.filter(it)) && !pri) {
+        this._hide(it);
+        continue;
+      }
+      const d = cp.distanceTo(it.v);
+      if (!pri && d > this.maxDistance) {
+        this._hide(it);
+        continue;
+      }
+      this._v.copy(it.v).project(camera);
+      if (this._v.z > 1 || Math.abs(this._v.x) > 1.1 || Math.abs(this._v.y) > 1.1) {
+        this._hide(it);
+        continue;
+      }
+      cand.push({ it, d, pri, x: (this._v.x * 0.5 + 0.5) * w, y: (-this._v.y * 0.5 + 0.5) * h });
+    }
+    cand.sort((a, b) => b.pri - a.pri || a.d - b.d);
+    const placed = [];
+    let n = 0;
+    for (const c of cand) {
+      const it = c.it;
+      if (!c.pri && n >= this.max) {
+        this._hide(it);
+        continue;
+      }
+      if (refresh || !it.shown) it.d.lastChild.textContent = it.text ? it.text() : "";
+      if (!it.wd || refresh) {
+        it.wd = it.d.offsetWidth || 110;
+        it.ht = it.d.offsetHeight || 22;
+      }
+      const r = [c.x - it.wd / 2, c.y - it.ht - 10, c.x + it.wd / 2, c.y - 10];
+      if (!c.pri && placed.some((q) => r[0] < q[2] + 4 && r[2] > q[0] - 4 && r[1] < q[3] + 3 && r[3] > q[1] - 3)) {
+        this._hide(it);
+        continue;
+      }
+      placed.push(r);
+      n++;
+      it.d.style.display = "";
+      it.shown = true;
+      it.d.style.transform = `translate(${c.x}px,${c.y}px) translate(-50%,calc(-100% - 10px))`;
+      it.d.classList.toggle("sel", c.pri === 2);
+    }
+  }
+  _hide(it) {
+    if (it.shown) {
+      it.d.style.display = "none";
+      it.shown = false;
+    }
+  }
+  dispose() {
+    this.el.remove();
+  }
+};
+
+// src/three/site.js
+import * as THREE9 from "three";
+function buildSite(model, materials, o = {}) {
+  const site = { yard: true, fence: false, margin: 5, ...model.site, ...o };
+  const g = new THREE9.Group();
+  g.name = "site";
+  const b = model.bounds();
+  const m = site.margin;
+  const x0 = (site.min ? site.min[0] : b.min[0]) - m;
+  const z0 = (site.min ? site.min[1] : b.min[2]) - m;
+  const x1 = (site.max ? site.max[0] : b.max[0]) + m;
+  const z1 = (site.max ? site.max[1] : b.max[2]) + m;
+  const W = x1 - x0;
+  const D = z1 - z0;
+  if (site.yard) {
+    const mat = materials.get("gravel").clone();
+    mat.map = mat.map.clone();
+    mat.map.needsUpdate = true;
+    mat.map.repeat.set(W / 4, D / 4);
+    const yard = new THREE9.Mesh(new THREE9.BoxGeometry(W, 0.06, D), mat);
+    yard.position.set((x0 + x1) / 2, 0.03, (z0 + z1) / 2);
+    yard.receiveShadow = true;
+    g.add(yard);
+  }
+  if (site.fence) {
+    const h = 2.4;
+    const posts = [];
+    const panels = [];
+    const sides = [[[x0, z0], [x1, z0]], [[x1, z0], [x1, z1]], [[x1, z1], [x0, z1]], [[x0, z1], [x0, z0]]];
+    for (const [a, c] of sides) {
+      const L = Math.hypot(c[0] - a[0], c[1] - a[1]);
+      const n = Math.max(1, Math.round(L / 3));
+      for (let i = 0; i < n; i++) posts.push(new THREE9.Matrix4().makeTranslation(a[0] + (c[0] - a[0]) * i / n, h / 2, a[1] + (c[1] - a[1]) * i / n));
+      const panel = new THREE9.Mesh(new THREE9.PlaneGeometry(L, h - 0.1), materials.get("fence"));
+      panel.position.set((a[0] + c[0]) / 2, h / 2, (a[1] + c[1]) / 2);
+      panel.rotation.y = -Math.atan2(c[1] - a[1], c[0] - a[0]);
+      panels.push(panel);
+      g.add(panel);
+    }
+    const pm = new THREE9.InstancedMesh(new THREE9.CylinderGeometry(0.04, 0.04, h, 8), materials.get("steel"), posts.length);
+    posts.forEach((p, i) => pm.setMatrixAt(i, p));
+    pm.castShadow = true;
+    g.add(pm);
+  }
+  g.userData.bounds = { x0, z0, x1, z1 };
+  return g;
+}
+
+// src/three/Station.js
+import * as THREE10 from "three";
+var STATUS_COLOR = { ok: STATUS.ok, limit: STATUS.limit, fault: STATUS.fault, off: STATUS.off, standby: STATUS.idle };
+var Station = class _Station extends EventTarget {
+  /** Loads a layout file from a URL. */
+  static async load(url, options) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`Could not load ${url}: ${res.status}`);
+    return new _Station(await res.json(), options);
+  }
+  /**
+   * @param {object|StationModel} layout  layout JSON (see README) or a StationModel
+   * @param {object} [o]
+   * @param {'auto'|'high'|'medium'|'low'} [o.lod='auto']      level of detail
+   * @param {'auto'|'objects'|'instanced'} [o.mode='auto']     drawing mode
+   * @param {number} [o.instanceThreshold=12]  group size from which instancing is used
+   * @param {number} [o.lodBias=1]   >1 keeps detail further away, <1 is faster
+   * @param {boolean} [o.shadows=true]
+   * @param {boolean} [o.flow=true]  animated power flow
+   * @param {number} [o.particleBudget=6000]
+   * @param {HTMLElement} [o.labels] element over the canvas for HTML labels
+   * @param {number} [o.maxLabels=40]
+   * @param {boolean|'auto'} [o.showData='auto'] draw EMS data links
+   * @param {boolean|object} [o.site=true] gravel yard / fence
+   * @param {object} [o.control] initial control settings (strategy, mode, powerMW, speed …)
+   * @param {MaterialLibrary} [o.materials] share materials between stations
+   */
+  constructor(layout, o = {}) {
+    super();
+    this.options = { lod: "auto", mode: "auto", instanceThreshold: 12, lodBias: 1, shadows: true, flow: true, particleBudget: 6e3, maxLabels: 40, showData: "auto", site: true, statusLamps: true, ...o };
+    this.model = layout instanceof StationModel ? layout : new StationModel(layout);
+    this.issues = this.model.validate();
+    this.sim = new Simulator(this.model, { ...this.model.control, ...o.control || {} });
+    this.materials = o.materials || new MaterialLibrary();
+    this.object = new THREE10.Group();
+    this.object.name = "station:" + this.model.name;
+    this.selected = null;
+    this.selectedConnection = null;
+    this._acc = 0;
+    this.equipment = new EquipmentRenderer(this.model, this.materials, this.options);
+    this.object.add(this.equipment.object);
+    this.cables = new CableRenderer(this.model, this.materials, { showData: this.options.showData, shadows: this.options.shadows });
+    this.object.add(this.cables.object);
+    this.flow = new FlowRenderer(this.model, { budget: this.options.particleBudget, showData: this.cables.showData });
+    this.flow.enabled = this.options.flow;
+    this.object.add(this.flow.object);
+    if (this.options.site) {
+      this.site = buildSite(this.model, this.materials, typeof this.options.site === "object" ? this.options.site : {});
+      this.object.add(this.site);
+    }
+    this._buildLamps();
+    this.selBox = new THREE10.Box3Helper(new THREE10.Box3(), 16765773);
+    this.selBox.visible = false;
+    this.object.add(this.selBox);
+    if (this.options.labels) this._buildLabels(this.options.labels);
+  }
+  _buildLamps() {
+    const list = [...this.model.equipment.values()].filter((e) => e.def.statusLamp);
+    this._lampList = list;
+    if (!list.length || !this.options.statusLamps) return;
+    const m = new THREE10.InstancedMesh(new THREE10.SphereGeometry(1, 12, 8), new THREE10.MeshBasicMaterial({ color: 16777215, toneMapped: false }), list.length);
+    m.frustumCulled = false;
+    m.castShadow = false;
+    m.name = "status-lamps";
+    this._lampPos = list.map((e) => new THREE10.Vector3(...e.toWorld(e.def.statusLamp(e.params))));
+    this.lamps = m;
+    this._c = new THREE10.Color();
+    this._mm = new THREE10.Matrix4();
+    this._q = new THREE10.Quaternion();
+    this._sv = new THREE10.Vector3();
+    list.forEach((e, i) => m.setColorAt(i, this._c.setHex(STATUS.ok)));
+    this.object.add(m);
+  }
+  _buildLabels(container) {
+    this.labels = new LabelLayer(container, { max: this.options.maxLabels, onClick: (id) => this.select(id) });
+    for (const e of this.model.equipment.values()) {
+      const h = e.def.labelHeight ? e.def.labelHeight(e.params) : e.center[1] + e.size[1] / 2 + 0.25;
+      const c = e.toWorld([e.center[0], h, e.center[2]]);
+      this.labels.add({
+        id: e.id,
+        position: c,
+        title: e.label || e.id,
+        text: () => e.def.summary ? e.def.summary(e.state, e.params, e, this) : ""
+      });
+    }
+  }
+  /** Status of one piece of equipment: 'ok' | 'limit' | 'fault' | 'off' | 'standby'. */
+  statusOf(e) {
+    const s = e.state;
+    if (!s) return "ok";
+    if (e.role === "controller" || e.role === "passive") return "ok";
+    if (!s.energized) return "off";
+    if (e.role === "converter") return s.limited ? "limit" : s.running ? "ok" : "standby";
+    return s.status || "ok";
+  }
+  /**
+   * Advances the simulation and updates the drawing. Call it every frame.
+   * @param {number} dt real seconds since the last frame
+   * @param {THREE.Camera} camera
+   */
+  update(dt, camera) {
+    this.sim.step(dt);
+    this.equipment.update(camera);
+    this.flow.update(dt, camera);
+    this._acc += dt;
+    const refresh = this._acc > 0.25;
+    if (refresh) this._acc = 0;
+    if (this.lamps) {
+      const cp = camera.position;
+      this._lampList.forEach((e, i) => {
+        const p = this._lampPos[i];
+        const r = Math.min(0.55, Math.max(0.045, cp.distanceTo(p) * 17e-4));
+        this._mm.compose(p, this._q, this._sv.setScalar(r));
+        this.lamps.setMatrixAt(i, this._mm);
+        if (refresh) this.lamps.setColorAt(i, this._c.setHex(STATUS_COLOR[this.statusOf(e)] ?? STATUS.ok));
+      });
+      this.lamps.instanceMatrix.needsUpdate = true;
+      if (refresh) this.lamps.instanceColor.needsUpdate = true;
+    }
+    if (this.labels) this.labels.update(camera, refresh);
+    if (refresh) this.dispatchEvent(new CustomEvent("update", { detail: this.sim.summary }));
+  }
+  /**
+   * Finds what is under the mouse.
+   * @param {THREE.Raycaster} raycaster
+   * @returns {{kind:'equipment', id:string}|{kind:'connection', id:string}|null}
+   */
+  pick(raycaster) {
+    const targets = [...this.equipment.pickables(), ...Object.values(this.cables.meshes).filter((m) => m.visible)];
+    const hits = raycaster.intersectObjects(targets, false);
+    for (const h of hits) {
+      if (h.object.userData.cableKind) {
+        const c = this.cables.nearest(h.point);
+        if (c) return { kind: "connection", id: c.id, connection: c };
+        continue;
+      }
+      const id = this.equipment.idFromHit(h);
+      if (id) return { kind: "equipment", id };
+    }
+    return null;
+  }
+  /** Selects equipment by id (null clears). Fires a "select" event. */
+  select(id) {
+    this.selected = id && this.model.get(id) ? id : null;
+    this.selectedConnection = null;
+    if (this.labels) this.labels.selected = this.selected;
+    if (this.selected) {
+      const b = this.model.get(id).bounds();
+      this.selBox.box.set(new THREE10.Vector3(...b.min), new THREE10.Vector3(...b.max)).expandByScalar(0.08);
+    }
+    this.selBox.visible = !!this.selected;
+    this.dispatchEvent(new CustomEvent("select", { detail: { kind: "equipment", id: this.selected } }));
+  }
+  /** Selects a connection (cable) by id. */
+  selectConnection(id) {
+    const c = this.model.connections.find((x) => x.id === id) || null;
+    this.selected = null;
+    this.selectedConnection = c ? c.id : null;
+    if (this.labels) this.labels.selected = null;
+    if (c && c.route) {
+      const box = new THREE10.Box3();
+      for (const p of c.route) box.expandByPoint(new THREE10.Vector3(...p));
+      this.selBox.box.copy(box.expandByScalar(0.25));
+    }
+    this.selBox.visible = !!c;
+    this.dispatchEvent(new CustomEvent("select", { detail: { kind: "connection", id: this.selectedConnection } }));
+  }
+  /** Readable information about one piece of equipment, with live values. */
+  describe(id) {
+    const e = this.model.get(id);
+    if (!e) return null;
+    const def = e.def;
+    const ports = [...e.ports.values()].map((p) => {
+      const links = e.links.get(p.id) || [];
+      const f = e.state?.ports?.[p.id];
+      return {
+        id: p.id,
+        label: p.label,
+        kind: p.kind,
+        vclass: p.vclass,
+        voltage: p.kind === "data" ? "data" : `${p.kind.toUpperCase()} ${fmtVoltage(p.voltage)}`,
+        to: links.map((c) => c.from.inst === e ? `${c.to.id}.${c.to.port}` : `${c.from.id}.${c.from.port}`),
+        flow: f && p.kind !== "data" ? `${fmtPower(f.P)} \xB7 ${fmt(Math.abs(f.I), 0)} A` : "",
+        breaker: e.breakers.has(p.id) ? this.sim.isBreakerClosed(e.id, p.id) ? "closed" : "open" : null
+      };
+    });
+    return {
+      id: e.id,
+      title: e.label || e.id,
+      type: e.type,
+      typeName: def.name,
+      category: def.category,
+      role: e.role,
+      description: def.description,
+      status: this.statusOf(e),
+      rated: def.rated ? def.rated(e.params) : [],
+      live: def.live ? def.live(e.state, e.params, e, this) : [],
+      ports,
+      issues: this.issues.filter((i) => (i.ids || []).includes(e.id))
+    };
+  }
+  /** Readable information about a connection. */
+  describeConnection(id) {
+    const c = this.model.connections.find((x) => x.id === id);
+    if (!c) return null;
+    const f = c.flow || {};
+    const rows = [
+      ["From \u2192 to", `${c.from.id}.${c.from.port} \u2192 ${c.to.id}.${c.to.port}`],
+      ["Type", c.type + (c.auto ? " (added automatically)" : "")]
+    ];
+    if (c.kind !== "data") {
+      rows.push(
+        ["Voltage", `${c.kind.toUpperCase()} ${fmtVoltage(c.voltage)}`],
+        ["Conductor", c.conductor.text + (c.conductor.auto ? " (auto-sized)" : "")],
+        ["Length", fmt(c.length, 1) + " m"],
+        ["Power", fmtPower(Math.abs(f.P || 0)) + (f.P > 1e-4 ? ` (${c.from.id} \u2192 ${c.to.id})` : f.P < -1e-4 ? ` (${c.to.id} \u2192 ${c.from.id})` : "")],
+        ["Current", fmt(Math.abs(f.I || 0), 1) + " A of " + fmt(c.conductor.ampacity, 0) + " A (" + fmt((f.loading || 0) * 100, 0) + " %)"],
+        ["Losses", fmt(f.loss || 0, 2) + " kW"]
+      );
+    }
+    return { id: c.id, title: c.label || `Connection ${c.id}`, kind: c.kind, vclass: c.vclass, rows };
+  }
+  setControl(c) {
+    this.sim.setControl(c);
+  }
+  setBreaker(id, port, closed) {
+    this.sim.setBreaker(id, port, closed);
+  }
+  setLevel(level) {
+    this.equipment.setLevel(level);
+  }
+  setFlowVisible(v) {
+    this.flow.enabled = v;
+  }
+  setLabelsVisible(v) {
+    if (this.labels) this.labels.visible = v;
+  }
+  setDataVisible(v) {
+    this.cables.setDataVisible(v);
+    this.flow.showData = v;
+  }
+  /** Bounds of the whole station as a THREE.Box3. */
+  bounds() {
+    const b = this.model.bounds();
+    return new THREE10.Box3(new THREE10.Vector3(...b.min), new THREE10.Vector3(...b.max));
+  }
+  /** A camera position and target that show one piece of equipment. */
+  viewOf(id) {
+    const e = this.model.get(id);
+    if (!e) return null;
+    const c = new THREE10.Vector3(...e.toWorld(e.center));
+    const r = Math.max(2.5, Math.hypot(...e.size) * 0.9);
+    const a = e.rot * Math.PI / 180;
+    const v = e.def.view || [0.9, 0.55, 0.6];
+    const dir = new THREE10.Vector3(v[0] * Math.cos(a) + v[2] * Math.sin(a), v[1], -v[0] * Math.sin(a) + v[2] * Math.cos(a)).normalize();
+    return { target: c, position: c.clone().add(dir.multiplyScalar(r * 1.6)) };
+  }
+  /** Counts for a performance panel. */
+  stats() {
+    return {
+      equipment: this.model.equipment.size,
+      connections: this.model.connections.filter((c) => c.valid).length,
+      particles: this.flow.count,
+      levels: { high: this.equipment.stats.high, medium: this.equipment.stats.medium, low: this.equipment.stats.low },
+      groups: this.equipment.stats.groups,
+      instancedGroups: this.equipment.stats.instancedGroups
+    };
+  }
+  dispose() {
+    this.equipment.dispose();
+    this.cables.dispose();
+    this.flow.dispose();
+    this.labels?.dispose();
+    this.lamps?.geometry.dispose();
+    this.object.removeFromParent();
+  }
+};
+
+// src/three/Viewer.js
+import * as THREE11 from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+
+// src/three/styles.js
+var CSS = `
+.pgl-label{font:600 12px/1.25 Barlow,"Segoe UI",Arial,sans-serif;color:#e8eef1;background:rgba(16,23,27,.82);border:1px solid rgba(255,255,255,.14);border-radius:6px;padding:3px 7px;white-space:nowrap;cursor:pointer;user-select:none;font-variant-numeric:tabular-nums}
+.pgl-label span{font-weight:500;color:#9fd8ff}
+.pgl-label.sel{outline:2px solid #ffd34d}
+.pgl-tip{font:500 13px/1.3 Barlow,"Segoe UI",Arial,sans-serif;color:#e8eef1;background:rgba(16,23,27,.9);border-radius:6px;padding:4px 8px;white-space:nowrap;z-index:5}
+`;
+var done = false;
+function injectStyles() {
+  if (done || typeof document === "undefined") return;
+  done = true;
+  const s = document.createElement("style");
+  s.dataset.pgl = "";
+  s.textContent = CSS;
+  document.head.prepend(s);
+}
+
+// src/three/Viewer.js
+var Viewer = class extends EventTarget {
+  /**
+   * @param {HTMLElement} container  the viewer fills this element
+   * @param {object} [o] { theme: 'auto'|'dark'|'light', shadows: true, pixelRatio, antialias, ground: true }
+   */
+  constructor(container, o = {}) {
+    super();
+    this.container = container;
+    this.options = { theme: "auto", shadows: true, antialias: true, ground: true, styles: true, ...o };
+    if (this.options.styles) injectStyles();
+    if (getComputedStyle(container).position === "static") container.style.position = "relative";
+    const r = new THREE11.WebGLRenderer({ antialias: this.options.antialias, powerPreference: "high-performance" });
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, o.pixelRatio || 2));
+    r.shadowMap.enabled = this.options.shadows;
+    r.shadowMap.type = THREE11.PCFSoftShadowMap;
+    r.toneMapping = THREE11.ACESFilmicToneMapping;
+    r.toneMappingExposure = 1.12;
+    r.domElement.style.display = "block";
+    r.domElement.style.width = "100%";
+    r.domElement.style.height = "100%";
+    r.domElement.style.touchAction = "none";
+    container.prepend(r.domElement);
+    this.renderer = r;
+    this.overlay = document.createElement("div");
+    Object.assign(this.overlay.style, { position: "absolute", inset: "0", pointerEvents: "none" });
+    container.appendChild(this.overlay);
+    this.tooltip = document.createElement("div");
+    this.tooltip.className = "pgl-tip";
+    Object.assign(this.tooltip.style, { position: "absolute", display: "none", pointerEvents: "none" });
+    container.appendChild(this.tooltip);
+    this.scene = new THREE11.Scene();
+    const pm = new THREE11.PMREMGenerator(r);
+    this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.8;
+    this.camera = new THREE11.PerspectiveCamera(38, 1, 0.1, 2e3);
+    this.camera.position.set(30, 25, 40);
+    this.controls = new OrbitControls(this.camera, r.domElement);
+    this.controls.enableDamping = true;
+    this.controls.maxPolarAngle = 1.5;
+    this.controls.minDistance = 2;
+    this.controls.maxDistance = 600;
+    this.scene.add(new THREE11.HemisphereLight(14675967, 3814184, 0.45));
+    const fill = new THREE11.DirectionalLight(12375295, 0.55);
+    fill.position.set(-8, 5, -6);
+    this.scene.add(fill);
+    this.sun = new THREE11.DirectionalLight(16774374, 2.3);
+    this.sun.castShadow = this.options.shadows;
+    this.sun.shadow.mapSize.set(4096, 4096);
+    this.sun.shadow.radius = 3;
+    this.sun.shadow.normalBias = 0.02;
+    this.sun.shadow.bias = -5e-4;
+    this.scene.add(this.sun, this.sun.target);
+    this.materials = new MaterialLibrary();
+    if (this.options.ground) {
+      const t = this.materials.tex("ground").clone();
+      t.needsUpdate = true;
+      t.repeat.set(200, 200);
+      this.ground = new THREE11.Mesh(new THREE11.PlaneGeometry(1200, 1200), new THREE11.MeshStandardMaterial({ map: t, roughness: 1, metalness: 0 }));
+      this.ground.rotation.x = -Math.PI / 2;
+      this.ground.receiveShadow = true;
+      this.scene.add(this.ground);
+    }
+    this.stations = [];
+    this._cbs = [];
+    this._tween = null;
+    this._last = performance.now();
+    this._raf = 0;
+    this._fps = { n: 0, t: 0, value: 0 };
+    this.applyTheme();
+    this._mq = matchMedia("(prefers-color-scheme: dark)");
+    this._onTheme = () => this.applyTheme();
+    this._mq.addEventListener("change", this._onTheme);
+    this._ro = new ResizeObserver(() => this.resize());
+    this._ro.observe(container);
+    this.resize();
+    this._bindPicking();
+    this.start();
+  }
+  get isDark() {
+    const t = this.options.theme === "auto" ? document.documentElement.dataset.theme : this.options.theme;
+    if (t === "dark") return true;
+    if (t === "light") return false;
+    return matchMedia("(prefers-color-scheme: dark)").matches;
+  }
+  /** Sets 'auto' | 'dark' | 'light'. */
+  setTheme(t) {
+    this.options.theme = t;
+    this.applyTheme();
+  }
+  applyTheme() {
+    const c = new THREE11.Color(this.isDark ? 1054491 : 14674156);
+    this.scene.background = c;
+    const f = this._fog || [60, 400];
+    this.scene.fog = new THREE11.Fog(c, f[0], f[1]);
+  }
+  resize() {
+    const w = this.container.clientWidth || 1;
+    const h = this.container.clientHeight || 1;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+  /** Adds a station, fits lights, fog and camera to it. */
+  add(station, { fit = true } = {}) {
+    this.stations.push(station);
+    this.scene.add(station.object);
+    const box = station.bounds();
+    if (station.site?.userData.bounds) {
+      const s = station.site.userData.bounds;
+      box.expandByPoint(new THREE11.Vector3(s.x0, 0, s.z0)).expandByPoint(new THREE11.Vector3(s.x1, 0, s.z1));
+    }
+    const c = box.getCenter(new THREE11.Vector3());
+    const size = box.getSize(new THREE11.Vector3());
+    const R = Math.max(8, Math.hypot(size.x, size.z) / 2);
+    const sh = R + 4;
+    Object.assign(this.sun.shadow.camera, { left: -sh, right: sh, top: sh, bottom: -sh, near: 1, far: sh * 5 });
+    this.sun.shadow.mapSize.set(R > 150 ? 2048 : 4096, R > 150 ? 2048 : 4096);
+    this.sun.shadow.map?.dispose();
+    this.sun.shadow.map = null;
+    this.sun.shadow.camera.updateProjectionMatrix();
+    this.sun.position.set(c.x + sh * 0.75, sh * 1.6, c.z + sh * 0.6);
+    this.sun.target.position.copy(c);
+    this._fog = [R * 5 + 60, R * 14 + 300];
+    this.camera.far = Math.max(2e3, R * 12);
+    this.camera.updateProjectionMatrix();
+    this.controls.maxDistance = Math.max(60, R * 5);
+    this.applyTheme();
+    if (fit) this.fit(box, false);
+    return station;
+  }
+  remove(station) {
+    this.stations = this.stations.filter((s) => s !== station);
+    station.object.removeFromParent();
+  }
+  /** Moves the camera to show a box. */
+  fit(box, animate = true) {
+    const c = box.getCenter(new THREE11.Vector3());
+    const size = box.getSize(new THREE11.Vector3());
+    const R = Math.max(4, size.length() / 2);
+    const fov = this.camera.fov * Math.PI / 180;
+    const aspect = Math.max(0.6, Math.min(1.6, this.camera.aspect));
+    const dist = R / Math.tan(fov / 2) * (0.7 / Math.min(1, aspect));
+    const dir = new THREE11.Vector3(0.55, 0.62, 0.95).normalize();
+    this.flyTo({ position: c.clone().add(dir.multiplyScalar(dist)), target: c }, animate ? 0.9 : 0);
+  }
+  /** Animated camera move to { position, target } (Vector3 or arrays). */
+  flyTo(view, seconds = 0.9) {
+    const p = Array.isArray(view.position) ? new THREE11.Vector3(...view.position) : view.position.clone();
+    const t = Array.isArray(view.target) ? new THREE11.Vector3(...view.target) : view.target.clone();
+    if (!seconds) {
+      this.camera.position.copy(p);
+      this.controls.target.copy(t);
+      this.controls.update();
+      return;
+    }
+    this._tween = { k: 0, d: seconds, p0: this.camera.position.clone(), t0: this.controls.target.clone(), p1: p, t1: t };
+  }
+  /** Registers a function called every frame with (dt, viewer). */
+  onFrame(cb) {
+    this._cbs.push(cb);
+    return () => {
+      this._cbs = this._cbs.filter((x) => x !== cb);
+    };
+  }
+  start() {
+    if (this._raf) return;
+    const loop = (now) => {
+      this._raf = requestAnimationFrame(loop);
+      const dt = Math.min(0.1, (now - this._last) / 1e3);
+      this._last = now;
+      this.frame(dt);
+    };
+    this._raf = requestAnimationFrame(loop);
+  }
+  stop() {
+    cancelAnimationFrame(this._raf);
+    this._raf = 0;
+  }
+  /** Renders one frame (called by the loop). */
+  frame(dt) {
+    if (this._tween) {
+      const tw = this._tween;
+      tw.k = Math.min(1, tw.k + dt / tw.d);
+      const k = tw.k < 0.5 ? 2 * tw.k * tw.k : 1 - Math.pow(-2 * tw.k + 2, 2) / 2;
+      this.camera.position.lerpVectors(tw.p0, tw.p1, k);
+      this.controls.target.lerpVectors(tw.t0, tw.t1, k);
+      if (tw.k >= 1) this._tween = null;
+    }
+    this.controls.update();
+    for (const s of this.stations) s.update(dt, this.camera);
+    for (const cb of this._cbs) cb(dt, this);
+    this.renderer.render(this.scene, this.camera);
+    const f = this._fps;
+    f.n++;
+    f.t += dt;
+    if (f.t >= 0.5) {
+      f.value = f.n / f.t;
+      f.n = 0;
+      f.t = 0;
+    }
+  }
+  /** Frames per second and renderer counters. */
+  info() {
+    const i = this.renderer.info;
+    return { fps: this._fps.value, drawCalls: i.render.calls, triangles: i.render.triangles, geometries: i.memory.geometries, textures: i.memory.textures };
+  }
+  _bindPicking() {
+    const el = this.renderer.domElement;
+    const ray = new THREE11.Raycaster();
+    const ndc = new THREE11.Vector2();
+    let down = null;
+    const hit = (ev) => {
+      const r = el.getBoundingClientRect();
+      ndc.set((ev.clientX - r.left) / r.width * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(ndc, this.camera);
+      for (const s of this.stations) {
+        const h = s.pick(ray);
+        if (h) return { station: s, ...h };
+      }
+      return null;
+    };
+    el.addEventListener("pointerdown", (e) => {
+      down = [e.clientX, e.clientY];
+    });
+    el.addEventListener("pointerup", (e) => {
+      if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) {
+        down = null;
+        return;
+      }
+      down = null;
+      const h = hit(e);
+      for (const s of this.stations) if (!h || h.station !== s) s.select(null);
+      if (h) {
+        if (h.kind === "equipment") h.station.select(h.id);
+        else h.station.selectConnection(h.id);
+      }
+      this.dispatchEvent(new CustomEvent("pick", { detail: h }));
+    });
+    let last = 0;
+    el.addEventListener("pointermove", (e) => {
+      if (e.buttons) return;
+      const now = performance.now();
+      if (now - last < 50) return;
+      last = now;
+      const h = hit(e);
+      el.style.cursor = h ? "pointer" : "grab";
+      for (const s of this.stations) if (s.labels) s.labels.hovered = h && h.station === s && h.kind === "equipment" ? h.id : null;
+      if (h) {
+        const r = this.container.getBoundingClientRect();
+        const name = h.kind === "equipment" ? `${h.id} \xB7 ${h.station.model.get(h.id).def.name}` : `${h.id} \xB7 ${h.connection.name}`;
+        this.tooltip.textContent = name;
+        this.tooltip.style.display = "block";
+        this.tooltip.style.left = e.clientX - r.left + 14 + "px";
+        this.tooltip.style.top = e.clientY - r.top + 14 + "px";
+      } else this.tooltip.style.display = "none";
+    });
+    el.addEventListener("pointerleave", () => {
+      this.tooltip.style.display = "none";
+    });
+  }
+  dispose() {
+    this.stop();
+    this._ro.disconnect();
+    this._mq.removeEventListener("change", this._onTheme);
+    this.renderer.dispose();
+    this.renderer.domElement.remove();
+    this.overlay.remove();
+    this.tooltip.remove();
+  }
+};
+
+// src/three/preview.js
+var shared = null;
+function buildEquipmentModel(type, params = {}, level = "high", o = {}) {
+  const def = getEquipmentType(type);
+  if (!def) throw new Error(`Unknown equipment type "${type}"`);
+  const p = resolveParams(def, params);
+  const lv = def.build[level] ? level : LEVELS.find((l) => def.build[l]);
+  const materials = o.materials || (shared || (shared = new MaterialLibrary()));
+  const b = new Builder(materials, lv);
+  def.build[lv](b, p);
+  const g = o.bake === false ? b.root : bakedToGroup(bakeObject(b.root));
+  g.name = type;
+  g.userData.params = p;
+  return g;
+}
+
+// src/index.js
+var VERSION = "0.2.0";
+export {
+  Builder,
+  CHEMISTRIES,
+  CONNECTION_TYPES,
+  CU_AMPACITY,
+  CableRenderer,
+  Connection,
+  DESIGN_SPEC_SCHEMA,
+  EquipmentInstance,
+  EquipmentRenderer,
+  FlowRenderer,
+  KIND,
+  LAYOUT_FORMAT,
+  LEVELS,
+  LabelLayer,
+  MaterialLibrary,
+  ROLE_NAMES,
+  SAMPLE_PRICE,
+  SQRT3,
+  STATUS,
+  Simulator,
+  Station,
+  StationModel,
+  VERSION,
+  VOLTAGE_CLASS,
+  Viewer,
+  bakeObject,
+  bakedToGroup,
+  buildEquipmentModel,
+  buildSite,
+  builtInEquipment,
+  cabinetDoors,
+  cableRadius,
+  cellData,
+  cellOCV,
+  checkLink,
+  clamp,
+  defaultConnectionType,
+  defineEquipment,
+  defineStrategy,
+  designStation,
+  evaluate,
+  expandLayout,
+  fmt,
+  fmtPower,
+  fmtVoltage,
+  getEquipmentType,
+  getStrategy,
+  hasEquipmentType,
+  injectStyles,
+  interpolate,
+  interpolateDeep,
+  lattice,
+  lerp,
+  listEquipmentTypes,
+  listStrategies,
+  lodDistances,
+  normalizePort,
+  normalizeSpec,
+  paramsKey,
+  pathLength,
+  removeEquipmentType,
+  resolveParams,
+  resolvePorts,
+  rotateY,
+  routePorts,
+  simplifyPath,
+  sizeConnection,
+  transformerBody,
+  typeCenter,
+  typeSize,
+  voltageClass
+};

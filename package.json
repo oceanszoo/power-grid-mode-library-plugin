@@ -1,0 +1,92 @@
+{
+  "name": "power-grid-library",
+  "version": "0.2.0",
+  "description": "Open-source 3D equipment library for power grids in three.js, starting with battery energy storage stations (BESS): parametric models with typed electrical ports, connection checks, live power flow, a station designer, and an AI-agent plugin (CLI, MCP server, tool definitions, skill) that turns plain text into a one-file HTML lecture deck.",
+  "keywords": [
+    "three.js",
+    "threejs",
+    "power grid",
+    "power system",
+    "bess",
+    "battery",
+    "energy storage",
+    "substation",
+    "3d",
+    "digital twin",
+    "pcs",
+    "transformer",
+    "switchgear",
+    "mcp",
+    "ai agent",
+    "llm tools",
+    "lecture",
+    "slides"
+  ],
+  "homepage": "https://github.com/oceanszoo/power-grid-mode-library-plugin#readme",
+  "bugs": {
+    "url": "https://github.com/oceanszoo/power-grid-mode-library-plugin/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/oceanszoo/power-grid-mode-library-plugin.git"
+  },
+  "license": "MIT",
+  "type": "module",
+  "main": "./src/index.js",
+  "module": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./core": "./src/core/index.js",
+    "./equipment": "./src/equipment/index.js",
+    "./equipment/grid": "./src/equipment/grid/index.js",
+    "./equipment/storage": "./src/equipment/storage/index.js",
+    "./agent": "./src/agent/index.js",
+    "./deck": "./src/agent/deck-runtime.js",
+    "./dist/*": "./dist/*",
+    "./schema/station.schema.json": "./schema/station.schema.json",
+    "./package.json": "./package.json",
+    "./mcp": "./src/agent/mcp.js",
+    "./plugin/*": "./plugin/*"
+  },
+  "bin": {
+    "power-grid": "bin/power-grid.js",
+    "power-grid-mcp": "bin/power-grid-mcp.js",
+    "power-grid-library": "bin/power-grid.js"
+  },
+  "files": [
+    "src",
+    "bin",
+    "dist",
+    "schema",
+    "plugin",
+    "skills",
+    "examples/layouts",
+    "README.md",
+    "AGENTS.md",
+    "llms.txt",
+    "LICENSE"
+  ],
+  "sideEffects": [
+    "./src/equipment/**/*.js",
+    "./src/index.js",
+    "./src/agent/deck-runtime.js"
+  ],
+  "scripts": {
+    "build": "node tools/build-plugin.mjs",
+    "test": "node --test test/*.test.js",
+    "prepack": "node tools/build-plugin.mjs",
+    "lecture": "node bin/power-grid.js lecture",
+    "mcp": "node bin/power-grid-mcp.js",
+    "serve": "npx http-server -c-1 -p 8080 ."
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "peerDependencies": {
+    "three": ">=0.160.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0",
+    "three": "0.170.0"
+  }
+}

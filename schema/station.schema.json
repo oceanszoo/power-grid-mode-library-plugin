@@ -1,0 +1,372 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unpkg.com/power-grid-library/schema/station.schema.json",
+  "title": "power-grid-library station layout",
+  "description": "A battery energy storage station: equipment placed on a site and the connections between their ports. Strings may contain ${...} expressions that use repeat and template variables.",
+  "type": "object",
+  "properties": {
+    "format": {
+      "enum": [
+        "power-grid-library/station@1",
+        "three-bess/station@1"
+      ],
+      "description": "Layout format id (the old three-bess id is still read)."
+    },
+    "name": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "vars": {
+      "description": "Global variables for ${...} expressions, e.g. { \"blocks\": 20 }.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "number"
+      }
+    },
+    "defaults": {
+      "description": "Default parameters per equipment type, e.g. { \"battery-container\": { \"chemistry\": \"LFP\" } }.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object"
+      }
+    },
+    "templates": {
+      "description": "Reusable groups of equipment (power blocks). Ids inside a template are scoped: block BLK3, item B1 becomes BLK3/B1. Start an id with / to point outside the template.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "vars": {
+            "type": "object"
+          },
+          "equipment": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/item"
+            }
+          },
+          "connections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/connection"
+            }
+          }
+        },
+        "required": [
+          "equipment"
+        ]
+      }
+    },
+    "equipment": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/item"
+      }
+    },
+    "connections": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/connection"
+      }
+    },
+    "control": {
+      "description": "Initial EMS settings.",
+      "type": "object",
+      "properties": {
+        "strategy": {
+          "type": "string",
+          "examples": [
+            "manual",
+            "time-shift",
+            "schedule",
+            "frequency"
+          ]
+        },
+        "mode": {
+          "enum": [
+            "charge",
+            "idle",
+            "discharge"
+          ]
+        },
+        "powerMW": {
+          "type": "number"
+        },
+        "setpointMW": {
+          "type": "number",
+          "description": "Signed set-point at the grid, + is discharge."
+        },
+        "qMvar": {
+          "type": "number"
+        },
+        "holdQ": {
+          "type": "boolean"
+        },
+        "speed": {
+          "type": "number",
+          "description": "Simulated seconds per real second."
+        },
+        "startHour": {
+          "type": "number"
+        },
+        "soc": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "schedule": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "openBreakers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "\"ID.port\" of breakers that start open."
+        },
+        "autoLink": {
+          "type": "boolean",
+          "description": "false: do not add EMS data links automatically."
+        }
+      }
+    },
+    "site": {
+      "type": "object",
+      "properties": {
+        "yard": {
+          "type": "boolean"
+        },
+        "fence": {
+          "type": "boolean"
+        },
+        "margin": {
+          "type": "number"
+        },
+        "min": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "max": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        }
+      }
+    },
+    "generator": {
+      "type": "object",
+      "description": "Who made the layout, e.g. { \"tool\": \"power-grid-library designStation\", \"spec\": { … } }. Ignored by the library."
+    }
+  },
+  "required": [
+    "equipment"
+  ],
+  "$defs": {
+    "num": {
+      "type": [
+        "number",
+        "string"
+      ]
+    },
+    "vec": {
+      "description": "[x, y, z] or [x, z] in metres. y is up.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/num"
+      },
+      "minItems": 2,
+      "maxItems": 3
+    },
+    "item": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique id. With repeat and no ${...}, the number is added: B → B1, B2 …"
+        },
+        "type": {
+          "type": "string",
+          "examples": [
+            "battery-container",
+            "pcs",
+            "transformer",
+            "mv-skid",
+            "switchgear",
+            "aux-transformer",
+            "ems",
+            "grid",
+            "dc-combiner",
+            "svg"
+          ]
+        },
+        "use": {
+          "type": "string",
+          "description": "Name of a template instead of a type."
+        },
+        "at": {
+          "$ref": "#/$defs/vec"
+        },
+        "rot": {
+          "$ref": "#/$defs/num",
+          "description": "Rotation about the vertical axis in degrees."
+        },
+        "label": {
+          "type": "string"
+        },
+        "params": {
+          "type": "object"
+        },
+        "vars": {
+          "type": "object"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "repeat": {
+          "type": "object",
+          "properties": {
+            "count": {
+              "$ref": "#/$defs/num"
+            },
+            "columns": {
+              "$ref": "#/$defs/num"
+            },
+            "step": {
+              "$ref": "#/$defs/vec"
+            },
+            "rowStep": {
+              "$ref": "#/$defs/vec"
+            }
+          },
+          "required": [
+            "count"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "required": [
+            "use"
+          ]
+        }
+      ]
+    },
+    "connection": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string",
+          "description": "\"equipmentId.portId\""
+        },
+        "to": {
+          "type": "string",
+          "description": "\"equipmentId.portId\""
+        },
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "cable",
+            "busbar",
+            "overhead",
+            "data"
+          ]
+        },
+        "spec": {
+          "type": "object",
+          "properties": {
+            "conductor": {
+              "enum": [
+                "Cu",
+                "Al"
+              ]
+            },
+            "crossSection": {
+              "type": "number",
+              "description": "mm² per conductor"
+            },
+            "parallel": {
+              "type": "integer"
+            },
+            "ampacity": {
+              "type": "number"
+            },
+            "margin": {
+              "type": "number"
+            },
+            "length": {
+              "type": "number",
+              "description": "Cable length in metres, instead of the routed length."
+            },
+            "route": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              },
+              "description": "A fixed 3D route [[x, y, z], ...] instead of the automatic one."
+            }
+          }
+        },
+        "via": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/vec"
+          },
+          "description": "Points the route must pass."
+        },
+        "repeat": {
+          "type": "object",
+          "description": "Variables and their ranges, e.g. { \"i\": [1, 4] } or { \"count\": 4 } (gives i).",
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/num"
+              },
+              {
+                "type": "array"
+              }
+            ]
+          }
+        },
+        "if": {
+          "type": "string",
+          "description": "Expression; the connection is made only when it is true."
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ]
+    }
+  }
+}

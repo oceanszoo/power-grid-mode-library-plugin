@@ -1,0 +1,314 @@
+/**
+ * Tools for AI agents. One definition, three outputs:
+ *   - toolbox.run(name, args)      run a tool (CLI, MCP server, your own agent loop)
+ *   - openAITools()                function definitions for OpenAI-style APIs
+ *   - anthropicTools()             tool definitions for the Claude API
+ *   - mcpTools()                   tool list for the MCP server
+ *
+ * Layouts are big, so tools hand out a short layout_id and keep the layout in
+ * memory. Files (lecture.html, plan.svg, layout.json) go to outDir.
+ */
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { resolve, join, basename, dirname, isAbsolute, extname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import '../equipment/index.js';
+import { designStation, DESIGN_SPEC_SCHEMA } from '../core/design.js';
+import { catalog } from './catalog.js';
+import { checkLayout, planSVG } from './check.js';
+import { parseDescription } from './parse.js';
+import { defaultDeck, checkDeck, DECK_SCHEMA } from './deck.js';
+import { exportDeck, viewerDeck } from './export.js';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+
+const LAYOUT_REF = {
+  layout_id: { type: 'string', description: 'Id of a layout returned by pgl_build_lecture, pgl_design_storage_station or pgl_check_layout (e.g. "L1").' },
+  layout: { type: 'object', description: 'A complete station layout JSON (format "power-grid-library/station@1"), for example one you edited.' },
+  layout_path: { type: 'string', description: 'Path of a layout .json file, or of an exported lecture .html file.' },
+};
+
+const DECK_META = {
+  title: { type: 'string', description: 'Lecture title (default: the station name).' },
+  subtitle: { type: 'string' },
+  author: { type: 'string', description: 'Lecturer name for the title slide.' },
+  date: { type: 'string' },
+  lang: { type: 'string', description: 'Language tag of the slide text, e.g. "en" or "zh-CN". The default outline is written in English; translate the deck yourself and pass it to pgl_export_html.' },
+};
+
+const OUTPUT = {
+  file: { type: 'string', description: 'File name for the result, e.g. "my-lecture.html". Saved in the output folder.' },
+  mode: { type: 'string', enum: ['inline', 'cdn'], description: 'inline (default): one self-contained file that works offline (about 0.9 MB). cdn: a small file that loads the runtime from jsDelivr (needs internet).' },
+};
+
+const short = (r) => ({ ok: r.ok, errors: r.errors, warnings: r.warnings, issues: r.issues.filter((i) => i.level !== 'info').slice(0, 20), simulation: r.simulation });
+const slug = (s) => String(s || 'station').toLowerCase().replace(/[^a-z0-9一-鿿]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'station';
+
+/**
+ * @param {object} [o]
+ * @param {string} [o.outDir='./power-grid-out'] folder for written files
+ * @param {boolean} [o.anyPath=false] allow "file" and "layout_path" outside outDir / cwd
+ * @param {number} [o.keep=50] layouts kept in memory
+ */
+export function createToolbox(o = {}) {
+  const outDir = resolve(o.outDir || 'power-grid-out');
+  const anyPath = !!o.anyPath;
+  const keep = o.keep || 50;
+  const store = new Map();
+  let seq = 0;
+
+  function remember(layout) {
+    const id = 'L' + ++seq;
+    store.set(id, layout);
+    while (store.size > keep) store.delete(store.keys().next().value);
+    return id;
+  }
+
+  function outFile(name, fallback) {
+    let f = name || fallback;
+    if (!anyPath || !isAbsolute(f)) f = anyPath && /[\\/]/.test(f) ? resolve(f) : join(outDir, basename(f));
+    mkdirSync(dirname(f), { recursive: true });
+    return f;
+  }
+
+  function readPath(p) {
+    const f = resolve(p);
+    if (!anyPath && !f.startsWith(resolve('.')) && !f.startsWith(outDir) && !f.startsWith(ROOT)) throw new Error(`layout_path must be inside the working folder or ${outDir}.`);
+    if (!['.json', '.html', '.htm'].includes(extname(f).toLowerCase())) throw new Error('layout_path must be a .json or .html file.');
+    if (!existsSync(f)) throw new Error(`File not found: ${p}`);
+    const text = readFileSync(f, 'utf8');
+    if (/\.html?$/i.test(f)) {
+      const m = /<script type="application\/json" id="pgl-data">([\s\S]*?)<\/script>/.exec(text);
+      if (!m) throw new Error('This html file has no power-grid-library data.');
+      return JSON.parse(m[1]);
+    }
+    return JSON.parse(text);
+  }
+
+  /** Returns { layout, layout_id, deck? } from layout / layout_id / layout_path. */
+  function layoutFrom(a, required = true) {
+    if (a.layout) {
+      let l = typeof a.layout === 'string' ? JSON.parse(a.layout) : a.layout;
+      if (l.layout && !l.equipment) l = l.layout;
+      return { layout: l, layout_id: remember(l) };
+    }
+    if (a.layout_id) {
+      const l = store.get(a.layout_id);
+      if (!l) throw new Error(`Unknown layout_id "${a.layout_id}". Known: ${[...store.keys()].join(', ') || 'none yet: design a station first'}.`);
+      return { layout: l, layout_id: a.layout_id };
+    }
+    if (a.layout_path) {
+      const d = readPath(a.layout_path);
+      const l = d.layout && !d.equipment ? d.layout : d;
+      return { layout: l, layout_id: remember(l), deck: d.deck };
+    }
+    if (required) throw new Error('Give layout_id, layout or layout_path.');
+    return null;
+  }
+
+  const deckOpts = (a) => Object.fromEntries(['title', 'subtitle', 'author', 'date', 'lang'].filter((k) => a[k]).map((k) => [k, a[k]]));
+
+  const tools = [
+    {
+      name: 'pgl_build_lecture',
+      description:
+        'Plain text to finished lecture in one step. Reads a description of a battery energy storage station (power, energy, voltages, options) or a spec, designs a complete valid station (equipment, wiring, ratings, positions), checks it with a power-flow simulation and saves a slide-style HTML lecture: every slide shows the live 3D model with electrical values; arrow keys change slides, N shows speaker notes. Use the separate tools when you want to change the slides.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          text: { type: 'string', description: 'The user\'s description, e.g. "20 MW / 40 MWh station, 110 kV grid, with a 5 Mvar SVG". English or Chinese.' },
+          spec: { ...DESIGN_SPEC_SCHEMA, description: 'Station numbers you already know. Fields here win over what is read from text. Give text, spec or both.' },
+          ...DECK_META,
+          ...OUTPUT,
+        },
+        additionalProperties: false,
+      },
+      run(a) {
+        let parsed = null;
+        let spec = { ...(a.spec || {}) };
+        if (a.text) {
+          parsed = parseDescription(a.text);
+          spec = { ...parsed.spec, ...spec };
+        }
+        if (!spec.powerMW) throw new Error('No power found. Give spec.powerMW, or text with a power such as "20 MW".');
+        const d = designStation(spec);
+        const id = remember(d.layout);
+        const check = checkLayout(d.layout);
+        const deck = defaultDeck(d.layout, deckOpts(a));
+        const file = outFile(a.file, slug(a.title || d.layout.name) + '.html');
+        const ex = exportDeck(d.layout, deck, { file, mode: a.mode });
+        const layoutFile = file.replace(/\.html?$/i, '') + '.layout.json';
+        writeFileSync(layoutFile, JSON.stringify(d.layout, null, 2));
+        return {
+          file: ex.file,
+          bytes: ex.bytes,
+          slides: ex.slides,
+          layout_id: id,
+          layout_file: layoutFile,
+          station: d.summary,
+          design_notes: d.notes,
+          read_from_text: parsed ? { spec: parsed.spec, found: parsed.found, notes: parsed.notes } : undefined,
+          check: short(check),
+          deck_issues: ex.issues,
+          next: 'Open the html file in a browser. To change the slides: pgl_default_deck → edit → pgl_export_html.',
+        };
+      },
+    },
+    {
+      name: 'pgl_design_storage_station',
+      description:
+        'Designs a complete battery energy storage station from a few numbers. Only powerMW is required. Returns a layout_id, a summary (equipment counts, ratings) and design notes. The designer picks standard ratings, splits feeders and busbar sections, sizes cables and places everything on the site.',
+      input_schema: {
+        ...DESIGN_SPEC_SCHEMA,
+        properties: { ...DESIGN_SPEC_SCHEMA.properties, return_layout: { type: 'boolean', description: 'Also return the full layout JSON (large). Default false.' } },
+      },
+      run(a) {
+        const { return_layout, ...spec } = a;
+        const d = designStation(spec);
+        const id = remember(d.layout);
+        return { layout_id: id, name: d.layout.name, summary: d.summary, notes: d.notes, check: short(checkLayout(d.layout)), layout: return_layout ? d.layout : undefined };
+      },
+    },
+    {
+      name: 'pgl_parse_description',
+      description: 'Reads station numbers out of plain text with simple rules (MW, MWh, hours, kV, containers, SVG, chemistry, architecture; English and some Chinese). Returns a spec for pgl_design_storage_station. You can also fill the spec yourself.',
+      input_schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'], additionalProperties: false },
+      run: (a) => parseDescription(a.text),
+    },
+    {
+      name: 'pgl_catalog',
+      description: 'Lists the equipment types of the library (battery container, PCS, MV power station, DC combiner, transformer, switchgear, auxiliary transformer, SVG, EMS, grid). With "type": its parameters, ports with voltages, and breakers, so you can write or edit a layout by hand.',
+      input_schema: { type: 'object', properties: { type: { type: 'string', description: 'One type id, e.g. "pcs" or "switchgear".' } }, additionalProperties: false },
+      run(a) {
+        if (a.type) return catalog(a.type);
+        return catalog().map((t) => ({ type: t.type, name: t.name, role: t.role, category: t.category, description: t.description, ports: t.ports.map((p) => p.id) }));
+      },
+    },
+    {
+      name: 'pgl_schema',
+      description: 'Returns a JSON Schema: "layout" (station layout file), "deck" (lecture slides) or "spec" (input of the designer).',
+      input_schema: { type: 'object', properties: { name: { type: 'string', enum: ['layout', 'deck', 'spec'] } }, required: ['name'], additionalProperties: false },
+      run(a) {
+        if (a.name === 'deck') return DECK_SCHEMA;
+        if (a.name === 'spec') return DESIGN_SPEC_SCHEMA;
+        return JSON.parse(readFileSync(join(ROOT, 'schema/station.schema.json'), 'utf8'));
+      },
+    },
+    {
+      name: 'pgl_get_layout',
+      description: 'Returns the full layout JSON of a layout_id, for example to edit equipment, parameters or connections.',
+      input_schema: { type: 'object', properties: { layout_id: LAYOUT_REF.layout_id }, required: ['layout_id'], additionalProperties: false },
+      run(a) {
+        const { layout, layout_id } = layoutFrom(a);
+        return { layout_id, layout };
+      },
+    },
+    {
+      name: 'pgl_check_layout',
+      description: 'Validates a station layout (ports, voltages, ratings, cable sizes) and runs a short power-flow simulation. A layout passed inline is stored and gets a new layout_id. Fix every error before exporting.',
+      input_schema: {
+        type: 'object',
+        properties: { ...LAYOUT_REF, mode: { type: 'string', enum: ['discharge', 'charge', 'idle'] }, include_info: { type: 'boolean', description: 'Also list info-level notes. Default false.' } },
+        additionalProperties: false,
+      },
+      run(a) {
+        const { layout, layout_id } = layoutFrom(a);
+        const r = checkLayout(layout, { mode: a.mode });
+        return { layout_id, ...(a.include_info ? r : { ...short(r), station: r.station }) };
+      },
+    },
+    {
+      name: 'pgl_default_deck',
+      description:
+        'Writes a full lecture outline (about 16 to 18 slides) for a station from its real numbers: overview, power path, battery and BMS, combiner, PCS, transformers, switchgear with a breaker demo, grid connection, SVG, auxiliary supply, EMS, frequency response, charging, losses, summary, free exploration. Returns the deck JSON: rewrite titles, bullets and notes, translate, reorder or remove slides, then call pgl_export_html with it.',
+      input_schema: { type: 'object', properties: { ...LAYOUT_REF, ...DECK_META }, additionalProperties: false },
+      run(a) {
+        const { layout, layout_id } = layoutFrom(a);
+        const deck = defaultDeck(layout, deckOpts(a));
+        return { layout_id, slides: deck.slides.length, deck };
+      },
+    },
+    {
+      name: 'pgl_check_deck',
+      description: 'Checks a deck against a station: titles, focus ids, breakers, slide kinds.',
+      input_schema: { type: 'object', properties: { ...LAYOUT_REF, deck: { type: 'object', description: 'Deck JSON (see pgl_schema name "deck").' } }, required: ['deck'], additionalProperties: false },
+      run(a) {
+        const { layout, layout_id } = layoutFrom(a);
+        const issues = checkDeck(a.deck, layout);
+        return { layout_id, ok: issues.length === 0, issues };
+      },
+    },
+    {
+      name: 'pgl_plan_svg',
+      description: 'Draws a top-view site plan of the station as an SVG file (footprints by role, cables by voltage, ids, scale bar). Good for a quick look without a browser.',
+      input_schema: { type: 'object', properties: { ...LAYOUT_REF, file: OUTPUT.file, return_svg: { type: 'boolean', description: 'Also return the SVG text. Default false.' } }, additionalProperties: false },
+      run(a) {
+        const { layout, layout_id } = layoutFrom(a);
+        const svg = planSVG(layout);
+        const file = outFile(a.file, slug(layout.name) + '.plan.svg');
+        writeFileSync(file, svg);
+        return { layout_id, file, bytes: Buffer.byteLength(svg), svg: a.return_svg ? svg : undefined };
+      },
+    },
+    {
+      name: 'pgl_export_html',
+      description:
+        'Saves the final deliverable as ONE html file: format "deck" (default) is the slide lecture with the live 3D model on every slide; format "viewer" is a single interactive 3D page. Pass your edited deck JSON in "deck"; without it the default outline is used. The file can be opened from disk or put on any static web host.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          ...LAYOUT_REF,
+          format: { type: 'string', enum: ['deck', 'viewer'] },
+          deck: { type: 'object', description: 'Deck JSON from pgl_default_deck, edited as you like.' },
+          ...DECK_META,
+          ...OUTPUT,
+        },
+        additionalProperties: false,
+      },
+      run(a) {
+        const src = layoutFrom(a);
+        const { layout, layout_id } = src;
+        const deck = a.format === 'viewer' ? viewerDeck(layout, deckOpts(a)) : a.deck ? { ...a.deck, ...(a.title ? { title: a.title } : {}) } : src.deck || defaultDeck(layout, deckOpts(a));
+        const file = outFile(a.file, slug(a.title || deck.title || layout.name) + (a.format === 'viewer' ? '.viewer.html' : '.html'));
+        const r = exportDeck(layout, deck, { file, mode: a.mode });
+        return { layout_id, ...r };
+      },
+    },
+  ];
+
+  const byName = new Map(tools.map((t) => [t.name, t]));
+
+  return {
+    outDir,
+    store,
+    tools,
+    /** Runs a tool; throws on bad input. Result is plain JSON (undefined fields removed). */
+    run(name, args = {}) {
+      const t = byName.get(name);
+      if (!t) throw new Error(`Unknown tool "${name}". Tools: ${tools.map((x) => x.name).join(', ')}`);
+      const a = typeof args === 'string' ? JSON.parse(args || '{}') : args || {};
+      return JSON.parse(JSON.stringify(t.run(a)));
+    },
+  };
+}
+
+const defs = () => createToolbox().tools;
+
+/** Neutral definitions: [{ name, description, input_schema }]. */
+export function toolDefinitions() {
+  return defs().map(({ name, description, input_schema }) => ({ name, description, input_schema }));
+}
+
+/** Claude API format: [{ name, description, input_schema }]. */
+export function anthropicTools() {
+  return toolDefinitions();
+}
+
+/** OpenAI-style function tools: [{ type: 'function', function: { name, description, parameters } }]. */
+export function openAITools() {
+  return toolDefinitions().map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input_schema } }));
+}
+
+/** MCP tools/list format: [{ name, description, inputSchema }]. */
+export function mcpTools() {
+  return toolDefinitions().map((t) => ({ name: t.name, description: t.description, inputSchema: t.input_schema }));
+}

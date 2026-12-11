@@ -1,0 +1,26 @@
+{
+  "format": "power-grid-library/station@1",
+  "name": "10 MW / 20 MWh storage station",
+  "description": "The lecture station: 4 battery containers (5 MWh each), 4 PCS (2.5 MW), 2 step-up transformers 0.69/35 kV, a 35 kV switchgear, an auxiliary transformer, the EMS and a 35 kV grid connection.",
+  "equipment": [
+    { "id": "B", "type": "battery-container", "at": [-22, 0, "${i * 5 - (i <= 2 ? 14.5 : 10.5)}"], "repeat": { "count": 4 }, "params": { "soc": "${0.58 + i * 0.015}" } },
+    { "id": "P", "type": "pcs", "at": [-13, 0, "${i * 5 - (i <= 2 ? 14.5 : 10.5)}"], "repeat": { "count": 4 } },
+    { "id": "T1", "type": "transformer", "at": [-5, 0, -7] },
+    { "id": "T2", "type": "transformer", "at": [-5, 0, 7] },
+    { "id": "SWG", "type": "switchgear", "at": [6.2, 0, 0], "params": { "feeders": 2 } },
+    { "id": "AUX", "type": "aux-transformer", "at": [6.2, 0, -7.5] },
+    { "id": "EMS", "type": "ems", "at": [6.2, 0, 7.6] },
+    { "id": "GRID", "type": "grid", "at": [17, 0, 0], "params": { "voltage": 35000, "span": 19 } }
+  ],
+  "connections": [
+    { "from": "B${i}.dc", "to": "P${i}.dc", "repeat": { "i": [1, 4] } },
+    { "from": "P1.ac", "to": "T1.lv1" },
+    { "from": "P2.ac", "to": "T1.lv2" },
+    { "from": "P3.ac", "to": "T2.lv1" },
+    { "from": "P4.ac", "to": "T2.lv2" },
+    { "from": "T${i}.hv", "to": "SWG.f${i}", "repeat": { "i": [1, 2] } },
+    { "from": "SWG.aux", "to": "AUX.hv" },
+    { "from": "SWG.line", "to": "GRID.line" }
+  ],
+  "control": { "strategy": "manual", "mode": "discharge", "powerMW": 8 }
+}

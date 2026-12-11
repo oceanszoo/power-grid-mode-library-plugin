@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "power-grid": {
+      "command": "node",
+      "args": ["/absolute/path/to/power-grid-library/bin/power-grid-mcp.js"],
+      "env": { "PGL_OUT": "/absolute/path/for/the/lecture/files" }
+    }
+  }
+}

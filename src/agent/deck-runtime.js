@@ -1,0 +1,716 @@
+/**
+ * Lecture deck runtime (browser). A slide deck where every slide drives one
+ * live 3D station: camera, operating mode, breakers, live values.
+ *
+ * In an exported HTML file this runs by itself: it reads
+ * <script type="application/json" id="pgl-data">{ "layout": …, "deck": … }</script>
+ * and fills the page. As a module:
+ *
+ *   import { mountDeck } from 'power-grid-library/deck';
+ *   const deck = mountDeck(document.body, { layout, deck });
+ *   deck.go(3);
+ */
+import { Vector3 } from 'three';
+import '../equipment/index.js';
+import { Viewer } from '../three/Viewer.js';
+import { Station } from '../three/Station.js';
+import { fmt } from '../core/units.js';
+import { designStation } from '../core/design.js';
+import { defaultDeck, checkDeck, DECK_FORMAT } from './deck.js';
+import { parseDescription } from './parse.js';
+import { DECK_CSS } from './deck-style.js';
+import { deckShell } from './shell.js';
+
+export { designStation, defaultDeck, checkDeck, parseDescription, deckShell, DECK_FORMAT };
+export const VERSION = '0.2.0';
+
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const KINDS = ['title', 'split', 'full', 'text', 'explore'];
+const MODE_TEXT = { charge: 'Charge', idle: 'Idle', discharge: 'Discharge' };
+const LEGEND = [
+  ['dc', 'DC', '--dc'],
+  ['lv', 'AC up to 1 kV', '--lv'],
+  ['mv', 'AC 1–52 kV', '--mv'],
+  ['hv', 'AC above 52 kV', '--hv'],
+  ['data', 'Data / control', '--data'],
+];
+
+let styled = false;
+function injectDeckStyles() {
+  if (styled || typeof document === 'undefined') return;
+  styled = true;
+  const s = document.createElement('style');
+  s.dataset.pglDeck = '';
+  s.textContent = DECK_CSS;
+  document.head.appendChild(s);
+}
+
+/**
+ * Turns what a person or an agent pasted into { layout, deck }.
+ * Accepts { layout, deck }, { spec, deck }, a layout, a design spec
+ * ({ powerMW, … }) or a one-line description ("20 MW / 40 MWh at 110 kV").
+ */
+export function normalizeInput(input) {
+  let v = input;
+  if (typeof v === 'string') {
+    const t = v.trim();
+    if (!t) throw new Error('Nothing to read.');
+    if (t[0] === '{' || t[0] === '[') v = JSON.parse(t);
+    else {
+      const p = parseDescription(t);
+      if (!p.spec.powerMW) throw new Error('Could not find a power in the text (for example "20 MW / 40 MWh").');
+      v = p.spec;
+    }
+  }
+  if (!v || typeof v !== 'object') throw new Error('Expected a JSON object.');
+  if (v.layout) {
+    const layout = v.layout.layout && v.layout.equipment === undefined ? v.layout.layout : v.layout;
+    return { layout, deck: v.deck || defaultDeck(layout) };
+  }
+  if (Array.isArray(v.equipment)) return { layout: v, deck: defaultDeck(v) };
+  if (v.spec && typeof v.spec === 'object') {
+    const d = designStation(v.spec);
+    return { layout: d.layout, deck: v.deck || defaultDeck(d.layout) };
+  }
+  if (v.powerMW != null) {
+    const d = designStation(v);
+    return { layout: d.layout, deck: defaultDeck(d.layout) };
+  }
+  if (Array.isArray(v.slides)) throw new Error('This is a deck without a station. Paste { "layout": …, "deck": … }.');
+  throw new Error('Not a station: expected "layout", "spec", "equipment" or "powerMW".');
+}
+
+/**
+ * Mounts a lecture deck.
+ * @param {HTMLElement} host  element to fill (the deck uses position:fixed when host is <body>)
+ * @param {object} [data] { layout, deck } (deck optional) or null for the empty state
+ * @param {object} [o] { hash: true (sync #slide-N), keyboard: true, start: slide index }
+ * @returns {object} controller: go(i), next(), prev(), load(data), index, slides, viewer, station, dispose()
+ */
+export function mountDeck(host, data, o = {}) {
+  injectDeckStyles();
+  const opt = { hash: true, keyboard: true, ...o };
+  const root = document.createElement('div');
+  root.className = 'pgl-deck';
+  root.dataset.kind = 'split';
+  if (host !== document.body) Object.assign(root.style, { position: 'absolute' });
+  root.innerHTML = `
+<div class="pgl-main">
+  <div class="pgl-stage" aria-label="3D model of the station">
+    <div class="pgl-legend" hidden></div>
+    <div class="pgl-hint">Drag to rotate · scroll to zoom · click equipment for details</div>
+  </div>
+  <section class="pgl-text" aria-live="polite"><div class="pgl-in"></div></section>
+  <aside class="pgl-notes" hidden><b>Speaker notes</b><div></div></aside>
+  <div class="pgl-over" hidden role="dialog" aria-label="All slides"><h3>All slides</h3><div class="pgl-cards"></div></div>
+  <div class="pgl-dlg" hidden role="dialog" aria-label="Lecture data"><div>
+    <h3>Lecture data</h3>
+    <p>The whole lecture is this JSON: the station layout and the slides. Edit it and press Apply, or paste a new layout, a design spec such as {"powerMW": 20, "energyMWh": 40}, or one line such as "50 MW / 100 MWh at 110 kV".</p>
+    <textarea spellcheck="false" aria-label="Lecture JSON"></textarea>
+    <div class="pgl-row">
+      <button class="pgl-btn" data-act="apply">Apply</button>
+      <button class="pgl-btn" data-act="html">Save as HTML</button>
+      <button class="pgl-btn" data-act="json">Save JSON</button>
+      <button class="pgl-btn" data-act="copy">Copy JSON</button>
+      <label class="pgl-btn">Open file<input type="file" accept=".json,.html,application/json,text/html" hidden></label>
+      <button class="pgl-btn" data-act="close">Close</button>
+      <span class="pgl-msg"></span>
+    </div>
+  </div></div>
+</div>
+<nav class="pgl-bar" aria-label="Slide controls">
+  <button class="pgl-btn" data-act="prev" aria-label="Previous slide">◀</button>
+  <span class="pgl-count">0 / 0</span>
+  <button class="pgl-btn" data-act="next" aria-label="Next slide">▶</button>
+  <div class="pgl-prog" aria-hidden="true"><i></i></div>
+  <div class="pgl-seg" role="group" aria-label="Operating mode">
+    <button data-mode="charge">Charge</button><button data-mode="idle">Idle</button><button data-mode="discharge">Discharge</button>
+  </div>
+  <button class="pgl-btn pgl-hide-s" data-act="notes" aria-pressed="false" title="Speaker notes (N)">Notes</button>
+  <button class="pgl-btn pgl-hide-s" data-act="grid" title="All slides (G)">Slides</button>
+  <button class="pgl-btn pgl-hide-s" data-act="fs" title="Full screen (F)">⛶</button>
+  <button class="pgl-btn" data-act="menu" title="Lecture data, save as HTML">⋯</button>
+</nav>`;
+  host.appendChild(root);
+  const $ = (s) => root.querySelector(s);
+  const stageEl = $('.pgl-stage');
+  const inEl = $('.pgl-in');
+  const notesEl = $('.pgl-notes');
+  const overEl = $('.pgl-over');
+  const dlgEl = $('.pgl-dlg');
+  const ta = dlgEl.querySelector('textarea');
+  const msgEl = dlgEl.querySelector('.pgl-msg');
+
+  const ctl = {
+    root,
+    index: 0,
+    slides: [],
+    layout: null,
+    deck: null,
+    viewer: null,
+    station: null,
+    issues: [],
+    go,
+    next: () => go(ctl.index + 1),
+    prev: () => go(ctl.index - 1),
+    load,
+    dispose,
+    toHTML,
+  };
+
+  let opened = new Set();
+  let timer = 0;
+  let picked = null; // equipment clicked by the user
+  let ratedMW = 0;
+  let dataDefault = false;
+  let firstPaint = true;
+
+  /* ---------- station ---------- */
+
+  function resolvedTheme(t) {
+    if (t === 'light' || t === 'dark') return t;
+    return matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  }
+
+  function load(input, start = 0) {
+    hideError();
+    const d = input && (input.layout || input.equipment || input.spec || input.powerMW != null || typeof input === 'string') ? normalizeInput(input) : null;
+    if (!d) return showEmpty();
+    root.querySelector('.pgl-empty')?.remove();
+    root.classList.remove('is-empty');
+    ctl.layout = d.layout;
+    ctl.deck = { format: DECK_FORMAT, ...d.deck };
+    ctl.slides = (ctl.deck.slides || []).map((s) => ({ ...s, kind: KINDS.includes(s.kind) ? s.kind : 'split' }));
+    if (!ctl.slides.length) ctl.slides = [{ kind: 'explore', title: ctl.layout.name || 'Station', focus: 'overview' }];
+    ctl.issues = checkDeck(ctl.deck, ctl.layout);
+    if (ctl.issues.length) console.warn('[power-grid-library] deck:', ctl.issues);
+    const theme = resolvedTheme(ctl.deck.theme || 'dark');
+    root.dataset.theme = theme;
+    if (ctl.deck.lang) root.lang = ctl.deck.lang;
+    if (ctl.deck.title && host === document.body) document.title = ctl.deck.title;
+    if (!ctl.viewer) {
+      try {
+        ctl.viewer = new Viewer(stageEl, { theme });
+      } catch (e) {
+        showError('This browser could not start WebGL, so the 3D model cannot be shown. ' + (e.message || ''));
+        throw e;
+      }
+      ctl.viewer.controls.autoRotateSpeed = 0.5;
+      ctl.viewer.addEventListener('pick', (e) => {
+        const h = e.detail;
+        picked = h && h.kind === 'equipment' ? h.id : null;
+        renderLive(true);
+      });
+    } else ctl.viewer.setTheme(theme);
+    if (ctl.station) {
+      ctl.viewer.remove(ctl.station);
+      ctl.station.dispose();
+    }
+    const st = new Station(ctl.layout, { labels: ctl.viewer.overlay, maxLabels: 24 });
+    ctl.station = st;
+    ctl.viewer.add(st);
+    st.addEventListener('update', () => renderLive(false));
+    ratedMW = st.sim.rated || 0;
+    dataDefault = st.cables.showData;
+    opened = new Set();
+    picked = null;
+    const present = new Set(st.model.connections.filter((c) => c.valid).map((c) => c.vclass || c.kind));
+    const lg = $('.pgl-legend');
+    lg.innerHTML = LEGEND.filter(([k]) => present.has(k)).map(([, t, v]) => `<div><i style="background:var(${v})"></i>${esc(t)}</div>`).join('');
+    lg.hidden = !lg.innerHTML;
+    renderGrid();
+    firstPaint = true;
+    go(start, true);
+    if (typeof window !== 'undefined') {
+      window.__pglDeck = ctl;
+      requestAnimationFrame(() => requestAnimationFrame(() => { window.__pglOk = true; }));
+    }
+    return ctl;
+  }
+
+  /** Equipment bounds (the gravel yard and fence may stay partly outside). */
+  function overviewBox() {
+    return ctl.station.bounds().expandByScalar(1.5);
+  }
+
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(() => {
+      if (!ctl.viewer || !ctl.slides.length) return;
+      ctl.viewer.resize();
+      applyOffset(frameRect(ctl.slides[ctl.index].kind));
+    }).observe(stageEl);
+  }
+
+  /** Free part of the stage (pixels) for a slide kind: the model is framed there. */
+  function frameRect(kind) {
+    const W = stageEl.clientWidth || 1;
+    const H = stageEl.clientHeight || 1;
+    const r = { W, H, x0: 0, x1: W, y0: 0, y1: H };
+    if (innerWidth > 820) {
+      const vw = innerWidth / 100;
+      const gap = Math.min(24, Math.max(12, 1.6 * vw));
+      if (kind === 'full') r.x0 = Math.min(W * 0.6, gap + Math.min(560, 46 * vw) + 8);
+      if (kind === 'explore') r.x1 = Math.max(W * 0.4, W - gap - Math.min(380, 40 * vw) - 8);
+      if (kind === 'title') r.y1 = H * 0.6;
+    }
+    return r;
+  }
+
+  function applyOffset(r) {
+    const cam = ctl.viewer.camera;
+    const px = (r.x0 + r.x1) / 2;
+    const py = (r.y0 + r.y1) / 2;
+    if (Math.abs(px - r.W / 2) < 1 && Math.abs(py - r.H / 2) < 1) cam.clearViewOffset();
+    else cam.setViewOffset(r.W, r.H, r.W / 2 - px, r.H / 2 - py, r.W, r.H);
+    cam.updateProjectionMatrix();
+  }
+
+  /** Camera distance so that the whole box fits in the free rectangle. */
+  function fitBox(box, r, secs) {
+    const cam = ctl.viewer.camera;
+    const c = box.getCenter(new Vector3());
+    const dir = new Vector3(0.55, 0.62, 0.95).normalize();
+    const right = new Vector3().crossVectors(new Vector3(0, 1, 0), dir).normalize();
+    const up = new Vector3().crossVectors(dir, right).normalize();
+    const t = Math.tan((cam.fov * Math.PI) / 360) * 0.94;
+    const tanV = t * ((r.y1 - r.y0) / r.H);
+    const tanH = t * cam.aspect * ((r.x1 - r.x0) / r.W);
+    let d = 4;
+    const p = new Vector3();
+    for (let i = 0; i < 8; i++) {
+      p.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).sub(c);
+      const z = p.dot(dir);
+      d = Math.max(d, z + Math.abs(p.dot(right)) / tanH, z + Math.abs(p.dot(up)) / tanV);
+    }
+    ctl.viewer.flyTo({ position: c.clone().addScaledVector(dir, d), target: c }, secs);
+  }
+
+  function focusId(f) {
+    if (!f || f === 'overview') return null;
+    const m = ctl.station.model;
+    if (m.get(f)) return f;
+    for (const e of m.equipment.values()) if (e.type === f) return e.id;
+    return null;
+  }
+
+  /* ---------- slides ---------- */
+
+  function go(i, instant = false) {
+    if (!ctl.station || !ctl.slides.length) return;
+    const n = ctl.slides.length;
+    i = Math.max(0, Math.min(n - 1, i | 0));
+    const changed = i !== ctl.index || instant;
+    ctl.index = i;
+    const s = ctl.slides[i];
+    root.dataset.kind = s.kind;
+    ctl.viewer.resize();
+    clearTimeout(timer);
+    picked = null;
+    applyStation(s, instant);
+    renderText(s, changed && !firstPaint);
+    firstPaint = false;
+    notesEl.querySelector('div').textContent = s.notes || 'No notes for this slide.';
+    $('.pgl-count').textContent = `${i + 1} / ${n}`;
+    $('.pgl-prog i').style.width = `${((i + 1) / n) * 100}%`;
+    root.querySelectorAll('.pgl-card').forEach((c, k) => c.setAttribute('aria-current', String(k === i)));
+    $('[data-act=prev]').disabled = i === 0;
+    $('[data-act=next]').disabled = i === n - 1;
+    if (opt.hash && typeof history !== 'undefined') {
+      try { history.replaceState(null, '', `#slide-${i + 1}`); } catch { /* sandboxed */ }
+    }
+    root.dispatchEvent(new CustomEvent('slide', { detail: { index: i, slide: s } }));
+  }
+
+  function applyStation(s, instant) {
+    const st = ctl.station;
+    const v = ctl.viewer;
+    // control
+    const mode = s.mode || (s.strategy && s.strategy !== 'manual' ? undefined : 'discharge');
+    const c = { strategy: s.strategy || 'manual', powerMW: (ratedMW * (s.powerPct ?? 80)) / 100, speed: s.speed ?? 60 };
+    if (mode) c.mode = mode;
+    st.setControl(c);
+    markMode();
+    // breakers
+    const want = new Set((s.openBreakers || []).filter((b) => String(b).includes('.')));
+    for (const b of opened) if (!want.has(b)) { const [id, p] = b.split('.'); st.setBreaker(id, p, true); }
+    for (const b of want) if (!opened.has(b)) { const [id, p] = b.split('.'); if (st.model.get(id)?.breakers.has(p)) st.setBreaker(id, p, false); }
+    opened = want;
+    // look
+    st.setLabelsVisible(s.labels ?? (s.kind !== 'title' && s.kind !== 'text'));
+    st.setFlowVisible(s.flow ?? true);
+    if (s.data != null) st.setDataVisible(!!s.data);
+    else st.setDataVisible(dataDefault);
+    st.setLevel(s.lod || 'auto');
+    v.controls.autoRotate = !!s.autoRotate;
+    // camera: frame the model in the part of the stage that text does not cover
+    const id = focusId(s.focus);
+    const secs = instant ? 0 : 1.1;
+    const rect = frameRect(s.kind);
+    applyOffset(rect);
+    if (s.view && s.view.position && s.view.target) {
+      st.select(id);
+      v.flyTo({ position: s.view.position, target: s.view.target }, secs);
+    } else if (id) {
+      st.select(id);
+      const vw = st.viewOf(id);
+      const k = s.kind === 'full' || s.kind === 'explore' ? 1.25 : 1;
+      if (k !== 1) vw.position.sub(vw.target).multiplyScalar(k).add(vw.target);
+      v.flyTo(vw, secs);
+    } else {
+      st.select(null);
+      fitBox(overviewBox(), rect, secs);
+    }
+    if (s.event === 'frequency-drop') timer = setTimeout(() => st.sim.triggerFrequencyEvent(0.25), 1500);
+  }
+
+  function renderText(s, fade) {
+    const deck = ctl.deck;
+    const kick = s.kind === 'title' ? [deck.author, deck.date].filter(Boolean).join(' · ') : deck.title || ctl.layout.name || '';
+    const html = `
+      ${kick ? `<p class="pgl-kick">${esc(kick)}</p>` : ''}
+      <h1 class="pgl-title">${esc(s.title)}</h1>
+      ${s.subtitle ? `<p class="pgl-sub">${esc(s.subtitle)}</p>` : ''}
+      ${s.bullets?.length ? `<ul class="pgl-bullets">${s.bullets.map((b) => `<li>${esc(b)}</li>`).join('')}</ul>` : ''}
+      ${s.body ? `<p class="pgl-body">${esc(s.body)}</p>` : ''}
+      ${s.kind === 'explore' ? controlsHTML() : ''}
+      <div class="pgl-live"></div>`;
+    const put = () => {
+      inEl.innerHTML = html;
+      if (s.kind === 'explore') bindControls();
+      renderLive(true);
+      inEl.parentElement.scrollTop = 0;
+    };
+    if (!fade || matchMedia('(prefers-reduced-motion: reduce)').matches) return put();
+    inEl.classList.add('out');
+    setTimeout(() => { put(); inEl.classList.remove('out'); }, 170);
+  }
+
+  function controlsHTML() {
+    const c = ctl.station.sim.control;
+    const pct = ratedMW ? Math.round(((c.powerMW ?? 0) / ratedMW) * 100) : 80;
+    return `<div class="pgl-ctl">
+      <label>Power <input type="range" min="0" max="100" step="5" value="${pct}" data-k="power"><output>${pct} %</output></label>
+      <label>EMS strategy <select data-k="strategy">
+        <option value="manual">Manual</option><option value="time-shift">Time shift (one day)</option><option value="frequency">Frequency response</option>
+      </select><span></span></label>
+      <div class="pgl-checks">
+        <label><input type="checkbox" data-k="labels" checked> Labels</label>
+        <label><input type="checkbox" data-k="flow" checked> Power flow</label>
+        <button class="pgl-btn" data-k="event" type="button">Frequency drop</button>
+      </div>
+    </div>`;
+  }
+
+  function bindControls() {
+    const st = ctl.station;
+    const q = (k) => inEl.querySelector(`[data-k=${k}]`);
+    const sel = q('strategy');
+    sel.value = st.sim.control.strategy || 'manual';
+    q('power').addEventListener('input', (e) => {
+      const pct = +e.target.value;
+      e.target.nextElementSibling.textContent = pct + ' %';
+      st.setControl({ powerMW: (ratedMW * pct) / 100 });
+    });
+    sel.addEventListener('change', () => st.setControl({ strategy: sel.value, speed: sel.value === 'time-shift' ? 900 : 60 }));
+    q('labels').addEventListener('change', (e) => st.setLabelsVisible(e.target.checked));
+    q('flow').addEventListener('change', (e) => st.setFlowVisible(e.target.checked));
+    q('event').addEventListener('click', () => {
+      st.setControl({ strategy: 'frequency' });
+      sel.value = 'frequency';
+      st.sim.triggerFrequencyEvent(0.25);
+    });
+  }
+
+  /* ---------- live values ---------- */
+
+  const clock = (h) => {
+    const hh = Math.floor(h);
+    const mm = Math.floor((h - hh) * 60);
+    return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+  };
+
+  function stationRows(keys, s) {
+    const L = s.losses;
+    const rows = [];
+    for (const k of keys) {
+      switch (k) {
+        case 'P': rows.push(['Power at the grid', fmt(s.P, 2) + ' MW']); break;
+        case 'Q': rows.push(['Reactive power', fmt(s.Q, 2) + ' Mvar']); break;
+        case 'pf': rows.push(['Power factor', s.pf ? fmt(s.pf, 3) : '—']); break;
+        case 'soc': rows.push(['Average state of charge', fmt(s.soc * 100, 1) + ' %']); break;
+        case 'energy': rows.push(['Stored energy', `${fmt(s.energyMWh, 1)} of ${fmt(s.energyRatedMWh, 1)} MWh`]); break;
+        case 'frequency': rows.push(['Grid frequency', fmt(s.f, 3) + ' Hz']); break;
+        case 'clock': rows.push(['Simulated clock', clock(s.hour)]); break;
+        case 'target': rows.push(['Target from the EMS', fmt(s.target, 2) + ' MW']); break;
+        case 'losses':
+          rows.push(['Losses in PCS', fmt(L.pcs * 1000, 0) + ' kW'], ['Losses in transformers', fmt(L.transformer * 1000, 0) + ' kW'], ['Losses in cables', fmt(L.cable * 1000, 0) + ' kW'], ['Auxiliary supply', fmt(L.aux * 1000, 0) + ' kW'], ['All losses', fmt(L.total * 1000, 0) + ' kW']);
+          break;
+        default:
+      }
+    }
+    return rows;
+  }
+
+  const table = (rows) => `<table>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table>`;
+
+  function equipmentHTML(id, closable) {
+    const d = ctl.station.describe(id);
+    if (!d) return '';
+    const rows = d.live?.length ? d.live : d.rated || [];
+    return `<h4><span>${esc(d.id)} · ${esc(d.typeName)} <span class="pgl-pill ${esc(d.status)}">${esc(d.status)}</span></span>${closable ? '<button type="button" aria-label="Close" data-close>×</button>' : ''}</h4>${table(rows.slice(0, 8))}`;
+  }
+
+  function renderLive(force) {
+    const box = inEl.querySelector('.pgl-live');
+    if (!box || !ctl.station) return;
+    const s = ctl.slides[ctl.index];
+    const sum = ctl.station.sim.summary;
+    let html = '';
+    if (picked && s.kind !== 'title' && s.kind !== 'text') html = equipmentHTML(picked, true);
+    else {
+      let live = s.live ?? 'auto';
+      if (live === 'auto') live = s.kind === 'title' || s.kind === 'text' || (s.kind === 'full' && !focusId(s.focus)) ? 'none' : focusId(s.focus) ? 'equipment' : 'station';
+      if (live === 'station' && s.kind === 'full') live = ['P', 'target', 'soc'];
+      if (live === 'equipment') {
+        const id = focusId(s.focus);
+        html = id ? equipmentHTML(id, false) : '';
+      } else if (live !== 'none' && sum) {
+        const keys = Array.isArray(live) ? live : ['target', 'Q', 'pf', 'frequency', 'soc', 'energy', 'clock'];
+        const big = !Array.isArray(live) || keys.includes('P');
+        html = `<h4><span>Live values · ${esc(MODE_TEXT[sum.mode] || '')}</span></h4>${big ? `<div class="pgl-big">${sum.P < 0 ? '−' : ''}${fmt(Math.abs(sum.P), 2)}<small>MW at the grid</small></div>` : ''}${table(stationRows(keys.filter((k) => k !== 'P' || !big), sum))}`;
+      }
+    }
+    if (force || box.innerHTML !== html) box.innerHTML = html;
+    box.querySelector('[data-close]')?.addEventListener('click', () => {
+      picked = null;
+      ctl.station.select(focusId(s.focus));
+      renderLive(true);
+    });
+  }
+
+  function markMode() {
+    const m = ctl.station?.sim.control.mode;
+    root.querySelectorAll('.pgl-seg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === m)));
+  }
+
+  /* ---------- overlays ---------- */
+
+  function renderGrid() {
+    overEl.querySelector('.pgl-cards').innerHTML = ctl.slides
+      .map((s, k) => `<button class="pgl-card" data-go="${k}"><small>${k + 1} · ${esc(s.kind)}</small><span>${esc(s.title)}</span></button>`)
+      .join('');
+  }
+
+  function toggle(el, show) {
+    el.hidden = show == null ? !el.hidden : !show;
+    return !el.hidden;
+  }
+
+  function openData() {
+    ta.value = JSON.stringify({ layout: ctl.layout, deck: ctl.deck }, null, 2);
+    msgEl.textContent = '';
+    msgEl.className = 'pgl-msg';
+    toggle(dlgEl, true);
+  }
+
+  function say(text, cls = '') {
+    msgEl.textContent = text;
+    msgEl.className = 'pgl-msg ' + cls;
+  }
+
+  function toHTML() {
+    const rt = document.getElementById('pgl-runtime');
+    const runtime = rt && !rt.src ? rt.textContent : null;
+    if (!runtime && !rt?.src) throw new Error('The runtime script was not found on this page.');
+    return deckShell({ data: { layout: ctl.layout, deck: ctl.deck }, runtime, runtimeSrc: runtime ? undefined : rt.src });
+  }
+
+  function download(name, text, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type }));
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+
+  const fileName = (ext) => (ctl.deck?.title || ctl.layout?.name || 'lecture').toLowerCase().replace(/[^a-z0-9一-鿿]+/g, '-').replace(/^-|-$/g, '') + ext;
+
+  function readText(text) {
+    const m = /<script type="application\/json" id="pgl-data">([\s\S]*?)<\/script>/.exec(text);
+    return m ? JSON.parse(m[1]) : text;
+  }
+
+  function showEmpty() {
+    if (root.querySelector('.pgl-empty')) return ctl;
+    const el = document.createElement('div');
+    el.className = 'pgl-empty';
+    root.classList.add('is-empty');
+    el.innerHTML = `<div>
+      <h1>Power grid lecture</h1>
+      <p>This file has no station yet. Paste the JSON an AI agent made with power-grid-library ({ "layout", "deck" }, a layout, or a design spec), or one line such as "20 MW / 40 MWh, 110 kV, with SVG".</p>
+      <textarea spellcheck="false" aria-label="Station JSON or description" style="width:100%;min-height:200px;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px">{ "powerMW": 20, "energyMWh": 40, "gridKV": 110, "svgMvar": 5 }</textarea>
+      <div class="pgl-row"><button class="pgl-btn" type="button">Build the lecture</button><span class="pgl-msg"></span></div>
+    </div>`;
+    root.querySelector('.pgl-main').appendChild(el);
+    const t = el.querySelector('textarea');
+    const m = el.querySelector('.pgl-msg');
+    el.querySelector('button').addEventListener('click', () => {
+      try {
+        load(normalizeInput(t.value));
+      } catch (e) {
+        m.textContent = e.message;
+        m.className = 'pgl-msg err';
+      }
+    });
+    return ctl;
+  }
+
+  function showError(text) {
+    hideError();
+    const e = document.createElement('div');
+    e.className = 'pgl-err';
+    e.textContent = text;
+    root.querySelector('.pgl-main').appendChild(e);
+  }
+
+  function hideError() {
+    root.querySelector('.pgl-err')?.remove();
+  }
+
+  /* ---------- input ---------- */
+
+  root.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-act],[data-mode],[data-go]');
+    if (!b || !root.contains(b)) return;
+    if (b.dataset.go != null) { toggle(overEl, false); return go(+b.dataset.go); }
+    if (b.dataset.mode) {
+      ctl.station?.setControl({ mode: b.dataset.mode, strategy: 'manual' });
+      markMode();
+      return;
+    }
+    switch (b.dataset.act) {
+      case 'prev': return ctl.prev();
+      case 'next': return ctl.next();
+      case 'notes': b.setAttribute('aria-pressed', String(toggle(notesEl))); return;
+      case 'grid': toggle(overEl); return;
+      case 'fs': return fullscreen();
+      case 'menu': return ctl.layout ? openData() : undefined;
+      case 'close': toggle(dlgEl, false); return;
+      case 'apply':
+        try {
+          load(normalizeInput(ta.value), ctl.index);
+          say('Applied.', 'good');
+          ta.value = JSON.stringify({ layout: ctl.layout, deck: ctl.deck }, null, 2);
+        } catch (err) { say(err.message, 'err'); }
+        return;
+      case 'html':
+        try { download(fileName('.html'), toHTML(), 'text/html'); say('Saved. The file works offline.', 'good'); } catch (err) { say(err.message, 'err'); }
+        return;
+      case 'copy':
+        navigator.clipboard?.writeText(ta.value).then(() => say('Copied.', 'good'), () => { ta.select(); say('Press Ctrl+C (or ⌘C) to copy.', ''); });
+        return;
+      case 'json':
+        download(fileName('.json'), JSON.stringify({ layout: ctl.layout, deck: ctl.deck }, null, 2), 'application/json');
+        return;
+      default:
+    }
+  });
+
+  dlgEl.querySelector('input[type=file]').addEventListener('change', async (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    try {
+      const v = readText(await f.text());
+      ta.value = typeof v === 'string' ? v : JSON.stringify(v, null, 2);
+      say('File read. Press Apply.', '');
+    } catch (err) { say(err.message, 'err'); }
+    e.target.value = '';
+  });
+
+  function fullscreen() {
+    const d = document;
+    if (d.fullscreenElement) d.exitFullscreen?.();
+    else (host === d.body ? d.documentElement : root).requestFullscreen?.().catch(() => {});
+  }
+
+  const onKey = (e) => {
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    const t = e.target;
+    if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+    if (!ctl.station) return;
+    const k = e.key;
+    if (k === 'Escape') { toggle(overEl, false); toggle(dlgEl, false); return; }
+    if (!dlgEl.hidden) return;
+    if (k === 'ArrowRight' || k === 'PageDown' || k === ' ' || k === 'ArrowDown') { e.preventDefault(); ctl.next(); }
+    else if (k === 'ArrowLeft' || k === 'PageUp' || k === 'ArrowUp') { e.preventDefault(); ctl.prev(); }
+    else if (k === 'Home') { e.preventDefault(); go(0); }
+    else if (k === 'End') { e.preventDefault(); go(ctl.slides.length - 1); }
+    else if (k === 'n' || k === 'N') $('[data-act=notes]').click();
+    else if (k === 'g' || k === 'G') toggle(overEl);
+    else if (k === 'f' || k === 'F') fullscreen();
+  };
+  if (opt.keyboard) window.addEventListener('keydown', onKey);
+
+  let touch = null;
+  const textEl = $('.pgl-text');
+  textEl.addEventListener('touchstart', (e) => { touch = [e.touches[0].clientX, e.touches[0].clientY]; }, { passive: true });
+  textEl.addEventListener('touchend', (e) => {
+    if (!touch) return;
+    const dx = e.changedTouches[0].clientX - touch[0];
+    const dy = e.changedTouches[0].clientY - touch[1];
+    touch = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) (dx < 0 ? ctl.next : ctl.prev)();
+  });
+
+  const onHash = () => {
+    const m = /#slide-(\d+)/.exec(location.hash);
+    if (m && ctl.station && +m[1] - 1 !== ctl.index) go(+m[1] - 1);
+  };
+  if (opt.hash) window.addEventListener('hashchange', onHash);
+
+  function dispose() {
+    clearTimeout(timer);
+    window.removeEventListener('keydown', onKey);
+    window.removeEventListener('hashchange', onHash);
+    ctl.station?.dispose();
+    ctl.viewer?.dispose();
+    root.remove();
+  }
+
+  let start = opt.start ?? 0;
+  if (opt.hash && typeof location !== 'undefined') {
+    const m = /#slide-(\d+)/.exec(location.hash);
+    if (m) start = +m[1] - 1;
+  }
+  try {
+    load(data, start);
+  } catch (e) {
+    console.error(e);
+    if (!ctl.station) {
+      showEmpty();
+      showError(e.message);
+    }
+  }
+  return ctl;
+}
+
+/** Mounts the deck described by <script type="application/json" id="pgl-data"> (exported files). */
+export function autoMount() {
+  const el = document.getElementById('pgl-data');
+  if (!el || el.dataset.mounted) return null;
+  el.dataset.mounted = '1';
+  let data = null;
+  try {
+    data = JSON.parse(el.textContent || 'null');
+  } catch (e) {
+    console.error('[power-grid-library] could not read #pgl-data:', e);
+  }
+  return mountDeck(document.body, data);
+}
+
+if (typeof document !== 'undefined' && document.getElementById) {
+  const run = () => autoMount();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run, { once: true });
+  else run();
+}

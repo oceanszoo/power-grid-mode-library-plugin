@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>power-grid-library · 4 · Large site from a template</title>
+<style>
+html,body{margin:0;height:100%;background:#10171b;font:15px/1.45 Barlow,"Segoe UI",Arial,sans-serif;color:#e8eef1}
+#stage{position:absolute;inset:0}
+#hud{position:absolute;left:12px;top:12px;z-index:2;background:rgba(16,23,27,.9);border:1px solid #33434c;border-radius:10px;padding:10px 14px;min-width:270px}
+#hud h1{font-size:17px;margin:0 0 6px}#hud label{display:flex;gap:8px;align-items:center}
+#hud table{width:100%;border-collapse:collapse;margin-top:6px;font-variant-numeric:tabular-nums}#hud td{padding:2px 0;border-bottom:1px solid #24313a}#hud td+td{text-align:right}
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+  "power-grid-library": "../src/index.js"
+} }
+</script>
+</head>
+<body>
+<div id="stage"></div>
+<div id="hud"><h1>Large site from a template</h1>
+<label>Power blocks <input id="n" type="range" min="10" max="40" step="10" value="20"><b id="nO"></b></label>
+<table><tbody id="t"></tbody></table></div>
+<script type="module">
+import { Viewer, Station, fmt } from 'power-grid-library';
+
+// One "block" = 2 battery containers + 1 MV power station (2 PCS + transformer + RMU).
+// The template is written once; "repeat" places it on a grid of 10 columns.
+// Each row holds 2 feeders of 5 blocks: block 1 → 2 → … → 5 → switchgear.
+function siteLayout(blocks) {
+  const rows = blocks / 10;
+  return {
+    name: `${blocks * 5} MW / ${blocks * 10} MWh site`,
+    vars: { rows },
+    templates: {
+      block: {
+        equipment: [
+          { id: 'B1', type: 'battery-container', at: [-2.2, 0, -5], rot: -90 },
+          { id: 'B2', type: 'battery-container', at: [2.2, 0, -5], rot: -90 },
+          { id: 'MV', type: 'mv-skid', at: [0, 0, 2] },
+        ],
+        connections: [
+          { from: 'B1.dc', to: 'MV.dc1' },
+          { from: 'B2.dc', to: 'MV.dc2' },
+        ],
+      },
+    },
+    equipment: [
+      { id: 'BLK', use: 'block', at: [0, 0, 0], repeat: { count: 'rows * 10', columns: 10, step: [9.5, 0, 0], rowStep: [0, 0, 15] } },
+      { id: 'SWG', type: 'switchgear', at: [-14, 0, 8], rot: 90, params: { feeders: rows * 2, busbarCurrent: 4000 } },
+      { id: 'MT', type: 'transformer', at: [-26, 0, 8], params: { ratedMVA: blocks * 5.5, hvVoltage: 110000, lvVoltage: 35000, lvWindings: 1, uk: 0.105, cooling: 'ONAF' } },
+      { id: 'GRID', type: 'grid', at: [-42, 0, 8], params: { voltage: 110000, span: 24 } },
+      { id: 'EMS', type: 'ems', at: [-14, 0, -6] },
+    ],
+    connections: [
+      // r = row, h = which half of the row, c = block inside the feeder
+      { from: 'BLK${(r - 1) * 10 + h * 5 + c}/MV.mvOut', to: 'BLK${(r - 1) * 10 + h * 5 + c + 1}/MV.mvIn', repeat: { r: [1, 'rows'], h: [0, 1], c: [1, 4] } },
+      { from: 'BLK${(r - 1) * 10 + h * 5 + 5}/MV.mvOut', to: 'SWG.f${(r - 1) * 2 + h + 1}', repeat: { r: [1, 'rows'], h: [0, 1] } },
+      { from: 'SWG.line', to: 'MT.lv' },
+      { from: 'MT.hv', to: 'GRID.line', type: 'overhead' },
+    ],
+    control: { mode: 'discharge' },
+    site: { fence: true },
+  };
+}
+
+const viewer = new Viewer(document.getElementById('stage'));
+let station = null;
+function build(n) {
+  if (station) { viewer.remove(station); station.dispose(); }
+  station = new Station(siteLayout(n), { labels: viewer.overlay });
+  viewer.add(station);
+  window.station = station;
+  document.getElementById('nO').textContent = `${n} (${n * 2} containers)`;
+}
+const slider = document.getElementById('n');
+slider.addEventListener('change', () => build(+slider.value));
+build(+slider.value);
+
+setInterval(() => {
+  const i = viewer.info(), s = station.stats();
+  document.getElementById('t').innerHTML = [
+    ['Equipment', s.equipment], ['Connections', s.connections], ['Frames per second', fmt(i.fps, 0)],
+    ['Draw calls', i.drawCalls], ['Triangles', fmt(i.triangles / 1000, 0) + ' k'],
+    ['High / medium / low', `${s.levels.high} / ${s.levels.medium} / ${s.levels.low}`],
+    ['Instanced groups', s.instancedGroups], ['Check', station.issues.filter((x) => x.level !== 'info').length ? station.issues[0].message : 'no problems'],
+    ['Power at grid', fmt(station.sim.summary?.P || 0, 1) + ' MW'],
+  ].map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
+}, 500);
+</script>
+</body>
+</html>

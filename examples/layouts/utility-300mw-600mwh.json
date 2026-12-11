@@ -1,0 +1,42 @@
+{
+  "format": "power-grid-library/station@1",
+  "name": "Large utility station: 300 MW / 600 MWh (stress test)",
+  "description": "Two plant halves from one nested template. Each half: 30 power blocks (60 battery containers, 30 MV power stations) on 6 feeders of 5 blocks, a 35 kV switchgear, a 180 MVA main transformer 35/220 kV and its own 220 kV line. 120 containers in total: use it to test level of detail and instancing.",
+  "vars": { "cols": 5, "rows": 6 },
+  "templates": {
+    "block": {
+      "equipment": [
+        { "id": "B1", "type": "battery-container", "at": [-1.8, 0, -5.6], "rot": -90 },
+        { "id": "B2", "type": "battery-container", "at": [1.8, 0, -5.6], "rot": -90 },
+        { "id": "SK", "type": "mv-skid", "at": [0, 0, 0] }
+      ],
+      "connections": [
+        { "from": "B1.dc", "to": "SK.dc1" },
+        { "from": "B2.dc", "to": "SK.dc2" }
+      ]
+    },
+    "half": {
+      "equipment": [
+        { "id": "BLK", "use": "block", "at": [0, 0, 0], "repeat": { "count": "cols * rows", "columns": "cols", "step": [9.5, 0, 0], "rowStep": [0, 0, 14] } },
+        { "id": "SWG", "type": "switchgear", "at": [54, 0, 35], "params": { "feeders": 6, "pt": true, "busbarCurrent": 3150 } },
+        { "id": "AUX", "type": "aux-transformer", "at": [54, 0, 18], "params": { "ratedKVA": 1250, "loadKW": 700 } },
+        { "id": "MT", "type": "transformer", "label": "Main transformer", "at": [68, 0, 35], "params": { "ratedMVA": 180, "hvVoltage": 220000, "lvVoltage": 35000, "lvWindings": 1, "uk": 0.12, "cooling": "ONAF" } },
+        { "id": "GRID", "type": "grid", "at": [86, 0, 35], "params": { "voltage": 220000, "span": 30 } }
+      ],
+      "connections": [
+        { "from": "BLK${(r - 1) * cols + c}/SK.mvOut", "to": "BLK${(r - 1) * cols + c + 1}/SK.mvIn", "repeat": { "r": [1, "rows"], "c": [1, "cols - 1"] } },
+        { "from": "BLK${r * cols}/SK.mvOut", "to": "SWG.f${r}", "repeat": { "r": [1, "rows"] } },
+        { "from": "SWG.aux", "to": "AUX.hv" },
+        { "from": "SWG.line", "to": "MT.lv" },
+        { "from": "MT.hv", "to": "GRID.line", "type": "overhead" }
+      ]
+    }
+  },
+  "equipment": [
+    { "id": "H", "use": "half", "at": [0, 0, 0], "repeat": { "count": 2, "rowStep": [0, 0, 92] } },
+    { "id": "EMS", "type": "ems", "at": [50, 0, 85], "rot": 90 }
+  ],
+  "connections": [],
+  "control": { "strategy": "manual", "mode": "discharge", "powerMW": 240, "speed": 120 },
+  "site": { "yard": true, "fence": true, "margin": 8 }
+}

@@ -1,0 +1,185 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn, execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { designStation, parseDescription, checkLayout, planSVG, defaultDeck, checkDeck, createToolbox, deckShell, scriptJSON, openAITools, anthropicTools, mcpTools, catalog, RUNTIME_PATH } from '../src/agent/index.js';
+import { StationModel } from '../src/core/index.js';
+import { createMcpHandler } from '../src/agent/mcp.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pgl-'));
+const hasRuntime = fs.existsSync(RUNTIME_PATH);
+
+function overlaps(layout) {
+  const m = new StationModel(layout);
+  const boxes = [...m.equipment.values()].map((e) => ({ id: e.id, b: e.bounds() }));
+  const out = [];
+  for (let i = 0; i < boxes.length; i++)
+    for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i].b;
+      const b = boxes[j].b;
+      const ov = (k) => Math.min(a.max[k], b.max[k]) - Math.max(a.min[k], b.min[k]);
+      if (ov(0) > 0.05 && ov(2) > 0.05 && ov(1) > 0.05) out.push(boxes[i].id + ' × ' + boxes[j].id);
+    }
+  return out;
+}
+
+const SPECS = [
+  { powerMW: 2.5, energyMWh: 5 },
+  { powerMW: 10, energyMWh: 20 },
+  { powerMW: 5, energyMWh: 20, gridKV: 10 },
+  { powerMW: 12, energyMWh: 48, architecture: 'dc-coupled' },
+  { powerMW: 20, energyMWh: 40, gridKV: 110, svgMvar: 5 },
+  { powerMW: 50, energyMWh: 100, gridKV: 110 },
+  { powerMW: 100, energyMWh: 400, gridKV: 110, svgMvar: 25 },
+  { powerMW: 300, energyMWh: 600 },
+  { powerMW: 15, energyMWh: 60, containers: 12 },
+];
+
+test('designStation: valid, simulated, no overlaps, exact ratings', () => {
+  for (const spec of SPECS) {
+    const d = designStation(spec);
+    const r = checkLayout(d.layout);
+    assert.equal(r.errors, 0, `${spec.powerMW} MW: ${JSON.stringify(r.issues)}`);
+    assert.equal(r.warnings, 0, `${spec.powerMW} MW: ${JSON.stringify(r.issues)}`);
+    assert.ok(Math.abs(r.station.ratedPowerMW - spec.powerMW) < 0.05, `${spec.powerMW} MW rated ${r.station.ratedPowerMW}`);
+    assert.ok(Math.abs(r.station.energyMWh - spec.energyMWh) < 0.1, `${spec.energyMWh} MWh got ${r.station.energyMWh}`);
+    assert.ok(Math.abs(r.simulation.gridMW - 0.8 * spec.powerMW) < 0.02 * spec.powerMW, `${spec.powerMW} MW grid ${r.simulation.gridMW}`);
+    assert.deepEqual(overlaps(d.layout), [], `${spec.powerMW} MW overlaps`);
+  }
+});
+
+test('designStation: input errors are readable', () => {
+  assert.throws(() => designStation({}), /powerMW/);
+});
+
+test('parseDescription: English and Chinese', () => {
+  let p = parseDescription('20 MW / 40 MWh storage station, 110 kV grid, with a 5 Mvar SVG');
+  assert.equal(p.spec.powerMW, 20);
+  assert.equal(p.spec.energyMWh, 40);
+  assert.equal(p.spec.gridKV, 110);
+  assert.equal(p.spec.svgMvar, 5);
+  p = parseDescription('储能电站 100MW/200MWh 35/220kV 磷酸铁锂 预制舱');
+  assert.equal(p.spec.powerMW, 100);
+  assert.equal(p.spec.energyMWh, 200);
+  assert.equal(p.spec.gridKV, 220);
+  assert.equal(p.spec.mvKV, 35);
+  assert.equal(p.spec.chemistry, 'LFP');
+  assert.equal(p.spec.architecture, 'mv-skid');
+  p = parseDescription("5MW 4 hour dc-coupled 10 kV named 'Campus BESS'");
+  assert.equal(p.spec.durationH, 4);
+  assert.equal(p.spec.architecture, 'dc-coupled');
+  assert.equal(p.spec.name, 'Campus BESS');
+});
+
+test('defaultDeck covers the station and passes checkDeck', () => {
+  const lecture = JSON.parse(fs.readFileSync(path.join(ROOT, 'examples/layouts/lecture-10mw-20mwh.json'), 'utf8'));
+  for (const layout of [lecture, designStation({ powerMW: 100, energyMWh: 200 }).layout, designStation({ powerMW: 12, energyMWh: 48, architecture: 'dc-coupled' }).layout]) {
+    const deck = defaultDeck(layout, { author: 'A' });
+    assert.ok(deck.slides.length >= 12);
+    assert.equal(deck.slides[0].kind, 'title');
+    assert.deepEqual(checkDeck(deck, layout), []);
+  }
+  const bad = { slides: [{ title: 'x', focus: 'NOPE', openBreakers: ['SWG.zz'] }, { kind: 'weird' }] };
+  assert.equal(checkDeck(bad, lecture).length, 4);
+});
+
+test('planSVG and catalog', () => {
+  const svg = planSVG(designStation({ powerMW: 20, energyMWh: 40 }).layout);
+  assert.match(svg, /^<svg[\s\S]*<\/svg>\s*$/);
+  const types = catalog().map((t) => t.type);
+  for (const t of ['battery-container', 'pcs', 'mv-skid', 'dc-combiner', 'transformer', 'switchgear', 'aux-transformer', 'svg', 'ems', 'grid']) assert.ok(types.includes(t), t);
+  assert.throws(() => catalog('nope'), /Known types/);
+});
+
+test('deckShell escapes data safely', () => {
+  const html = deckShell({ data: { layout: { name: '</script><b>' }, deck: { slides: [] } }, runtimeSrc: 'x.js' });
+  assert.ok(!html.includes('</script><b>'));
+  assert.equal(JSON.parse(scriptJSON({ a: '</script> ' })).a, '</script> ');
+});
+
+test('tool definitions are valid for OpenAI, Claude and MCP', () => {
+  const names = new Set();
+  for (const t of anthropicTools()) {
+    assert.match(t.name, /^[a-zA-Z0-9_-]{1,64}$/);
+    assert.ok(!names.has(t.name));
+    names.add(t.name);
+    assert.equal(t.input_schema.type, 'object');
+    assert.ok(t.description.length > 20 && t.description.length < 1024);
+  }
+  assert.equal(openAITools()[0].type, 'function');
+  assert.equal(mcpTools()[0].inputSchema.type, 'object');
+});
+
+test('toolbox: plain text to lecture', { skip: !hasRuntime && 'run npm run build first' }, () => {
+  const tb = createToolbox({ outDir: tmp });
+  const r = tb.run('pgl_build_lecture', { text: '20 MW / 40 MWh, 110 kV, SVG 5 Mvar', author: 'Test', file: 'l.html' });
+  assert.equal(r.check.ok, true);
+  assert.deepEqual(r.deck_issues, []);
+  assert.ok(fs.statSync(r.file).size > 500000);
+  const html = fs.readFileSync(r.file, 'utf8');
+  assert.match(html, /id="pgl-data"/);
+  assert.match(html, /PowerGridDeck/);
+  // custom path: design → deck → edit → export
+  const d = tb.run('pgl_design_storage_station', { powerMW: 50, energyMWh: 100, gridKV: 110 });
+  const deck = tb.run('pgl_default_deck', { layout_id: d.layout_id }).deck;
+  deck.slides = deck.slides.slice(0, 3);
+  deck.slides[1].title = '概览';
+  const e = tb.run('pgl_export_html', { layout_id: d.layout_id, deck, file: 'custom.html' });
+  assert.equal(e.slides, 3);
+  // a file name with folders stays in outDir
+  const v = tb.run('pgl_export_html', { layout_id: d.layout_id, format: 'viewer', file: '../../x.html', mode: 'cdn' });
+  assert.equal(path.dirname(v.file), tmp);
+  // reading back an exported html
+  const c = tb.run('pgl_check_layout', { layout_path: e.file });
+  assert.equal(c.ok, true);
+  assert.throws(() => tb.run('pgl_get_layout', { layout_id: 'L99' }), /Unknown layout_id/);
+});
+
+test('MCP handler', async () => {
+  const h = createMcpHandler({ outDir: tmp });
+  const init = await h({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } });
+  assert.equal(init.result.protocolVersion, '2025-06-18');
+  assert.equal(await h({ jsonrpc: '2.0', method: 'notifications/initialized' }), null);
+  const list = await h({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
+  assert.ok(list.result.tools.some((t) => t.name === 'pgl_build_lecture'));
+  const call = await h({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'pgl_design_storage_station', arguments: { powerMW: 10 } } });
+  assert.equal(call.result.isError, false);
+  assert.equal(JSON.parse(call.result.content[0].text).check.ok, true);
+  const bad = await h({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'pgl_design_storage_station', arguments: {} } });
+  assert.equal(bad.result.isError, true);
+  const res = await h({ jsonrpc: '2.0', id: 5, method: 'resources/read', params: { uri: 'pgl://catalog' } });
+  assert.match(res.result.contents[0].text, /battery-container/);
+  const nf = await h({ jsonrpc: '2.0', id: 6, method: 'nope' });
+  assert.equal(nf.error.code, -32601);
+});
+
+test('MCP server over stdio', async () => {
+  const p = spawn(process.execPath, [path.join(ROOT, 'bin/power-grid-mcp.js')], { env: { ...process.env, PGL_OUT: tmp } });
+  const lines = [];
+  let buf = '';
+  p.stdout.on('data', (d) => {
+    buf += d;
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) { lines.push(JSON.parse(buf.slice(0, i))); buf = buf.slice(i + 1); }
+  });
+  p.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05' } }) + '\n');
+  p.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }) + '\n');
+  const t0 = Date.now();
+  while (lines.length < 2 && Date.now() - t0 < 10000) await new Promise((r) => setTimeout(r, 50));
+  p.kill();
+  assert.equal(lines[0].result.serverInfo.name, 'power-grid-library');
+  assert.ok(lines[1].result.tools.length >= 10);
+});
+
+test('CLI', { skip: !hasRuntime && 'run npm run build first' }, () => {
+  const out = execFileSync(process.execPath, [path.join(ROOT, 'bin/power-grid.js'), 'lecture', '10 MW / 20 MWh at 35 kV', '-o', path.join(tmp, 'cli.html')], { encoding: 'utf8' });
+  const r = JSON.parse(out);
+  assert.equal(r.check.ok, true);
+  assert.ok(fs.existsSync(r.file));
+  const help = execFileSync(process.execPath, [path.join(ROOT, 'bin/power-grid.js'), 'help'], { encoding: 'utf8' });
+  assert.match(help, /power-grid lecture/);
+});

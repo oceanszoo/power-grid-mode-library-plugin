@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>power-grid-library storage station builder</title>
+<meta name="claude:search" content="Interactive demo of power-grid-library, an open-source three.js library of 3D energy storage station equipment: battery containers, PCS inverters, transformers, MV power stations, switchgear, EMS and grid connection. Pick a sample station or edit its JSON layout, then charge and discharge it and watch live power flow, validation messages and level-of-detail statistics on sites with over 100 containers.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="demo.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+  "power-grid-library": "../src/index.js"
+} }
+</script>
+</head>
+<body data-layouts="../examples/layouts/" data-examples="../examples/">
+<header>
+  <div>
+    <h1>Storage station builder</h1>
+    <p>A demo of <b>power-grid-library</b>, an open-source three.js library of energy storage equipment. Every piece is a parametric 3D model with typed electrical ports; a JSON layout connects them, and the library checks the wiring and simulates the power flow.</p>
+  </div>
+  <div class="seg" id="mode" role="group" aria-label="Operating mode"><button data-m="charge">Charge</button><button data-m="idle">Idle</button><button data-m="discharge" aria-pressed="true">Discharge</button></div>
+</header>
+<main>
+  <section class="stage" id="stage" aria-label="3D station. Drag to rotate, scroll to zoom, click equipment or a cable for details.">
+    <div class="msg" id="msg">Loading the 3D library…</div>
+    <div class="over tl">
+      <label class="pick"><span class="sr">Station</span><select id="layout" aria-label="Station layout"></select></label>
+      <button class="btn small" id="fit">Fit view</button>
+    </div>
+    <div class="legend" id="legend"><div><i style="background:#ff8a3d"></i>DC</div><div><i style="background:#2fbaff"></i>AC up to 1 kV</div><div><i style="background:#b08cff"></i>AC 1 to 52 kV</div><div><i style="background:#ff6b8b"></i>AC above 52 kV</div><div><i style="background:#4ee08a"></i>EMS data</div></div>
+    <div class="over bl"><div class="seg" id="lod" role="group" aria-label="Level of detail"><button data-l="auto" aria-pressed="true">Auto detail</button><button data-l="high">High</button><button data-l="medium">Medium</button><button data-l="low">Low</button></div></div>
+  </section>
+  <aside>
+    <div class="card">
+      <div class="status"><span class="dot" id="dot"></span><span id="stTxt">Starting…</span></div>
+      <div class="big" id="bigP">—</div>
+      <div class="sub" id="bigSub"></div>
+      <ul id="alarms"></ul>
+    </div>
+    <div class="card"><table aria-label="Live station readings"><tbody id="tb"></tbody></table></div>
+    <div class="card">
+      <h3>Layout check <span id="vSum" class="sub"></span></h3>
+      <ul id="issues" class="issues"></ul>
+    </div>
+    <div class="card info" id="info"></div>
+  </aside>
+</main>
+<section class="ctrl">
+  <div class="card">
+    <h3>EMS control</h3>
+    <div class="row"><span class="lab2">Strategy</span><div class="seg" id="strat" role="group" aria-label="EMS strategy"><button data-k="manual" aria-pressed="true">Manual</button><button data-k="time-shift">Price</button><button data-k="frequency">Frequency</button></div></div>
+    <div class="row"><label for="pS" id="pLab">Power at the grid</label><input id="pS" type="range" min="0" max="100" step="1" value="80"><output id="pO"></output></div>
+    <div class="row"><label for="qS">Reactive power target</label><input id="qS" type="range" min="-100" max="100" step="1" value="0"><output id="qO"></output></div>
+    <div class="row"><span class="lab2">Time speed</span><div class="seg" id="spd" role="group" aria-label="Time speed"><button data-s="1">1×</button><button data-s="60" aria-pressed="true">60×</button><button data-s="600">600×</button></div></div>
+    <div class="btns"><button class="btn" id="fDrop">Grid frequency drop</button><button class="btn" id="socLow">Set SOC 10 %</button><button class="btn" id="socHigh">Set SOC 90 %</button></div>
+    <p class="note" id="sNote"></p>
+  </div>
+  <div class="card">
+    <h3>Power at the grid connection, last 2 minutes</h3>
+    <div class="plot"><canvas id="plot"></canvas></div>
+    <p class="note"><span style="color:var(--dis)">■</span> P at the grid (+ export) &nbsp;<span style="color:var(--data)">■</span> average SOC (0 to 100 %)</p>
+  </div>
+  <div class="card">
+    <h3>Display and performance</h3>
+    <div class="row"><label class="chk"><input type="checkbox" id="cLab" checked>Labels</label><label class="chk"><input type="checkbox" id="cFlow" checked>Power flow</label><label class="chk"><input type="checkbox" id="cData" checked>EMS data links</label><label class="chk"><input type="checkbox" id="cRot">Auto-rotate</label></div>
+    <div class="row"><label for="drawMode">Drawing mode</label><select id="drawMode"><option value="auto">Auto (instancing for big groups)</option><option value="objects">One object per item</option><option value="instanced">Instanced always</option></select></div>
+    <div class="row"><label for="bias">Detail distance</label><input id="bias" type="range" min="0.3" max="3" step="0.1" value="1"><output id="biasO"></output></div>
+    <table aria-label="Performance"><tbody id="perf"></tbody></table>
+    <p class="note">Big groups of equal equipment are drawn with one instanced mesh per material. Each item picks high, medium or low detail from its camera distance, and items outside the view are skipped.</p>
+  </div>
+  <div class="card wide">
+    <h3>Layout JSON</h3>
+    <p class="note" style="margin-top:0">Edit the station and press <b>Build</b>. Each item has an <code>id</code>, a <code>type</code>, a position <code>at</code> [x, y, z] in metres and optional <code>params</code>. Connections join ports: <code>{"from": "B1.dc", "to": "P1.dc"}</code>. Templates and <code>repeat</code> build big sites; see the README.</p>
+    <textarea id="json" spellcheck="false" aria-label="Station layout JSON"></textarea>
+    <div class="btns"><button class="btn primary" id="build">Build</button><button class="btn" id="reset">Reset to sample</button><button class="btn" id="copy">Copy JSON</button><span id="jsonMsg" class="note"></span></div>
+  </div>
+  <div class="card wide">
+    <h3>Equipment in the library</h3>
+    <div class="scroll"><table class="types stack"><thead><tr><th>Type id</th><th>Name</th><th>Role</th><th>Ports</th></tr></thead><tbody id="types"></tbody></table></div>
+  </div>
+</section>
+<footer>power-grid-library <span id="ver"></span> · open source · <span id="exLinks"></span> · drag to rotate, right-drag to pan, scroll to zoom · Ctrl+Enter in the editor builds the layout</footer>
+<script>setTimeout(()=>{if(!window.__pglOk){var m=document.getElementById('msg');if(m)m.textContent='The 3D library could not load. This page needs an internet connection (three.js from cdn.jsdelivr.net).'}},12000)</script>
+<script type="module" src="demo.js"></script>
+</body>
+</html>
