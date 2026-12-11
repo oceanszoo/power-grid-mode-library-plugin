@@ -17,3 +17,4 @@ export { deckShell, scriptJSON, scriptCode } from './shell.js';
 export { deckHTML, exportDeck, exportViewer, viewerDeck, runtimeSource, RUNTIME_PATH, CDN_BASE } from './export.js';
 export { selfCheck, selfCheckSummary, formatReport, readLectureHTML, ASK_USER } from './selfcheck.js';
 export { createToolbox, toolDefinitions, anthropicTools, openAITools, mcpTools, stationFor } from './tools.js';
+export { equipmentIntro, introIndex, introData, checkIntro, INTRO_TYPES } from './intro/page.js';

@@ -35,6 +35,15 @@ node bin/power-grid.js equipment pcs -o pcs-lecture.html --author "<name>"
 
 or `pgl_equipment_lecture({ "type": "pcs" })` (optional `params`, e.g. `{ "ratedMVA": 50, "hvVoltage": 110000 }` for a transformer).
 
+When the user wants to understand what the NUMBERS of a device mean for the grid (for example "how does the transformer uk affect the grid?", a handout, a primer, an explainer), make an intro page instead of (or next to) the lecture:
+
+```bash
+node bin/power-grid.js intro transformer -o transformer-intro.html   # --params '{json}' for other ratings
+node bin/power-grid.js intro all -o intro                            # all 14 pages + index
+```
+
+or `pgl_equipment_intro({ "type": "transformer" })`. Each main parameter and the key parameter of every sub-device gets its value, its effect on the grid, a rule of thumb, the rating plate and an interactive diagram (slider + live numbers). Pass `lecture_href` to link the 3D lecture. The page is checked after writing (`check.ok`, `check.issues`); show the user the file and the check result, then ask before the next step.
+
 ## After every build: self-check, then ask the user (required)
 
 Every tool that writes a lecture (`pgl_build_lecture`, `pgl_export_html`, `pgl_equipment_lecture`, and the CLI commands `lecture`, `equipment`, `export`) runs a test-like **self-check** on the file right away. It prints pass / fail per rule, like a test suite:

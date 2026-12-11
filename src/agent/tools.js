@@ -20,6 +20,7 @@ import { defaultDeck, checkDeck, equipmentDeck, partsOfType, DECK_SCHEMA } from 
 import { listEquipmentTypes, getEquipmentType } from '../core/registry.js';
 import { exportDeck, viewerDeck } from './export.js';
 import { selfCheck, selfCheckSummary } from './selfcheck.js';
+import { equipmentIntro, introIndex, checkIntro, introData, INTRO_TYPES } from './intro/page.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -317,6 +318,73 @@ export function createToolbox(o = {}) {
           check: short(check),
           deck_issues: ex.issues,
           deck,
+        };
+      },
+    },
+    {
+      name: 'pgl_equipment_intro',
+      description:
+        'An illustrated introduction page (HTML, no 3D, works offline) about ONE equipment type, or "all" for a folder with all 14 pages and an index: how its main parameters, and the key parameter of each sub-device, shape the power grid. Each parameter has its value, what it does to the grid, a rule of thumb, the rating plate and an interactive diagram with a slider and live numbers (loss curves, fault current against uk, P-Q circle, frequency dip with and without storage, protection curves, time budgets). Numbers follow the params you pass. Use it as a handout or a lecture companion; use pgl_equipment_lecture for the 3D lecture. The page is checked after writing (every formula gives a number across the slider range).',
+      input_schema: {
+        type: 'object',
+        properties: {
+          type: { type: 'string', description: 'Equipment type id (battery-container, dc-combiner, pcs, mv-skid, transformer, switchgear, hv-bay, grid, svg, aux-transformer, grounding-transformer, protection-panels, dc-system, ems) or "all".' },
+          params: { type: 'object', description: 'Parameters of that equipment (see pgl_catalog with "type"), e.g. { "ratedMVA": 50, "hvVoltage": 110000, "lvVoltage": 35000 }. Not used with "all".' },
+          file: { type: 'string', description: 'File name for one page (default "<type>-intro.html"), or the folder for "all" (default "intro"). Saved in the output folder.' },
+          image: { type: 'string', description: 'Optional picture of the 3D model (.jpg/.png path) to put in the page header; it is embedded, so the page stays one file.' },
+          lecture_href: { type: 'string', description: 'Optional link to the 3D lecture of this equipment (shown as a button).' },
+        },
+        required: ['type'],
+        additionalProperties: false,
+      },
+      run(a) {
+        const pic = (f) => {
+          if (!f) return undefined;
+          const p = resolve(f);
+          if (!anyPath && !p.startsWith(resolve('.')) && !p.startsWith(outDir) && !p.startsWith(ROOT)) throw new Error(`image must be inside the working folder or ${outDir}.`);
+          const ext = extname(p).toLowerCase();
+          if (!['.jpg', '.jpeg', '.png', '.webp'].includes(ext)) throw new Error('image must be a .jpg, .png or .webp file.');
+          return `data:image/${ext === '.jpg' ? 'jpeg' : ext.slice(1)};base64,${readFileSync(p).toString('base64')}`;
+        };
+        const thumb = (t) => join(ROOT, 'demos', 'equipment', `${t}.jpg`);
+        const ask = (what) => `Show the user ${what} and ask before the next step.`;
+        if (a.type === 'all') {
+          const name = a.file || 'intro';
+          const dir = anyPath && (isAbsolute(name) || /[\\/]/.test(name)) ? resolve(name) : join(outDir, basename(name));
+          mkdirSync(dir, { recursive: true });
+          const images = {};
+          for (const t of INTRO_TYPES) {
+            if (!existsSync(thumb(t))) continue;
+            mkdirSync(join(dir, 'img'), { recursive: true });
+            writeFileSync(join(dir, 'img', `${t}.jpg`), readFileSync(thumb(t)));
+            images[t] = `img/${t}.jpg`;
+          }
+          const pages = INTRO_TYPES.map((t) => {
+            const r = equipmentIntro(t, {}, { nav: true, indexHref: 'index.html', image: images[t] });
+            writeFileSync(join(dir, `${t}.html`), r.html);
+            const c = checkIntro(r.html);
+            return { type: t, file: join(dir, `${t}.html`), diagrams: r.diagrams, parts: r.parts, check: c };
+          });
+          writeFileSync(join(dir, 'index.html'), introIndex({ images }));
+          const issues = pages.flatMap((p) => p.check.issues.map((i) => `${p.type}: ${i}`));
+          return { folder: dir, index: join(dir, 'index.html'), pages: pages.map(({ check: _c, ...p }) => p), diagrams: pages.reduce((n, p) => n + p.diagrams, 0), check: { ok: issues.length === 0, issues }, next_step_needs_permission: true, ask_user: ask('the index page and the check result') };
+        }
+        if (!INTRO_TYPES.includes(a.type)) throw new Error(`No intro page for "${a.type}". Types: ${INTRO_TYPES.join(', ')} or "all".`);
+        const image = a.image ? pic(a.image) : existsSync(thumb(a.type)) && !(a.params && Object.keys(a.params).length) ? pic(thumb(a.type)) : undefined;
+        const r = equipmentIntro(a.type, a.params || {}, { image, lectureHref: a.lecture_href });
+        const file = outFile(a.file, `${a.type}-intro.html`);
+        writeFileSync(file, r.html);
+        const D = introData(a.type, a.params || {});
+        return {
+          file,
+          bytes: Buffer.byteLength(r.html),
+          title: r.title,
+          diagrams: r.diagrams,
+          main: D.main.map((e) => ({ param: e.param, value: e.value })),
+          parts: D.parts.map((p) => ({ id: p.id, name: p.name, param: p.param, value: p.value })),
+          check: checkIntro(r.html),
+          next_step_needs_permission: true,
+          ask_user: ask('the page and the check result'),
         };
       },
     },

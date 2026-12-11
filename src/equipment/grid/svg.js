@@ -126,7 +126,7 @@ function partsOf(p) {
       specs: () => [
         ['Topology', 'cascaded H-bridge, star connected'],
         ['Cells per phase', `${cells} (+1 spare, bypassed when a cell fails)`],
-        ['Cell rating (model)', `1700 V IGBTs, ${cellV} V DC`],
+        ['Cell rating (model)', `${cellV <= 1100 ? 1700 : cellV <= 2000 ? 3300 : cellV <= 3000 ? 4500 : 6500} V IGBTs, ${cellV} V DC`],
         ['Phase rating', fmt(p.ratedMvar / 3, 2) + ' Mvar, ' + fmt(Ir, 0) + ' A'],
       ],
     },

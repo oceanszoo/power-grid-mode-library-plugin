@@ -119,7 +119,7 @@ function partsOf(p) {
   const um = umOf(p.voltage);
   const umk = fmt(um / 1000, 1);
   const bil = bilOf(um);
-  const creep = fmt((25 * um) / 1000, 0) + ' mm (25 mm per kV, medium pollution)';
+  const creep = fmt((25 * um) / 1000, 0) + ' mm (25 mm per kV: heavy pollution, IEC 60815 class d)';
   const Isc = (p.scMVA * 1e6) / (Math.sqrt(3) * p.voltage);
   const mark = (s, station) => station?.sim.energy || null;
   const meter = {

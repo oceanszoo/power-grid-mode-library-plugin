@@ -18,11 +18,12 @@ npm install && npm run build
 node bin/power-grid.js lecture "20 MW / 40 MWh storage station, 110 kV grid, with a 5 Mvar SVG" -o lecture.html
 # open lecture.html in a browser: arrow keys change slides, N = speaker notes, G = all slides, F = full screen
 node bin/power-grid.js equipment pcs -o pcs-lecture.html    # one device and what is inside it
+node bin/power-grid.js intro pcs -o pcs-intro.html          # how each PCS parameter shapes the grid, with diagrams
 ```
 
-**Live demos:** [oceanszoo.github.io/power-grid-mode-library-plugin/demos](https://oceanszoo.github.io/power-grid-mode-library-plugin/demos/): three full station lectures and one lecture for each of the 14 equipment types, all built by this library (files in [`demos/`](demos/); [one-file sample](demos/sample-lecture-one-file.html) that also works offline).
+**Live demos:** [oceanszoo.github.io/power-grid-mode-library-plugin/demos](https://oceanszoo.github.io/power-grid-mode-library-plugin/demos/): three full station lectures, one lecture for each of the 14 equipment types and [an intro page for each type](https://oceanszoo.github.io/power-grid-mode-library-plugin/demos/intro/) (how its parameters shape the grid), all built by this library (files in [`demos/`](demos/); [one-file sample](demos/sample-lecture-one-file.html) that also works offline).
 
-> Status: 0.6.0 (every sub-device has a rating plate, named callouts and more live values; self-check after every build). The API can still change.
+> Status: 0.7.0 (equipment intro pages: how each parameter shapes the grid, with interactive diagrams; every sub-device has a rating plate, named callouts and live values; self-check after every build). The API can still change.
 
 ---
 
@@ -31,18 +32,19 @@ node bin/power-grid.js equipment pcs -o pcs-lecture.html    # one device and wha
 1. [AI plugin: plain text → lecture](#ai-plugin-plain-text--lecture)
 2. [Self-check after every build](#self-check-after-every-build) (and the [Claude Code plugin](#claude-code-plugin-with-hooks))
 3. [The lecture deck](#the-lecture-deck)
-4. [Deploy](#deploy)
-5. [Quick start (library)](#quick-start)
-6. [Examples and demo](#examples-and-demo)
-7. [Equipment in the library](#equipment-in-the-library) (and [sub-devices](#sub-devices-whole-unit-inside-exploded))
-8. [Station layout JSON](#station-layout-json)
-9. [Ports and connection rules](#ports-and-connection-rules)
-10. [Layout check (validation)](#layout-check-validation)
-11. [Simulation](#simulation)
-12. [Large sites: detail levels and performance](#large-sites-detail-levels-and-performance)
-13. [Add your own equipment](#add-your-own-equipment)
-14. [API](#api)
-15. [Project structure and tests](#project-structure-and-tests)
+4. [Equipment intro pages](#equipment-intro-pages-how-each-parameter-shapes-the-grid)
+5. [Deploy](#deploy)
+6. [Quick start (library)](#quick-start)
+7. [Examples and demo](#examples-and-demo)
+8. [Equipment in the library](#equipment-in-the-library) (and [sub-devices](#sub-devices-whole-unit-inside-exploded))
+9. [Station layout JSON](#station-layout-json)
+10. [Ports and connection rules](#ports-and-connection-rules)
+11. [Layout check (validation)](#layout-check-validation)
+12. [Simulation](#simulation)
+13. [Large sites: detail levels and performance](#large-sites-detail-levels-and-performance)
+14. [Add your own equipment](#add-your-own-equipment)
+15. [API](#api)
+16. [Project structure and tests](#project-structure-and-tests)
 
 ---
 
@@ -87,6 +89,7 @@ agent shows the report and STOPS: the user says what happens next
 |---|---|
 | `pgl_build_lecture` | text or spec → designed, checked station → lecture.html (+ layout.json) |
 | `pgl_equipment_lecture` | one equipment type (+ params) → lecture about that unit and its sub-devices: inside, exploded, one slide per sub-device with live values |
+| `pgl_equipment_intro` | one equipment type (+ params), or `"all"` → intro page(s): how the main parameters and each sub-device's key parameter shape the grid, with interactive diagrams (no 3D, works offline) |
 | `pgl_design_storage_station` | spec (only `powerMW` required) → `layout_id`, summary, notes, check |
 | `pgl_parse_description` | rule-based reader for MW, MWh, hours, kV, containers, SVG, chemistry, architecture (English and Chinese) |
 | `pgl_default_deck` | full lecture outline for a station, as editable JSON |
@@ -115,6 +118,7 @@ Lower level: `designStation(spec)`, `checkLayout(layout)`, `defaultDeck(layout)`
 ```
 power-grid lecture "<description>" [-o lecture.html] [--title T] [--author A] [--lang en] [--cdn]
 power-grid equipment <type> [--params '{json}'] [-o pcs-lecture.html] [--max-parts 8]
+power-grid intro   <type>|all [--params '{json}'] [-o pcs-intro.html | -o folder] [--image pic.jpg] [--lecture pcs-lecture.html]
 power-grid design  "<description>" | --power 20 --energy 40 --grid-kv 110 --svg 5 [-o layout.json]
 power-grid check   layout.json
 power-grid deck    layout.json [-o deck.json]
@@ -228,6 +232,32 @@ A deck is JSON (`power-grid-library/deck@1`, full reference in [`skills/power-gr
 - **Empty file:** an exported deck with `null` data asks for JSON (layout, `{ layout, deck }` or a spec) or one line like "20 MW / 40 MWh at 110 kV", and builds the lecture in the browser.
 
 In your own page: `import { mountDeck } from 'power-grid-library/deck'; mountDeck(element, { layout, deck });`
+
+---
+
+## Equipment intro pages: how each parameter shapes the grid
+
+A lecture shows the equipment in 3D; an **intro page** explains its numbers. One page per equipment type (14 types), a plain HTML file without 3D that works offline (about 50–150 KB):
+
+- **Hero:** what the unit does in the station, its main ratings, a picture of the 3D model and a link to its lecture.
+- **Where it sits:** a single-line diagram of a storage station with this unit highlighted (DC orange, LV cyan, MV violet, HV pink, data green; every box links to its page).
+- **Main parameters:** for each one (for a transformer: rated power, uk, losses, vector group …) the value of this unit, what it does to the grid, a rule of thumb and an **interactive diagram**: move the slider and the curve and the numbers follow.
+- **Sub-devices:** the key parameter of every sub-device (IGBT switching frequency, DC-link capacitance, breaker break time, CT accuracy limit, battery room temperature …) with its rating plate and its own diagram.
+
+Diagram kinds: curves (losses and efficiency against load, fault current against uk, hot-spot temperature, protection time-current curves on log axes), bars and limits (surge voltage against BIL, creepage against pollution), time budgets (fault clearing, auto-reclose, earth-fault clearing), the P-Q capability circle, the grid frequency after the loss of a power plant with and without storage (a swing-equation model), and sampled waveforms (fault recorder). All numbers come from the parameters you pass: `intro transformer --params '{"ratedMVA":50,"hvVoltage":110000,"lvVoltage":35000}'` gives the page of a 110 kV main transformer. The formulas are textbook models with typical values, made to show trends, not design calculations.
+
+```bash
+power-grid intro pcs -o pcs-intro.html     # one page (picture of the model inside)
+power-grid intro all -o intro              # 14 pages + index.html + img/
+```
+
+```js
+import { equipmentIntro, introIndex, checkIntro } from 'power-grid-library/agent';
+const { html, diagrams, parts } = equipmentIntro('transformer', { ratedMVA: 10 }, { lectureHref: 'transformer-lecture.html' });
+checkIntro(html);   // { ok, diagrams, issues }: every formula gives a number over the slider range
+```
+
+Agents use `pgl_equipment_intro`. The page is checked after writing (data present, one diagram per figure, every formula finite across the slider range, no `NaN` in the text), and the agent then shows the result and asks the user before the next step, as after a lecture. Light theme: the button in the corner, or `?theme=light` in the address. The content lives in `src/agent/intro/` (`storage.js`, `grid.js`: one function per type; `kit.js`: diagram templates; `runtime.js`: the browser drawing code; `page.js`: the page and the checker); `test/intro.test.js` requires content for every sub-device of every type.
 
 ---
 
@@ -650,6 +680,7 @@ src/equipment/storage/  storage module: battery container, PCS, MV power station
 src/equipment/subparts.js  shared sub-device models (racks, IGBT stacks, capacitors, breakers, windings …)
 src/three/           rendering: builder, materials, baking, LOD and instancing, sub-device views, cables, flow, labels, site, Station, Viewer
 src/agent/           AI plugin: catalog, check, parse, deck outline, deck runtime and styles, exporter, self-check and browser check, tools, MCP server
+src/agent/intro/     equipment intro pages: content per type, diagram kit, browser runtime, page builder and checker
 hooks/, .claude-plugin/  Claude Code plugin: self-check hooks, plugin and marketplace manifests
 bin/                 power-grid (CLI) and power-grid-mcp (MCP server)
 plugin/              tool JSON for OpenAI-style and Claude APIs, MCP config, system prompt, Python wrapper

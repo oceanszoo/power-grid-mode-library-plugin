@@ -803,6 +803,42 @@
   {
     "type": "function",
     "function": {
+      "name": "pgl_equipment_intro",
+      "description": "An illustrated introduction page (HTML, no 3D, works offline) about ONE equipment type, or \"all\" for a folder with all 14 pages and an index: how its main parameters, and the key parameter of each sub-device, shape the power grid. Each parameter has its value, what it does to the grid, a rule of thumb, the rating plate and an interactive diagram with a slider and live numbers (loss curves, fault current against uk, P-Q circle, frequency dip with and without storage, protection curves, time budgets). Numbers follow the params you pass. Use it as a handout or a lecture companion; use pgl_equipment_lecture for the 3D lecture. The page is checked after writing (every formula gives a number across the slider range).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "Equipment type id (battery-container, dc-combiner, pcs, mv-skid, transformer, switchgear, hv-bay, grid, svg, aux-transformer, grounding-transformer, protection-panels, dc-system, ems) or \"all\"."
+          },
+          "params": {
+            "type": "object",
+            "description": "Parameters of that equipment (see pgl_catalog with \"type\"), e.g. { \"ratedMVA\": 50, \"hvVoltage\": 110000, \"lvVoltage\": 35000 }. Not used with \"all\"."
+          },
+          "file": {
+            "type": "string",
+            "description": "File name for one page (default \"<type>-intro.html\"), or the folder for \"all\" (default \"intro\"). Saved in the output folder."
+          },
+          "image": {
+            "type": "string",
+            "description": "Optional picture of the 3D model (.jpg/.png path) to put in the page header; it is embedded, so the page stays one file."
+          },
+          "lecture_href": {
+            "type": "string",
+            "description": "Optional link to the 3D lecture of this equipment (shown as a button)."
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
       "name": "pgl_plan_svg",
       "description": "Draws a top-view site plan of the station as an SVG file (footprints by role, cables by voltage, ids, scale bar). Good for a quick look without a browser.",
       "parameters": {
