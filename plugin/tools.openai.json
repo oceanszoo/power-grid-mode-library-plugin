@@ -201,6 +201,10 @@
               "cdn"
             ],
             "description": "inline (default): one self-contained file that works offline (about 0.9 MB). cdn: a small file that loads the runtime from jsDelivr (needs internet)."
+          },
+          "render_check": {
+            "type": "boolean",
+            "description": "Self-check (always runs after the file is written): also open the lecture in a headless browser and go through every slide. Default: yes when a browser (Playwright) is installed. false skips only the browser part."
           }
         },
         "additionalProperties": false
@@ -581,7 +585,7 @@
         "properties": {
           "type": {
             "type": "string",
-            "description": "Equipment type id: battery-container, pcs, mv-skid, dc-combiner, transformer, switchgear, aux-transformer, svg, ems or grid."
+            "description": "Equipment type id: battery-container, pcs, mv-skid, dc-combiner, transformer, switchgear, aux-transformer, svg, ems, grid, hv-bay, grounding-transformer, protection-panels or dc-system."
           },
           "params": {
             "type": "object",
@@ -783,6 +787,10 @@
               "cdn"
             ],
             "description": "inline (default): one self-contained file that works offline (about 0.9 MB). cdn: a small file that loads the runtime from jsDelivr (needs internet)."
+          },
+          "render_check": {
+            "type": "boolean",
+            "description": "Self-check (always runs after the file is written): also open the lecture in a headless browser and go through every slide. Default: yes when a browser (Playwright) is installed. false skips only the browser part."
           }
         },
         "required": [
@@ -819,6 +827,43 @@
           "return_svg": {
             "type": "boolean",
             "description": "Also return the SVG text. Default false."
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "pgl_self_check",
+      "description": "Test-like self-check of a lecture (or a station). Runs by itself after pgl_build_lecture, pgl_export_html and pgl_equipment_lecture; call it again after any hand edit. Pass / fail per rule: equipment only from the library and only library code in the HTML (L1–L5), connection rules (C1–C7: ends exist, DC/AC/data kinds, voltages, connection type, one cable per port, no dangling ports, cable size), power path battery → PCS → transformer → switchgear → grid (P1–P7), EMS and MV grounding (G1–G2), simulation (S1), slides (D1–D2), every slide rendered in a headless browser (R1). Rules: skills/power-grid-library/reference/rules.md. Afterwards STOP, show the report and ask the user before any next step.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "Path of the lecture .html file to check (the whole file: library runtime, data, rendering)."
+          },
+          "layout_id": {
+            "type": "string",
+            "description": "Id of a layout returned by pgl_build_lecture, pgl_design_storage_station or pgl_check_layout (e.g. \"L1\")."
+          },
+          "layout": {
+            "type": "object",
+            "description": "A complete station layout JSON (format \"power-grid-library/station@1\"), for example one you edited."
+          },
+          "layout_path": {
+            "type": "string",
+            "description": "Path of a layout .json file, or of an exported lecture .html file."
+          },
+          "deck": {
+            "type": "object",
+            "description": "Deck JSON to check together with the layout (when no file is given)."
+          },
+          "render_check": {
+            "type": "boolean",
+            "description": "Self-check (always runs after the file is written): also open the lecture in a headless browser and go through every slide. Default: yes when a browser (Playwright) is installed. false skips only the browser part."
           }
         },
         "additionalProperties": false
@@ -885,6 +930,10 @@
               "cdn"
             ],
             "description": "inline (default): one self-contained file that works offline (about 0.9 MB). cdn: a small file that loads the runtime from jsDelivr (needs internet)."
+          },
+          "render_check": {
+            "type": "boolean",
+            "description": "Self-check (always runs after the file is written): also open the lecture in a headless browser and go through every slide. Default: yes when a browser (Playwright) is installed. false skips only the browser part."
           }
         },
         "additionalProperties": false

@@ -7,6 +7,7 @@ Energy storage is the first module. Every piece of equipment is a parametric 3D 
 - designs a complete, valid station (standard ratings, feeders, busbar sections, cable sizes, positions),
 - builds the 3D scene, with cables, busbars and overhead lines routed between the ports,
 - checks the wiring (wrong voltage, AC to DC, missing transformer, overloaded cable, islands, …),
+- **tests every lecture it builds** like a code test (20 written connection rules, the HTML, the slides, the simulation and a headless-browser run), then tells the agent to stop and ask the user before the next step,
 - runs a live power-flow simulation (charge, discharge, EMS strategies, frequency response, losses, state of charge),
 - stays fast on very large sites (level of detail, instancing, label and particle limits),
 - and exports **one HTML file**: a lecture deck where every slide drives the live 3D model, from the site overview down to one sub-device.
@@ -21,26 +22,27 @@ node bin/power-grid.js equipment pcs -o pcs-lecture.html    # one device and wha
 
 **Live demos:** [oceanszoo.github.io/power-grid-mode-library-plugin/demos](https://oceanszoo.github.io/power-grid-mode-library-plugin/demos/): three full station lectures and one lecture for each of the 14 equipment types, all built by this library (files in [`demos/`](demos/); [one-file sample](demos/sample-lecture-one-file.html) that also works offline).
 
-> Status: 0.4.0 (switchyard bay, grounding transformer, protection panels, station DC). The API can still change.
+> Status: 0.5.0 (self-check after every build: station rules, Claude Code plugin with hooks). The API can still change.
 
 ---
 
 ## Contents
 
 1. [AI plugin: plain text → lecture](#ai-plugin-plain-text--lecture)
-2. [The lecture deck](#the-lecture-deck)
-3. [Deploy](#deploy)
-4. [Quick start (library)](#quick-start)
-5. [Examples and demo](#examples-and-demo)
-6. [Equipment in the library](#equipment-in-the-library) (and [sub-devices](#sub-devices-whole-unit-inside-exploded))
-7. [Station layout JSON](#station-layout-json)
-8. [Ports and connection rules](#ports-and-connection-rules)
-9. [Layout check (validation)](#layout-check-validation)
-10. [Simulation](#simulation)
-11. [Large sites: detail levels and performance](#large-sites-detail-levels-and-performance)
-12. [Add your own equipment](#add-your-own-equipment)
-13. [API](#api)
-14. [Project structure and tests](#project-structure-and-tests)
+2. [Self-check after every build](#self-check-after-every-build) (and the [Claude Code plugin](#claude-code-plugin-with-hooks))
+3. [The lecture deck](#the-lecture-deck)
+4. [Deploy](#deploy)
+5. [Quick start (library)](#quick-start)
+6. [Examples and demo](#examples-and-demo)
+7. [Equipment in the library](#equipment-in-the-library) (and [sub-devices](#sub-devices-whole-unit-inside-exploded))
+8. [Station layout JSON](#station-layout-json)
+9. [Ports and connection rules](#ports-and-connection-rules)
+10. [Layout check (validation)](#layout-check-validation)
+11. [Simulation](#simulation)
+12. [Large sites: detail levels and performance](#large-sites-detail-levels-and-performance)
+13. [Add your own equipment](#add-your-own-equipment)
+14. [API](#api)
+15. [Project structure and tests](#project-structure-and-tests)
 
 ---
 
@@ -57,6 +59,10 @@ pgl_design_storage_station  →  layout (equipment, wiring, ratings, positions) 
 pgl_default_deck            →  16–18 slides written from the real numbers
         ▼  agent rewrites titles, bullets, notes, language for the audience
 pgl_export_html             →  lecture.html (one file, works offline)
+        ▼  runs by itself right after every build
+self-check                  →  test report: station rules, HTML, slides, simulation, browser run
+        ▼
+agent shows the report and STOPS: the user says what happens next
 ```
 
 `pgl_build_lecture` does all of it in one call.
@@ -65,13 +71,14 @@ pgl_export_html             →  lecture.html (one file, works offline)
 
 | Agent / platform | How |
 |---|---|
+| Claude Code (plugin) | `/plugin marketplace add oceanszoo/power-grid-mode-library-plugin`, then `/plugin install power-grid-library@power-grid-library`: MCP server + skill + self-check hooks ([details](#claude-code-plugin-with-hooks)) |
 | Claude Code, Claude Desktop, Cursor, VS Code, any MCP client | MCP server: `node bin/power-grid-mcp.js` (config in [`plugin/mcp.json`](plugin/mcp.json)) |
 | Claude Code / Agent SDK skills | Copy [`skills/power-grid-library`](skills/power-grid-library/SKILL.md) into your skills folder |
 | Codex, Aider, other coding agents | [`AGENTS.md`](AGENTS.md) + the CLI |
 | Claude API (tool use) | [`plugin/tools.anthropic.json`](plugin/tools.anthropic.json) + `createToolbox().run(name, input)` |
 | OpenAI-style function calling (GPT, DeepSeek, Qwen, Kimi, GLM, local models …) | [`plugin/tools.openai.json`](plugin/tools.openai.json) + `createToolbox().run(name, args)` |
 | Python agents (LangChain, LlamaIndex, AutoGen …) | [`plugin/python/power_grid_tools.py`](plugin/python/power_grid_tools.py) |
-| Chat-only models | paste [`plugin/system-prompt.md`](plugin/system-prompt.md); the model writes a spec, the user pastes it into an empty lecture file |
+| Chat-only models | paste [`plugin/system-prompt.md`](plugin/system-prompt.md); the model checks its spec against the rules, the user pastes it into an empty lecture file, which checks the station again |
 | Anything else | [`llms.txt`](llms.txt) |
 
 ### Tools
@@ -86,6 +93,7 @@ pgl_export_html             →  lecture.html (one file, works offline)
 | `pgl_check_deck` | checks titles, focus ids and sub-device refs, `parts` modes, breakers, slide kinds |
 | `pgl_export_html` | layout + deck → one html file (`format: "deck"` or `"viewer"`) |
 | `pgl_check_layout` | validation + short power-flow simulation; stores an edited layout |
+| `pgl_self_check` | test report for a built lecture.html (or a layout + deck): station rules, HTML, slides, simulation, browser run. The build tools run it by themselves |
 | `pgl_get_layout`, `pgl_catalog`, `pgl_schema`, `pgl_plan_svg` | full layout JSON, equipment types, ports and sub-devices, JSON Schemas, top-view SVG plan |
 
 ### In JavaScript
@@ -112,8 +120,95 @@ power-grid check   layout.json
 power-grid deck    layout.json [-o deck.json]
 power-grid export  layout.json [--deck deck.json] [-o lecture.html] [--viewer]
 power-grid plan    layout.json [-o plan.svg]
+power-grid self-check lecture.html [--json] [--no-render-check]   # or: layout.json --deck deck.json
+power-grid rules                                                  # the station rules as Markdown
 power-grid catalog [type] | tools [--format openai|anthropic|mcp] | run <tool> '<json>' | mcp
 ```
+
+`lecture`, `equipment` and `export` print their JSON result on stdout and the self-check report on stderr, and exit with code 1 when a test fails.
+
+## Self-check after every build
+
+Every time an agent builds a lecture, the library tests it like a code test, and the agent must then **stop and ask the user** what to do next. The build tools (`pgl_build_lecture`, `pgl_equipment_lecture`, `pgl_export_html`, the CLI commands) run the self-check by themselves and return:
+
+```json
+{ "self_check": { "ok": true, "counts": { "passed": 23, "failed": 0, "warnings": 0, "skipped": 2 }, "report": "…" },
+  "next_step_needs_permission": true,
+  "ask_user": "STOP HERE. Show the user the self-check report …" }
+```
+
+The report reads like a test run (`power-grid lecture "50 MW / 100 MWh, 110 kV, with a 10 Mvar SVG"`, shortened):
+
+```
+power-grid self-check: 50mw-lecture.html
+27 slides · 40 pieces of equipment · 0.99 MB
+
+Library: every piece of equipment comes from the library
+  ✓ L1 Every equipment type is a type from the library
+      40 pieces of equipment, 12 library types: mv-skid, battery-container, switchgear, grounding-transformer, svg, …
+  ✓ L5 The HTML has only the library runtime and the lecture data (no other code, no hand-made 3D)
+
+Connection rules
+  ✓ C2 Port kinds match: DC to DC, AC to AC, data to data
+  ✓ C3 Voltages match: AC within 10 % (warning above 3 %), DC voltage windows overlap
+  …
+Power path: battery → PCS → transformer → switchgear → grid
+  ✓ P3 Order on every power path: battery → (DC combiner) → PCS → transformer → switchgear → … → grid, DC only before the PCS
+      4 paths: battery-container → mv-skid → switchgear → transformer → hv-bay → grid (for example BLK5/B1 → BLK5/SK → SWG → MT → HVB → GRID)
+  ✓ P4 Voltage changes only inside a transformer, and rises toward the grid
+      20 paths: 35 kV → 110 kV (MT)
+  ✓ P5 A circuit breaker between every PCS (and SVG) and the grid
+  …
+Result: 24 passed, 0 failed, 0 warnings, 1 skipped → PASS
+
+NEXT STEP NEEDS THE USER'S PERMISSION. STOP HERE. Show the user this self-check report …
+```
+
+A failed rule looks like this (a 690 V PCS wired straight to a 35 kV switchgear panel, no transformer):
+
+```
+  ✗ C3 Voltages match: AC within 10 % (warning above 3 %), DC voltage windows overlap  FAILED
+      Voltage does not match: P2.ac is AC 690 V and SWG.f2 is AC 35 kV. Use a transformer between them.
+  ✗ C6 No dangling ports: every required power port is connected  FAILED
+      Unused power ports: P2.ac, SWG.f2.
+  ✗ P1 One grid connection, and every power device is connected to it (no islands)  FAILED
+      Not connected to the grid: P2, B2.
+…
+Result: 16 passed, 3 failed, 0 warnings, 5 skipped → FAIL
+```
+
+What is tested:
+
+| Group | Tests |
+|---|---|
+| Library (L1–L4) | every equipment type comes from the library, unique ids, known parameters, no hand-made fields or objects in the layout |
+| Connection rules (C1–C7) | both ends exist, DC↔DC / AC↔AC / data↔data, voltages match, the connection type fits, one cable per power port, no dangling ports, cable size |
+| Power path (P1–P7) | one grid and no islands, battery ↔ PCS, battery → PCS → transformer → switchgear → grid order with exactly one DC→AC conversion, voltage changes only in transformers and rises toward the grid, a breaker between every converter and the grid, transformer loading, loops |
+| Control and grounding (G1–G2) | one EMS with a data link to every PCS, a grounded 35 kV network behind a main transformer |
+| Lecture file (L5, D1, D2, S1, R1) | the HTML has only the library runtime and the station data (no extra scripts or elements), slides point at real equipment, slide text is short, the simulation delivers the power, and a headless browser opens every slide: no page errors, 3D drawn, text fits (screenshots in `<name>.check/`) |
+
+The full rule list with the reasons is in [`skills/power-grid-library/reference/rules.md`](skills/power-grid-library/reference/rules.md) (`power-grid rules`, MCP resource `pgl://rules`, `rulesMarkdown()` in JavaScript). The rules live in [`src/core/rules.js`](src/core/rules.js); `runStationRules(model)` runs them on any station, and `selfCheck({ file })` from `power-grid-library/agent` runs the whole test.
+
+Run it by hand: `power-grid self-check lecture.html` (exit code 1 on failure) or the tool `pgl_self_check`. The browser run needs Playwright and Chromium; without them R1 is skipped, not failed. `PGL_RENDER_CHECK=0` turns the browser run off, `PGL_CHROME=/path/to/chrome` picks the browser.
+
+The lecture file itself runs the station rules again when it is built (also from pasted JSON in an empty lecture file) and shows a red line when one fails; the ⋯ menu shows the result.
+
+### Claude Code plugin with hooks
+
+```
+/plugin marketplace add oceanszoo/power-grid-mode-library-plugin
+/plugin install power-grid-library@power-grid-library
+```
+
+The plugin ([`.claude-plugin/plugin.json`](.claude-plugin/plugin.json)) adds the MCP server, the skill and three hooks ([`hooks/hooks.json`](hooks/hooks.json), [`plugin/claude-code/self-check-hook.mjs`](plugin/claude-code/self-check-hook.mjs)):
+
+| Hook | What it does |
+|---|---|
+| `PostToolUse` | right after a lecture HTML is built (by a `pgl_*` build tool, the `power-grid` CLI, or a written `.html` with lecture data) it runs the self-check, shows the result and gives the agent the report with the order to stop and ask the user |
+| `PreToolUse` | until the user answers, only reading and checking is allowed (Read, Grep, `power-grid self-check`, `pgl_self_check` …); other actions are refused with "ask the user first" |
+| `UserPromptSubmit` | the user's next message opens the gate again |
+
+`PGL_PERMISSION_GATE=off` keeps the report but turns the gate off.
 
 ---
 
@@ -392,6 +487,8 @@ Templates can use other templates (see `utility-300mw-600mwh.json`, which places
 
 ## Ports and connection rules
 
+The rules that every station must obey are written down in [`reference/rules.md`](skills/power-grid-library/reference/rules.md) and tested by the [self-check](#self-check-after-every-build). The port-level checks behind them:
+
 A port has a `kind` (`dc`, `ac` or `data`), a voltage (and for DC a window `range: [min, max]`), a rated current or power, a position and a direction (`normal`) where the cable leaves. Power ports take one connection; data ports take many.
 
 When two ports are connected the library checks:
@@ -539,7 +636,8 @@ src/equipment/grid/  grid module: transformer, switchgear, auxiliary transformer
 src/equipment/storage/  storage module: battery container, PCS, MV power station, DC combiner
 src/equipment/subparts.js  shared sub-device models (racks, IGBT stacks, capacitors, breakers, windings …)
 src/three/           rendering: builder, materials, baking, LOD and instancing, sub-device views, cables, flow, labels, site, Station, Viewer
-src/agent/           AI plugin: catalog, check, parse, deck outline, deck runtime and styles, exporter, tools, MCP server
+src/agent/           AI plugin: catalog, check, parse, deck outline, deck runtime and styles, exporter, self-check and browser check, tools, MCP server
+hooks/, .claude-plugin/  Claude Code plugin: self-check hooks, plugin and marketplace manifests
 bin/                 power-grid (CLI) and power-grid-mcp (MCP server)
 plugin/              tool JSON for OpenAI-style and Claude APIs, MCP config, system prompt, Python wrapper
 skills/              skill for agents (SKILL.md + references)
@@ -552,7 +650,7 @@ tools/               build script and headless-browser screenshot scripts
 
 ```bash
 npm run build   # dist/ bundles, plugin/tools.*.json, skills/.../reference/catalog.md
-npm test        # Node tests
+npm test        # Node tests (PGL_TEST_RENDER=1 npm test also runs the headless-browser check)
 npm run serve   # static server for the examples and the demo
 ```
 

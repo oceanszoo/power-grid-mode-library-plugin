@@ -19,6 +19,7 @@ import { parseDescription } from './parse.js';
 import { defaultDeck, checkDeck, equipmentDeck, partsOfType, DECK_SCHEMA } from './deck.js';
 import { listEquipmentTypes, getEquipmentType } from '../core/registry.js';
 import { exportDeck, viewerDeck } from './export.js';
+import { selfCheck, selfCheckSummary } from './selfcheck.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -39,7 +40,14 @@ const DECK_META = {
 const OUTPUT = {
   file: { type: 'string', description: 'File name for the result, e.g. "my-lecture.html". Saved in the output folder.' },
   mode: { type: 'string', enum: ['inline', 'cdn'], description: 'inline (default): one self-contained file that works offline (about 0.9 MB). cdn: a small file that loads the runtime from jsDelivr (needs internet).' },
+  render_check: { type: 'boolean', description: 'Self-check (always runs after the file is written): also open the lecture in a headless browser and go through every slide. Default: yes when a browser (Playwright) is installed. false skips only the browser part.' },
 };
+
+/** Fields every tool that writes a lecture adds to its result: the self-check and the stop-and-ask rule. */
+function afterBuild(file, a) {
+  const sc = selfCheck({ file }, { render: a.render_check ?? 'auto' });
+  return { self_check: selfCheckSummary(sc), next_step_needs_permission: true, ask_user: sc.ask_user };
+}
 
 /** A small station spec that contains one equipment type (for equipment lectures). */
 const STATION_FOR = {
@@ -173,8 +181,10 @@ export function createToolbox(o = {}) {
         const ex = exportDeck(d.layout, deck, { file, mode: a.mode });
         const layoutFile = file.replace(/\.html?$/i, '') + '.layout.json';
         writeFileSync(layoutFile, JSON.stringify(d.layout, null, 2));
+        const sc = afterBuild(ex.file, a);
         return {
           file: ex.file,
+          ...sc,
           bytes: ex.bytes,
           slides: ex.slides,
           layout_id: id,
@@ -184,7 +194,7 @@ export function createToolbox(o = {}) {
           read_from_text: parsed ? { spec: parsed.spec, found: parsed.found, notes: parsed.notes } : undefined,
           check: short(check),
           deck_issues: ex.issues,
-          next: 'Open the html file in a browser. To change the slides: pgl_default_deck → edit → pgl_export_html.',
+          next: 'Only after the user gives permission: open the html file in a browser, or change the slides with pgl_default_deck → edit → pgl_export_html (the self-check runs again).',
         };
       },
     },
@@ -279,7 +289,7 @@ export function createToolbox(o = {}) {
       input_schema: {
         type: 'object',
         properties: {
-          type: { type: 'string', description: 'Equipment type id: battery-container, pcs, mv-skid, dc-combiner, transformer, switchgear, aux-transformer, svg, ems or grid.' },
+          type: { type: 'string', description: 'Equipment type id: battery-container, pcs, mv-skid, dc-combiner, transformer, switchgear, aux-transformer, svg, ems, grid, hv-bay, grounding-transformer, protection-panels or dc-system.' },
           params: { type: 'object', description: 'Parameters of that equipment (see pgl_catalog with "type"), e.g. { "ratedMVA": 10, "cooling": "ONAF" }.' },
           spec: { ...DESIGN_SPEC_SCHEMA, description: 'Optional numbers for the small station around it.' },
           max_parts: { type: 'integer', minimum: 0, maximum: 20, description: 'Most sub-device slides (default 8).' },
@@ -298,6 +308,7 @@ export function createToolbox(o = {}) {
         const ex = exportDeck(d.layout, deck, { file, mode: a.mode });
         return {
           file: ex.file,
+          ...afterBuild(ex.file, a),
           bytes: ex.bytes,
           slides: ex.slides,
           layout_id: id,
@@ -322,6 +333,34 @@ export function createToolbox(o = {}) {
       },
     },
     {
+      name: 'pgl_self_check',
+      description:
+        'Test-like self-check of a lecture (or a station). Runs by itself after pgl_build_lecture, pgl_export_html and pgl_equipment_lecture; call it again after any hand edit. Pass / fail per rule: equipment only from the library and only library code in the HTML (L1–L5), connection rules (C1–C7: ends exist, DC/AC/data kinds, voltages, connection type, one cable per port, no dangling ports, cable size), power path battery → PCS → transformer → switchgear → grid (P1–P7), EMS and MV grounding (G1–G2), simulation (S1), slides (D1–D2), every slide rendered in a headless browser (R1). Rules: skills/power-grid-library/reference/rules.md. Afterwards STOP, show the report and ask the user before any next step.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          file: { type: 'string', description: 'Path of the lecture .html file to check (the whole file: library runtime, data, rendering).' },
+          ...LAYOUT_REF,
+          deck: { type: 'object', description: 'Deck JSON to check together with the layout (when no file is given).' },
+          render_check: OUTPUT.render_check,
+        },
+        additionalProperties: false,
+      },
+      run(a) {
+        let sc;
+        if (a.file) {
+          let f = resolve(a.file);
+          if (!existsSync(f) && existsSync(join(outDir, basename(a.file)))) f = join(outDir, basename(a.file));
+          if (!anyPath && !f.startsWith(resolve('.')) && !f.startsWith(outDir) && !f.startsWith(ROOT)) throw new Error(`file must be inside the working folder or ${outDir}.`);
+          sc = selfCheck({ file: f }, { render: a.render_check ?? 'auto' });
+        } else {
+          const src = layoutFrom(a);
+          sc = selfCheck({ layout: src.layout, deck: a.deck || src.deck || null }, { render: false });
+        }
+        return { ok: sc.ok, counts: sc.counts, tests: sc.tests, screenshots: sc.screenshots, report: sc.report, next_step_needs_permission: true, ask_user: sc.ask_user };
+      },
+    },
+    {
       name: 'pgl_export_html',
       description:
         'Saves the final deliverable as ONE html file: format "deck" (default) is the slide lecture with the live 3D model on every slide; format "viewer" is a single interactive 3D page. Pass your edited deck JSON in "deck"; without it the default outline is used. The file can be opened from disk or put on any static web host.',
@@ -342,7 +381,7 @@ export function createToolbox(o = {}) {
         const deck = a.format === 'viewer' ? viewerDeck(layout, deckOpts(a)) : a.deck ? { ...a.deck, ...(a.title ? { title: a.title } : {}) } : src.deck || defaultDeck(layout, deckOpts(a));
         const file = outFile(a.file, slug(a.title || deck.title || layout.name) + (a.format === 'viewer' ? '.viewer.html' : '.html'));
         const r = exportDeck(layout, deck, { file, mode: a.mode });
-        return { layout_id, ...r };
+        return { file: r.file, ...afterBuild(r.file, a), layout_id, ...r };
       },
     },
   ];

@@ -16,13 +16,26 @@ import { Viewer } from '../three/Viewer.js';
 import { Station } from '../three/Station.js';
 import { fmt } from '../core/units.js';
 import { designStation } from '../core/design.js';
+import { runStationRules } from '../core/rules.js';
 import { defaultDeck, checkDeck, DECK_FORMAT } from './deck.js';
 import { parseDescription } from './parse.js';
 import { DECK_CSS } from './deck-style.js';
 import { deckShell } from './shell.js';
 
 export { designStation, defaultDeck, checkDeck, parseDescription, deckShell, DECK_FORMAT };
-export const VERSION = '0.4.0';
+
+/** Runs the station rules (see reference/rules.md) and counts the results. */
+export function stationCheck(model, rawLayout) {
+  const tests = runStationRules(model, { rawLayout });
+  const count = (s) => tests.filter((t) => t.status === s).length;
+  const failed = tests.filter((t) => t.status === 'fail');
+  const c = { passed: count('pass'), failed: failed.length, warnings: count('warn'), skipped: count('skip') };
+  const text = `Self-check: ${c.passed} station rules passed, ${c.failed} failed, ${c.warnings} warnings.` +
+    failed.map((t) => ` ✗ ${t.id} ${t.title}${t.details[0] ? ': ' + t.details[0] : ''}`).join('');
+  const short = failed.length ? `Self-check: ${failed.length} of ${tests.length} station rules failed (${failed.map((t) => t.id).join(', ')}).` : text;
+  return { ok: !failed.length, ...c, tests, text, short };
+}
+export const VERSION = '0.5.0';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const KINDS = ['title', 'split', 'full', 'text', 'explore'];
@@ -155,6 +168,7 @@ export function mountDeck(host, data, o = {}) {
     viewer: null,
     station: null,
     issues: [],
+    check: null,
     go,
     next: () => go(ctl.index + 1),
     prev: () => go(ctl.index - 1),
@@ -214,6 +228,16 @@ export function mountDeck(host, data, o = {}) {
     }
     const st = new Station(ctl.layout, { labels: ctl.viewer.overlay, maxLabels: 24 });
     ctl.station = st;
+    // the same station rules as the agent's self-check: shown when a pasted layout breaks one
+    try { ctl.check = stationCheck(st.model, ctl.layout); } catch (e) { ctl.check = null; }
+    if (host === document.body) window.__pglCheck = ctl.check;
+    if (ctl.check && !ctl.check.ok) {
+      console.warn('[power-grid-library] ' + ctl.check.text);
+      showError(ctl.check.short + ' Open ⋯ for the details. (Click to hide.)');
+      const e = root.querySelector('.pgl-err');
+      e.style.cursor = 'pointer';
+      e.addEventListener('click', hideError, { once: true });
+    }
     ctl.viewer.add(st);
     st.addEventListener('update', () => renderLive(false));
     // a click on a label selects equipment or a sub-device: show its card
@@ -630,8 +654,8 @@ export function mountDeck(host, data, o = {}) {
 
   function openData() {
     ta.value = JSON.stringify({ layout: ctl.layout, deck: ctl.deck }, null, 2);
-    msgEl.textContent = '';
-    msgEl.className = 'pgl-msg';
+    if (ctl.check) say(ctl.check.text, ctl.check.ok ? 'good' : 'err');
+    else say('', '');
     toggle(dlgEl, true);
   }
 
@@ -722,7 +746,7 @@ export function mountDeck(host, data, o = {}) {
       case 'apply':
         try {
           load(normalizeInput(ta.value), ctl.index);
-          say('Applied.', 'good');
+          say('Applied. ' + (ctl.check?.text || ''), ctl.check && !ctl.check.ok ? 'err' : 'good');
           ta.value = JSON.stringify({ layout: ctl.layout, deck: ctl.deck }, null, 2);
         } catch (err) { say(err.message, 'err'); }
         return;

@@ -9,6 +9,9 @@ import { designStation, parseDescription, checkLayout, planSVG, defaultDeck, che
 import { StationModel } from '../src/core/index.js';
 import { createMcpHandler } from '../src/agent/mcp.js';
 
+// the browser part of the self-check is tested on its own (PGL_TEST_RENDER=1); keep the suite fast
+if (!process.env.PGL_TEST_RENDER) process.env.PGL_RENDER_CHECK = '0';
+
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pgl-'));
 const hasRuntime = fs.existsSync(RUNTIME_PATH);

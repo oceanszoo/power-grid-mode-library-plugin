@@ -20,7 +20,8 @@ const PKG = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 
 const INSTRUCTIONS = `power-grid-library builds three.js models of battery energy storage stations from plain text and saves them as a slide-style HTML lecture (live 3D model and electrical values on every slide).
-Fast path: call pgl_build_lecture with the user's text. Custom path: pgl_design_storage_station → pgl_default_deck → edit the slides (titles, bullets, notes, language) → pgl_export_html. Check hand-edited layouts with pgl_check_layout. Tell the user the path of the html file.`;
+Fast path: call pgl_build_lecture with the user's text. Custom path: pgl_design_storage_station → pgl_default_deck → edit the slides (titles, bullets, notes, language) → pgl_export_html. Check hand-edited layouts with pgl_check_layout. Tell the user the path of the html file.
+Self-check rule: every tool that writes a lecture runs a test-like self-check (equipment only from the library, connection rules, power path battery → PCS → transformer → switchgear → grid, simulation, slides, rendering) and returns "self_check" and "ask_user". After a lecture is written: show the self-check report to the user, look at the screenshots it lists, then STOP and ask the user for permission before any next step. Do not fix, rebuild, export or publish until the user answers. Run pgl_self_check again after any hand edit.`;
 
 function text(file) {
   const f = join(ROOT, file);
@@ -29,6 +30,7 @@ function text(file) {
 
 const RESOURCES = [
   { uri: 'pgl://skill', name: 'Skill guide', description: 'How to turn a description into a lecture with these tools.', mimeType: 'text/markdown', read: () => text('skills/power-grid-library/SKILL.md') },
+  { uri: 'pgl://rules', name: 'Station rules', description: 'The library and connection rules that the self-check tests (L1–L5, C1–C7, P1–P7, G1–G2).', mimeType: 'text/markdown', read: () => text('skills/power-grid-library/reference/rules.md') },
   { uri: 'pgl://catalog', name: 'Equipment catalogue', description: 'Equipment types, ports, parameters and breakers.', mimeType: 'text/markdown', read: () => catalogMarkdown() },
   { uri: 'pgl://schema/layout', name: 'Layout schema', description: 'JSON Schema of a station layout.', mimeType: 'application/json', read: () => text('schema/station.schema.json') },
   { uri: 'pgl://schema/deck', name: 'Deck schema', description: 'JSON Schema of a lecture deck.', mimeType: 'application/json', read: () => JSON.stringify(DECK_SCHEMA, null, 2) },
@@ -85,7 +87,8 @@ export function createMcpHandler(o = {}) {
         case 'tools/call': {
           try {
             const out = tb.run(params.name, params.arguments || {});
-            result = { content: [{ type: 'text', text: JSON.stringify(out, null, 1) }], isError: false };
+            const report = out?.self_check?.report || (params.name === 'pgl_self_check' ? out?.report : null);
+            result = { content: [{ type: 'text', text: JSON.stringify(out, null, 1) }, ...(report ? [{ type: 'text', text: report }] : [])], isError: false };
           } catch (e) {
             result = { content: [{ type: 'text', text: 'Error: ' + e.message }], isError: true };
           }

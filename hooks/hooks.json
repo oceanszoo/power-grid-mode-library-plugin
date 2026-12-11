@@ -1,0 +1,28 @@
+{
+  "description": "power-grid-library: self-check every lecture right after it is built, then wait for the user's permission before the next step",
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "^(Bash|Write|Edit|MultiEdit)$|pgl_(build_lecture|export_html|equipment_lecture)$",
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/plugin/claude-code/self-check-hook.mjs", "post"], "timeout": 300, "statusMessage": "power-grid self-check" }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/plugin/claude-code/self-check-hook.mjs", "pre"], "timeout": 15 }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/plugin/claude-code/self-check-hook.mjs", "prompt"], "timeout": 15 }
+        ]
+      }
+    ]
+  }
+}

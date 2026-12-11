@@ -6,6 +6,7 @@
  *   plugin/tools.openai.json               function definitions, OpenAI style
  *   plugin/tools.anthropic.json            tool definitions, Claude API
  *   skills/power-grid-library/reference/catalog.md   equipment catalogue for the skill
+ *   skills/power-grid-library/reference/rules.md     the station rules that the self-check tests
  *
  *   node tools/build-plugin.mjs
  */
@@ -51,6 +52,24 @@ writeFileSync(r('plugin/tools.openai.json'), JSON.stringify(agent.openAITools(),
 writeFileSync(r('plugin/tools.anthropic.json'), JSON.stringify(agent.anthropicTools(), null, 2) + '\n');
 mkdirSync(r('skills/power-grid-library/reference'), { recursive: true });
 writeFileSync(r('skills/power-grid-library/reference/catalog.md'), agent.catalogMarkdown());
+const { rulesMarkdown } = await import(r('src/core/rules.js'));
+writeFileSync(r('skills/power-grid-library/reference/rules.md'), `# Station rules
+
+The self-check (\`pgl_self_check\`, \`power-grid self-check\`, and automatically after every lecture is built) tests these rules and prints pass / fail for each, like a test suite. Generated from \`src/core/rules.js\`.
+
+After the self-check an agent must **stop, show the report to the user and ask for permission** before any next step.
+${rulesMarkdown()}
+
+### Simulation, slides and rendering
+
+| Rule | What is checked |
+|---|---|
+| L5 | The lecture HTML holds only the library runtime and the lecture data: no other scripts, no hand-made 3D, no extra elements |
+| S1 | The station runs: discharging at rated power delivers 80–102 % of the target to the grid, no alarms |
+| D1 | Every slide points at equipment, sub-devices, breakers and events that exist |
+| D2 | Slides are readable: a title, at most 6 bullets, titles under 80 and bullets under 160 characters *(warning)* |
+| R1 | In headless Chromium every slide opens without page errors, the 3D model is drawn, and the title and bullets fit at 1280 × 720; screenshots are saved in \`<lecture>.check/\` (skipped when no browser is installed) |
+`);
 
 // an empty lecture: open it and paste JSON from any chat model (see plugin/system-prompt.md)
 const { deckShell } = await import(r('src/agent/shell.js'));

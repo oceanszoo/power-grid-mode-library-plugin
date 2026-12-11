@@ -11,6 +11,7 @@ export * from './connections.js';
 export * from './routing.js';
 export * from './model.js';
 export * from './design.js';
+export * from './rules.js';
 export { Simulator } from '../sim/Simulator.js';
 export { defineStrategy, getStrategy, listStrategies, SAMPLE_PRICE } from '../sim/strategies.js';
 export { cellOCV, cellData, CHEMISTRIES } from '../sim/battery.js';
