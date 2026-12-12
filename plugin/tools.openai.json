@@ -427,7 +427,7 @@
     "type": "function",
     "function": {
       "name": "pgl_schema",
-      "description": "Returns a JSON Schema: \"layout\" (station layout file), \"deck\" (lecture slides, with blocks and actions), \"spec\" (input of the designer), \"block\" (one page component of a slide's \"blocks\") or \"action\" (what a link, button or step runs).",
+      "description": "Returns a JSON Schema: \"layout\" (station layout file), \"deck\" (lecture slides, with blocks and actions), \"spec\" (input of the designer), \"block\" (one page component of a slide's \"blocks\"), \"action\" (what a link, button or step runs), \"diagram\" (one diagram of the diagram library) or \"diagram-page\" (input of pgl_diagram_page).",
       "parameters": {
         "type": "object",
         "properties": {
@@ -438,7 +438,9 @@
               "deck",
               "spec",
               "block",
-              "action"
+              "action",
+              "diagram",
+              "diagram-page"
             ]
           }
         },
@@ -639,6 +641,184 @@
         },
         "required": [
           "deck"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "pgl_diagrams",
+      "description": "The diagram library (the third library, next to the equipment and page component libraries): diagram kinds an agent fills in as JSON, never drawing code. curve (lines over an axis with a slider: losses, efficiency, protection curves), bars (comparisons, time budgets), pq (P-Q capability circle, live operating point in a lecture), nadir (frequency after a loss of generation, with and without storage), wave (sampling a distorted wave), phasor (U and I arrows with the sine waves), chart (columns / lines / steps over categories, a daily plan), trend (live values of the running station), single-line (one-line diagram; \"from\": \"station\" draws the lecture's station, live breakers and power flow) and block (block / control diagrams). Formulas use a small safe language of t (axis) and x (slider). Without \"kind\": all kinds, the formula language, colours, symbols, live values, where diagrams can stand and their actions (set:<id>=<value>, mark:<id>:<part>). With \"kind\": the fields and an example of one kind.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "One diagram kind, e.g. \"single-line\"."
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "pgl_check_diagrams",
+      "description": "Checks diagrams before you build: F1 (a kind of the library, known fields, formulas of the formula language), F2 (works over the whole slider range, units / breakers / readouts exist, draws at 360 and 900 px without NaN), F3 (readable, warnings). Give \"diagrams\" (a list of diagram specs), a \"deck\" (its diagram blocks) or a \"page\" (pgl_diagram_page input). With a station (layout_id …) the station parts are filled in and checked (\"from\": \"station\", \"S\": \"station\", \"ref\", \"breaker\").",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "diagrams": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Diagram specs."
+          },
+          "deck": {
+            "type": "object",
+            "description": "A deck: its diagram blocks are checked."
+          },
+          "page": {
+            "type": "object",
+            "description": "A diagram page: its section diagrams are checked."
+          },
+          "layout_id": {
+            "type": "string",
+            "description": "Id of a layout returned by pgl_build_lecture, pgl_design_storage_station or pgl_check_layout (e.g. \"L1\")."
+          },
+          "layout": {
+            "type": "object",
+            "description": "A complete station layout JSON (format \"power-grid-library/station@1\"), for example one you edited."
+          },
+          "layout_path": {
+            "type": "string",
+            "description": "Path of a layout .json file, or of an exported lecture .html file."
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "pgl_station_diagram",
+      "description": "The single-line diagram of a station as a diagram spec you can edit: nodes (equipment with symbol, voltage levels, rating, \"ref\" to the unit) and links (with the station's breakers). In a lecture you can also just write { \"kind\": \"single-line\", \"from\": \"station\" }; take this one when you want to change labels, drop units or mark parts by id. max: identical branches shown before \"+N more\" (default 2).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "layout_id": {
+            "type": "string",
+            "description": "Id of a layout returned by pgl_build_lecture, pgl_design_storage_station or pgl_check_layout (e.g. \"L1\")."
+          },
+          "layout": {
+            "type": "object",
+            "description": "A complete station layout JSON (format \"power-grid-library/station@1\"), for example one you edited."
+          },
+          "layout_path": {
+            "type": "string",
+            "description": "Path of a layout .json file, or of an exported lecture .html file."
+          },
+          "max": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 12
+          },
+          "data": {
+            "type": "boolean",
+            "description": "Also draw the EMS data links."
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "pgl_diagram_page",
+      "description": "A page of diagrams with text, no 3D (a handout, a lecture companion, a worksheet), saved as one HTML file that works offline. Give a title, an intro and sections; each section has a title, text and one diagram from the diagram library (pgl_diagrams). Links in the text move a slider ([φ = 0](set:pf=0)) or mark a part ([the current](mark:pf:I)) of a diagram on the page. The page is self-checked after writing (F1–F4, and R3 in a headless browser: every diagram drawn, sliders and links work). Afterwards STOP, show the report and ask the user before any next step. For diagrams inside the 3D lecture use a \"diagram\" block or a \"diagram\" slide instead.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "const": "power-grid-library/diagram-page@1"
+          },
+          "title": {
+            "type": "string"
+          },
+          "subtitle": {
+            "type": "string"
+          },
+          "author": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "lang": {
+            "type": "string",
+            "description": "Language tag of the text, e.g. \"en\" or \"zh-CN\"."
+          },
+          "theme": {
+            "type": "string",
+            "enum": [
+              "dark",
+              "light"
+            ]
+          },
+          "intro": {
+            "type": "string",
+            "description": "Text under the title (blank lines make paragraphs)."
+          },
+          "sections": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "Name of the section and its diagram, for links set:<id>=<value> and mark:<id>:<part>."
+                },
+                "title": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string",
+                  "description": "Text beside the diagram; [words](set:<id>=<value>) moves a slider, [words](mark:<id>:<part>) marks a part."
+                },
+                "diagram": {
+                  "type": "object",
+                  "description": "A diagram spec (pgl_diagrams)."
+                },
+                "note": {
+                  "type": "string",
+                  "description": "A small note under the section."
+                }
+              },
+              "required": [
+                "title"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "file": {
+            "type": "string",
+            "description": "File name, e.g. \"reactive-power.html\". Saved in the output folder."
+          },
+          "render_check": {
+            "type": "boolean",
+            "description": "Self-check (always runs after the file is written): also open the lecture in a headless browser and go through every slide. Default: yes when a browser (Playwright) is installed. false skips only the browser part."
+          }
+        },
+        "required": [
+          "title",
+          "sections"
         ],
         "additionalProperties": false
       }
@@ -967,7 +1147,7 @@
     "type": "function",
     "function": {
       "name": "pgl_self_check",
-      "description": "Test-like self-check of a lecture (or a station). Runs by itself after pgl_build_lecture, pgl_export_html and pgl_equipment_lecture; call it again after any hand edit. Pass / fail per rule: equipment only from the library and only library code in the HTML (L1–L5), connection rules (C1–C7: ends exist, DC/AC/data kinds, voltages, connection type, one cable per port, no dangling ports, cable size), power path battery → PCS → transformer → switchgear → grid (P1–P7), EMS and MV grounding (G1–G2), simulation (S1), slides (D1–D2), page components from the component library (U1), links / buttons / steps / triggers that run known actions on things that exist (U2), every slide rendered in a headless browser (R1) and every link, button and step clicked there (R2). Rules: skills/power-grid-library/reference/rules.md. Afterwards STOP, show the report and ask the user before any next step.",
+      "description": "Test-like self-check of a lecture (or a station). Runs by itself after pgl_build_lecture, pgl_export_html and pgl_equipment_lecture; call it again after any hand edit. Pass / fail per rule: equipment only from the library and only library code in the HTML (L1–L5), connection rules (C1–C7: ends exist, DC/AC/data kinds, voltages, connection type, one cable per port, no dangling ports, cable size), power path battery → PCS → transformer → switchgear → grid (P1–P7), EMS and MV grounding (G1–G2), simulation (S1), slides (D1–D2), page components from the component library (U1), links / buttons / steps / triggers that run known actions on things that exist (U2), every slide rendered in a headless browser (R1) and every link, button and step clicked there (R2), and the diagrams (F1–F3, F4 for a diagram page, R3 in the browser). Also checks a diagram page file. Rules: skills/power-grid-library/reference/rules.md. Afterwards STOP, show the report and ask the user before any next step.",
       "parameters": {
         "type": "object",
         "properties": {

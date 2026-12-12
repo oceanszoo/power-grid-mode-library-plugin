@@ -58,6 +58,19 @@ export const DECK_CSS = `
 .pgl-deck[data-kind=text] .pgl-in{max-width:980px;pointer-events:auto}
 .pgl-deck[data-kind=text] .pgl-title{font-size:clamp(34px,4.2vw,66px)}
 .pgl-deck[data-kind=text] .pgl-bullets{font-size:clamp(19px,1.9vw,30px)}
+/* diagram slides: a board of diagrams on the left, the model as a window at the top right, the text below it */
+.pgl-board{display:none}
+.pgl-deck[data-kind=diagram] .pgl-main{grid-template-columns:minmax(0,1fr) min(36vw,500px);grid-template-rows:minmax(0,42%) minmax(0,1fr)}
+.pgl-deck[data-kind=diagram] .pgl-board{display:grid;grid-column:1;grid-row:1/span 2;grid-template-columns:minmax(0,1fr);gap:clamp(10px,1.2vw,16px);padding:clamp(12px,1.6vw,22px);min-height:0;overflow:auto;background:var(--bg)}
+.pgl-deck[data-kind=diagram] .pgl-stage{grid-column:2;grid-row:1;border-left:1px solid var(--line);border-bottom:1px solid var(--line)}
+.pgl-deck[data-kind=diagram] .pgl-text{grid-column:2;grid-row:2;padding:clamp(16px,1.8vw,28px) clamp(18px,2vw,32px)}
+.pgl-deck[data-kind=diagram] .pgl-title{font-size:clamp(24px,2.3vw,36px)}
+.pgl-deck[data-kind=diagram] .pgl-bullets{font-size:clamp(15px,1.2vw,19px)}
+.pgl-deck[data-kind=diagram] .pgl-legend,.pgl-deck[data-kind=diagram] .pgl-hint,.pgl-deck[data-kind=diagram] .pgl-side,.pgl-deck[data-kind=diagram] .pgl-boxes{display:none}
+.pgl-board>.pgl-unit{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 16px;min-height:0}
+.pgl-board>.pgl-u-diagram{display:flex;flex-direction:column}
+.pgl-board>.pgl-u-diagram>.pgl-dg{flex:1 1 auto}
+.pgl-board>.pgl-u-value,.pgl-board>.pgl-u-caption{padding:0;background:none;border:0}
 /* overlays on the stage */
 .pgl-legend{position:absolute;right:12px;top:12px;z-index:2;background:rgba(12,17,20,.78);color:#dfe8ec;border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:7px 10px;font-size:12.5px;line-height:1.6;pointer-events:none}
 .pgl-legend i{display:inline-block;width:16px;height:4px;border-radius:2px;vertical-align:middle;margin-right:6px}
@@ -146,6 +159,10 @@ export const DECK_CSS = `
   .pgl-deck[data-kind=full] .pgl-text,.pgl-deck[data-kind=explore] .pgl-text{position:relative;inset:auto;width:auto;padding:10px}
   .pgl-deck[data-kind=full] .pgl-main,.pgl-deck[data-kind=explore] .pgl-main{grid-template-rows:minmax(0,55%) minmax(0,1fr)}
   .pgl-deck[data-kind=title] .pgl-main,.pgl-deck[data-kind=text] .pgl-main{grid-template-rows:minmax(0,1fr)}
+  .pgl-deck[data-kind=diagram] .pgl-main{grid-template-rows:minmax(0,1.4fr) minmax(0,.7fr) minmax(0,1fr)}
+  .pgl-deck[data-kind=diagram] .pgl-board{grid-row:1}
+  .pgl-deck[data-kind=diagram] .pgl-stage{grid-column:1;grid-row:2;border-left:0}
+  .pgl-deck[data-kind=diagram] .pgl-text{grid-column:1;grid-row:3;border-left:0}
   .pgl-legend{display:none}
   .pgl-side{width:44px;height:44px;margin-top:-22px}.pgl-side-l{left:8px}.pgl-side-r{right:8px}
   .pgl-hint{display:none}

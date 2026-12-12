@@ -8,6 +8,8 @@ import { resolve, join } from 'node:path';
 import { createToolbox, toolDefinitions, openAITools, anthropicTools, mcpTools } from '../src/agent/tools.js';
 import { catalogMarkdown } from '../src/agent/catalog.js';
 import { componentsMarkdown } from '../src/ui/index.js';
+import { diagramsMarkdown } from '../src/diagrams/index.js';
+import { designStation } from '../src/core/design.js';
 import { startMcpServer } from '../src/agent/mcp.js';
 import { rulesMarkdown } from '../src/core/rules.js';
 import { setupHooks, SETUP_AGENTS } from '../src/agent/setup.js';
@@ -25,6 +27,10 @@ Usage
   power-grid deck    layout.json [-o deck.json] [--title T] [--no-links]
   power-grid link    layout.json --deck deck.json [-o deck.linked.json]   (or lecture.html: links its deck)
   power-grid components [type] [--md]          (page component library: units, layouts, actions)
+  power-grid diagrams [kind] [--md]            (diagram library: kinds, fields, formula language, actions)
+  power-grid diagram-page page.json [-o page.html]    (a page of diagrams with text, no 3D; self-checked)
+  power-grid check-diagrams file.json [--layout layout.json]   (diagrams, a deck or a page: F1–F3)
+  power-grid station-diagram layout.json [-o sld.json]          (the single-line diagram of a station)
   power-grid export  layout.json [--deck deck.json] [-o lecture.html] [--viewer] [--cdn]
   power-grid plan    layout.json [-o plan.svg]
   power-grid parse   "<description>"
@@ -48,6 +54,13 @@ Interactive pages (dispatching engine)
   the text, buttons, click steps and clicks on the model run actions: "P1:igbt" (show a sub-device),
   "explode:P1", "charge", "power:50", "soc:20", "open:SWG.f1", "event:earth-fault", "angle:top" …
   lecture, equipment and deck link the text to the model by themselves (--no-links: plain text).
+
+Diagrams (diagram library)
+  A "diagram" block (or a slide with "kind": "diagram") shows a live diagram beside the model: curves
+  with a slider, bars, the P-Q circle, frequency nadir, phasors, charts, live trends, the station's
+  single-line ("from": "station") and block diagrams. Actions "set:<id>=<value>" and "mark:<id>:<part>"
+  drive them; clicks on their parts run actions. power-grid diagrams lists the kinds; diagram-page
+  writes a page of diagrams without 3D. The self-check tests them (F1–F4, R3 in the browser).
 
 Self-check
   lecture, equipment and export check the file they write, like a test suite: equipment only from the
@@ -202,6 +215,38 @@ async function main() {
       if (opt.md) print(componentsMarkdown());
       else print(tb.run('pgl_components', pos[0] ? { type: pos[0] } : {}));
       break;
+    case 'diagrams':
+      if (opt.md) print(diagramsMarkdown());
+      else print(tb.run('pgl_diagrams', pos[0] ? { kind: pos[0] } : {}));
+      break;
+    case 'diagram-page': {
+      if (!pos[0]) throw new Error('Give the page JSON: power-grid diagram-page page.json [-o page.html] ({ "title", "intro", "sections": [{ "id", "title", "text", "diagram" }] }).');
+      const j = readJSON(pos[0]);
+      const page = j.page || j;
+      const r = tb.run('pgl_diagram_page', { ...page, file: opt.o || String(pos[0]).replace(/\.json$/i, '') + '.html', ...checkOpts(opt) });
+      const { self_check: sc, ask_user: _ask, ...rest } = r;
+      print({ ...rest, self_check: brief(sc) });
+      report(r);
+      gateNote(r);
+      break;
+    }
+    case 'check-diagrams': {
+      if (!pos[0]) throw new Error('Give a JSON file: a list of diagrams, a deck, a page, or { "spec" | "layout", "deck" }.');
+      const j = readJSON(pos[0]);
+      const layout = opt.layout ? readJSON(opt.layout) : j.layout || (j.spec ? designStation(j.spec).layout : undefined);
+      const deck = j.deck || (Array.isArray(j.slides) ? j : undefined);
+      const page = j.page || (Array.isArray(j.sections) ? j : undefined);
+      const r = tb.run('pgl_check_diagrams', { ...(Array.isArray(j) ? { diagrams: j } : j.kind ? { diagrams: [j] } : {}), ...(deck ? { deck } : {}), ...(page ? { page } : {}), ...(layout ? { layout } : {}) });
+      print(r);
+      if (!r.ok) process.exitCode = 1;
+      break;
+    }
+    case 'station-diagram': {
+      if (!pos[0]) throw new Error('Give the station: power-grid station-diagram layout.json [-o sld.json].');
+      const r = tb.run('pgl_station_diagram', { layout_path: pos[0], ...(opt.max ? { max: Number(opt.max) } : {}) });
+      if (opt.o) { writeFileSync(resolve(opt.o), JSON.stringify(r.diagram, null, 2)); print({ file: resolve(opt.o), nodes: r.diagram.nodes.length, links: r.diagram.links.length, breakers: r.breakers }); } else print(r);
+      break;
+    }
     case 'export': {
       const deck = opt.deck ? readJSON(opt.deck) : undefined;
       const r = tb.run('pgl_export_html', { layout_path: pos[0], deck, format: opt.viewer ? 'viewer' : 'deck', file: opt.o, mode, ...meta(opt), ...checkOpts(opt) });

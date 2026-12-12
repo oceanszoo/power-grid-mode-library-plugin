@@ -1,14 +1,15 @@
 // Pictures for the demo gallery (headless Chrome, like tools/deck-shot.mjs).
-// Usage: node tools/demo-thumbs.mjs --all      (--intro: only demos/intro.jpg, --interactive: only demos/interactive-demo.jpg)
+// Usage: node tools/demo-thumbs.mjs --all      (--intro: only demos/intro.jpg, --interactive: only demos/interactive-demo.jpg,
+//        --diagrams: only demos/diagram-demo.jpg and demos/diagram-page.jpg)
 //    or: node tools/demo-thumbs.mjs <page> <slide[@zoom]> <out.jpg> [...]   (paths in the repository)
 import { chromium } from '/opt/node22/lib/node_modules/playwright/index.mjs';
 import path from 'node:path';
 import fs from 'node:fs';
 const root = path.resolve(new URL('..', import.meta.url).pathname);
-let rest = ['--intro', '--interactive'].includes(process.argv[2]) ? [] : process.argv.slice(2);
+let rest = ['--intro', '--interactive', '--diagrams'].includes(process.argv[2]) ? [] : process.argv.slice(2);
 if (rest[0] === '--all') {
   rest = [];
-  for (const f of fs.readdirSync(path.join(root, 'demos'))) if (f.endsWith('.html') && f !== 'index.html' && f !== 'interactive-demo.html' && !f.includes('one-file')) rest.push(`demos/${f}`, '1@0.7', `demos/${f.replace('.html', '.jpg')}`);
+  for (const f of fs.readdirSync(path.join(root, 'demos'))) if (f.endsWith('.html') && f !== 'index.html' && !['interactive-demo.html', 'diagram-demo.html', 'diagram-page.html'].includes(f) && !f.includes('one-file')) rest.push(`demos/${f}`, '1@0.7', `demos/${f.replace('.html', '.jpg')}`);
   for (const f of fs.readdirSync(path.join(root, 'demos/equipment'))) if (f.endsWith('.html')) rest.push(`demos/equipment/${f}`, '1', `demos/equipment/${f.replace('.html', '.jpg')}`);
 }
 const jobs = [];
@@ -73,6 +74,29 @@ if (['--all', '--interactive'].includes(process.argv[2]) && fs.existsSync(path.j
   await page.waitForTimeout(3000);
   await page.screenshot({ path: path.join(root, 'demos/interactive-demo.jpg'), type: 'jpeg', quality: 76 });
   console.log('demos/interactive-demo.html → demos/interactive-demo.jpg');
+  await page.close();
+}
+// the cards of the diagrams: a diagram slide (board, model window, text) and the diagram page
+if (['--all', '--diagrams'].includes(process.argv[2]) && fs.existsSync(path.join(root, 'demos/diagram-demo.html'))) {
+  const page = await ctx.newPage();
+  await page.setViewportSize({ width: 1100, height: 619 });
+  await page.goto('http://bess.local/demos/diagram-demo.html#slide-2');
+  await page.waitForFunction(() => window.__pglOk === true, null, { timeout: 90000 });
+  await page.evaluate(() => window.__pglDeck.go(1, true));
+  await page.waitForTimeout(3500);
+  await page.screenshot({ path: path.join(root, 'demos/diagram-demo.jpg'), type: 'jpeg', quality: 76 });
+  console.log('demos/diagram-demo.html → demos/diagram-demo.jpg');
+  await page.close();
+}
+if (['--all', '--diagrams'].includes(process.argv[2]) && fs.existsSync(path.join(root, 'demos/diagram-page.html'))) {
+  const page = await ctx.newPage();
+  await page.setViewportSize({ width: 1100, height: 619 });
+  await page.goto('http://bess.local/demos/diagram-page.html');
+  await page.waitForFunction(() => window.__pglDiagramOk === true, null, { timeout: 30000 });
+  await page.evaluate(() => document.querySelector('#pq')?.scrollIntoView({ block: 'start' }));
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: path.join(root, 'demos/diagram-page.jpg'), type: 'jpeg', quality: 76 });
+  console.log('demos/diagram-page.html → demos/diagram-page.jpg');
   await page.close();
 }
 await browser.close();

@@ -22,6 +22,8 @@ import { parseDescription } from './parse.js';
 import { DECK_CSS } from './deck-style.js';
 import { deckShell } from './shell.js';
 import { parseLinks, resolveAction, actionTargets, STATE_KEYS, checkInteractions, autoLink, stepItem, getComponent, componentCSS, listComponents } from '../ui/index.js';
+import { K as DG, impliedAction } from '../diagrams/registry.js';
+import { resolveStationDiagram, stationBreakers } from '../diagrams/station.js';
 
 export { designStation, defaultDeck, checkDeck, parseDescription, deckShell, DECK_FORMAT, parseLinks, resolveAction, checkInteractions, autoLink, listComponents };
 
@@ -36,10 +38,10 @@ export function stationCheck(model, rawLayout) {
   const short = failed.length ? `Self-check: ${failed.length} of ${tests.length} station rules failed (${failed.map((t) => t.id).join(', ')}).` : text;
   return { ok: !failed.length, ...c, tests, text, short };
 }
-export const VERSION = '0.9.0';
+export const VERSION = '0.10.0';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const KINDS = ['title', 'split', 'full', 'text', 'explore'];
+const KINDS = ['title', 'split', 'full', 'text', 'explore', 'diagram'];
 const MODE_TEXT = { charge: 'Charge', idle: 'Idle', discharge: 'Discharge' };
 const LEGEND = [
   ['dc', 'DC', '--dc'],
@@ -119,6 +121,7 @@ export function mountDeck(host, data, o = {}) {
   if (host !== document.body) Object.assign(root.style, { position: 'absolute' });
   root.innerHTML = `
 <div class="pgl-main">
+  <div class="pgl-board" aria-label="Diagrams"></div>
   <div class="pgl-stage" aria-label="3D model of the station">
     <div class="pgl-legend" hidden></div>
     <div class="pgl-hint">Drag to rotate · scroll to zoom · click equipment for details · ← → next slide</div>
@@ -202,6 +205,12 @@ export function mountDeck(host, data, o = {}) {
   let socSet = null;
   let enterTimer = 0;
   let pulseTimer = 0;
+  // diagrams (the diagram library, src/diagrams) drawn on this slide
+  let dgs = []; // [{ name, h: mounted figure, spec, b: block }]
+  let dgWant = {}; // what actions set on this slide: { name: { x, mark } } (kept when the text is drawn again)
+  let brkSet = new Set(); // breakers of the station, "ID.port"
+  let liveAt = 0;
+  const boardEl = root.querySelector('.pgl-board');
 
   /* ---------- station ---------- */
 
@@ -261,7 +270,7 @@ export function mountDeck(host, data, o = {}) {
       e.addEventListener('click', hideError, { once: true });
     }
     ctl.viewer.add(st);
-    st.addEventListener('update', () => renderLive(false));
+    st.addEventListener('update', () => { renderLive(false); pushLive(false); });
     // a click on a label selects equipment or a sub-device: show its card
     st.addEventListener('select', (e) => {
       relate();
@@ -272,6 +281,8 @@ export function mountDeck(host, data, o = {}) {
     });
     ratedMW = st.sim.rated || 0;
     dataDefault = st.cables.showData;
+    brkSet = stationBreakers(st.model);
+    dgCache = new WeakMap();
     opened = new Set();
     picked = null;
     const present = new Set(st.model.connections.filter((c) => c.valid).map((c) => c.vclass || c.kind));
@@ -444,6 +455,7 @@ export function mountDeck(host, data, o = {}) {
     stepAt = 0;
     sayText = '';
     socSet = null;
+    dgWant = {};
     applyStation(cur, instant);
     renderText(s, changed && !firstPaint);
     firstPaint = false;
@@ -514,7 +526,7 @@ export function mountDeck(host, data, o = {}) {
     for (const b of want) if (!opened.has(b)) { const [id, p] = b.split('.'); if (st.model.get(id)?.breakers.has(p)) st.setBreaker(id, p, false); }
     opened = want;
     // look
-    st.setLabelsVisible(s.labels ?? (s.kind !== 'title' && s.kind !== 'text'));
+    st.setLabelsVisible(s.labels ?? (s.kind !== 'title' && s.kind !== 'text' && s.kind !== 'diagram'));
     st.setFlowVisible(s.flow ?? !focusPart(s.focus)); // no flow particles in sub-device close-ups
     if (s.data != null) st.setDataVisible(!!s.data);
     else st.setDataVisible(dataDefault);
@@ -582,7 +594,7 @@ export function mountDeck(host, data, o = {}) {
   }
 
   function unitCtx(s) {
-    return { rich, esc, ref: actionKey, slide: s, steps: (s.steps || []).map((x, k) => stepItem(x, k)), stepAt, summary: ctl.station?.sim.summary || null };
+    return { rich, esc, ref: actionKey, slide: s, steps: (s.steps || []).map((x, k) => stepItem(x, k)), stepAt, summary: ctl.station?.sim.summary || null, diagram: diagramOf };
   }
 
   /** One placeable component as HTML (its wrapper carries type, id, hidden). */
@@ -600,8 +612,19 @@ export function mountDeck(host, data, o = {}) {
     inline = [];
     const ctx = unitCtx(s);
     const blocks = Array.isArray(s.blocks) ? s.blocks : [];
-    const panel = blocks.map((b, k) => (b?.at === 'stage' ? '' : unitHTML(b, k, ctx))).join('');
-    const stage = blocks.map((b, k) => (b?.at === 'stage' ? unitHTML(b, k, ctx) : '')).join('');
+    // a diagram slide: diagram blocks and blocks "at": "stage" stand on the board beside the model window
+    const isBoard = s.kind === 'diagram';
+    const onBoard = (b) => isBoard && !!b && (b.at === 'stage' || (b.type === 'diagram' && b.at !== 'panel'));
+    const panel = blocks.map((b, k) => (b?.at === 'stage' || onBoard(b) ? '' : unitHTML(b, k, ctx))).join('');
+    const stage = isBoard ? '' : blocks.map((b, k) => (b?.at === 'stage' ? unitHTML(b, k, ctx) : '')).join('');
+    const bctx = { ...ctx, board: true };
+    const rows = [];
+    const board = isBoard ? blocks.map((b, k) => {
+      if (!onBoard(b)) return '';
+      const h = unitHTML(b, k, bctx);
+      if (h) rows.push(b.type === 'diagram' ? 'minmax(220px,1fr)' : 'auto');
+      return h;
+    }).join('') : '';
     const html = `
       ${kick ? `<p class="pgl-kick">${esc(kick)}</p>` : ''}
       <h1 class="pgl-title">${esc(s.title)}</h1>
@@ -614,11 +637,17 @@ export function mountDeck(host, data, o = {}) {
       <div class="pgl-say" aria-live="polite" hidden></div>
       <div class="pgl-live"></div>`;
     const boxesEl = $('.pgl-boxes');
+    unmountDiagrams();
     boxesEl.innerHTML = stage;
     boxesEl.hidden = !stage;
+    boardEl.innerHTML = board;
+    boardEl.style.gridTemplateRows = rows.join(' ');
+    mountDiagrams(boxesEl, s);
+    mountDiagrams(boardEl, s);
     const put = () => {
       inEl.innerHTML = html;
       if (s.kind === 'explore') bindControls();
+      mountDiagrams(inEl, s);
       targetsOf();
       renderLive(true);
       relate();
@@ -732,7 +761,7 @@ export function mountDeck(host, data, o = {}) {
     if (picked && s.kind !== 'title' && s.kind !== 'text') html = ctl.station.model.get(picked) ? equipmentHTML(picked, true) : partHTML(picked, true, true);
     else {
       let live = s.live ?? 'auto';
-      if (live === 'auto') live = s.kind === 'title' || s.kind === 'text' || (s.kind === 'full' && !focusId(s.focus)) ? 'none' : focusPart(s.focus) ? 'part' : focusId(s.focus) ? 'equipment' : 'station';
+      if (live === 'auto') live = s.kind === 'title' || s.kind === 'text' || ((s.kind === 'full' || s.kind === 'diagram') && !focusId(s.focus)) ? 'none' : focusPart(s.focus) ? 'part' : focusId(s.focus) ? 'equipment' : 'station';
       if (live === 'station' && s.kind === 'full') live = ['P', 'target', 'soc'];
       if (live === 'part') {
         const ref = focusPart(s.focus);
@@ -789,8 +818,8 @@ export function mountDeck(host, data, o = {}) {
   }
 
   /** Remembers on every link and button what it points at, for relate(). */
-  function targetsOf() {
-    root.querySelectorAll('[data-pgl-do]').forEach((el) => {
+  function targetsOf(scope = root) {
+    scope.querySelectorAll('[data-pgl-do]').forEach((el) => {
       el._pglT = actionTargets(resolveKey(el.dataset.pglDo).steps).map(canon).filter(Boolean);
     });
   }
@@ -803,7 +832,8 @@ export function mountDeck(host, data, o = {}) {
     const base = sel ? sel.replace(/#\d+$/, '') : null;
     root.querySelectorAll('[data-pgl-do]').forEach((el) => {
       // only links and buttons about one thing (a tour that visits many is not "about" each of them)
-      const t = [...new Set(el._pglT || [])];
+      if (!el._pglT) el._pglT = actionTargets(resolveKey(el.dataset.pglDo).steps).map(canon).filter(Boolean); // drawn again (a diagram)
+      const t = [...new Set(el._pglT)];
       el.classList.toggle('is-hit', !!sel && t.length === 1 && (t[0] === sel || t[0] === base));
     });
   }
@@ -838,7 +868,7 @@ export function mountDeck(host, data, o = {}) {
     if (!r.steps.length) return Promise.resolve(false);
     const my = ++runId;
     markSource(o.source, action);
-    const after = () => { renderLive(true); relate(); };
+    const after = () => { renderLive(true); pushLive(true); relate(); };
     if (o.instant) {
       for (const st of r.steps) if (st.wait == null && my === runId) applyStep(st, true);
       after();
@@ -873,6 +903,8 @@ export function mountDeck(host, data, o = {}) {
     if (st.pulse) { highlight(st.pulse, instant); pulse(); }
     if (st.card) { const c = canon(st.card); if (c) picked = c; }
     if (st.say != null) sayCaption(st.say, st.box);
+    if (st.set != null && typeof st.set === 'object') for (const [name, v] of Object.entries(st.set)) setDiagram(name, Number(v));
+    if (st.mark != null) for (const x of [st.mark].flat()) markDiagram(String(x));
     if (st.show != null) for (const id of [st.show].flat()) showBlock(id, true);
     if (st.hide != null) for (const id of [st.hide].flat()) showBlock(id, false);
     root.dispatchEvent(new CustomEvent('pgl-action', { detail: { step: st, slide: ctl.index } }));
@@ -1009,7 +1041,7 @@ export function mountDeck(host, data, o = {}) {
   /** The stage card area is shown only when it holds a visible block. */
   function syncStage() {
     const b = $('.pgl-boxes');
-    b.hidden = ![...b.children].some((x) => !x.hidden && (x.textContent.trim() || x.querySelector('button')));
+    b.hidden = ![...b.children].some((x) => !x.hidden && (x.textContent.trim() || x.querySelector('button, figure')));
   }
 
   /** Back to the slide as it opened (the click steps already run stay counted). */
@@ -1020,6 +1052,7 @@ export function mountDeck(host, data, o = {}) {
     cur = JSON.parse(JSON.stringify(s));
     picked = null;
     sayText = '';
+    dgWant = {};
     applyStation(cur, false);
     renderText(s, false);
   }
@@ -1044,6 +1077,121 @@ export function mountDeck(host, data, o = {}) {
     stepAt = k + 1;
     markNav();
     run(stepItem(steps[k], k).action, { source: 'step' });
+  }
+
+  /* ---------- diagrams (src/diagrams): drawn by the diagram engine, fed by the station ---------- */
+
+  let dgCache = new WeakMap();
+  /** The diagram of a block with the station filled in (from: "station", S: "station"). */
+  function diagramOf(b) {
+    if (!b || !b.diagram) return null;
+    if (!dgCache.has(b)) {
+      let d = b.diagram;
+      try { if (ctl.station) d = resolveStationDiagram(b.diagram, ctl.station.model); } catch (e) { console.warn('[power-grid-library] diagram:', e.message); }
+      dgCache.set(b, d);
+    }
+    return dgCache.get(b);
+  }
+
+  /** Draws the diagram figures inside el and binds them: clicks on parts → actions, slider → station, live values. */
+  function mountDiagrams(el, s) {
+    if (!el || !ctl.station) return;
+    for (const fig of el.querySelectorAll('figure.pgl-dg')) {
+      const unit = fig.closest('[data-k]');
+      const b = unit && Array.isArray(s.blocks) ? s.blocks[+unit.dataset.k] : null;
+      if (!b || b.type !== 'diagram') continue;
+      const spec = diagramOf(b);
+      const name = String(b.id ?? b.diagram.id ?? '');
+      let h;
+      try {
+        h = DG.mount(fig, spec, {
+          key: (x) => { const a = impliedAction(x, { breakers: brkSet, refs: true }); return a == null ? null : actionKey(a); },
+          drive: (k, v) => drive(k, v),
+          onDraw: (f) => { targetsOf(f); relate(); },
+        });
+      } catch (e) {
+        console.error('[power-grid-library] diagram ' + name + ':', e);
+        continue;
+      }
+      const g = { name, h, spec, b };
+      dgs.push(g);
+      const w = dgWant[name];
+      if (w && w.x != null) h.set(w.x);
+      if (w && w.mark !== undefined) h.mark(w.mark);
+    }
+    pushLive(true);
+  }
+
+  function unmountDiagrams() {
+    for (const g of dgs) g.h.destroy();
+    dgs = [];
+  }
+
+  /** A slider with "drive" changes the station: power in % of rated, or the state of charge in %. */
+  function drive(k, v) {
+    const st = ctl.station;
+    if (!st || !Number.isFinite(v)) return;
+    if (k === 'power') {
+      // the slider sets how much; the mode stays (idle starts discharging)
+      const pct = Math.max(0, Math.min(100, v));
+      const m = st.sim.control.mode;
+      const mode = m === 'charge' || m === 'discharge' ? m : 'discharge';
+      st.setControl({ strategy: 'manual', mode, powerMW: (ratedMW * pct) / 100 });
+      cur.mode = mode;
+      cur.powerPct = pct;
+      markMode();
+    } else if (k === 'soc') {
+      st.sim.setSOC(Math.max(0, Math.min(100, v)) / 100);
+      socSet = v;
+    }
+    renderLive(true);
+    pushLive(true);
+  }
+
+  const dgNamed = (name) => dgs.filter((g) => g.name === String(name));
+
+  /** set: moves the slider of a diagram (and the station, when the slider drives it). */
+  function setDiagram(name, v) {
+    if (!Number.isFinite(v)) return;
+    dgWant[name] = { ...dgWant[name], x: v };
+    for (const g of dgNamed(name)) {
+      g.h.set(v);
+      if (g.spec.drive) drive(g.spec.drive, g.h.state().x);
+    }
+  }
+
+  /** mark: "<diagram>:<part>" highlights one part, "<diagram>" clears. */
+  function markDiagram(x) {
+    const i = x.indexOf(':');
+    const name = i < 0 ? x : x.slice(0, i);
+    const part = i < 0 || i === x.length - 1 ? null : x.slice(i + 1);
+    dgWant[name] = { ...dgWant[name], mark: part };
+    for (const g of dgNamed(name)) g.h.mark(part);
+  }
+
+  /** The live values a diagram can show (trend, P-Q dot, single-line state, readouts with "live", sliders with "follow"). */
+  function liveValues() {
+    const st = ctl.station;
+    const sum = st && st.sim.summary;
+    if (!sum) return null;
+    const breakers = {};
+    for (const b of brkSet) { const [id, port] = b.split('.'); breakers[b] = st.sim.isBreakerClosed(id, port); }
+    return {
+      P: sum.P, Q: sum.Q, S: sum.S, pf: sum.pf ?? NaN, soc: sum.soc * 100, energy: sum.energyMWh, frequency: sum.f, target: sum.target,
+      losses: (sum.losses?.total || 0) * 1000, load: ratedMW ? (Math.abs(sum.P) / ratedMW) * 100 : NaN, hour: sum.hour,
+      time: performance.now() / 1000, mode: sum.mode, breakers,
+    };
+  }
+
+  /** Sends the live values to the diagrams (at most 4 times a second unless forced). */
+  function pushLive(force) {
+    if (!dgs.length || !ctl.station) return;
+    const now = performance.now();
+    if (!force && now - liveAt < 250) return;
+    liveAt = now;
+    const v = liveValues();
+    if (!v) return;
+    for (const g of dgs) g.h.live(v);
   }
 
   /** Live values in value blocks. */
@@ -1103,6 +1251,7 @@ export function mountDeck(host, data, o = {}) {
       earthFault: !!st.sim.earthFault,
       frequencyEvent: (st.sim._fEvent ?? -1) >= 0,
       pulse: !!pulseTimer,
+      diagrams: dgs.map((g) => [g.name, g.h.state()]),
     });
   }
 
@@ -1217,6 +1366,7 @@ export function mountDeck(host, data, o = {}) {
     const d = e.target.closest('[data-pgl-do],[data-pgl-step]');
     if (d && root.contains(d)) {
       e.preventDefault();
+      e.__pglDone = true; // the action may redraw a diagram and take d out of the page: the document listener must not run it again
       if (d.dataset.pglStep != null) return jumpStep(+d.dataset.pglStep);
       run(d.dataset.pglDo, { source: d });
       return;
@@ -1278,7 +1428,8 @@ export function mountDeck(host, data, o = {}) {
   const onKey = (e) => {
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
     const t = e.target;
-    if ((e.key === 'Enter' || e.key === ' ') && t?.closest?.('[data-pgl-do],[data-pgl-step]')) { e.preventDefault(); t.click(); return; }
+    const tr = (e.key === 'Enter' || e.key === ' ') && t?.closest?.('[data-pgl-do],[data-pgl-step]');
+    if (tr) { e.preventDefault(); if (typeof tr.click === 'function') tr.click(); else tr.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); return; } // parts of a diagram are SVG: no click()
     if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.isContentEditable)) return;
     if (!ctl.station) return;
     const k = e.key;
@@ -1297,7 +1448,7 @@ export function mountDeck(host, data, o = {}) {
   // elements of the host page outside the deck can run actions too: <button data-pgl-do="explode:P1">
   const onDocClick = (e) => {
     const el = e.target?.closest?.('[data-pgl-do]');
-    if (!el || root.contains(el)) return;
+    if (!el || e.__pglDone || root.contains(el)) return;
     e.preventDefault();
     run(el.dataset.pglDo, { source: el });
   };
@@ -1328,6 +1479,7 @@ export function mountDeck(host, data, o = {}) {
     document.removeEventListener('click', onDocClick);
     window.removeEventListener('keydown', onKey);
     window.removeEventListener('hashchange', onHash);
+    unmountDiagrams();
     ctl.station?.dispose();
     ctl.viewer?.dispose();
     root.remove();

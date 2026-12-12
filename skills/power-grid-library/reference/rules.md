@@ -61,3 +61,15 @@ After the self-check an agent must **stop, show the report to the user and ask f
 | U1 | Every block of a slide is a component of the page component library (`reference/components.md`): known type, known fields, required fields, unique ids |
 | U2 | Every text link `[words](action)`, button, click step, `on.enter` and `on.pick` trigger resolves to known actions that point at equipment, sub-devices, breakers, blocks and slides that exist; no action runs itself |
 | R2 | In headless Chromium every link and button is clicked, every click step run with →, every model-click trigger fired: no page errors, and each one changes what the page shows *(warning when one changes nothing)* |
+
+### Diagrams
+
+Lectures with diagram blocks, and diagram pages (`pgl_diagram_page`), also run these rules. The diagram library is in `skills/power-grid-diagrams/reference/diagrams.md`.
+
+| Rule | What is checked |
+|---|---|
+| F1 | Every diagram is a kind of the diagram library with known fields, and its formulas use only the formula language |
+| F2 | Every diagram works: slider ranges, formulas give numbers over the whole slider, units, breakers and readouts exist, it draws at 360 and 900 px without NaN |
+| F3 | Diagrams are readable: a title, short labels, text that is not shrunk too small (warnings only) |
+| F4 | A diagram page has its data, one figure per diagram, only the engine and the data as scripts, and links that move sliders or mark parts of diagrams that exist |
+| R3 | In a browser every diagram is drawn, shows no NaN and follows its slider (lectures and diagram pages) |

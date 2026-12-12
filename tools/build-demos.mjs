@@ -12,6 +12,7 @@ import { stationFor } from '../src/agent/tools.js';
 import { VERSION } from '../src/core/version.js';
 import { equipmentIntro, introIndex, checkIntro, INTRO_TYPES } from '../src/agent/intro/page.js';
 import { autoLink, interactionCounts } from '../src/ui/index.js';
+import { diagramPage, checkDiagramPage, checkDeckDiagrams } from '../src/diagrams/index.js';
 
 const root = path.resolve(new URL('..', import.meta.url).pathname);
 const out = path.join(root, 'demos');
@@ -66,6 +67,21 @@ const demo = exportDeck(demoStation.layout, demoSrc.deck, { file: path.join(out,
 if (demo.issues.length) throw new Error(`interactive-demo.html: ${demo.issues.join('; ')}`);
 const demoCount = interactionCounts(demoSrc.deck);
 report.push(`interactive-demo.html: ${demo.slides} slides, ${demoCount.links} links, ${demoCount.buttons} buttons, ${demoCount.steps} click steps, ${demoCount.picks} model clicks`);
+
+// diagrams: a lecture with diagram slides (examples/decks/diagram-demo.json) and a page of diagrams without 3D
+const dgSrc = JSON.parse(fs.readFileSync(path.join(root, 'examples/decks/diagram-demo.json'), 'utf8'));
+const dgStation = designStation(dgSrc.spec);
+const dgDemo = exportDeck(dgStation.layout, dgSrc.deck, { file: path.join(out, 'diagram-demo.html'), title: dgSrc.deck.title, ...linked(1) });
+if (dgDemo.issues.length) throw new Error(`diagram-demo.html: ${dgDemo.issues.join('; ')}`);
+const dgCheck = checkDeckDiagrams(dgSrc.deck, dgStation.layout);
+if (dgCheck.f1.length || dgCheck.f2.length) throw new Error(`diagram-demo.html: ${[...dgCheck.f1, ...dgCheck.f2].join('; ')}`);
+report.push(`diagram-demo.html: ${dgDemo.slides} slides, ${dgCheck.count} diagrams (${Object.keys(dgCheck.kinds).join(', ')})`);
+const pageSrc = JSON.parse(fs.readFileSync(path.join(root, 'examples/pages/storage-and-grid.json'), 'utf8'));
+const dgPage = diagramPage(pageSrc, { version: VERSION });
+const dgPageCheck = checkDiagramPage(dgPage.html);
+if (!dgPageCheck.ok) throw new Error(`diagram-page.html: ${dgPageCheck.issues.join('; ')}`);
+fs.writeFileSync(path.join(out, 'diagram-page.html'), dgPage.html);
+report.push(`diagram-page.html: ${dgPage.diagrams} diagrams, ${(Buffer.byteLength(dgPage.html) / 1024).toFixed(0)} KB, works offline`);
 
 // one intro page per equipment type: how its parameters shape the grid (pictures and lectures from equipment/)
 const introImages = Object.fromEntries(INTRO_TYPES.map((t) => [t, `../equipment/${t}.jpg`]));
@@ -125,6 +141,13 @@ code{background:#1d2a31;padding:1px 6px;border-radius:5px;font-size:14px}
 <p class="sub">The page is built from units of the page component library (text boxes, lists, button rows, captions, live values, step lists). Click a word, a button or a step and the model changes; click the model and the matching words light up.</p>
 <div class="grid">
 ${card({ href: 'interactive-demo.html', title: demoSrc.deck.title, text: 'Explode the PCS, follow the power through it, charge and discharge the IGBT bridge, turn the transformer, walk from cell to grid step by step, open a feeder, start an earth fault, set the state of charge.', meta: `${demo.slides} slides · ${demoCount.links} links · ${demoCount.buttons} buttons · ${demoCount.steps} click steps`, thumb: 'interactive-demo.jpg' }).replace('class="card"', 'class="card big"')}
+</div>
+
+<h2>Diagrams</h2>
+<p class="sub">From the diagram library: the agent fills in a kind (single-line, P-Q circle, phasor, curve, bars, frequency dip, wave, chart, live trend, block diagram) and binds it to the lecture. Click a breaker in the single-line diagram and it opens in the 3D model; move a slider and the station follows.</p>
+<div class="grid">
+${card({ href: 'diagram-demo.html', title: dgSrc.deck.title, text: 'The station on one line (its breakers open the model\'s breakers), live power and charge, the P-Q circle with the operating point, the frequency after a power plant trips, a phasor, a day of time shift and the EMS control loop, each beside the live model.', meta: `${dgDemo.slides} slides · ${dgCheck.count} diagrams · ${Object.keys(dgCheck.kinds).length} kinds`, thumb: 'diagram-demo.jpg' }).replace('class="card"', 'class="card big"')}
+${card({ href: 'diagram-page.html', title: pageSrc.title, text: 'A page of diagrams without 3D, one file that works offline: a feeder with breakers, phasors, the P-Q circle, transformer losses, a fault clearing budget, the frequency dip, harmonics, the EMS loop and a day chart.', meta: `${dgPage.diagrams} diagrams · ${(Buffer.byteLength(dgPage.html) / 1024).toFixed(0)} KB`, thumb: 'diagram-page.jpg' })}
 </div>
 
 <h2>Whole stations</h2>

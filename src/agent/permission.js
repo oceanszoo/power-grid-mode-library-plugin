@@ -22,7 +22,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from 'node
 import { dirname } from 'node:path';
 
 /** Tools that only read or check: they run while the gate is closed. */
-export const READ_ONLY_TOOLS = new Set(['pgl_catalog', 'pgl_schema', 'pgl_get_layout', 'pgl_self_check', 'pgl_check_layout', 'pgl_check_deck', 'pgl_parse_description', 'pgl_user_reply', 'pgl_components']);
+export const READ_ONLY_TOOLS = new Set(['pgl_catalog', 'pgl_schema', 'pgl_get_layout', 'pgl_self_check', 'pgl_check_layout', 'pgl_check_deck', 'pgl_parse_description', 'pgl_user_reply', 'pgl_components', 'pgl_diagrams', 'pgl_check_diagrams', 'pgl_station_diagram']);
 
 /** How long a closed gate lasts if nobody answers (then it opens by itself). */
 export const GATE_HOURS = 6;
@@ -67,7 +67,7 @@ const list = (a) => (a && a.length ? a.join(', ') : 'the file');
  * @param {{ ok?: boolean, files?: string[], kind?: string, summary?: string }} info
  */
 export function askBlock(info = {}) {
-  const what = info.kind === 'intro' ? 'intro page' : 'lecture';
+  const what = info.kind === 'intro' ? 'intro page' : info.kind === 'diagram-page' ? 'diagram page' : 'lecture';
   const question = info.ok === false
     ? `The ${what} was built, but some checks FAILED. May I fix them, or what would you like to do?`
     : `The ${what} was built and passed the check. What would you like to do next?`;

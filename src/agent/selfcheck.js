@@ -16,6 +16,11 @@
  *               link, button, step and model-click trigger runs known actions
  *               on things that exist (U2); in the browser each one is clicked
  *               and must change the page without errors (R2)
+ *   Diagrams    every diagram comes from the diagram library (F1), works over
+ *               its whole slider and points at things that exist (F2), is
+ *               readable (F3); a diagram page also has the right structure and
+ *               links (F4); in the browser each one is drawn and follows its
+ *               slider (R3)
  *
  * After the report the agent must stop and ask the user before any next step
  * (ASK_USER). Node only (reads files, may start a browser in a child process).
@@ -35,6 +40,7 @@ import { checkLayout } from './check.js';
 import { checkDeck } from './deck.js';
 import { scriptCode, deckShell } from './shell.js';
 import { checkComponents, checkInteractions, interactionCounts, plainText } from '../ui/index.js';
+import { checkDeckDiagrams, deckDiagrams, checkDiagramPage, readDiagramPage } from '../diagrams/index.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const RUNTIME_FILE = resolve(HERE, '../../dist/power-grid-deck.min.js');
@@ -49,7 +55,33 @@ const ASK_USER_FAILED =
   'STOP HERE. Some checks FAILED. Show the user the failed checks and what they mean, and ask whether you may fix them (or what else to do). ' +
   'Do not change or rebuild anything before the user gives permission.';
 
-const GROUPS = { ...RULE_GROUPS, simulation: 'Simulation', lecture: 'Lecture', ui: 'Page components and their links to the model' };
+const GROUPS = { ...RULE_GROUPS, simulation: 'Simulation', lecture: 'Lecture', ui: 'Page components and their links to the model', diagrams: 'Diagrams (diagram library)' };
+
+/** Titles of the diagram rules (reference/rules.md). */
+export const DIAGRAM_RULES = Object.freeze([
+  { id: 'F1', title: 'Every diagram is a kind of the diagram library with known fields, and its formulas use only the formula language' },
+  { id: 'F2', title: 'Every diagram works: slider ranges, formulas give numbers over the whole slider, units, breakers and readouts exist, it draws at 360 and 900 px without NaN' },
+  { id: 'F3', title: 'Diagrams are readable: a title, short labels, text that is not shrunk too small (warnings only)' },
+  { id: 'F4', title: 'A diagram page has its data, one figure per diagram, only the engine and the data as scripts, and links that move sliders or mark parts of diagrams that exist' },
+  { id: 'R3', title: 'In a browser every diagram is drawn, shows no NaN and follows its slider (lectures and diagram pages)' },
+]);
+const FT = Object.fromEntries(DIAGRAM_RULES.map((r) => [r.id, r.title]));
+
+/** F1, F2, F3 from a diagram check result. */
+function diagramTests(r, what = 'diagrams') {
+  const kinds = Object.entries(r.kinds || {}).map(([k, n]) => `${n} ${k}`).join(', ');
+  const t = (id, list, bad, okText) => {
+    const x = { id, group: 'diagrams', title: FT[id], status: 'pass', details: [] };
+    if (list.length) { x.status = bad; x.details.push(...list.slice(0, 10)); if (list.length > 10) x.details.push(`… and ${list.length - 10} more`); }
+    else x.details.push(okText);
+    return x;
+  };
+  return [
+    t('F1', r.f1, 'fail', `${r.count} ${what}${kinds ? ` (${kinds})` : ''}, all from the library`),
+    t('F2', r.f2, 'fail', `${r.count} ${what} drawn at 360 and 900 px over their whole slider: all numbers`),
+    t('F3', r.f3, 'warn', 'Titles and labels are short; text keeps its size'),
+  ];
+}
 const MARK = { pass: '✓', fail: '✗', warn: '!', skip: '-' };
 
 /** Reads the lecture data and the scripts out of an exported lecture HTML. */
@@ -141,7 +173,7 @@ function componentTests(deck, layout) {
   const p2 = checkInteractions(deck, layout);
   if (p2.length) { u2.status = 'fail'; u2.details.push(...p2.slice(0, 12)); if (p2.length > 12) u2.details.push(`… and ${p2.length - 12} more`); }
   else if (!c.total) { u2.status = 'skip'; u2.details.push('No links, buttons, steps or triggers: the text is not linked to the model (pgl_link_deck links it).'); }
-  else u2.details.push(`${c.links} links, ${c.buttons} buttons, ${c.steps} click steps, ${c.picks} model-click triggers, ${c.enters} slide-open triggers on ${c.slides} slides: all resolve`);
+  else u2.details.push(`${c.links} links, ${c.buttons} buttons, ${c.diagrams ? `${c.diagrams} diagram parts, ` : ''}${c.steps} click steps, ${c.picks} model-click triggers, ${c.enters} slide-open triggers on ${c.slides} slides: all resolve`);
   return [u1, u2];
 }
 
@@ -177,7 +209,9 @@ export function renderCheck(file, o = {}) {
     return { test: t, test2: t2, screenshots: [] };
   }
   const i = res.interactions;
-  return { test: { ...t, status: res.status, details: res.details || [] }, test2: i ? { ...t2, status: i.status, details: i.details || [] } : { ...t2, details: [res.status === 'skip' ? 'Not run: no browser.' : 'Not run.'] }, screenshots: res.screenshots || [] };
+  const g = res.diagrams;
+  const t3 = { id: 'R3', group: 'diagrams', title: FT.R3, status: g ? g.status : 'skip', details: g ? g.details || [] : [res.status === 'skip' ? 'Not run: no browser.' : 'Not run.'] };
+  return { test: { ...t, status: res.status, details: res.details || [] }, test2: i ? { ...t2, status: i.status, details: i.details || [] } : { ...t2, details: [res.status === 'skip' ? 'Not run: no browser.' : 'Not run.'] }, test3: t3, screenshots: res.screenshots || [] };
 }
 
 /** Plain-text report, like a test runner. */
@@ -224,6 +258,7 @@ export function selfCheck(input = {}, o = {}) {
     bytes = statSync(file).size;
   }
   let htmlT = null;
+  if (html && html.includes('id="pgl-diagram-data"') && !html.includes('id="pgl-data"')) return diagramPageCheck(file, html, bytes, o);
   if (html) {
     const parsed = readLectureHTML(html);
     htmlT = htmlTest(file, parsed);
@@ -254,6 +289,8 @@ export function selfCheck(input = {}, o = {}) {
   tests.push(simulationTest(layout));
   tests.push(...deckTests(deck, layout, !!html));
   tests.push(...componentTests(deck, layout));
+  const hasDiagrams = !!deck && deckDiagrams(deck).length > 0;
+  if (hasDiagrams) tests.push(...diagramTests(checkDeckDiagrams(deck, layout)));
   let screenshots = [];
   const envOff = typeof process !== 'undefined' && ['0', 'false', 'off', 'no'].includes(String(process.env.PGL_RENDER_CHECK || '').toLowerCase());
   const want = o.render ?? 'auto';
@@ -261,14 +298,43 @@ export function selfCheck(input = {}, o = {}) {
   if (file && want !== false && !(want === 'auto' && envOff)) {
     const r = renderCheck(file, o);
     tests.splice(u, 0, r.test);
-    tests.push(r.test2);
+    const f = tests.findIndex((x) => x.group === 'diagrams');
+    tests.splice(f < 0 ? tests.length : f, 0, r.test2);
+    if (hasDiagrams) tests.push(r.test3);
     screenshots = r.screenshots;
   } else {
     const why = [file ? 'Turned off (render: false or PGL_RENDER_CHECK=0).' : 'Only for a lecture file.'];
     tests.splice(u, 0, { id: 'R1', group: 'lecture', title: 'Every slide renders in a browser: no errors, the 3D model is drawn, text fits', status: 'skip', details: why });
-    tests.push({ id: 'R2', group: 'ui', title: R2_TITLE, status: 'skip', details: why });
+    const f = tests.findIndex((x) => x.group === 'diagrams');
+    tests.splice(f < 0 ? tests.length : f, 0, { id: 'R2', group: 'ui', title: R2_TITLE, status: 'skip', details: why });
+    if (hasDiagrams) tests.push({ id: 'R3', group: 'diagrams', title: FT.R3, status: 'skip', details: why });
   }
   return finish({ ...base, title: layout.name || null, slides: deck?.slides?.length ?? null, equipment: model.equipment.size, bytes, tests, screenshots });
+}
+
+/** Self-check of a diagram page (pgl_diagram_page): F1–F4, then R3 in a browser. */
+function diagramPageCheck(file, html, bytes, o) {
+  const tests = [];
+  const c = checkDiagramPage(html);
+  const read = readDiagramPage(html);
+  const f4 = { id: 'F4', group: 'diagrams', title: FT.F4, status: 'pass', details: [] };
+  const p4 = [...c.page, ...c.links];
+  if (p4.length) { f4.status = 'fail'; f4.details.push(...p4.slice(0, 10)); }
+  else f4.details.push(`${read.page?.sections?.length || 0} sections, ${c.diagrams} figures, ${c.links.length ? '' : 'every link points at a diagram that exists'}`.replace(/, $/, ''));
+  tests.push(...diagramTests({ ...c, count: c.diagrams }), f4);
+  const envOff = ['0', 'false', 'off', 'no'].includes(String(process.env.PGL_RENDER_CHECK || '').toLowerCase());
+  const want = o.render ?? 'auto';
+  let screenshots = [];
+  if (file && want !== false && !(want === 'auto' && envOff)) {
+    const args = [RENDER_SCRIPT, file, '--json'];
+    if (o.shotDir) args.push('--out', o.shotDir);
+    const r = spawnSync(process.execPath, args, { encoding: 'utf8', timeout: o.timeoutMs || 120000, maxBuffer: 8 * 1024 * 1024 });
+    let res = null;
+    try { res = JSON.parse((r.stdout || '').trim().split('\n').pop()); } catch { /* below */ }
+    tests.push(res ? { id: 'R3', group: 'diagrams', title: FT.R3, status: res.status, details: res.details || [] } : { id: 'R3', group: 'diagrams', title: FT.R3, status: 'skip', details: [`The browser check did not run: ${(r.stderr || r.error?.message || 'no output').trim().split('\n').slice(-1)[0]}`] });
+    screenshots = res?.screenshots || [];
+  } else tests.push({ id: 'R3', group: 'diagrams', title: FT.R3, status: 'skip', details: [file ? 'Turned off (render: false or PGL_RENDER_CHECK=0).' : 'Only for a page file.'] });
+  return finish({ file, title: read.page?.title || null, slides: null, equipment: null, bytes, tests, screenshots, kind: 'diagram-page', diagrams: c.diagrams });
 }
 
 function finish(r) {

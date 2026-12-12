@@ -25,5 +25,8 @@ export { PartsView, PART_MODES, buildPartModel, partRef } from './three/parts.js
 export { Viewer } from './three/Viewer.js';
 export { injectStyles } from './three/styles.js';
 export { buildEquipmentModel } from './three/preview.js';
+// the diagram library (one-line diagrams, P-Q circles, phasors, curves …): also at power-grid-library/diagrams
+export * as diagrams from './diagrams/index.js';
+export { diagramKit, defineDiagram, getDiagram, listDiagrams, checkDiagram, diagramPage, stationSingleLine } from './diagrams/index.js';
 
 export { VERSION } from './core/version.js';

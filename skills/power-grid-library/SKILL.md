@@ -1,6 +1,6 @@
 ---
 name: power-grid-library
-description: Turn a plain-text description of a battery energy storage station (BESS) into a three.js 3D model and a one-file HTML lecture deck with live electrical values, down to the sub-devices inside each piece of equipment (racks, IGBTs, windings, breakers, relays). Use when someone asks for a storage station model, a BESS lecture, slides about energy storage or about one device (PCS, transformer, switchgear, SVG, switchyard bay, protection …), or a 3D power station from text, or an interactive demo page where clicking text, buttons or steps changes the 3D model.
+description: Turn a plain-text description of a battery energy storage station (BESS) into a three.js 3D model and a one-file HTML lecture deck with live electrical values, down to the sub-devices inside each piece of equipment (racks, IGBTs, windings, breakers, relays). Use when someone asks for a storage station model, a BESS lecture, slides about energy storage or about one device (PCS, transformer, switchgear, SVG, switchyard bay, protection …), or a 3D power station from text, or an interactive demo page where clicking text, buttons or steps changes the 3D model. For diagrams in a lecture or a page of diagrams, also read the sub-skill power-grid-diagrams.
 ---
 
 # power-grid-library: plain text → 3D storage station → HTML lecture
@@ -56,6 +56,7 @@ Every tool that writes a lecture (`pgl_build_lecture`, `pgl_export_html`, `pgl_e
 | Control | G1–G2 | EMS linked to every PCS; the MV network is grounded |
 | Simulation, slides | S1, D1–D2, R1 | the station delivers its power; slides point at real things and are readable; every slide renders in a headless browser (screenshots in `<lecture>.check/`) |
 | Page components | U1, U2, R2 | every block is a unit of the page component library with valid fields; every link, button, step and model click points at a real action, equipment, sub-device, breaker or block; a headless browser clicks every one: no errors, and each changes the page |
+| Diagrams | F1–F4, R3 | every diagram is a kind of the diagram library with known fields and safe formulas, works over its slider, is readable; a browser draws each one and moves its slider (see `skills/power-grid-diagrams`) |
 
 The full list with reasons is in `reference/rules.md` (or `power-grid rules`).
 
@@ -108,6 +109,10 @@ When the user wants a demo where people click something and the model changes ("
 6. **Check before you export.** `pgl_check_deck` reports every binding that points at nothing (unknown equipment or sub-device, a breaker that does not exist, a block id that is not on the slide, actions that call each other in a loop, a value out of range). After export the self-check runs U1, U2 and R2 (a headless browser clicks every link, button, step and model click). Show the user the report and ask before the next step.
 
 A click on the model also lights up (yellow) the words and buttons on the slide that point at the clicked unit, so text and model answer each other both ways. A full example with every unit and every kind of trigger: `examples/decks/interactive-demo.json` (`demos/interactive-demo.html`); the deck format: `reference/deck.md`.
+
+## Diagrams: the sub-skill power-grid-diagrams
+
+When a slide or a handout needs a diagram (the station's single-line diagram, a P-Q circle, a phasor, a loss curve, a frequency dip, a day chart, a live trend, a control loop), use the sub-skill **`skills/power-grid-diagrams/SKILL.md`**: pick a kind of the diagram library (`pgl_diagrams`), fill it in as JSON, put it in a `diagram` block or on a `"kind": "diagram"` slide (diagrams on a board, the 3D model in a window), bind it with `set:<id>=<value>` and `mark:<id>:<part>`, check it with `pgl_check_diagrams`. A page of diagrams without 3D: `pgl_diagram_page`. Never draw SVG or charts yourself: the self-check fails them (F1).
 
 ## Whole unit or sub-devices: choose by the condition
 

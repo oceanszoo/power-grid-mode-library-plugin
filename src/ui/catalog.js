@@ -24,6 +24,7 @@ export const SHORTHANDS = Object.freeze([
   ['angle:top  ·  angle:front  ·  angle:side  ·  angle:back  ·  angle:iso', 'camera angle on the focus'],
   ['labels:off  ·  flow:on  ·  data:on  ·  rotate:on', 'labels, power-flow dots, EMS data links, slow rotation'],
   ['say:<text>  ·  show:<id>  ·  hide:<id>', 'write into the caption; show or hide a block'],
+  ['set:<diagram>=<value>  ·  mark:<diagram>:<part>  ·  mark:<diagram>', 'move the slider of a diagram on the slide; highlight one part of it (a node, line, bar, vector, series); clear the mark'],
   ['wait:2  ·  reset  ·  go:5  ·  next  ·  prev  ·  do:<name>', 'pause a sequence; back to the slide as it opened; another slide; run a named action'],
   ['a;b;c', 'several steps at once, e.g. "explode:P1;mode:charge"'],
 ]);
@@ -84,6 +85,7 @@ export function componentsMarkdown() {
   L.push('', '## Triggers', '', '| Slide field | Runs |', '|---|---|',
     '| `[words](action)` in text | when the words are clicked (or Enter on them) |',
     '| `blocks` → `buttons` | when a button is pressed |',
+    '| `blocks` → `diagram` | when a part of the diagram is clicked: its `do`, else `toggle:<breaker>` for a station breaker it shows, else its `ref` (fly to that unit). See the diagram library (`pgl_diagrams`, `reference/diagrams.md`) |',
     '| `steps` | one per → (Next) before the slide changes; ← undoes one; a `steps` block shows them |',
     '| `on.enter` | when the slide opens (after the camera moved) |',
     '| `on.pick` | `{ "P1:igbt": action }`: when the viewer clicks that equipment or sub-device in the model area |', '');

@@ -20,6 +20,8 @@
  */
 import { StationModel } from '../core/model.js';
 import { getComponent, blockSchema } from './registry.js';
+import { K, elementsOf } from '../diagrams/registry.js';
+import { resolveStationDiagram } from '../diagrams/station.js';
 
 /** Slide fields that an action step may change (same meaning as on a slide). */
 export const STATE_KEYS = ['focus', 'parts', 'onlyParts', 'view', 'angle', 'mode', 'strategy', 'powerPct', 'speed', 'openBreakers', 'event', 'live', 'labels', 'flow', 'data', 'autoRotate', 'lod'];
@@ -57,6 +59,8 @@ export const STEP_FIELDS = {
   go: { description: 'Go to a slide: its number (1 = first), "next" or "prev".' },
   wait: { type: 'number', minimum: 0, maximum: 30, description: 'Pause the sequence for this many seconds (animations, tours).' },
   reset: { type: 'boolean', description: 'Back to the slide as it opened (camera, sub-devices, mode, breakers, blocks).' },
+  set: { type: 'object', description: 'Move the slider of diagrams on this slide: { "<diagram id>": value } (the value in the slider\'s unit; a chart slider takes the point number from 0). Shorthand "set:<id>=<value>".' },
+  mark: { description: 'Highlight one part of a diagram on this slide (a node, line, bar, vector or series) and dim the rest: "<diagram id>:<part id>"; "<diagram id>" alone clears it. A list marks in several diagrams. Shorthand "mark:<id>:<part>".' },
   do: { type: 'string', description: 'Run another named action here.' },
 };
 
@@ -150,6 +154,11 @@ function shortStep(x) {
     case 'soc': case 'speed': case 'wait': return { [verb]: num(arg) };
     case 'go': case 'slide': return { go: /^\d+$/.test(arg) ? Number(arg) : arg.toLowerCase() };
     case 'labels': case 'flow': case 'data': return { [verb]: flag(arg) };
+    case 'set': {
+      const m = /^([^=]+)=(.*)$/.exec(arg);
+      return m ? { set: { [m[1].trim()]: num(m[2].trim()) } } : { set: arg };
+    }
+    case 'mark': return { mark: arg };
     case 'rotate': case 'autorotate': return { autoRotate: flag(arg) };
     default: return { focus: x }; // "P1:igbt", "pcs:igbt": a sub-device to focus
   }
@@ -244,18 +253,19 @@ export function slideTriggers(s, deck = null) {
 
 /** Counts of interactive elements in a deck. */
 export function interactionCounts(deck) {
-  const c = { links: 0, buttons: 0, blocks: 0, steps: 0, picks: 0, enters: 0, slides: 0 };
+  const c = { links: 0, buttons: 0, diagrams: 0, blocks: 0, steps: 0, picks: 0, enters: 0, slides: 0 };
   for (const s of deck?.slides || []) {
     const t = slideTriggers(s, deck);
     c.links += t.filter((x) => x.kind === 'link').length;
     c.buttons += t.filter((x) => x.kind === 'button').length;
+    c.diagrams += t.filter((x) => x.kind === 'diagram').length;
     c.steps += t.filter((x) => x.kind === 'step').length;
     c.picks += t.filter((x) => x.kind === 'pick').length;
     c.enters += t.filter((x) => x.kind === 'enter').length;
     c.blocks += Array.isArray(s.blocks) ? s.blocks.length : 0;
     if (t.length || (Array.isArray(s.blocks) && s.blocks.length)) c.slides++;
   }
-  c.total = c.links + c.buttons + c.steps + c.picks + c.enters;
+  c.total = c.links + c.buttons + c.diagrams + c.steps + c.picks + c.enters;
   return c;
 }
 
@@ -306,6 +316,17 @@ export function checkInteractions(deck, layout) {
     const blocks = Array.isArray(s.blocks) ? s.blocks.filter(isObj) : [];
     const boxIds = new Set(blocks.map((b) => b.id).filter((x) => x != null));
     const sayIds = new Set(blocks.filter((b) => ['text', 'caption'].includes(b.type)).map((b) => b.id).filter((x) => x != null));
+    // diagrams of the slide by name (block id, else diagram id): their slider and their parts
+    const diagrams = new Map();
+    for (const b of blocks) {
+      if (b.type !== 'diagram' || !isObj(b.diagram)) continue;
+      const name = b.id ?? b.diagram.id;
+      if (name == null) continue;
+      let d = b.diagram;
+      try { if (m) d = resolveStationDiagram(d, m); } catch { /* the diagram check reports it */ }
+      diagrams.set(String(name), { slider: K.sliderOf(d), parts: elementsOf(d).filter((e) => e.id != null).map((e) => String(e.id)), kind: d.kind, unresolved: b.diagram.from === 'station' && !m });
+    }
+    const dgNames = () => [...diagrams.keys()].join(', ') || 'none (give a diagram block an "id")';
     if (s.steps != null && !Array.isArray(s.steps)) out.push(`${N}: "steps" must be a list.`);
     if (s.actions != null && !isObj(s.actions)) out.push(`${N}: "actions" must be an object { name: action }.`);
     if (s.on != null && (!isObj(s.on) || Object.keys(s.on).some((k) => !['enter', 'pick'].includes(k)))) out.push(`${N}: "on" may only have "enter" and "pick".`);
@@ -364,6 +385,29 @@ export function checkInteractions(deck, layout) {
         if (!okLive) p.push(`"live" must be auto, station, equipment, part, none or a list of ${LIVE_KEYS.join(' ')}`);
       }
       if (st.view != null && !(isObj(st.view) && Array.isArray(st.view.position) && Array.isArray(st.view.target))) p.push('"view" must be { "position": [x,y,z], "target": [x,y,z] }');
+      if (st.set != null) {
+        if (!isObj(st.set) || !Object.keys(st.set).length) p.push('"set" must be { "<diagram id>": value } (shorthand "set:<id>=<value>")');
+        else {
+          for (const [name, v] of Object.entries(st.set)) {
+            const dg = diagrams.get(String(name));
+            if (!dg) { p.push(`"set": no diagram "${name}" on this slide (diagrams: ${dgNames()})`); continue; }
+            if (!dg.slider) { p.push(`"set": the diagram "${name}" has no slider (give it "x")`); continue; }
+            if (!(typeof v === 'number' && Number.isFinite(v))) p.push(`"set": the value for "${name}" must be a number (got ${JSON.stringify(v)})`);
+            else if (v < dg.slider.min || v > dg.slider.max) p.push(`"set": ${v} is outside the slider of "${name}" (${dg.slider.min} to ${dg.slider.max})`);
+          }
+        }
+      }
+      if (st.mark != null) {
+        for (const x of listOf(st.mark)) {
+          if (typeof x !== 'string' || !x) { p.push('"mark" must be "<diagram id>:<part id>" or a list of them'); continue; }
+          const i = x.indexOf(':');
+          const name = i < 0 ? x : x.slice(0, i);
+          const part = i < 0 ? '' : x.slice(i + 1);
+          const dg = diagrams.get(name);
+          if (!dg) { p.push(`"mark": no diagram "${name}" on this slide (diagrams: ${dgNames()})`); continue; }
+          if (part && !dg.parts.includes(part) && !dg.unresolved) p.push(`"mark": the diagram "${name}" has no part "${part}" (parts with an id: ${dg.parts.slice(0, 12).join(', ') || 'none'})`);
+        }
+      }
       return p;
     };
 
