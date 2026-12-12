@@ -320,11 +320,13 @@ export function checkInteractions(deck, layout) {
     const diagrams = new Map();
     for (const b of blocks) {
       if (b.type !== 'diagram' || !isObj(b.diagram)) continue;
-      const name = b.id ?? b.diagram.id;
-      if (name == null) continue;
       let d = b.diagram;
-      try { if (m) d = resolveStationDiagram(d, m); } catch { /* the diagram check reports it */ }
-      diagrams.set(String(name), { slider: K.sliderOf(d), parts: elementsOf(d).filter((e) => e.id != null).map((e) => String(e.id)), kind: d.kind, unresolved: b.diagram.from === 'station' && !m });
+      let unresolved = false;
+      // ready-made diagrams ("use") are filled in with or without the station; from: "station" needs it
+      try { d = resolveStationDiagram(d, m || null) || d; } catch { unresolved = true; /* the diagram check reports it */ }
+      const name = b.id ?? d.id ?? b.diagram.id;
+      if (name == null) continue;
+      diagrams.set(String(name), { slider: K.sliderOf(d), parts: elementsOf(d).filter((e) => e.id != null).map((e) => String(e.id)), kind: d.kind, unresolved: unresolved || ((b.diagram.from === 'station' || d.from === 'station') && !m) });
     }
     const dgNames = () => [...diagrams.keys()].join(', ') || 'none (give a diagram block an "id")';
     if (s.steps != null && !Array.isArray(s.steps)) out.push(`${N}: "steps" must be a list.`);

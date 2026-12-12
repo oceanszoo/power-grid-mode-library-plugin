@@ -12,7 +12,7 @@ import { stationFor } from '../src/agent/tools.js';
 import { VERSION } from '../src/core/version.js';
 import { equipmentIntro, introIndex, checkIntro, INTRO_TYPES } from '../src/agent/intro/page.js';
 import { autoLink, interactionCounts } from '../src/ui/index.js';
-import { diagramPage, checkDiagramPage, checkDeckDiagrams } from '../src/diagrams/index.js';
+import { diagramPage, checkDiagramPage, checkDeckDiagrams, readyDiagramsPage } from '../src/diagrams/index.js';
 
 const root = path.resolve(new URL('..', import.meta.url).pathname);
 const out = path.join(root, 'demos');
@@ -82,6 +82,12 @@ const dgPageCheck = checkDiagramPage(dgPage.html);
 if (!dgPageCheck.ok) throw new Error(`diagram-page.html: ${dgPageCheck.issues.join('; ')}`);
 fs.writeFileSync(path.join(out, 'diagram-page.html'), dgPage.html);
 report.push(`diagram-page.html: ${dgPage.diagrams} diagrams, ${(Buffer.byteLength(dgPage.html) / 1024).toFixed(0)} KB, works offline`);
+// the catalogue of the diagram library: every ready-made diagram that works without a station
+const dgLib = readyDiagramsPage({ version: VERSION });
+const dgLibCheck = checkDiagramPage(dgLib.html);
+if (!dgLibCheck.ok) throw new Error(`diagram-library.html: ${dgLibCheck.issues.join('; ')}`);
+fs.writeFileSync(path.join(out, 'diagram-library.html'), dgLib.html);
+report.push(`diagram-library.html: ${dgLib.diagrams} ready-made diagrams, ${(Buffer.byteLength(dgLib.html) / 1024).toFixed(0)} KB`);
 
 // one intro page per equipment type: how its parameters shape the grid (pictures and lectures from equipment/)
 const introImages = Object.fromEntries(INTRO_TYPES.map((t) => [t, `../equipment/${t}.jpg`]));
@@ -147,6 +153,7 @@ ${card({ href: 'interactive-demo.html', title: demoSrc.deck.title, text: 'Explod
 <p class="sub">From the diagram library: the agent fills in a kind (single-line, P-Q circle, phasor, curve, bars, frequency dip, wave, chart, live trend, block diagram) and binds it to the lecture. Click a breaker in the single-line diagram and it opens in the 3D model; move a slider and the station follows.</p>
 <div class="grid">
 ${card({ href: 'diagram-demo.html', title: dgSrc.deck.title, text: 'The station on one line (its breakers open the model\'s breakers), live power and charge, the P-Q circle with the operating point, the frequency after a power plant trips, a phasor, a day of time shift and the EMS control loop, each beside the live model.', meta: `${dgDemo.slides} slides · ${dgCheck.count} diagrams · ${Object.keys(dgCheck.kinds).length} kinds`, thumb: 'diagram-demo.jpg' }).replace('class="card"', 'class="card big"')}
+${card({ href: 'diagram-library.html', title: 'The diagram library', text: 'Every ready-made diagram, grouped by equipment type: one per main parameter and per sub-device, and topics of the station and the grid. An agent uses one by name, { "use": "transformer/losses", "of": "MT" }, and the library fills in that unit\'s numbers.', meta: `${dgLib.diagrams} ready-made diagrams`, thumb: 'diagram-library.jpg' })}
 ${card({ href: 'diagram-page.html', title: pageSrc.title, text: 'A page of diagrams without 3D, one file that works offline: a feeder with breakers, phasors, the P-Q circle, transformer losses, a fault clearing budget, the frequency dip, harmonics, the EMS loop and a day chart.', meta: `${dgPage.diagrams} diagrams · ${(Buffer.byteLength(dgPage.html) / 1024).toFixed(0)} KB`, thumb: 'diagram-page.jpg' })}
 </div>
 

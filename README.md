@@ -25,7 +25,7 @@ node bin/power-grid.js intro pcs -o pcs-intro.html          # how each PCS param
 
 **Live demos:** [oceanszoo.github.io/power-grid-mode-library-plugin/demos](https://oceanszoo.github.io/power-grid-mode-library-plugin/demos/): an [interactive page](https://oceanszoo.github.io/power-grid-mode-library-plugin/demos/interactive-demo.html) where words, buttons and steps drive the model, a [lecture with diagrams](https://oceanszoo.github.io/power-grid-mode-library-plugin/demos/diagram-demo.html) (the station's single-line diagram drives the model's breakers) and a [page of diagrams](https://oceanszoo.github.io/power-grid-mode-library-plugin/demos/diagram-page.html), three full station lectures, one lecture for each of the 14 equipment types and [an intro page for each type](https://oceanszoo.github.io/power-grid-mode-library-plugin/demos/intro/) (how its parameters shape the grid), all built by this library (files in [`demos/`](demos/); [one-file sample](demos/sample-lecture-one-file.html) that also works offline).
 
-> Status: 0.10.0 (diagram library: 10 diagram kinds in a safe formula language, bound to the lecture and the 3D model, standalone diagram pages, checked by F1–F4 and a browser run R3, with its own sub-skill; interactive pages: a second library of page components (text boxes, buttons, captions, live values, step lists) and a dispatching engine that links text, buttons and clicks to the 3D model, checked by U1, U2 and a browser click-through R2; check, then ask the user, enforced for every kind of agent: MCP, tool calling, Python, CLI agents, Claude Code, Codex, Cursor and Gemini CLI hooks, chat-only; equipment intro pages with interactive diagrams; rating plates and callouts on every sub-device). The API can still change.
+> Status: 0.11.0 (diagram library: 115 ready-made diagrams by name, one per main parameter and sub-device of every equipment type plus station and grid topics, filled in from the station's own units; 10 diagram kinds in a safe formula language, bound to the lecture and the 3D model, standalone diagram pages, checked by F1–F4 and a browser run R3, with its own sub-skill; interactive pages: a second library of page components (text boxes, buttons, captions, live values, step lists) and a dispatching engine that links text, buttons and clicks to the 3D model, checked by U1, U2 and a browser click-through R2; check, then ask the user, enforced for every kind of agent: MCP, tool calling, Python, CLI agents, Claude Code, Codex, Cursor and Gemini CLI hooks, chat-only; equipment intro pages with interactive diagrams; rating plates and callouts on every sub-device). The API can still change.
 
 ---
 
@@ -98,7 +98,8 @@ agent shows the report and STOPS: the user says what happens next
 | `pgl_check_deck` | checks titles, focus ids and sub-device refs, `parts` modes, breakers, slide kinds, page components (U1) and every link, button, step and model click (U2) |
 | `pgl_components` | the page component library: slide layouts, components (text, list, buttons, caption, value, steps …) with fields and examples, link syntax, actions |
 | `pgl_link_deck` | links the slide text of a deck to the model by itself (equipment names, sub-devices, modes) and adds a "follow the power path" button row |
-| `pgl_diagrams` | the diagram library: kinds (curve, bars, pq, nadir, wave, phasor, chart, trend, single-line, block) with fields, the formula language and examples |
+| `pgl_diagram_library` | ready-made diagrams by name (`transformer/losses`, `pcs:igbt`, `station/pq` …): the list, or one filled in for a unit of the station |
+| `pgl_diagrams` | the diagram kinds (curve, bars, pq, nadir, wave, phasor, chart, trend, single-line, block) with fields, the formula language and examples |
 | `pgl_check_diagrams` | checks diagrams before a build: F1 (kind, fields, formulas), F2 (works over the slider, parts exist, draws without NaN), F3 (readable) |
 | `pgl_station_diagram` | the single-line diagram of a station as an editable diagram spec |
 | `pgl_diagram_page` | title, intro and sections with one diagram each → one html page of diagrams (no 3D), self-checked |
@@ -133,7 +134,8 @@ power-grid check   layout.json
 power-grid deck    layout.json [-o deck.json] [--no-links]
 power-grid link    layout.json --deck deck.json [-o deck.linked.json]   # or lecture.html: links its deck
 power-grid components [type] [--md]                                # the page component library
-power-grid diagrams [kind] [--md]                                  # the diagram library
+power-grid diagram-library [type|topic|name] [--md] [--layout l.json --of MT]   # ready-made diagrams by name
+power-grid diagrams [kind] [--md]                                  # the diagram kinds
 power-grid check-diagrams deck.json|page.json|diagrams.json [--layout layout.json]
 power-grid station-diagram layout.json [-o sld.json]               # the station's single-line diagram spec
 power-grid diagram-page page.json [-o page.html]                   # a page of diagrams, self-checked
@@ -340,7 +342,15 @@ To add a component: one file in `src/ui/components/` with `defineComponent({ typ
 
 ## Diagrams: the diagram library
 
-Some things are explained better with a diagram than with a 3D model: how the station is connected, how much reactive power is left, how fast the frequency falls when a power plant trips. Diagrams come from a **third library** (`src/diagrams/`), next to the equipment and the page components. An agent picks a kind and fills in JSON (labels, numbers, formulas, bindings); it never draws SVG or writes scripts, and the self-check fails anything that is not in the library.
+Some things are explained better with a diagram than with a 3D model: how the station is connected, how much reactive power is left, how fast the frequency falls when a power plant trips. Diagrams come from a **third library** (`src/diagrams/`), next to the equipment and the page components. An agent never draws SVG or writes scripts, and the self-check fails anything that is not in the library.
+
+**Ready-made diagrams by name.** Like the equipment library holds ready-made equipment, the diagram library holds 115 ready-made diagrams: one per main parameter of every equipment type (`transformer/losses`, `transformer/uk`, `pcs/efficiency` …), one per sub-device (`pcs:igbt`, `transformer:tap-changer`, `hv-bay:breaker` …), and topics of the station and the grid (`station/single-line`, `station/pq`, `grid/frequency-dip`, `ems/control-loop` …). The library fills in the numbers from the station's own unit:
+
+```json
+{ "type": "diagram", "id": "loss", "diagram": { "use": "transformer/losses", "of": "MT" } }
+```
+
+`power-grid diagram-library` (tool `pgl_diagram_library`) lists them, [`reference/library.md`](skills/power-grid-diagrams/reference/library.md) describes each, and [`demos/diagram-library.html`](demos/diagram-library.html) draws them all. On a page `"params"` sets the ratings; a lecture that uses a type its station does not have fails F2 instead of showing made-up numbers. When none fits, an agent fills in one of the 10 kinds:
 
 | Kind | Shows |
 |---|---|
@@ -379,7 +389,7 @@ const { html } = diagramPage({ title: 'Power factor', sections: [ { title: '…'
 
 Demos: [`examples/decks/diagram-demo.json`](examples/decks/diagram-demo.json) (`demos/diagram-demo.html`): 8 slides with diagrams bound to the model; [`examples/pages/storage-and-grid.json`](examples/pages/storage-and-grid.json) (`demos/diagram-page.html`): a page of 9 diagrams without 3D.
 
-A new kind: one file in `src/diagrams/kinds/` (`defineDiagram({ kind, name, description, fields, required, example, check })`) and its drawing in the engine `src/diagrams/kit.js` (one self-contained function, stringified into pages); `test/diagrams.test.js` checks its example.
+A new ready-made diagram: an entry in the intro content of its equipment type (`src/agent/intro/`, it gets the name `<type>/<name>` from `MAIN_NAMES` in `src/diagrams/library.js`, or `<type>:<part>`), or a topic with `defineTopicDiagram({ id, name, description, build })` in `src/diagrams/library.js`; `test/diagrams.test.js` checks every one on three stations and on a page. A new kind: one file in `src/diagrams/kinds/` (`defineDiagram({ kind, name, description, fields, required, example, check })`) and its drawing in the engine `src/diagrams/kit.js` (one self-contained function, stringified into pages); `test/diagrams.test.js` checks its example.
 
 ---
 
@@ -829,7 +839,7 @@ src/equipment/subparts.js  shared sub-device models (racks, IGBT stacks, capacit
 src/three/           rendering: builder, materials, baking, LOD and instancing, sub-device views, cables, flow, labels, site, Station, Viewer
 src/agent/           AI plugin: catalog, check, parse, deck outline, deck runtime and styles, exporter, self-check and browser check, tools, MCP server
 src/ui/              page component library (second library): registry, components (text, list, buttons, caption, value, steps …), actions and links (dispatching engine data), catalogue, checks U1/U2
-src/diagrams/        diagram library (third library): engine and formula language (kit.js), kinds, station single-line, checks F1–F3, diagram pages (F4), catalogue
+src/diagrams/        diagram library (third library): ready-made diagrams by name (library.js), engine and formula language (kit.js), kinds, station single-line, checks F1–F3, diagram pages (F4), catalogue
 src/agent/intro/     equipment intro pages: content per type, diagram kit, browser runtime, page builder and checker
 hooks/, .claude-plugin/  Claude Code plugin: self-check hooks, plugin and marketplace manifests
 plugin/hooks/        one hook script for Claude Code, Codex, Cursor and Gemini CLI (power-grid setup <agent>)

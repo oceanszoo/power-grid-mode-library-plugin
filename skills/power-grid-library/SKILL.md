@@ -112,7 +112,7 @@ A click on the model also lights up (yellow) the words and buttons on the slide 
 
 ## Diagrams: the sub-skill power-grid-diagrams
 
-When a slide or a handout needs a diagram (the station's single-line diagram, a P-Q circle, a phasor, a loss curve, a frequency dip, a day chart, a live trend, a control loop), use the sub-skill **`skills/power-grid-diagrams/SKILL.md`**: pick a kind of the diagram library (`pgl_diagrams`), fill it in as JSON, put it in a `diagram` block or on a `"kind": "diagram"` slide (diagrams on a board, the 3D model in a window), bind it with `set:<id>=<value>` and `mark:<id>:<part>`, check it with `pgl_check_diagrams`. A page of diagrams without 3D: `pgl_diagram_page`. Never draw SVG or charts yourself: the self-check fails them (F1).
+When a slide or a handout needs a diagram (the station's single-line diagram, a P-Q circle, a phasor, a loss curve, a frequency dip, a day chart, a live trend, a control loop), use the sub-skill **`skills/power-grid-diagrams/SKILL.md`**: take a ready-made diagram by name (`pgl_diagram_library`: `{ "use": "transformer/losses", "of": "MT" }`, `{ "use": "pcs:igbt" }`, `{ "use": "station/pq" }`) or fill in a diagram kind (`pgl_diagrams`) as JSON, put it in a `diagram` block or on a `"kind": "diagram"` slide (diagrams on a board, the 3D model in a window), bind it with `set:<id>=<value>` and `mark:<id>:<part>`, check it with `pgl_check_diagrams`. A page of diagrams without 3D: `pgl_diagram_page`. Never draw SVG or charts yourself: the self-check fails them (F1).
 
 ## Whole unit or sub-devices: choose by the condition
 

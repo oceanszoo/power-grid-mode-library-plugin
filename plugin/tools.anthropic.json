@@ -628,6 +628,48 @@
     }
   },
   {
+    "name": "pgl_diagram_library",
+    "description": "Ready-made diagrams by name, like the equipment library holds ready-made equipment: one per main parameter of every equipment type (\"transformer/losses\", \"pcs/efficiency\"), one per sub-device (\"pcs:igbt\", \"hv-bay:breaker\"), and topics of the whole station and the grid (\"station/single-line\", \"station/pq\", \"grid/frequency-dip\", \"ems/control-loop\" …). Use one in a lecture as { \"type\": \"diagram\", \"diagram\": { \"use\": \"transformer/losses\", \"of\": \"MT\" } } or in a diagram page section: the numbers come from that unit of the station (or \"params\", or the defaults). Prefer these to filling in a kind yourself. Without arguments: the list. With \"type\" or \"topic\": that part of the list. With \"id\": the diagram filled in (with layout_id and \"of\": for that unit), which you can copy and edit.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "Only the diagrams of one equipment type, e.g. \"transformer\"."
+        },
+        "topic": {
+          "type": "string",
+          "description": "Only one topic: station, grid, control, protection, or an equipment category."
+        },
+        "id": {
+          "type": "string",
+          "description": "One diagram, filled in, e.g. \"transformer/losses\"."
+        },
+        "of": {
+          "type": "string",
+          "description": "With id and a layout: the unit whose numbers it shows, e.g. \"MT\"."
+        },
+        "params": {
+          "type": "object",
+          "description": "With id and no layout: equipment parameters, e.g. { \"ratedMVA\": 50 }."
+        },
+        "layout_id": {
+          "type": "string",
+          "description": "Id of a layout returned by pgl_build_lecture, pgl_design_storage_station or pgl_check_layout (e.g. \"L1\")."
+        },
+        "layout": {
+          "type": "object",
+          "description": "A complete station layout JSON (format \"power-grid-library/station@1\"), for example one you edited."
+        },
+        "layout_path": {
+          "type": "string",
+          "description": "Path of a layout .json file, or of an exported lecture .html file."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "pgl_check_diagrams",
     "description": "Checks diagrams before you build: F1 (a kind of the library, known fields, formulas of the formula language), F2 (works over the whole slider range, units / breakers / readouts exist, draws at 360 and 900 px without NaN), F3 (readable, warnings). Give \"diagrams\" (a list of diagram specs), a \"deck\" (its diagram blocks) or a \"page\" (pgl_diagram_page input). With a station (layout_id …) the station parts are filled in and checked (\"from\": \"station\", \"S\": \"station\", \"ref\", \"breaker\").",
     "input_schema": {
@@ -750,7 +792,11 @@
               },
               "diagram": {
                 "type": "object",
-                "description": "A diagram spec (pgl_diagrams)."
+                "description": "A ready-made diagram { \"use\": \"<name>\", \"params\": { … } } (pgl_diagram_library), or a diagram spec { \"kind\": … } (pgl_diagrams)."
+              },
+              "group": {
+                "type": "string",
+                "description": "A heading over this section and the next ones with the same group (a catalogue of many diagrams)."
               },
               "note": {
                 "type": "string",

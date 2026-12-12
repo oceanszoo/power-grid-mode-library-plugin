@@ -1,5 +1,12 @@
 {
-  "spec": { "name": "Demo storage station", "powerMW": 10, "energyMWh": 20, "gridKV": 110, "svgMvar": 3, "grounding": "resistor" },
+  "spec": {
+    "name": "Demo storage station",
+    "powerMW": 10,
+    "energyMWh": 20,
+    "gridKV": 110,
+    "svgMvar": 3,
+    "grounding": "resistor"
+  },
   "deck": {
     "format": "power-grid-library/deck@1",
     "title": "Diagrams that move with the station",
@@ -28,17 +35,54 @@
           "Click a box to fly to that unit, or [open feeder 1](open:SWG.f1) and [close it again](close:SWG.f1)"
         ],
         "blocks": [
-          { "type": "diagram", "id": "sld", "diagram": { "kind": "single-line", "title": "Single-line diagram of the station (live)", "from": "station", "note": "Grey lines carry no voltage. Squares are breakers: click one to switch it." } },
-          { "type": "buttons", "title": "Point at", "items": [
-            { "label": "Main transformer", "do": "mark:sld:MT;highlight:MT" },
-            { "label": "Feeder 1", "do": "mark:sld:T1;highlight:T1" },
-            { "label": "SVG", "do": "mark:sld:SVG;highlight:SVG" },
-            { "label": "Clear", "do": "mark:sld;focus:overview" }
-          ] }
+          {
+            "type": "diagram",
+            "id": "sld",
+            "diagram": {
+              "kind": "single-line",
+              "title": "Single-line diagram of the station (live)",
+              "from": "station",
+              "note": "Grey lines carry no voltage. Squares are breakers: click one to switch it."
+            }
+          },
+          {
+            "type": "buttons",
+            "title": "Point at",
+            "items": [
+              {
+                "label": "Main transformer",
+                "do": "mark:sld:MT;highlight:MT"
+              },
+              {
+                "label": "Feeder 1",
+                "do": "mark:sld:T1;highlight:T1"
+              },
+              {
+                "label": "SVG",
+                "do": "mark:sld:SVG;highlight:SVG"
+              },
+              {
+                "label": "Clear",
+                "do": "mark:sld;focus:overview"
+              }
+            ]
+          }
         ],
         "steps": [
-          { "label": "Open feeder 1", "do": { "open": "SWG.f1", "say": "Feeder 1 is open: its transformer, PCS and batteries go grey." } },
-          { "label": "Close it again", "do": { "close": "SWG.f1", "say": "Closed: the power flows again." } }
+          {
+            "label": "Open feeder 1",
+            "do": {
+              "open": "SWG.f1",
+              "say": "Feeder 1 is open: its transformer, PCS and batteries go grey."
+            }
+          },
+          {
+            "label": "Close it again",
+            "do": {
+              "close": "SWG.f1",
+              "say": "Closed: the power flows again."
+            }
+          }
         ],
         "notes": "The diagram is resolved from the layout (from: station). Breakers in the diagram are the station's breakers: a click toggles them in the simulation, so the 3D model and the diagram agree."
       },
@@ -54,9 +98,88 @@
           "The slider drives the station: it sets the power in % of the rated power"
         ],
         "blocks": [
-          { "type": "diagram", "id": "trend", "diagram": { "kind": "trend", "title": "Power at the grid and the EMS target (live)", "series": ["P", "target"], "span": 60 } },
-          { "type": "diagram", "id": "power", "diagram": { "kind": "curve", "title": "Power you ask for, and the losses it costs", "drive": "power", "x": { "label": "Power", "unit": "% of rated", "min": 0, "max": 100, "step": 5, "value": 60, "d": 0 }, "y": { "label": "Losses", "unit": "kW", "min": 0 }, "lines": [ { "id": "loss", "f": "40+260*(t/100)**2", "label": "station losses", "color": "dc" } ], "readouts": [ { "l": "Power at the grid now", "live": "P", "d": 2, "u": "MW" }, { "l": "State of charge", "live": "soc", "d": 1, "u": "%" }, { "l": "Losses at this power", "f": "40+260*(x/100)**2", "d": 0, "u": "kW" } ] } },
-          { "type": "buttons", "title": "Mode", "items": [ { "label": "Charge", "do": "charge" }, { "label": "Idle", "do": "idle" }, { "label": "Discharge", "do": "discharge" } ] }
+          {
+            "type": "diagram",
+            "id": "trend",
+            "diagram": {
+              "kind": "trend",
+              "title": "Power at the grid and the EMS target (live)",
+              "series": [
+                "P",
+                "target"
+              ],
+              "span": 60
+            }
+          },
+          {
+            "type": "diagram",
+            "id": "power",
+            "diagram": {
+              "kind": "curve",
+              "title": "Power you ask for, and the losses it costs",
+              "drive": "power",
+              "x": {
+                "label": "Power",
+                "unit": "% of rated",
+                "min": 0,
+                "max": 100,
+                "step": 5,
+                "value": 60,
+                "d": 0
+              },
+              "y": {
+                "label": "Losses",
+                "unit": "kW",
+                "min": 0
+              },
+              "lines": [
+                {
+                  "id": "loss",
+                  "f": "40+260*(t/100)**2",
+                  "label": "station losses",
+                  "color": "dc"
+                }
+              ],
+              "readouts": [
+                {
+                  "l": "Power at the grid now",
+                  "live": "P",
+                  "d": 2,
+                  "u": "MW"
+                },
+                {
+                  "l": "State of charge",
+                  "live": "soc",
+                  "d": 1,
+                  "u": "%"
+                },
+                {
+                  "l": "Losses at this power",
+                  "f": "40+260*(x/100)**2",
+                  "d": 0,
+                  "u": "kW"
+                }
+              ]
+            }
+          },
+          {
+            "type": "buttons",
+            "title": "Mode",
+            "items": [
+              {
+                "label": "Charge",
+                "do": "charge"
+              },
+              {
+                "label": "Idle",
+                "do": "idle"
+              },
+              {
+                "label": "Discharge",
+                "do": "discharge"
+              }
+            ]
+          }
         ],
         "notes": "trend reads the live values (P, target); the curve slider has drive: power, so moving it changes the simulation."
       },
@@ -72,11 +195,60 @@
           "Try [full power](set:pq=10) or [half power](set:pq=5)"
         ],
         "blocks": [
-          { "type": "diagram", "id": "pq", "diagram": { "kind": "pq", "title": "P-Q capability of the station (live dot)", "S": "station", "Pmax": "station", "live": true, "x": { "label": "Active power P", "unit": "MW", "min": -10, "max": 10, "step": 0.5, "value": 8, "d": 1 }, "readouts": [ { "l": "Reactive power left at this P", "k": "Qleft", "d": 2, "u": "Mvar" }, { "l": "Q now", "live": "Q", "d": 2, "u": "Mvar" } ] } }
+          {
+            "type": "diagram",
+            "id": "pq",
+            "diagram": {
+              "kind": "pq",
+              "title": "P-Q capability of the station (live dot)",
+              "S": "station",
+              "Pmax": "station",
+              "live": true,
+              "x": {
+                "label": "Active power P",
+                "unit": "MW",
+                "min": -10,
+                "max": 10,
+                "step": 0.5,
+                "value": 8,
+                "d": 1
+              },
+              "readouts": [
+                {
+                  "l": "Reactive power left at this P",
+                  "k": "Qleft",
+                  "d": 2,
+                  "u": "Mvar"
+                },
+                {
+                  "l": "Q now",
+                  "live": "Q",
+                  "d": 2,
+                  "u": "Mvar"
+                }
+              ]
+            }
+          }
         ],
         "steps": [
-          { "label": "Full power", "do": { "set": { "pq": 10 }, "say": "At full P only a little Q is left." } },
-          { "label": "No active power", "do": { "set": { "pq": 0 }, "say": "With P = 0 the whole rating is reactive power." } }
+          {
+            "label": "Full power",
+            "do": {
+              "set": {
+                "pq": 10
+              },
+              "say": "At full P only a little Q is left."
+            }
+          },
+          {
+            "label": "No active power",
+            "do": {
+              "set": {
+                "pq": 0
+              },
+              "say": "With P = 0 the whole rating is reactive power."
+            }
+          }
         ]
       },
       {
@@ -90,8 +262,49 @@
           "Start a [frequency drop](event:frequency-drop) and watch the live trend"
         ],
         "blocks": [
-          { "type": "diagram", "id": "nadir", "diagram": { "kind": "nadir", "title": "Frequency after an 8 % loss of generation", "x": { "label": "Storage answers after", "unit": "s", "min": 0.1, "max": 4, "step": 0.1, "value": 0.5, "d": 1 }, "readouts": [ { "l": "Lowest frequency with storage", "k": "nadirWith", "d": 3, "u": "Hz" }, { "l": "Gain from the storage", "k": "gain", "d": 0, "u": "mHz" } ] } },
-          { "type": "diagram", "id": "f", "diagram": { "kind": "trend", "title": "Grid frequency in the simulation (live)", "series": ["frequency"], "span": 40 } }
+          {
+            "type": "diagram",
+            "id": "nadir",
+            "diagram": {
+              "kind": "nadir",
+              "title": "Frequency after an 8 % loss of generation",
+              "x": {
+                "label": "Storage answers after",
+                "unit": "s",
+                "min": 0.1,
+                "max": 4,
+                "step": 0.1,
+                "value": 0.5,
+                "d": 1
+              },
+              "readouts": [
+                {
+                  "l": "Lowest frequency with storage",
+                  "k": "nadirWith",
+                  "d": 3,
+                  "u": "Hz"
+                },
+                {
+                  "l": "Gain from the storage",
+                  "k": "gain",
+                  "d": 0,
+                  "u": "mHz"
+                }
+              ]
+            }
+          },
+          {
+            "type": "diagram",
+            "id": "f",
+            "diagram": {
+              "kind": "trend",
+              "title": "Grid frequency in the simulation (live)",
+              "series": [
+                "frequency"
+              ],
+              "span": 40
+            }
+          }
         ]
       },
       {
@@ -104,7 +317,59 @@
           "Power factor 1: [φ = 0](set:pf=0)"
         ],
         "blocks": [
-          { "type": "diagram", "id": "pf", "diagram": { "kind": "phasor", "title": "Phasors and waves of U and I", "x": { "label": "Angle φ", "unit": "°", "min": -60, "max": 60, "step": 1, "value": -25, "d": 0 }, "vectors": [ { "id": "U", "label": "U", "mag": 1, "angle": 0, "color": "mv" }, { "id": "I", "label": "I", "mag": 0.8, "angle": "x", "color": "dc" } ], "arcs": [ { "from": "U", "to": "I", "label": "φ" } ], "waves": true, "readouts": [ { "l": "Power factor", "f": "cosd(x)", "d": 3 }, { "l": "Q / S", "f": "sind(x)", "d": 2 } ] } }
+          {
+            "type": "diagram",
+            "id": "pf",
+            "diagram": {
+              "kind": "phasor",
+              "title": "Phasors and waves of U and I",
+              "x": {
+                "label": "Angle φ",
+                "unit": "°",
+                "min": -60,
+                "max": 60,
+                "step": 1,
+                "value": -25,
+                "d": 0
+              },
+              "vectors": [
+                {
+                  "id": "U",
+                  "label": "U",
+                  "mag": 1,
+                  "angle": 0,
+                  "color": "mv"
+                },
+                {
+                  "id": "I",
+                  "label": "I",
+                  "mag": 0.8,
+                  "angle": "x",
+                  "color": "dc"
+                }
+              ],
+              "arcs": [
+                {
+                  "from": "U",
+                  "to": "I",
+                  "label": "φ"
+                }
+              ],
+              "waves": true,
+              "readouts": [
+                {
+                  "l": "Power factor",
+                  "f": "cosd(x)",
+                  "d": 3
+                },
+                {
+                  "l": "Q / S",
+                  "f": "sind(x)",
+                  "d": 2
+                }
+              ]
+            }
+          }
         ]
       },
       {
@@ -117,7 +382,77 @@
           "Move the slider through the day, or jump to [the evening peak](set:day=6)"
         ],
         "blocks": [
-          { "type": "diagram", "id": "day", "diagram": { "kind": "chart", "title": "Plan for one day", "axis": { "label": "Hour", "categories": ["0", "3", "6", "9", "12", "15", "18", "21"] }, "y": { "label": "Power", "unit": "MW" }, "series": [ { "id": "p", "label": "Storage power (+ discharge)", "type": "column", "values": [-8, -8, 0, 0, -4, 0, 10, 10], "color": "lv" }, { "id": "price", "label": "Price (scaled)", "type": "line", "values": [3, 2, 4, 6, 5, 7, 10, 8], "color": "dis" } ], "x": { "label": "Hour", "value": 2 }, "readouts": [ { "l": "Storage power", "f": "s.p[x]", "d": 0, "u": "MW" } ] } }
+          {
+            "type": "diagram",
+            "id": "day",
+            "diagram": {
+              "kind": "chart",
+              "title": "Plan for one day",
+              "axis": {
+                "label": "Hour",
+                "categories": [
+                  "0",
+                  "3",
+                  "6",
+                  "9",
+                  "12",
+                  "15",
+                  "18",
+                  "21"
+                ]
+              },
+              "y": {
+                "label": "Power",
+                "unit": "MW"
+              },
+              "series": [
+                {
+                  "id": "p",
+                  "label": "Storage power (+ discharge)",
+                  "type": "column",
+                  "values": [
+                    -8,
+                    -8,
+                    0,
+                    0,
+                    -4,
+                    0,
+                    10,
+                    10
+                  ],
+                  "color": "lv"
+                },
+                {
+                  "id": "price",
+                  "label": "Price (scaled)",
+                  "type": "line",
+                  "values": [
+                    3,
+                    2,
+                    4,
+                    6,
+                    5,
+                    7,
+                    10,
+                    8
+                  ],
+                  "color": "dis"
+                }
+              ],
+              "x": {
+                "label": "Hour",
+                "value": 2
+              },
+              "readouts": [
+                {
+                  "l": "Storage power",
+                  "f": "s.p[x]",
+                  "d": 0,
+                  "u": "MW"
+                }
+              ]
+            }
+          }
         ]
       },
       {
@@ -130,8 +465,124 @@
           "The meter closes the loop: [mark the feedback](mark:loop:meter)"
         ],
         "blocks": [
-          { "type": "diagram", "id": "loop", "diagram": { "kind": "block", "title": "Control loop of the station", "nodes": [ { "id": "tso", "label": "Grid operator", "sub": "set-point", "shape": "round" }, { "id": "ems", "label": "EMS", "color": "data", "ref": "EMS" }, { "id": "pcs", "label": "PCS", "sub": "power control", "color": "lv", "ref": "P1" }, { "id": "bat", "label": "Battery", "color": "dc", "ref": "B1" }, { "id": "meter", "label": "Meter", "sub": "at the grid point", "shape": "circle", "ref": "HVB" } ], "links": [ { "from": "tso", "to": "ems", "label": "P target" }, { "from": "ems", "to": "pcs", "label": "P, Q set-points" }, { "from": "pcs", "to": "bat", "label": "DC current" }, { "from": "bat", "to": "meter", "label": "power" }, { "from": "meter", "to": "ems", "label": "measured P", "dash": true } ] } }
+          {
+            "type": "diagram",
+            "id": "loop",
+            "diagram": {
+              "kind": "block",
+              "title": "Control loop of the station",
+              "nodes": [
+                {
+                  "id": "tso",
+                  "label": "Grid operator",
+                  "sub": "set-point",
+                  "shape": "round"
+                },
+                {
+                  "id": "ems",
+                  "label": "EMS",
+                  "color": "data",
+                  "ref": "EMS"
+                },
+                {
+                  "id": "pcs",
+                  "label": "PCS",
+                  "sub": "power control",
+                  "color": "lv",
+                  "ref": "P1"
+                },
+                {
+                  "id": "bat",
+                  "label": "Battery",
+                  "color": "dc",
+                  "ref": "B1"
+                },
+                {
+                  "id": "meter",
+                  "label": "Meter",
+                  "sub": "at the grid point",
+                  "shape": "circle",
+                  "ref": "HVB"
+                }
+              ],
+              "links": [
+                {
+                  "from": "tso",
+                  "to": "ems",
+                  "label": "P target"
+                },
+                {
+                  "from": "ems",
+                  "to": "pcs",
+                  "label": "P, Q set-points"
+                },
+                {
+                  "from": "pcs",
+                  "to": "bat",
+                  "label": "DC current"
+                },
+                {
+                  "from": "bat",
+                  "to": "meter",
+                  "label": "power"
+                },
+                {
+                  "from": "meter",
+                  "to": "ems",
+                  "label": "measured P",
+                  "dash": true
+                }
+              ]
+            }
+          }
         ]
+      },
+      {
+        "kind": "diagram",
+        "title": "Ready-made: losses in the transformer and the PCS",
+        "focus": "MT",
+        "mode": "discharge",
+        "powerPct": 80,
+        "bullets": [
+          "The [main transformer](MT) loses power in its [iron](mark:loss:iron) all day, and in its windings when it carries load: try [rated load](set:loss=100)",
+          "Inside the [PCS](P1:igbt) the IGBTs lose more the faster they switch: compare [3 kHz](set:igbt=3) with [8 kHz](set:igbt=8)",
+          "Both diagrams come ready-made from the diagram library, with the numbers of MT and P1"
+        ],
+        "blocks": [
+          {
+            "type": "diagram",
+            "id": "loss",
+            "diagram": {
+              "use": "transformer/losses",
+              "of": "MT"
+            }
+          },
+          {
+            "type": "diagram",
+            "id": "igbt",
+            "diagram": {
+              "use": "pcs:igbt",
+              "of": "P1"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "label": "Iron losses",
+            "do": "mark:loss:iron"
+          },
+          {
+            "label": "Fast switching",
+            "do": {
+              "set": {
+                "igbt": 8
+              },
+              "focus": "P1:igbt",
+              "say": "At 8 kHz the switching losses take over."
+            }
+          }
+        ],
+        "notes": "Both diagrams are { \"use\": … } blocks: the library fills in the ratings of the station's own units."
       }
     ]
   }

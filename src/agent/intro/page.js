@@ -10,6 +10,7 @@ import { GRID_INTRO } from './grid.js';
 import { INTRO_JS, INTRO_CSS, THEME_JS } from './runtime.js';
 import { VERSION } from '../../core/version.js';
 import { diagramKit } from '../../diagrams/kit.js';
+import { fitRange } from './kit.js';
 
 const K = diagramKit();
 
@@ -56,24 +57,6 @@ export function introData(type, params = {}) {
   let rated = [];
   try { rated = def.rated ? def.rated(p) : []; } catch { rated = []; }
   return { type, name: def.name, category: def.category, description: def.description, params: p, role: c.role, node: c.node, rated, main, parts, diagrams };
-}
-
-/**
- * Keeps a slider (or axis) usable for any parameters: max above min, a positive start on
- * a log scale, and the starting value inside the range (the range grows to take it in).
- */
-function fitRange(s) {
-  if (!s) return;
-  const step = s.step || 0;
-  const snap = (v, up) => (step ? (up ? Math.ceil(v / step - 1e-9) : Math.floor(v / step + 1e-9)) * step : v);
-  if (s.log && !(s.min > 0)) s.min = (s.max > 0 ? s.max : 1) / 1000;
-  if (!(s.max > s.min)) s.max = s.log ? s.min * 10 : s.min + (Math.abs(s.min) || 1);
-  if (s.value == null) return;
-  if (!Number.isFinite(s.value)) { s.value = s.log ? Math.sqrt(s.min * s.max) : (s.min + s.max) / 2; return; }
-  if (s.value < s.min) s.min = s.log ? s.value / 1.5 : snap(Math.max(s.min >= 0 && s.value >= 0 ? 0 : -Infinity, s.value - (s.max - s.value) * 0.1), false);
-  if (s.value > s.max) s.max = s.log ? s.value * 1.5 : snap(s.value + (s.value - s.min) * 0.15, true);
-  if (s.log && !(s.min > 0)) s.min = s.value / 10;
-  if (!(s.max > s.min)) s.max = s.min + (step || 1);
 }
 
 /* ---------- single-line diagram: where the equipment sits in a storage station ---------- */
