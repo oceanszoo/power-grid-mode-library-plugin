@@ -6,6 +6,7 @@
  */
 import { StationModel } from '../core/model.js';
 import { getEquipmentType, resolveParams, resolveParts } from '../core/registry.js';
+import { interactionSlideSchema, ACTION_SCHEMA, checkInteractions, checkComponents } from '../ui/index.js';
 
 export const DECK_FORMAT = 'power-grid-library/deck@1';
 
@@ -34,6 +35,7 @@ const SLIDE_SCHEMA = {
     data: { type: 'boolean', description: 'Show EMS data links.' },
     autoRotate: { type: 'boolean' },
     lod: { type: 'string', enum: ['auto', 'high', 'medium', 'low'] },
+    ...interactionSlideSchema(),
   },
   required: ['title'],
   additionalProperties: false,
@@ -51,6 +53,7 @@ export const DECK_SCHEMA = Object.freeze({
     lang: { type: 'string', description: 'BCP 47 language tag of the slide text, e.g. "en", "zh-CN".' },
     theme: { type: 'string', enum: ['dark', 'light', 'auto'], description: 'Default dark (best on projectors).' },
     slides: { type: 'array', items: SLIDE_SCHEMA, minItems: 1 },
+    actions: { type: 'object', additionalProperties: ACTION_SCHEMA, description: 'Named actions every slide can use in links, buttons, steps and triggers.' },
   },
   required: ['slides'],
   additionalProperties: false,
@@ -521,8 +524,12 @@ export function defaultDeck(layout, o = {}) {
   };
 }
 
-/** Light checks of a deck against a station; returns readable problems. */
-export function checkDeck(deck, layout) {
+/**
+ * Light checks of a deck against a station; returns readable problems.
+ * With { interactions: false } the page components and their bindings are left out
+ * (the self-check reports them as U1 and U2).
+ */
+export function checkDeck(deck, layout, o = {}) {
   const out = [];
   if (!deck || !Array.isArray(deck.slides) || !deck.slides.length) return ['The deck needs a "slides" array with at least one slide.'];
   const m = new StationModel(layout);
@@ -566,6 +573,7 @@ export function checkDeck(deck, layout) {
     if (s.event != null && !['frequency-drop', 'earth-fault'].includes(s.event)) out.push(`${n}: unknown event "${s.event}". Use frequency-drop or earth-fault.`);
     if (s.event === 'earth-fault' && !types.has('grounding-transformer')) out.push(`${n}: event "earth-fault" needs a grounding-transformer in the station (design spec grounding: "resistor").`);
   });
+  if (o.interactions !== false) out.push(...checkComponents(deck), ...checkInteractions(deck, m));
   return out;
 }
 

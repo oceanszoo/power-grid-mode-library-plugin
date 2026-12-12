@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>power-grid-library demos</title>
-<meta name="description" content="Interactive three.js lectures about battery energy storage stations, made by power-grid-library 0.8.0.">
+<meta name="description" content="Interactive three.js lectures about battery energy storage stations, made by power-grid-library 0.9.0.">
 <style>
 :root{--bg:#0f161a;--card:#172127;--line:#26343c;--text:#e8eef1;--dim:#9db0ba;--accent:#2fbaff}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -26,7 +26,13 @@ code{background:#1d2a31;padding:1px 6px;border-radius:5px;font-size:14px}
 <body>
 <main>
 <h1>power-grid-library demos</h1>
-<p class="lead">Lecture decks made by the library: a live three.js model of a battery energy storage station on every slide, with electrical values from the simulation. Use the arrow keys or the Next button, click any equipment for its live values, and press <code>N</code> for speaker notes.</p>
+<p class="lead">Lecture decks made by the library: a live three.js model of a battery energy storage station on every slide, with electrical values from the simulation. Use the arrow keys or the Next button, click the underlined words, the buttons and any equipment, and press <code>N</code> for speaker notes.</p>
+
+<h2>Interactive page: text, buttons and the model</h2>
+<p class="sub">The page is built from units of the page component library (text boxes, lists, button rows, captions, live values, step lists). Click a word, a button or a step and the model changes; click the model and the matching words light up.</p>
+<div class="grid">
+<a class="card big" href="interactive-demo.html"><div class="thumb"><img src="interactive-demo.jpg" alt="" loading="lazy" onerror="this.remove()"></div><div class="body"><h3>A lecture page that answers back</h3><p>Explode the PCS, follow the power through it, charge and discharge the IGBT bridge, turn the transformer, walk from cell to grid step by step, open a feeder, start an earth fault, set the state of charge.</p><span class="meta">10 slides · 35 links · 31 buttons · 7 click steps</span></div></a>
+</div>
 
 <h2>Whole stations</h2>
 <p class="sub">Each deck was made from one line of text, such as "20 MW / 40 MWh at 110 kV".</p>
@@ -107,7 +113,7 @@ code{background:#1d2a31;padding:1px 6px;border-radius:5px;font-size:14px}
 <li><a href="../examples/05-catalog.html">5 · Equipment catalogue</a></li>
 </ul>
 
-<footer>power-grid-library 0.8.0 · MIT licence · <a href="https://github.com/oceanszoo/power-grid-mode-library-plugin">source on GitHub</a> · rebuilt with <code>node tools/build-demos.mjs</code></footer>
+<footer>power-grid-library 0.9.0 · MIT licence · <a href="https://github.com/oceanszoo/power-grid-mode-library-plugin">source on GitHub</a> · rebuilt with <code>node tools/build-demos.mjs</code></footer>
 </main>
 </body>
 </html>

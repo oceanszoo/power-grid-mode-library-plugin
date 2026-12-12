@@ -7,6 +7,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { createToolbox, toolDefinitions, openAITools, anthropicTools, mcpTools } from '../src/agent/tools.js';
 import { catalogMarkdown } from '../src/agent/catalog.js';
+import { componentsMarkdown } from '../src/ui/index.js';
 import { startMcpServer } from '../src/agent/mcp.js';
 import { rulesMarkdown } from '../src/core/rules.js';
 import { setupHooks, SETUP_AGENTS } from '../src/agent/setup.js';
@@ -14,14 +15,16 @@ import { setupHooks, SETUP_AGENTS } from '../src/agent/setup.js';
 const HELP = `power-grid: plain text → three.js storage station → HTML lecture
 
 Usage
-  power-grid lecture "<description>" [-o lecture.html] [--title T] [--author A] [--lang en] [--cdn]
-  power-grid equipment <type> [--params '{json}'] [-o pcs-lecture.html] [--title T] [--author A] [--max-parts 8]
+  power-grid lecture "<description>" [-o lecture.html] [--title T] [--author A] [--lang en] [--cdn] [--no-links]
+  power-grid equipment <type> [--params '{json}'] [-o pcs-lecture.html] [--title T] [--author A] [--max-parts 8] [--no-links]
   power-grid intro   <type>|all [--params '{json}'] [-o pcs-intro.html | -o folder] [--image pic.jpg] [--lecture pcs-lecture.html]
   power-grid design  "<description>" | --power 20 [--energy 40] [--grid-kv 110] ... [-o layout.json]
   power-grid check   layout.json
   power-grid self-check lecture.html | layout.json [--deck deck.json] [--no-render-check] [--json]
   power-grid rules   (the library and connection rules that the self-check tests)
-  power-grid deck    layout.json [-o deck.json] [--title T]
+  power-grid deck    layout.json [-o deck.json] [--title T] [--no-links]
+  power-grid link    layout.json --deck deck.json [-o deck.linked.json]   (or lecture.html: links its deck)
+  power-grid components [type] [--md]          (page component library: units, layouts, actions)
   power-grid export  layout.json [--deck deck.json] [-o lecture.html] [--viewer] [--cdn]
   power-grid plan    layout.json [-o plan.svg]
   power-grid parse   "<description>"
@@ -39,10 +42,18 @@ Design options
   --pcs MW  --containers n  --chemistry LFP|NMC|NaIon  --svg Mvar  --hz 50|60  --name "Name"  --spec '{json}'
   --no-hv-bay  --grounding auto|resistor|none  --no-grounding  --no-protection  --no-dc
 
+Interactive pages (dispatching engine)
+  Slides are assembled from the page component library (power-grid components): text boxes, lists,
+  button rows, captions, live values, step lists over or beside the 3D model area. [words](action) in
+  the text, buttons, click steps and clicks on the model run actions: "P1:igbt" (show a sub-device),
+  "explode:P1", "charge", "power:50", "soc:20", "open:SWG.f1", "event:earth-fault", "angle:top" …
+  lecture, equipment and deck link the text to the model by themselves (--no-links: plain text).
+
 Self-check
   lecture, equipment and export check the file they write, like a test suite: equipment only from the
   library, connection rules, power path battery → PCS → transformer → switchgear → grid, simulation,
-  slides, and every slide in a headless browser (when Playwright is installed; --no-render-check skips it).
+  slides, page components and their bindings (U1, U2), and every slide in a headless browser with every
+  link, button and step clicked (R1, R2; when Playwright is installed; --no-render-check skips it).
   The report goes to stderr (stdout stays JSON); the exit code is 1 when a check fails.
   An AI agent must show the report and ask the user before the next step.
 
@@ -70,7 +81,7 @@ function parseArgs(argv) {
     else if (a.startsWith('--')) {
       const [k, v] = a.slice(2).split('=');
       if (v !== undefined) opt[k] = v;
-      else if (i + 1 < argv.length && !argv[i + 1].startsWith('--') && !['viewer', 'cdn', 'md', 'json', 'no-hv-bay', 'no-grounding', 'no-protection', 'no-dc', 'no-render-check', 'all'].includes(k)) opt[k] = argv[++i];
+      else if (i + 1 < argv.length && !argv[i + 1].startsWith('--') && !['viewer', 'cdn', 'md', 'json', 'no-hv-bay', 'no-grounding', 'no-protection', 'no-dc', 'no-render-check', 'no-links', 'all'].includes(k)) opt[k] = argv[++i];
       else opt[k] = true;
     } else pos.push(a);
   }
@@ -95,6 +106,7 @@ const meta = (opt) => Object.fromEntries(['title', 'subtitle', 'author', 'date',
 const print = (x) => process.stdout.write((typeof x === 'string' ? x : JSON.stringify(x, null, 2)) + '\n');
 const readJSON = (f) => JSON.parse(readFileSync(resolve(f), 'utf8'));
 const checkOpts = (opt) => (opt['no-render-check'] ? { render_check: false } : {});
+const linkOpts = (opt) => (opt['no-links'] ? { links: false } : {});
 /** Prints the self-check report after a build (on stderr, so stdout stays JSON); a failed check gives exit code 1. */
 function report(r) {
   if (!r.self_check) return;
@@ -126,7 +138,7 @@ async function main() {
     case 'lecture': {
       const text = pos.join(' ');
       const spec = specFrom(opt);
-      const r = tb.run('pgl_build_lecture', { ...(text ? { text } : {}), ...(Object.keys(spec).length ? { spec } : {}), ...meta(opt), file: opt.o, mode, ...checkOpts(opt) });
+      const r = tb.run('pgl_build_lecture', { ...(text ? { text } : {}), ...(Object.keys(spec).length ? { spec } : {}), ...meta(opt), file: opt.o, mode, ...checkOpts(opt), ...linkOpts(opt) });
       print({ file: r.file, layout_file: r.layout_file, slides: r.slides, bytes: r.bytes, station: r.station, check: { ok: r.check.ok, errors: r.check.errors, warnings: r.check.warnings }, self_check: brief(r.self_check), design_notes: r.design_notes, read_from_text: r.read_from_text?.found, permission: r.permission });
       report(r);
       gateNote(r);
@@ -135,7 +147,7 @@ async function main() {
     case 'equipment': {
       if (!pos[0]) throw new Error('Give an equipment type, e.g. "power-grid equipment pcs". Types: see "power-grid catalog".');
       const spec = specFrom(opt);
-      const r = tb.run('pgl_equipment_lecture', { type: pos[0], ...(opt.params ? { params: JSON.parse(opt.params) } : {}), ...(Object.keys(spec).length ? { spec } : {}), ...(opt['max-parts'] ? { max_parts: Number(opt['max-parts']) } : {}), ...meta(opt), file: opt.o, mode, ...checkOpts(opt) });
+      const r = tb.run('pgl_equipment_lecture', { type: pos[0], ...(opt.params ? { params: JSON.parse(opt.params) } : {}), ...(Object.keys(spec).length ? { spec } : {}), ...(opt['max-parts'] ? { max_parts: Number(opt['max-parts']) } : {}), ...meta(opt), file: opt.o, mode, ...checkOpts(opt), ...linkOpts(opt) });
       print({ file: r.file, slides: r.slides, bytes: r.bytes, focus: r.focus, parts: r.parts, check: { ok: r.check.ok, errors: r.check.errors, warnings: r.check.warnings }, self_check: brief(r.self_check), deck_issues: r.deck_issues, permission: r.permission });
       report(r);
       gateNote(r);
@@ -165,12 +177,31 @@ async function main() {
       print(tb.run('pgl_check_layout', { layout_path: pos[0], include_info: !!opt.all }));
       break;
     case 'deck': {
-      const r = tb.run('pgl_default_deck', { layout_path: pos[0], ...meta(opt) });
+      const r = tb.run('pgl_default_deck', { layout_path: pos[0], ...meta(opt), ...linkOpts(opt) });
       const file = resolve(opt.o || 'deck.json');
       writeFileSync(file, JSON.stringify(r.deck, null, 2));
       print({ file, slides: r.slides });
       break;
     }
+    case 'link': {
+      if (!pos[0]) throw new Error('Give the station: power-grid link layout.json --deck deck.json [-o deck.linked.json], or a lecture .html (its deck is linked).');
+      let deck = opt.deck ? readJSON(opt.deck) : undefined;
+      if (!deck && /\.html?$/i.test(pos[0])) {
+        const m = /<script type="application\/json" id="pgl-data">([\s\S]*?)<\/script>/.exec(readFileSync(resolve(pos[0]), 'utf8'));
+        deck = m ? JSON.parse(m[1])?.deck : undefined;
+      }
+      if (!deck) throw new Error('No deck: give --deck deck.json (power-grid deck layout.json writes one).');
+      const r = tb.run('pgl_link_deck', { layout_path: pos[0], deck, ...(opt.max ? { max_links: Number(opt.max) } : {}) });
+      const file = resolve(opt.o || String(opt.deck || 'deck.json').replace(/\.json$/i, '') + '.linked.json');
+      writeFileSync(file, JSON.stringify(r.deck, null, 2));
+      print({ file, added: r.added, interactions: r.interactions, ok: r.ok, issues: r.issues });
+      if (!r.ok) process.exitCode = 1;
+      break;
+    }
+    case 'components':
+      if (opt.md) print(componentsMarkdown());
+      else print(tb.run('pgl_components', pos[0] ? { type: pos[0] } : {}));
+      break;
     case 'export': {
       const deck = opt.deck ? readJSON(opt.deck) : undefined;
       const r = tb.run('pgl_export_html', { layout_path: pos[0], deck, format: opt.viewer ? 'viewer' : 'deck', file: opt.o, mode, ...meta(opt), ...checkOpts(opt) });

@@ -7,6 +7,7 @@
  *   plugin/tools.anthropic.json            tool definitions, Claude API
  *   skills/power-grid-library/reference/catalog.md   equipment catalogue for the skill
  *   skills/power-grid-library/reference/rules.md     the station rules that the self-check tests
+ *   skills/power-grid-library/reference/components.md  the page component library and the action vocabulary
  *
  *   node tools/build-plugin.mjs
  */
@@ -52,6 +53,8 @@ writeFileSync(r('plugin/tools.openai.json'), JSON.stringify(agent.openAITools(),
 writeFileSync(r('plugin/tools.anthropic.json'), JSON.stringify(agent.anthropicTools(), null, 2) + '\n');
 mkdirSync(r('skills/power-grid-library/reference'), { recursive: true });
 writeFileSync(r('skills/power-grid-library/reference/catalog.md'), agent.catalogMarkdown());
+const ui = await import(r('src/ui/index.js'));
+writeFileSync(r('skills/power-grid-library/reference/components.md'), ui.componentsMarkdown());
 const { rulesMarkdown } = await import(r('src/core/rules.js'));
 writeFileSync(r('skills/power-grid-library/reference/rules.md'), `# Station rules
 
@@ -69,6 +72,14 @@ ${rulesMarkdown()}
 | D1 | Every slide points at equipment, sub-devices, breakers and events that exist |
 | D2 | Slides are readable: a title, at most 6 bullets, titles under 80 and bullets under 160 characters *(warning)* |
 | R1 | In headless Chromium every slide opens without page errors, the 3D model is drawn, and the title and bullets fit at 1280 × 720; screenshots are saved in \`<lecture>.check/\` (skipped when no browser is installed) |
+
+### Page components and their links to the model
+
+| Rule | What is checked |
+|---|---|
+| U1 | Every block of a slide is a component of the page component library (\`reference/components.md\`): known type, known fields, required fields, unique ids |
+| U2 | Every text link \`[words](action)\`, button, click step, \`on.enter\` and \`on.pick\` trigger resolves to known actions that point at equipment, sub-devices, breakers, blocks and slides that exist; no action runs itself |
+| R2 | In headless Chromium every link and button is clicked, every click step run with →, every model-click trigger fired: no page errors, and each one changes what the page shows *(warning when one changes nothing)* |
 `);
 
 // an empty lecture: open it and paste JSON from any chat model (see plugin/system-prompt.md)
@@ -78,4 +89,4 @@ writeFileSync(r('dist/lecture-template.html'), deckShell({ data: null, runtime: 
 const kb = (p) => Math.round(statSync(r(p)).size / 1024) + ' KB';
 console.log(`dist/power-grid-deck.min.js        ${kb('dist/power-grid-deck.min.js')}`);
 console.log(`dist/power-grid-library.module.js  ${kb('dist/power-grid-library.module.js')}`);
-console.log('plugin/tools.openai.json, plugin/tools.anthropic.json, skills/power-grid-library/reference/catalog.md');
+console.log('plugin/tools.openai.json, plugin/tools.anthropic.json, skills/power-grid-library/reference/catalog.md, components.md, rules.md');

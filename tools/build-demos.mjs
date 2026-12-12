@@ -11,6 +11,7 @@ import { exportDeck } from '../src/agent/export.js';
 import { stationFor } from '../src/agent/tools.js';
 import { VERSION } from '../src/core/version.js';
 import { equipmentIntro, introIndex, checkIntro, INTRO_TYPES } from '../src/agent/intro/page.js';
+import { autoLink, interactionCounts } from '../src/ui/index.js';
 
 const root = path.resolve(new URL('..', import.meta.url).pathname);
 const out = path.join(root, 'demos');
@@ -31,7 +32,8 @@ const stationCards = [];
 for (const s of stations) {
   const d = designStation(s.spec);
   if (!d.check?.ok && d.check?.errors) throw new Error(`${s.file}: ${JSON.stringify(d.check.errors)}`);
-  const deck = defaultDeck(d.layout, { title: s.title });
+  // the text is linked to the model, as the agent tools do (pgl_build_lecture links by default)
+  const deck = autoLink(defaultDeck(d.layout, { title: s.title }), d.layout).deck;
   const r = exportDeck(d.layout, deck, { file: path.join(out, s.file), title: s.title, ...linked(1) });
   if (r.issues.length) throw new Error(`${s.file}: ${r.issues.join('; ')}`);
   report.push(`${s.file}: ${r.slides} slides, ${(r.bytes / 1024).toFixed(0)} KB`);
@@ -46,7 +48,7 @@ for (const s of stations) {
 const groups = new Map();
 for (const def of listEquipmentTypes()) {
   const d = stationFor(def.type);
-  const deck = equipmentDeck(d.layout, d.focus, { title: def.name });
+  const deck = autoLink(equipmentDeck(d.layout, d.focus, { title: def.name }), d.layout).deck;
   const file = `equipment/${def.type}.html`;
   const r = exportDeck(d.layout, deck, { file: path.join(out, file), title: def.name, ...linked(2) });
   if (r.issues.length) throw new Error(`${file}: ${r.issues.join('; ')}`);
@@ -56,6 +58,14 @@ for (const def of listEquipmentTypes()) {
   if (!groups.has(cat)) groups.set(cat, []);
   groups.get(cat).push({ href: file, title: def.name, text: parts.map((p) => p.name).slice(0, 7).join(' · ') + (parts.length > 7 ? ' …' : ''), meta: `${r.slides} slides · ${parts.length} sub-devices`, thumb: `equipment/${def.type}.jpg`, type: def.type });
 }
+
+// the interactive page: every page component and every kind of trigger (examples/decks/interactive-demo.json)
+const demoSrc = JSON.parse(fs.readFileSync(path.join(root, 'examples/decks/interactive-demo.json'), 'utf8'));
+const demoStation = designStation(demoSrc.spec);
+const demo = exportDeck(demoStation.layout, demoSrc.deck, { file: path.join(out, 'interactive-demo.html'), title: demoSrc.deck.title, ...linked(1) });
+if (demo.issues.length) throw new Error(`interactive-demo.html: ${demo.issues.join('; ')}`);
+const demoCount = interactionCounts(demoSrc.deck);
+report.push(`interactive-demo.html: ${demo.slides} slides, ${demoCount.links} links, ${demoCount.buttons} buttons, ${demoCount.steps} click steps, ${demoCount.picks} model clicks`);
 
 // one intro page per equipment type: how its parameters shape the grid (pictures and lectures from equipment/)
 const introImages = Object.fromEntries(INTRO_TYPES.map((t) => [t, `../equipment/${t}.jpg`]));
@@ -109,7 +119,13 @@ code{background:#1d2a31;padding:1px 6px;border-radius:5px;font-size:14px}
 <body>
 <main>
 <h1>power-grid-library demos</h1>
-<p class="lead">Lecture decks made by the library: a live three.js model of a battery energy storage station on every slide, with electrical values from the simulation. Use the arrow keys or the Next button, click any equipment for its live values, and press <code>N</code> for speaker notes.</p>
+<p class="lead">Lecture decks made by the library: a live three.js model of a battery energy storage station on every slide, with electrical values from the simulation. Use the arrow keys or the Next button, click the underlined words, the buttons and any equipment, and press <code>N</code> for speaker notes.</p>
+
+<h2>Interactive page: text, buttons and the model</h2>
+<p class="sub">The page is built from units of the page component library (text boxes, lists, button rows, captions, live values, step lists). Click a word, a button or a step and the model changes; click the model and the matching words light up.</p>
+<div class="grid">
+${card({ href: 'interactive-demo.html', title: demoSrc.deck.title, text: 'Explode the PCS, follow the power through it, charge and discharge the IGBT bridge, turn the transformer, walk from cell to grid step by step, open a feeder, start an earth fault, set the state of charge.', meta: `${demo.slides} slides · ${demoCount.links} links · ${demoCount.buttons} buttons · ${demoCount.steps} click steps`, thumb: 'interactive-demo.jpg' }).replace('class="card"', 'class="card big"')}
+</div>
 
 <h2>Whole stations</h2>
 <p class="sub">Each deck was made from one line of text, such as "20 MW / 40 MWh at 110 kV".</p>

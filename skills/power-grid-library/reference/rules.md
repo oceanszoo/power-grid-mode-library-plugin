@@ -53,3 +53,11 @@ After the self-check an agent must **stop, show the report to the user and ask f
 | D1 | Every slide points at equipment, sub-devices, breakers and events that exist |
 | D2 | Slides are readable: a title, at most 6 bullets, titles under 80 and bullets under 160 characters *(warning)* |
 | R1 | In headless Chromium every slide opens without page errors, the 3D model is drawn, and the title and bullets fit at 1280 × 720; screenshots are saved in `<lecture>.check/` (skipped when no browser is installed) |
+
+### Page components and their links to the model
+
+| Rule | What is checked |
+|---|---|
+| U1 | Every block of a slide is a component of the page component library (`reference/components.md`): known type, known fields, required fields, unique ids |
+| U2 | Every text link `[words](action)`, button, click step, `on.enter` and `on.pick` trigger resolves to known actions that point at equipment, sub-devices, breakers, blocks and slides that exist; no action runs itself |
+| R2 | In headless Chromium every link and button is clicked, every click step run with →, every model-click trigger fired: no page errors, and each one changes what the page shows *(warning when one changes nothing)* |

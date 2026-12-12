@@ -10,7 +10,10 @@
  * Needs Playwright (npm i -D playwright && npx playwright install chromium) or
  * a global install. PGL_CHROME=/path/to/chrome uses that browser instead.
  * Without a browser the check is skipped, not failed.
- * Prints one JSON line with --json: { status, details, screenshots }.
+ * Then (rule R2) it clicks every text link, button and click step, and fires
+ * every model-click trigger, of every slide: each must run without page
+ * errors and change what the page shows (the model, the values, the text).
+ * Prints one JSON line with --json: { status, details, screenshots, interactions: { status, details } }.
  */
 import { existsSync, mkdirSync } from 'node:fs';
 import { resolve, join, dirname, basename } from 'node:path';
@@ -72,7 +75,9 @@ export async function runRenderCheck(file, o = {}) {
       fail('The lecture did not start within 90 s.');
       return res;
     }
-    const startErr = await page.evaluate(() => document.querySelector('.pgl-err')?.textContent || (document.querySelector('.pgl-empty') && !window.__pglOk ? 'The file has no station (empty lecture).' : ''));
+    // a red check line (station rules, page check) is reported by the other tests; only a start error stops the run
+    if (await page.evaluate(() => !!document.querySelector('.pgl-err[data-check]'))) await page.waitForFunction(() => window.__pglOk === true, null, { timeout: 90000 }).catch(() => {});
+    const startErr = await page.evaluate(() => document.querySelector('.pgl-err:not([data-check])')?.textContent || (document.querySelector('.pgl-empty') && !window.__pglOk ? 'The file has no station (empty lecture).' : ''));
     if (startErr) { fail(`The lecture shows an error: ${startErr.slice(0, 200)}`); return res; }
     const n = await page.evaluate(() => window.__pglDeck.slides.length);
     const want = Math.max(0, o.screenshots ?? 4);
@@ -109,6 +114,7 @@ export async function runRenderCheck(file, o = {}) {
     if (noModel.length) fail(`The 3D model was not drawn on slide${noModel.length > 1 ? 's' : ''} ${noModel.slice(0, 12).join(', ')}`);
     if (overflow.length) warn(`The title and bullets do not fit at 1280 × 720 (the reader must scroll) on slide${overflow.length > 1 ? 's' : ''} ${overflow.slice(0, 10).join(', ')}: shorten the bullets`);
     res.details.unshift(`${n} slides opened in headless Chromium in ${((Date.now() - t0) / 1000).toFixed(1)} s${res.status === 'pass' ? ': no page errors, 3D model drawn on every slide, text fits' : ''}`);
+    res.interactions = await clickEverything(page, errors, n, o.interactionShot !== false ? dir : null, res.screenshots);
     return res;
   } catch (e) {
     fail(`The browser check stopped: ${e.message.split('\n')[0]}`);
@@ -116,6 +122,112 @@ export async function runRenderCheck(file, o = {}) {
   } finally {
     await browser.close().catch(() => {});
   }
+}
+
+/**
+ * R2: on every slide, clicks each link and button (and runs the rest of its
+ * sequence at once), runs each click step with → and fires each model-click
+ * trigger. Fails on page errors; warns when a click changes nothing.
+ */
+export async function clickEverything(page, errors, n, shotDir, shots) {
+  const out = { status: 'pass', details: [] };
+  const t0 = Date.now();
+  const c = { links: 0, buttons: 0, steps: 0, picks: 0, enters: 0, slides: 0 };
+  const errAt = [];
+  const still = [];
+  let shot = !!shotDir;
+  // the slide text is replaced after a short fade: wait until the panel shows slide k
+  const open = async (k) => {
+    await page.evaluate((x) => window.__pglDeck.go(x, true), k);
+    await page.waitForFunction((x) => {
+      const d = window.__pglDeck;
+      const t = document.querySelector('.pgl-text .pgl-title');
+      return !document.querySelector('.pgl-in.out') && t && t.textContent === String(d.slides[x].title);
+    }, k, { timeout: 5000 }).catch(() => {});
+  };
+  for (let i = 0; i < n; i++) {
+    const before0 = errors.length;
+    await open(i);
+    const info = await page.evaluate((k) => {
+      const s = window.__pglDeck.slides[k];
+      return { steps: (s.steps || []).length, picks: Object.keys(s.on?.pick || {}), enter: s.on?.enter != null };
+    }, i);
+    const triggers = await page.evaluate(() => window.__pglDeck.interactions.triggers().filter((el) => el.dataset.pglDo != null).map((el) => ({ key: el.dataset.pglDo, label: el.textContent.trim().slice(0, 50), kind: el.classList.contains('pgl-link') ? 'link' : 'button' })));
+    if (!triggers.length && !info.steps && !info.picks.length && !info.enter) continue;
+    c.slides++;
+    const unchanged = [];
+    const click = async (t) => page.evaluate(({ key, label }) => {
+      const d = window.__pglDeck;
+      const el = d.interactions.triggers().find((x) => x.dataset.pglDo === key && x.textContent.trim().slice(0, 50) === label);
+      if (!el) return { missing: true };
+      const a = d.interactions.state();
+      el.click();
+      const b = d.interactions.state();
+      d.dispatch(el.dataset.pglDo, { instant: true }); // the rest of a sequence at once: every step must run
+      return { changed: a !== b };
+    }, t);
+    const back = async () => {
+      if (await page.evaluate((k) => window.__pglDeck.index !== k, i)) await open(i);
+    };
+    for (const t of triggers) {
+      const r = await click(t);
+      c[t.kind === 'link' ? 'links' : 'buttons']++;
+      if (r.missing) continue;
+      if (!r.changed) unchanged.push(t);
+      else if (shot) {
+        shot = false;
+        await page.waitForTimeout(1300);
+        const p = `${shotDir}/interaction-${String(i + 1).padStart(2, '0')}.png`;
+        await page.screenshot({ path: p });
+        shots.push(p);
+      }
+      await back();
+    }
+    // a click that changed nothing may only repeat the state the page was in ("Discharge" on a discharging slide):
+    // try it again right after other triggers of the slide
+    for (const t of unchanged) {
+      let ok = false;
+      // the other buttons of the same row first (Front → 3D), then the rest
+      const others = triggers.filter((x) => x.key !== t.key).sort((a, b) => (b.kind === t.kind) - (a.kind === t.kind));
+      for (const u of others.slice(0, 4)) {
+        await click(u);
+        await back();
+        const r = await click(t);
+        await back();
+        if (r.missing || r.changed) { ok = true; break; }
+      }
+      if (!ok) still.push(`slide ${i + 1}: ${t.kind} "${t.label}" (${t.key.startsWith('@') ? 'inline action' : t.key})`);
+    }
+    if (info.steps) {
+      await open(i);
+      for (let k = 0; k < info.steps; k++) {
+        const r = await page.evaluate(() => { const d = window.__pglDeck; const a = d.interactions.state(); const s0 = d.interactions.step(); d.next(); return { changed: a !== d.interactions.state(), moved: d.interactions.step() === s0 + 1 }; });
+        c.steps++;
+        if (!r.moved) still.push(`slide ${i + 1}: click step ${k + 1} did not run`);
+        else if (!r.changed) still.push(`slide ${i + 1}: click step ${k + 1}`);
+      }
+      const back1 = await page.evaluate(() => { const d = window.__pglDeck; const s0 = d.interactions.step(); d.prev(); return d.interactions.step() === s0 - 1; });
+      if (!back1) still.push(`slide ${i + 1}: ← did not undo the last click step`);
+    }
+    for (const ref of info.picks) {
+      const r = await page.evaluate((x) => { const d = window.__pglDeck; d.station.select(null); const a = d.interactions.state(); d.station.select(x); return { changed: a !== d.interactions.state() }; }, ref);
+      c.picks++;
+      if (!r.changed) still.push(`slide ${i + 1}: clicking ${ref} in the model`);
+    }
+    if (info.enter) {
+      await open(i);
+      await page.evaluate((k) => { const d = window.__pglDeck; return d.dispatch(d.slides[k].on.enter, { instant: true }); }, i);
+      c.enters++;
+    }
+    if (errors.length > before0) errAt.push(`slide ${i + 1}: ${errors[before0].slice(0, 160)}`);
+  }
+  const total = c.links + c.buttons + c.steps + c.picks + c.enters;
+  if (!total) return { status: 'skip', details: ['The lecture has no links, buttons, click steps or model-click triggers.'] };
+  if (errAt.length) { out.status = 'fail'; out.details.push(`Page errors after a click: ${errAt.slice(0, 4).join(' | ')}`); }
+  if (still.length && out.status === 'pass') out.status = 'warn';
+  if (still.length) out.details.push(`${still.length} trigger${still.length > 1 ? 's' : ''} changed nothing on the page: ${still.slice(0, 8).join('; ')}${still.length > 8 ? ' …' : ''}`);
+  out.details.unshift(`${c.links} links, ${c.buttons} buttons, ${c.steps} click steps, ${c.picks} model clicks${c.enters ? `, ${c.enters} slide-open triggers` : ''} on ${c.slides} slides tried in ${((Date.now() - t0) / 1000).toFixed(1)} s${out.status === 'pass' ? ': every one ran without errors and changed the page' : ''}`);
+  return out;
 }
 
 const isMain = process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname);

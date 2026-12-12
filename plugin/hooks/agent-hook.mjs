@@ -7,7 +7,9 @@
  *
  *   post    after a tool call: when it wrote a lecture (or an intro page) — a pgl_* build tool,
  *           the power-grid CLI, or an edit of such a file — check the file (self-check or intro
- *           check), give the report to the agent and close the permission gate.
+ *           check), give the report to the agent and close the permission gate. When the agent
+ *           wrote a deck JSON (slides with page components and links), check its components and
+ *           bindings (U1, U2) at once and tell the agent what to fix (no gate: nothing was built).
  *   pre     before a tool call: while the gate is closed only reading and asking run. Claude,
  *           Codex, Gemini: other tools are denied with "ask the user first". Cursor: shell and
  *           MCP calls go to the user for approval (permission "ask"), edits are denied.
@@ -39,8 +41,8 @@ const EDIT = /^(Write|Edit|MultiEdit|apply_patch|write_file|replace|edit_file|Ed
 
 /** Reading and asking: allowed while the gate is closed. */
 const READ_ONLY = /^(Read|Glob|Grep|LS|NotebookRead|AskUserQuestion|TodoWrite|TaskList|TaskGet|ListMcpResourcesTool|ReadMcpResourceTool|ExitPlanMode|update_plan|view_image|read_file|read_many_files|list_directory|glob|search_file_content|grep|google_web_search|web_fetch|WebSearch|WebFetch|codebase_search|file_search|list_dir|read_lints)$/;
-const READ_ONLY_PGL = /pgl_(self_check|check_layout|check_deck|catalog|schema|get_layout|parse_description|user_reply)$/;
-const READ_ONLY_CLI = /^\s*(node\s+\S*power-grid(\.js)?|npx\s+(-y\s+)?power-grid|power-grid(\.js)?)\s+(self-check|test|rules|check|catalog|help|status|reply|tools|parse)\b/;
+const READ_ONLY_PGL = /pgl_(self_check|check_layout|check_deck|catalog|components|schema|get_layout|parse_description|user_reply)$/;
+const READ_ONLY_CLI = /^\s*(node\s+\S*power-grid(\.js)?|npx\s+(-y\s+)?power-grid|power-grid(\.js)?)\s+(self-check|test|rules|check|catalog|components|help|status|reply|tools|parse)\b/;
 const READ_ONLY_SHELL = /^\s*(cat|ls|head|tail|grep|rg|wc|pwd|stat|file|less|tree|git\s+(status|diff|log|show))\b[^>;&|`$]*$/;
 
 /** Every string inside a value. */
@@ -95,14 +97,20 @@ export function builtFiles(n) {
   else if (SHELL.test(n.tool) || n.event === 'afterShellExecution') {
     if (BUILD_CMD.test(n.command) && !/\bself-check\b/.test(n.command)) fromText(strings(n.response));
   } else if (EDIT.test(n.tool) || n.event === 'afterFileEdit') {
-    for (const f of n.files) if (/\.html?$/i.test(f)) found.add(abs(f));
+    for (const f of n.files) if (/\.html?$|\.json$/i.test(f)) found.add(abs(f));
   }
   const out = [];
   for (const f of found) {
     try {
       if (!existsSync(f) || statSync(f).size > 64 * 1024 * 1024) continue;
       const html = readFileSync(f, 'utf8');
-      if (html.includes('id="pgl-data"')) out.push({ file: f, kind: 'lecture' });
+      if (/\.json$/i.test(f)) {
+        if (!html.includes('"slides"')) continue;
+        let j = null;
+        try { j = JSON.parse(html); } catch { out.push({ file: f, kind: 'deck', error: 'The file is not valid JSON.' }); continue; }
+        const deck = j && Array.isArray(j.slides) ? j : j && j.deck && Array.isArray(j.deck.slides) ? j.deck : null;
+        if (deck) out.push({ file: f, kind: 'deck', deck, layout: j.layout || null });
+      } else if (html.includes('id="pgl-data"')) out.push({ file: f, kind: 'lecture' });
       else if (html.includes('id="pgl-intro-data"')) out.push({ file: f, kind: 'intro', html });
     } catch { /* unreadable: skip */ }
   }
@@ -165,7 +173,14 @@ export async function runHook(agent, event, input) {
   }
 
   // post: check what was built, report, close the gate
-  const files = builtFiles(n);
+  const all = builtFiles(n);
+  const decks = all.filter((f) => f.kind === 'deck');
+  const files = all.filter((f) => f.kind !== 'deck');
+  if (decks.length && !files.length) {
+    const notes = await Promise.all(decks.map(deckNote));
+    const bad = notes.filter((x) => !x.ok);
+    return reply(n, 'context', notes.map((x) => x.text).join('\n\n') + (bad.length ? '\n\nFix these before you export the lecture (pgl_check_deck checks again).' : ''), { user: `power-grid deck check: ${notes.map((x) => x.line).join('; ')}` });
+  }
   if (!files.length) return null;
   const { selfCheck } = await load('selfcheck.js');
   const { checkIntro } = await load('intro/page.js');
@@ -193,6 +208,26 @@ export async function runHook(agent, event, input) {
       : 'Show the user this report and ask for permission before the next step.',
   ].join('\n\n');
   return reply(n, 'context', context, { user: `power-grid self-check: ${reports.map((r) => r.line).join('; ')}. The agent waits for your permission before the next step.` });
+}
+
+/** Checks a deck JSON the agent wrote: page components (U1) and bindings (U2), with the station when it can find it. */
+async function deckNote(f) {
+  if (f.error) return { ok: false, line: `${f.file}: not JSON`, text: `power-grid-library hook: ${f.file}: ${f.error}` };
+  const ui = await import(pathToFileURL(join(HERE, '../../src/ui/index.js')).href);
+  let layout = f.layout;
+  if (!layout) {
+    // a layout next to it: name.layout.json, layout.json or station.json
+    const base = f.file.replace(/(\.linked)?\.json$/i, '').replace(/\.deck$/i, '');
+    for (const c of [`${base}.layout.json`, join(dirname(f.file), 'layout.json'), join(dirname(f.file), 'station.json')]) {
+      try { if (existsSync(c)) { const j = JSON.parse(readFileSync(c, 'utf8')); if (Array.isArray(j.equipment)) { layout = j; break; } } } catch { /* next */ }
+    }
+  }
+  if (layout) await import(pathToFileURL(join(HERE, '../../src/equipment/index.js')).href);
+  const problems = [...ui.checkComponents(f.deck), ...ui.checkInteractions(f.deck, layout)];
+  const c = ui.interactionCounts(f.deck);
+  const what = `${c.links} links, ${c.buttons} buttons, ${c.steps} click steps, ${c.blocks} blocks`;
+  if (!problems.length) return { ok: true, line: `${f.file}: OK (${what})`, text: `power-grid-library hook: ${f.file} was written. Page components (U1) and bindings (U2): OK, ${what}${layout ? '' : ' (no station layout found next to it: equipment ids were not checked; pgl_check_deck checks them)'}.` };
+  return { ok: false, line: `${f.file}: ${problems.length} problems`, text: `power-grid-library hook: ${f.file} was written. ${problems.length} problem${problems.length > 1 ? 's' : ''} in its page components (U1) or bindings (U2):\n- ${problems.slice(0, 15).join('\n- ')}` };
 }
 
 async function main() {

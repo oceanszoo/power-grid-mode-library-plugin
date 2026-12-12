@@ -1,6 +1,6 @@
 ---
 name: power-grid-library
-description: Turn a plain-text description of a battery energy storage station (BESS) into a three.js 3D model and a one-file HTML lecture deck with live electrical values, down to the sub-devices inside each piece of equipment (racks, IGBTs, windings, breakers, relays). Use when someone asks for a storage station model, a BESS lecture, slides about energy storage or about one device (PCS, transformer, switchgear, SVG, switchyard bay, protection …), or a 3D power station from text.
+description: Turn a plain-text description of a battery energy storage station (BESS) into a three.js 3D model and a one-file HTML lecture deck with live electrical values, down to the sub-devices inside each piece of equipment (racks, IGBTs, windings, breakers, relays). Use when someone asks for a storage station model, a BESS lecture, slides about energy storage or about one device (PCS, transformer, switchgear, SVG, switchyard bay, protection …), or a 3D power station from text, or an interactive demo page where clicking text, buttons or steps changes the 3D model.
 ---
 
 # power-grid-library: plain text → 3D storage station → HTML lecture
@@ -55,6 +55,7 @@ Every tool that writes a lecture (`pgl_build_lecture`, `pgl_export_html`, `pgl_e
 | Power path | P1–P7 | no islands; each battery → (DC combiner) → PCS → transformer → switchgear → … → grid with exactly one PCS, DC only before it; voltage changes only in transformers and rises toward the grid; a breaker for every PCS; no overloads; no loops |
 | Control | G1–G2 | EMS linked to every PCS; the MV network is grounded |
 | Simulation, slides | S1, D1–D2, R1 | the station delivers its power; slides point at real things and are readable; every slide renders in a headless browser (screenshots in `<lecture>.check/`) |
+| Page components | U1, U2, R2 | every block is a unit of the page component library with valid fields; every link, button, step and model click points at a real action, equipment, sub-device, breaker or block; a headless browser clicks every one: no errors, and each changes the page |
 
 The full list with reasons is in `reference/rules.md` (or `power-grid rules`).
 
@@ -89,7 +90,24 @@ The tool result says the same in `ask_user` (`next_step_needs_permission: true`)
 2. `pgl_design_storage_station(spec)` → `layout_id`, summary, notes, check.
 3. `pgl_default_deck({ layout_id, title, author, lang })` → deck JSON with 18–21 slides.
 4. **Edit the deck** (this is where you add value): rewrite `title`, `bullets` (2–6 short points), `body`, `notes` for the audience; translate and set `lang` (e.g. `"zh-CN"`); remove or reorder slides; choose how deep each slide goes with `parts` and sub-device focus (next section). Keep each slide's `focus`, `mode`, `openBreakers`, `event` and `live` unless you mean to change them. See `reference/deck.md`.
-5. `pgl_export_html({ layout_id, deck, file })` → the html file. Check `issues` is empty.
+5. Bind the text to the model (next section): links in the text, button rows, click steps. `pgl_check_deck({ layout_id, deck })` must return no `issues`.
+6. `pgl_export_html({ layout_id, deck, file })` → the html file. Check `issues` is empty, then the self-check, then ask the user.
+
+## Interactive pages: assemble units, bind them to the model
+
+When the user wants a demo where people click something and the model changes ("click a button and the PCS opens", "click the word and the breaker trips", "a text box next to the model"), build it from the **page component library**, the second library of this plugin. Never write HTML, CSS or scripts: like equipment, a unit that is not in the library fails the self-check (U1).
+
+1. **Pick the units.** `pgl_components()` (or `power-grid components`, `reference/components.md`) lists them. Fixed units every slide has: `model` (3D area), `title`, `live` (values card). Blocks you place in the slide field `blocks`: `text` (text box), `list`, `buttons` (button row), `caption` (a line actions write into), `value` (one live number: P, Q, pf, soc, energy, frequency, target, losses, clock), `steps` (the click steps as a list). `at: "stage"` puts a block over the model, default is the text panel beside it. Give a block an `id` when an action shows, hides or writes into it.
+2. **Write the text.** Only the words change between lectures; keep them short.
+3. **Bind words, buttons and clicks to actions.** In any text: `[words](action)`. Buttons: `{ "label": "Explode", "do": "explode:P1" }`. Click steps: `"steps": [{ "label": "DC side", "do": "P1:dc-switch" }, …]` (→ runs the next step before the slide changes, ← undoes it). When the slide opens: `"on": { "enter": "charge" }`. When someone clicks the model: `"on": { "pick": { "P1:igbt": { "say": "That is the IGBT bridge" } } }`.
+4. **Actions** are a shorthand string, a step object, a named action, or a list of them:
+   - shorthand: `P1:igbt` (fly to a sub-device), `explode:P1`, `inside:P1`, `whole:P1`, `highlight:T1`, `pulse:P1:igbt`, `card:B1`, `charge`, `discharge`, `idle`, `power:50`, `soc:20`, `speed:600`, `open:SWG.f1`, `close:SWG.f1`, `toggle:SWG.f1`, `event:earth-fault`, `event:frequency-drop`, `angle:top|front|side|back|iso`, `labels:off`, `flow:on`, `say:<text>`, `show:<id>`, `hide:<id>`, `wait:2`, `reset`, `go:5`, `next`, `do:<name>`; several at once: `"explode:P1;charge"`.
+   - step object: any slide field (`focus`, `parts`, `onlyParts`, `mode`, `powerPct`, `openBreakers`, `event`, `live`, `angle` …) plus `highlight`, `pulse`, `card`, `say` (with `box: "<caption id>"`), `show`, `hide`, `open`, `close`, `toggle`, `soc`, `wait`, `reset`, `go`, `do`.
+   - named: `"actions": { "tour": [ { "focus": "P1:dc-switch", "say": "1 · DC switch" }, { "wait": 2 }, { "focus": "P1:igbt", "say": "2 · IGBT bridge" }, { "wait": 2 }, { "reset": true } ] }` on the slide (or on the deck for every slide), used as `"do": "tour"`.
+5. **Let the library link for you.** `pgl_build_lecture`, `pgl_equipment_lecture` and `pgl_default_deck` already link equipment names, sub-device names and charge / discharge words to the model and add a "Follow the power path ▸" button on inside and exploded slides (`links: false` turns this off). For a deck you wrote yourself: `pgl_link_deck({ layout_id, deck })`, then add your own buttons and steps.
+6. **Check before you export.** `pgl_check_deck` reports every binding that points at nothing (unknown equipment or sub-device, a breaker that does not exist, a block id that is not on the slide, actions that call each other in a loop, a value out of range). After export the self-check runs U1, U2 and R2 (a headless browser clicks every link, button, step and model click). Show the user the report and ask before the next step.
+
+A click on the model also lights up (yellow) the words and buttons on the slide that point at the clicked unit, so text and model answer each other both ways. A full example with every unit and every kind of trigger: `examples/decks/interactive-demo.json` (`demos/interactive-demo.html`); the deck format: `reference/deck.md`.
 
 ## Whole unit or sub-devices: choose by the condition
 

@@ -31,6 +31,8 @@ test('gate: a build closes it, write tools are blocked, reading works, the user\
   assert.equal(b.permission.files[0], r.file);
   for (const name of ['pgl_design_storage_station', 'pgl_export_html', 'pgl_build_lecture', 'pgl_plan_svg']) assert.equal(tb.run(name, {}).blocked, true, name);
   assert.ok(Array.isArray(tb.run('pgl_catalog', {})));
+  assert.ok(tb.run('pgl_components', {}).components.length, 'the page component library is read-only');
+  assert.equal(tb.run('pgl_link_deck', { deck: { slides: [] } }).blocked, true);
   assert.ok(tb.run('pgl_parse_description', { text: '5 MW' }).spec);
   assert.throws(() => tb.run('pgl_user_reply', { reply: ' ' }), /own words/);
   const o = tb.run('pgl_user_reply', { reply: 'Looks good, now the PCS page' });
