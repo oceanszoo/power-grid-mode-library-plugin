@@ -11,6 +11,7 @@ The second library of power-grid-library (the first is the equipment library). A
 | `title` | Big title over the model area (first slide). |
 | `text` | Text in the middle, the model area dimmed behind it. |
 | `explore` | The model area with a control card (power, EMS strategy, labels, events) at the top right. |
+| `diagram` | A board of diagrams fills the left (the diagram blocks and the blocks with at: "stage"); the live 3D model is a window at the top right, the text panel below it. |
 
 ## Components
 
@@ -145,6 +146,21 @@ Shows the slide's click steps ("steps") as a numbered list: the step that ran la
 {"type":"steps","title":"Follow the power"}
 ```
 
+### `diagram`: Diagram
+
+A live diagram from the diagram library (pgl_diagrams): curves with a slider, bars, the P-Q circle, frequency nadir, phasors, charts, live trends of the running station, single-line and block diagrams. Clicks on its parts run actions (a node with "ref" flies to that unit, a breaker toggles it); actions move its slider ({"set": {"<id>": value}}) and mark its parts ({"mark": "<id>:<part>"}). On a "diagram" slide it fills the board beside the model.
+
+| Field | Meaning |
+|---|---|
+| `id` | Name of this unit, so actions can write into it (say + box), show or hide it. |
+| `at` | panel (default): in the text panel, after the slide text. stage: a card over the model area. (panel, stage) |
+| `hidden` | Hidden until an action shows it ({ "show": "<id>" }). |
+| `diagram` (required) | The diagram spec: { "kind": "curve" \| "bars" \| "pq" \| "nadir" \| "wave" \| "phasor" \| "chart" \| "trend" \| "single-line" \| "block", … } (see pgl_diagrams for the fields of each kind). |
+
+```json
+{"type":"diagram","id":"pq","diagram":{"kind":"pq","title":"What the inverters can give, and where they are now","S":"station","live":true,"x":{"label":"Active power","unit":"MW","min":-10,"max":10,"step":0.5,"value":6}}}
+```
+
 ## Links
 
 In `bullets`, `body` and the text of `text`, `list` and `caption` blocks, `[words](action)` turns the words into a link: a click runs the action, and when the viewer clicks the same equipment or sub-device in the model area, the words light up (yellow, like the selection box).
@@ -165,6 +181,7 @@ An action is a shorthand string, a step object, a list of them (run in order, `w
 | `angle:top` · `angle:front` · `angle:side` · `angle:back` · `angle:iso` | camera angle on the focus |
 | `labels:off` · `flow:on` · `data:on` · `rotate:on` | labels, power-flow dots, EMS data links, slow rotation |
 | `say:<text>` · `show:<id>` · `hide:<id>` | write into the caption; show or hide a block |
+| `set:<diagram>=<value>` · `mark:<diagram>:<part>` · `mark:<diagram>` | move the slider of a diagram on the slide; highlight one part of it (a node, line, bar, vector, series); clear the mark |
 | `wait:2` · `reset` · `go:5` · `next` · `prev` · `do:<name>` | pause a sequence; back to the slide as it opened; another slide; run a named action |
 | `a;b;c` | several steps at once, e.g. "explode:P1;mode:charge" |
 
@@ -203,6 +220,8 @@ Step objects use the same fields (several fields in one step apply together):
 | `go` | Go to a slide: its number (1 = first), "next" or "prev". |
 | `wait` | Pause the sequence for this many seconds (animations, tours). |
 | `reset` | Back to the slide as it opened (camera, sub-devices, mode, breakers, blocks). |
+| `set` | Move the slider of diagrams on this slide: { "<diagram id>": value } (the value in the slider's unit; a chart slider takes the point number from 0). Shorthand "set:<id>=<value>". |
+| `mark` | Highlight one part of a diagram on this slide (a node, line, bar, vector or series) and dim the rest: "<diagram id>:<part id>"; "<diagram id>" alone clears it. A list marks in several diagrams. Shorthand "mark:<id>:<part>". |
 | `do` | Run another named action here. |
 
 ## Triggers
@@ -211,6 +230,7 @@ Step objects use the same fields (several fields in one step apply together):
 |---|---|
 | `[words](action)` in text | when the words are clicked (or Enter on them) |
 | `blocks` → `buttons` | when a button is pressed |
+| `blocks` → `diagram` | when a part of the diagram is clicked: its `do`, else `toggle:<breaker>` for a station breaker it shows, else its `ref` (fly to that unit). See the diagram library (`pgl_diagrams`, `reference/diagrams.md`) |
 | `steps` | one per → (Next) before the slide changes; ← undoes one; a `steps` block shows them |
 | `on.enter` | when the slide opens (after the camera moved) |
 | `on.pick` | `{ "P1:igbt": action }`: when the viewer clicks that equipment or sub-device in the model area |

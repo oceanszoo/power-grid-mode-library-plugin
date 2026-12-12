@@ -9,34 +9,26 @@ import { STORAGE_INTRO } from './storage.js';
 import { GRID_INTRO } from './grid.js';
 import { INTRO_JS, INTRO_CSS, THEME_JS } from './runtime.js';
 import { VERSION } from '../../core/version.js';
+import { diagramKit } from '../../diagrams/kit.js';
+
+const K = diagramKit();
 
 export const INTRO = { ...STORAGE_INTRO, ...GRID_INTRO };
 /** Types with an intro page, in station order: along the power path from the battery to the grid, then the helpers. */
 export const INTRO_TYPES = ['battery-container', 'dc-combiner', 'pcs', 'mv-skid', 'transformer', 'switchgear', 'hv-bay', 'grid', 'svg', 'aux-transformer', 'grounding-transformer', 'protection-panels', 'dc-system', 'ems'].filter((t) => INTRO[t]).concat(Object.keys(INTRO).filter((t) => !['battery-container', 'dc-combiner', 'pcs', 'mv-skid', 'transformer', 'switchgear', 'hv-bay', 'grid', 'svg', 'aux-transformer', 'grounding-transformer', 'protection-panels', 'dc-system', 'ems'].includes(t)));
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const MATH = 'const {sqrt,log,log10,exp,pow,min,max,abs,PI,sin,cos,round,floor,ceil,tanh,hypot,sign}=Math;';
-
-/** Evaluates a diagram formula the same way the page does (t = horizontal value, x = slider value). */
+/**
+ * Evaluates a diagram formula the same way the page does (t = horizontal value,
+ * x = slider value), with the diagram engine's safe expression language.
+ */
 export function evalFormula(s, t, x) {
-  if (typeof s === 'number') return s;
-  return new Function('t', 'x', MATH + 'return (' + s + ');')(t, x);
+  return K.evaluate(s, t, x);
 }
 
-/** Same model as the page: frequency after a loss of generation, storage answering after `delay` seconds. */
+/** Same model as the page: lowest frequency [t, Hz] after a loss of generation, storage answering after `delay` seconds. */
 export function simNadir(d, delay) {
-  const dt = 0.01;
-  let f = 0;
-  let pg = 0;
-  let low = [0, d.f0];
-  for (let t = 0; t <= d.tEnd + 1e-9; t += dt) {
-    const pb = delay == null || t < delay ? 0 : d.Pb * Math.min(1, (t - delay) / d.ramp);
-    if (d.f0 * (1 + f) < low[1]) low = [t, d.f0 * (1 + f)];
-    const dP = t >= 0.5 ? d.dP : 0;
-    pg += ((t >= 0.5 ? -f / d.R : 0) - pg) * (dt / d.Tg);
-    f += ((-dP + pg + pb - d.D * f) / (2 * d.H)) * dt;
-  }
-  return low;
+  return K.simNadir(d, delay).reduce((m, p) => (p[1] < m[1] ? p : m));
 }
 
 /**
@@ -140,20 +132,14 @@ export function singleLineSVG(on, o = {}) {
 /* ---------- HTML ---------- */
 
 function figureHTML(d, i) {
-  const s = d.x;
+  const s = K.sliderOf(d);
   const v = s.log ? Math.round((1000 * Math.log(s.value / s.min)) / Math.log(s.max / s.min)) : s.value;
   const attrs = s.log ? `min="0" max="1000" step="1" value="${v}"` : `min="${s.min}" max="${s.max}" step="${s.step}" value="${s.value}"`;
-  const fmtN = (x, dd) => (typeof x === 'string' ? x : Number.isFinite(x) ? x.toLocaleString('en-US', { minimumFractionDigits: dd, maximumFractionDigits: dd }) : '–');
-  const nad = d.kind === 'nadir' ? (() => { const a = simNadir(d, null); const b = simNadir(d, 0.5 + s.value); return { nadirWith: b[1], nadirWithout: a[1], gain: (b[1] - a[1]) * 1000 }; })() : {};
-  const ro = (d.readouts || []).map((r) => {
-    let val;
-    try { val = r.k ? nad[r.k] : evalFormula(r.f, 0, s.value); } catch { val = NaN; }
-    const shown = typeof val === 'number' && Math.abs(val) === Infinity && r.inf ? esc(r.inf) : `${esc(fmtN(val, r.d ?? 1))}${r.u ? ' ' + esc(r.u) : ''}`;
-    return `<div><b>${shown}</b><span>${esc(r.l)}</span></div>`;
-  }).join('');
+  const vals = d.kind === 'nadir' ? K.render(d, { x: s.value }, 640).vals : {};
+  const ro = K.readouts(d, { x: s.value, vals }).map((r, k) => `<div${r.warn ? ' class="warn"' : ''}><b data-dg-ro>${esc(r.text)}</b><span>${esc(d.readouts[k].l)}</span></div>`).join('');
   const id = `sl-${i}`;
-  return `<figure class="dg" data-i="${i}"><figcaption>${esc(d.title)}</figcaption><div class="plot"></div>`
-    + `<label class="sl" for="${id}"><span>${esc(s.label)}</span><input id="${id}" type="range" ${attrs}><output>${esc(fmtN(s.value, s.d ?? 1))} ${esc(s.unit || '')}</output></label>`
+  return `<figure class="dg" data-i="${i}"><figcaption>${esc(d.title)}</figcaption><div class="plot pgl-dg pgl-dg-plot" data-dg-plot></div>`
+    + `<label class="sl" for="${id}"><span>${esc(s.label)}</span><input id="${id}" type="range" ${attrs}><output>${esc(K.sliderText(d, s.value))}</output></label>`
     + (ro ? `<div class="ro">${ro}</div>` : '') + '</figure>';
 }
 

@@ -42,7 +42,7 @@ test('component library: every component is documented, has an example that pass
     assert.ok(c.css.includes(`.pgl-u-${c.type}`) || c.css.includes('.pgl-u'), `${c.type}: css`);
   }
   assert.ok(componentCSS().length > 200);
-  assert.deepEqual(Object.keys(LAYOUTS).sort(), ['explore', 'full', 'split', 'text', 'title']);
+  assert.deepEqual(Object.keys(LAYOUTS).sort(), ['diagram', 'explore', 'full', 'split', 'text', 'title']);
   // the catalogue the agents read
   const cat = componentCatalog();
   assert.equal(cat.components.length, all.length);

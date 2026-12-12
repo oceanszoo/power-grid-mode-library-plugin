@@ -1,4 +1,4 @@
-/*! power-grid-library 0.9.0 | MIT License */
+/*! power-grid-library 0.10.0 | MIT License */
 var __defProp = Object.defineProperty;
 var __export = (target, all) => {
   for (var name in all)
@@ -210,7 +210,7 @@ function stdAmps(x) {
 }
 function umOf(v) {
   const table = [[1e3, 1e3], [1100, 1200], [3300, 3600], [6600, 7200], [10500, 12e3], [11e3, 12e3], [15e3, 17500], [2e4, 24e3], [33e3, 36e3], [35e3, 40500], [66e3, 72500], [11e4, 126e3], [132e3, 145e3], [22e4, 252e3], [33e4, 363e3], [5e5, 55e4], [765e3, 8e5]];
-  for (const [n, um] of table) if (v <= n * 1.02) return um;
+  for (const [n2, um] of table) if (v <= n2 * 1.02) return um;
   return Math.round(v * 1.05);
 }
 function bilOf(um) {
@@ -301,10 +301,10 @@ function lattice(ctx, x, z, h, b, t, o = {}) {
   }
 }
 function cabinetDoors(ctx, o) {
-  const { fx, dir, y, h, z0, z1, n } = o;
-  const w = (z1 - z0) / n;
+  const { fx, dir, y, h, z0, z1, n: n2 } = o;
+  const w = (z1 - z0) / n2;
   const out = [];
-  for (let k2 = 0; k2 < n; k2++) {
+  for (let k2 = 0; k2 < n2; k2++) {
     const zc = z0 + w * (k2 + 0.5);
     const g = ctx.group(fx, y, zc, dir < 0 ? -Math.PI / 2 : Math.PI / 2);
     ctx.rbox(w - 0.03, h, 0.03, ctx.low ? "lowGrey" : "cabinetDoor", 0, 0, 0.015, { parent: g, r: 8e-3 });
@@ -502,20 +502,20 @@ function dcSwitch(ctx, w, h, d, o = {}) {
   ctx.box(0.03, h * 0.3, 0.03, "cableDC", -w * 0.25, h * 0.92, -d * 0.2);
   ratingPlate(ctx, o.plate, w * 0.4, 0.06, w * 0.18, h * 0.45, fz + 2e-3);
 }
-function capacitorBank(ctx, w, h, d, n = 3, o = {}) {
+function capacitorBank(ctx, w, h, d, n2 = 3, o = {}) {
   ctx.box(w, 0.03, d, "darkSteel", 0, 0.015, 0);
   const rows = 2;
-  const r = Math.min(w / (n * 2.3), d / (rows * 2.3));
+  const r = Math.min(w / (n2 * 2.3), d / (rows * 2.3));
   const ch = h - 0.1;
-  for (let i = 0; i < n; i++) for (let j = 0; j < rows; j++) {
-    const x = -w / 2 + (i + 0.5) * (w / n);
+  for (let i = 0; i < n2; i++) for (let j = 0; j < rows; j++) {
+    const x = -w / 2 + (i + 0.5) * (w / n2);
     const z = -d / 2 + (j + 0.5) * (d / rows);
     ctx.cyl(r, r, ch, "capacitor", x, 0.03 + ch / 2, z, { seg: 18 });
     ctx.cyl(r * 0.96, r * 0.96, 0.02, "steel", x, h - 0.06, z, { seg: 18 });
     if (!ctx.low) ctx.cyl(r * 1.01, r * 1.01, ch * 0.22, "module", x, 0.03 + ch * 0.55, z, { seg: 18 });
   }
   const zf = -d / 2 + 1.5 * (d / rows) + r;
-  ctx.mark("Film capacitor", -w / 2 + 0.5 * (w / n), 0.03 + ch * 0.35, zf);
+  ctx.mark("Film capacitor", -w / 2 + 0.5 * (w / n2), 0.03 + ch * 0.35, zf);
   ctx.box(w * 0.96, 0.012, d * 0.9, "copper", 0, h - 0.04, 0);
   ctx.box(w * 0.96, 6e-3, d * 0.9, "black", 0, h - 0.03, 0);
   ctx.box(w * 0.96, 0.012, d * 0.9, "copper", 0, h - 0.02, 0);
@@ -647,12 +647,12 @@ function airBreaker(ctx, w, h, d, o = {}) {
   ctx.mark("Withdrawable cradle", w / 2 + 0.01, h * 0.1, d * 0.2);
   ratingPlate(ctx, o.plate, w * 0.3, 0.05, w * 0.2, h * 0.27, fz + 2e-3);
 }
-function fanUnit(ctx, w, h, d, n = 2) {
+function fanUnit(ctx, w, h, d, n2 = 2) {
   ctx.rbox(w, h, d, "dark", 0, h / 2, 0, { r: 0.01 });
-  const r = Math.min(w / n, h) * 0.38;
+  const r = Math.min(w / n2, h) * 0.38;
   const xs = [];
-  for (let i = 0; i < n; i++) {
-    const x = -w / 2 + (i + 0.5) * (w / n);
+  for (let i = 0; i < n2; i++) {
+    const x = -w / 2 + (i + 0.5) * (w / n2);
     xs.push(x);
     ctx.cyl(r, r, 0.02, "vent", x, h / 2, d / 2 + 0.01, { rx: Math.PI / 2, seg: 20 });
     ctx.cyl(r * 0.25, r * 0.25, 0.03, "black", x, h / 2, d / 2 + 0.02, { rx: Math.PI / 2, seg: 12 });
@@ -666,7 +666,7 @@ function fanUnit(ctx, w, h, d, n = 2) {
     ctx.box(Math.min(0.14, w * 0.3), 0.03, d * 0.5, "darkSteel", w / 2 - 0.1, h + 0.015, 0);
     ctx.box(w * 0.8, 0.012, 0.012, "black", 0, h + 6e-3, -d * 0.3);
   }
-  const xf = xs[Math.min(1, n - 1)];
+  const xf = xs[Math.min(1, n2 - 1)];
   ctx.mark("Fan impeller", xs[0] + r * 0.55, h / 2 + r * 0.2, d / 2 + 0.03);
   ctx.mark("Finger guard", xf - r * 0.7, h / 2 - r * 0.7, d / 2 + 0.035);
   ctx.mark("Fan motor (hub)", xf, h / 2, d / 2 + 0.035);
@@ -777,10 +777,10 @@ function vtSet(ctx, w, h, d, o = {}) {
 function busbar3(ctx, w, h, L) {
   const xs = [0, 1, 2].map((i) => -w / 2 + (i + 0.5) * (w / 3));
   for (const x of xs) ctx.box(0.012, h * 0.5, L, "copper", x, h * 0.5, 0);
-  const n = Math.max(2, Math.round(L / 1.4));
-  const z0 = -L / 2 + 0.5 * (L / n);
-  for (let k2 = 0; k2 < n; k2++) {
-    const z = -L / 2 + (k2 + 0.5) * (L / n);
+  const n2 = Math.max(2, Math.round(L / 1.4));
+  const z0 = -L / 2 + 0.5 * (L / n2);
+  for (let k2 = 0; k2 < n2; k2++) {
+    const z = -L / 2 + (k2 + 0.5) * (L / n2);
     ctx.box(w, 0.04, 0.06, "epoxy", 0, h * 0.2, z);
     for (const x of xs) ctx.cyl(0.015, 0.02, h * 0.15, "epoxy", x, h * 0.27, z, { seg: 8 });
   }
@@ -795,7 +795,7 @@ function busbar3(ctx, w, h, L) {
   if (ctx.high) xs.forEach((x) => {
     for (let j = 0; j < nj; j++) ctx.row(2, 0.034, 0.014, 0.014, "steel", x, h * 0.42, -L / 2 + (j + 1) * L / (nj + 1) - 0.02, [0, 0.16 * h, 0]);
   });
-  ctx.mark("Copper bars (phase A, B, C)", xs[0], h * 0.75, z0 + L / n * 0.5);
+  ctx.mark("Copper bars (phase A, B, C)", xs[0], h * 0.75, z0 + L / n2 * 0.5);
   ctx.mark("Epoxy support insulator", xs[1], h * 0.22, z0);
   ctx.mark("Bolted joint", xs[2], h * 0.6, zj);
   ctx.mark("Phase colour marking", xs[0], h * 0.5, L / 2 - 0.06);
@@ -844,8 +844,8 @@ function winding(ctx, rIn, rOut, h, mat = "winding", o = {}) {
   if (o.taps) ctx.mark("Tap leads (to the tap changer)", rOut + 0.07, h * 0.45, 0);
 }
 function radiatorBank(ctx, w, h, L, fins = 16) {
-  const n = ctx.high ? fins : Math.max(6, Math.round(fins / 2));
-  ctx.row(n, w, h * 0.82, 0.018, "tank", 0, h * 0.5, -L / 2 + L / n / 2, [0, 0, L / n]);
+  const n2 = ctx.high ? fins : Math.max(6, Math.round(fins / 2));
+  ctx.row(n2, w, h * 0.82, 0.018, "tank", 0, h * 0.5, -L / 2 + L / n2 / 2, [0, 0, L / n2]);
   for (const y of [h * 0.06, h * 0.94]) ctx.box(w * 0.4, 0.07, L, "tank", 0, y, 0);
   if (!ctx.low) {
     for (const y of [h * 0.06, h * 0.94]) for (const z of [-L * 0.3, L * 0.3]) {
@@ -915,33 +915,33 @@ function tapChanger(ctx, w, h, d, o = {}) {
   ctx.mark("Bevel gear box", 0, h * 0.85, -d * 0.2 + d * 0.14);
   ctx.mark(o.oltc ? "Diverter switch head (on the tank)" : "Selector head (on the tank)", 0, h, -d * 0.2 + d * 0.35);
 }
-function fuseRow(ctx, w, h, d, n) {
+function fuseRow(ctx, w, h, d, n2) {
   ctx.box(w, 0.03, d, "darkSteel", 0, 0.015, 0);
   const xs = [];
-  for (let i = 0; i < n; i++) {
-    const x = -w / 2 + (i + 0.5) * (w / n);
+  for (let i = 0; i < n2; i++) {
+    const x = -w / 2 + (i + 0.5) * (w / n2);
     xs.push(x);
     for (const y of [0.05, h - 0.03]) ctx.box(0.05, 0.025, d * 0.7, "copper", x, y, 0);
     ctx.cyl(0.025, 0.025, h - 0.1, "porcelainWhite", x, h / 2, 0, { seg: 12 });
     if (!ctx.low) {
       ctx.box(0.014, 0.014, 6e-3, "red", x, h * 0.6, 0.027);
       ctx.box(0.03, 0.015, 0.012, "steel", x, h * 0.42, 0.027);
-      if (i > 0) ctx.box(4e-3, h * 0.9, d * 0.9, "black", x - w / n / 2, h * 0.48, 0);
+      if (i > 0) ctx.box(4e-3, h * 0.9, d * 0.9, "black", x - w / n2 / 2, h * 0.48, 0);
     }
-    if (ctx.high) ctx.plate([n === 2 ? ["DC+", "DC\u2212"][i] : "F" + (i + 1)], Math.min(0.06, w / n * 0.7), 0.025, x, 0.015, d / 2 + 2e-3, 0, { bg: "#e9ebe8", fg: "#1d2329", center: true, border: false });
+    if (ctx.high) ctx.plate([n2 === 2 ? ["DC+", "DC\u2212"][i] : "F" + (i + 1)], Math.min(0.06, w / n2 * 0.7), 0.025, x, 0.015, d / 2 + 2e-3, 0, { bg: "#e9ebe8", fg: "#1d2329", center: true, border: false });
   }
   ctx.mark("Fuse link (ceramic body)", xs[0], h * 0.5, 0.03);
   ctx.mark("Fuse base and contacts", xs[0], 0.05, d * 0.36);
-  ctx.mark("Blown-fuse indicator", xs[n - 1], h * 0.6, 0.03);
-  if (n > 1) ctx.mark("Phase barrier", xs[1] - w / n / 2, h * 0.85, d * 0.45);
+  ctx.mark("Blown-fuse indicator", xs[n2 - 1], h * 0.6, 0.03);
+  if (n2 > 1) ctx.mark("Phase barrier", xs[1] - w / n2 / 2, h * 0.85, d * 0.45);
 }
 function networkBox(ctx, w, h, d) {
   const fz = d / 2;
   ctx.rbox(w, h, d, "darkSteel", 0, h / 2, 0, { r: 4e-3 });
-  const n = ctx.low ? 4 : 6;
-  for (let k2 = 0; k2 < n; k2++) ctx.box(0.025, h * 0.4, 6e-3, "black", -w * 0.42 + k2 * w * 0.09, h / 2, fz + 2e-3);
+  const n2 = ctx.low ? 4 : 6;
+  for (let k2 = 0; k2 < n2; k2++) ctx.box(0.025, h * 0.4, 6e-3, "black", -w * 0.42 + k2 * w * 0.09, h / 2, fz + 2e-3);
   if (!ctx.low) {
-    ctx.row(n, 6e-3, 6e-3, 4e-3, "led", -w * 0.42, h * 0.82, fz + 2e-3, [w * 0.09, 0, 0]);
+    ctx.row(n2, 6e-3, 6e-3, 4e-3, "led", -w * 0.42, h * 0.82, fz + 2e-3, [w * 0.09, 0, 0]);
     ctx.row(4, 0.018, h * 0.3, 6e-3, "steel", w * 0.15, h / 2, fz + 2e-3, [Math.max(0.022, w * 0.06), 0, 0]);
     for (const sx of [-1, 1]) ctx.box(0.02, h, 4e-3, "darkSteel", sx * (w / 2 + 0.01), h / 2, fz - 2e-3);
     ctx.row(2, w * 0.2, h * 0.7, 0.02, "black", -w * 0.2, h / 2, -d / 2 - 0.01, [w * 0.35, 0, 0]);
@@ -1032,11 +1032,11 @@ function insulatorString(ctx, l, discs) {
   ctx.bushing(l, 0.025, 0.1, discs, "insulatorGrey", 0, 0, 0);
   ctx.box(0.06, 0.06, 0.06, "galvanized", 0, l, 0);
 }
-function insulatorDiscString(ctx, l, n) {
-  if (ctx.low) ctx.bushing(l, 0.03, 0.12, n, "insulatorGrey", 0, 0, 0);
+function insulatorDiscString(ctx, l, n2) {
+  if (ctx.low) ctx.bushing(l, 0.03, 0.12, n2, "insulatorGrey", 0, 0, 0);
   else {
-    const s = l / n;
-    for (let k2 = 0; k2 < n; k2++) {
+    const s = l / n2;
+    for (let k2 = 0; k2 < n2; k2++) {
       const y = k2 * s;
       ctx.lathe([[1e-3, s * 0.22], [0.12, s * 0.3], [0.125, s * 0.38], [0.05, s * 0.55], [0.03, s * 0.62], [1e-3, s * 0.62]], "insulatorGrey", 0, y, 0, { seg: 20 });
       ctx.cyl(0.03, 0.035, s * 0.42, "galvanized", 0, y + s * 0.62 + s * 0.17, 0, { seg: 10 });
@@ -1049,14 +1049,14 @@ function insulatorDiscString(ctx, l, n) {
     ctx.bar([0, l - 0.05, 0], [0.25, l - 0.2, 0], 8e-3, "galvanized");
     ctx.bar([0, 0.02, 0], [0.25, 0.18, 0], 8e-3, "galvanized");
   }
-  ctx.mark(`Cap-and-pin insulator discs (${n})`, 0, l * 0.55, 0.13);
+  ctx.mark(`Cap-and-pin insulator discs (${n2})`, 0, l * 0.55, 0.13);
   ctx.mark("Arcing horns", 0.25, 0.18, 0);
   ctx.mark("Suspension clamp", 0, -0.02, 0.04);
   ctx.mark("Line conductor", 0.3, -0.05, 0.016);
   ctx.mark("Top fitting (to the gantry)", 0, l + 0.04, 0.04);
 }
-function transformerBushing(ctx, h, rb, rs, n, mat = "porcelainBrown", o = {}) {
-  ctx.bushing(h, rb, rs, n, mat, 0, 0, 0);
+function transformerBushing(ctx, h, rb, rs, n2, mat = "porcelainBrown", o = {}) {
+  ctx.bushing(h, rb, rs, n2, mat, 0, 0, 0);
   if (!ctx.low) {
     ctx.cyl(rs * 1.25, rs * 1.25, 0.03, "tank", 0, 0.015, 0, { seg: 20 });
     ctx.cyl(rb * 0.45, rb * 0.45, 0.08, "copper", 0, h + 0.04, 0, { seg: 10 });
@@ -1076,8 +1076,8 @@ function transformerBushing(ctx, h, rb, rs, n, mat = "porcelainBrown", o = {}) {
     ctx.mark("Test tap", rs * 1.25 + 0.04, 0.05, 0);
   }
 }
-function postInsulator(ctx, h, rb, rs, n, mat = "insulatorGrey") {
-  ctx.bushing(h, rb, rs, n, mat, 0, 0, 0);
+function postInsulator(ctx, h, rb, rs, n2, mat = "insulatorGrey") {
+  ctx.bushing(h, rb, rs, n2, mat, 0, 0, 0);
   if (!ctx.low) {
     ctx.cyl(rb * 1.4, rb * 1.7, 0.04, "galvanized", 0, 0.02, 0, { seg: 12 });
     ctx.box(rb * 2.5, 0.04, rb * 2.5, "galvanized", 0, h + 0.02, 0);
@@ -1217,10 +1217,10 @@ function cvtColumn(ctx, hs, hc) {
     ctx.box(0.06, 0.1, 0.01, "glass", 0.2, hs + 0.42, 0.23);
     ctx.cyl(0.03, 0.03, 0.12, "porcelainWhite", 0.33, hs + 0.35, 0, { rz: Math.PI / 2, seg: 10 });
   }
-  const n = Math.max(4, Math.round(hc * 7));
-  ctx.bushing(hc / 2, 0.09, 0.16, Math.round(n / 2), "porcelainBrown", 0, hs + 0.55, 0);
+  const n2 = Math.max(4, Math.round(hc * 7));
+  ctx.bushing(hc / 2, 0.09, 0.16, Math.round(n2 / 2), "porcelainBrown", 0, hs + 0.55, 0);
   ctx.cyl(0.14, 0.14, 0.06, "galvanized", 0, hs + 0.55 + hc / 2, 0, { seg: 16 });
-  ctx.bushing(hc / 2, 0.09, 0.16, Math.round(n / 2), "porcelainBrown", 0, hs + 0.58 + hc / 2, 0);
+  ctx.bushing(hc / 2, 0.09, 0.16, Math.round(n2 / 2), "porcelainBrown", 0, hs + 0.58 + hc / 2, 0);
   const y = hs + 0.58 + hc;
   ctx.cyl(0.16, 0.16, 0.1, "galvanized", 0, y + 0.05, 0, { seg: 16 });
   ctx.box(0.06, 0.2, 0.06, "copper", 0, y + 0.2, 0);
@@ -1483,11 +1483,11 @@ function draw(ctx, p) {
   const b = transformerBody(ctx, { s, hvKV: p.hvVoltage / 1e3, lvGroups: lvGroups(p) });
   ctx.plate([`${fmt(p.ratedMVA, p.ratedMVA < 10 ? 1 : 0)} MVA  ${fmtVoltage(p.hvVoltage)}/${fmtVoltage(p.lvVoltage)}`, `${p.vectorGroup}  uk ${fmt(p.uk * 100, 1)} %  ${p.cooling}`], 0.62, 0.2, b.W / 2 + 0.02, 0.2 + b.H * 0.45, 0.3 * s, Math.PI / 2);
   if (ctx.high) ctx.sign(b.W / 2 + 0.02, 0.2 + b.H * 0.45, -0.3 * s, Math.PI / 2, 0.2);
-  const n = neutralOf(p);
-  if (n) {
-    ctx.bushing(n.hb, 0.05, 0.1, Math.max(3, Math.round(n.hb * 8)), "porcelainBrown", ...n.bushing);
-    ctx.within(ctx.group(...n.device), () => neutralDevice(ctx));
-    if (!ctx.low) ctx.pipe([[n.bushing[0], n.bushing[1] + n.hb, n.bushing[2]], [n.bushing[0] + 0.2, n.bushing[1] + n.hb + 0.1, n.bushing[2] - 0.1], [n.device[0], n.device[1] + 2.05, n.device[2]]], 0.02, "wire");
+  const n2 = neutralOf(p);
+  if (n2) {
+    ctx.bushing(n2.hb, 0.05, 0.1, Math.max(3, Math.round(n2.hb * 8)), "porcelainBrown", ...n2.bushing);
+    ctx.within(ctx.group(...n2.device), () => neutralDevice(ctx));
+    if (!ctx.low) ctx.pipe([[n2.bushing[0], n2.bushing[1] + n2.hb, n2.bushing[2]], [n2.bushing[0] + 0.2, n2.bushing[1] + n2.hb + 0.1, n2.bushing[2] - 0.1], [n2.device[0], n2.device[1] + 2.05, n2.device[2]]], 0.02, "wire");
   }
 }
 function neutralOf(p) {
@@ -2373,10 +2373,10 @@ var ems_default = defineEquipment({
   }
 });
 function draw3(ctx, p, high) {
-  const n = p.cabinets;
-  ctx.pad(1.2, 0.8 * n + 0.4, 0.16);
-  for (let i = 0; i < n; i++) {
-    const z = -0.4 * n + 0.4 + i * 0.8;
+  const n2 = p.cabinets;
+  ctx.pad(1.2, 0.8 * n2 + 0.4, 0.16);
+  for (let i = 0; i < n2; i++) {
+    const z = -0.4 * n2 + 0.4 + i * 0.8;
     ctx.rbox(0.8, 2.2, 0.76, "dark", 0, 1.26, z, { r: 0.02 });
     ctx.box(0.02, 0.45, 0.55, "screenGreen", -0.41, 1.75, z);
     if (high) {
@@ -2386,7 +2386,7 @@ function draw3(ctx, p, high) {
   }
   ctx.plate(["EMS / SCADA"], 0.6, 0.12, -0.415, 2.2, 0, -Math.PI / 2, { bg: "#1d2329", fg: "#fff", center: true, border: false });
   if (p.mast) {
-    const z = 0.4 * n + 0.1;
+    const z = 0.4 * n2 + 0.1;
     ctx.cyl(0.04, 0.06, 4, "steel", 0, 4.36, z, { seg: 10 });
     ctx.box(0.3, 0.06, 0.06, "steel", 0.15, 6, z);
     const dish = ctx.lathe([[1e-3, 0], [0.12, 0.01], [0.24, 0.04], [0.34, 0.09], [0.36, 0.11], [1e-3, 0.02]], "frame", 0.32, 6, z, { seg: 24 });
@@ -2398,8 +2398,8 @@ function draw3(ctx, p, high) {
   }
 }
 function partsOf4(p) {
-  const n = p.cabinets;
-  const zc = (i) => -0.4 * n + 0.4 + i * 0.8;
+  const n2 = p.cabinets;
+  const zc = (i) => -0.4 * n2 + 0.4 + i * 0.8;
   const W = 0.66;
   const out = [
     {
@@ -2456,7 +2456,7 @@ function partsOf4(p) {
       ]
     }
   ];
-  if (n >= 2) {
+  if (n2 >= 2) {
     out.push({
       id: "scada",
       name: "SCADA server and HMI",
@@ -2480,9 +2480,9 @@ function partsOf4(p) {
       ]
     });
   }
-  if (n >= 3) {
+  if (n2 >= 3) {
     const extra = [];
-    for (let i = 2; i < n; i++) extra.push(i);
+    for (let i = 2; i < n2; i++) extra.push(i);
     out.push({
       id: "rtu",
       name: "Telecontrol and metering",
@@ -2507,7 +2507,7 @@ function partsOf4(p) {
     name: "Station network switch",
     group: "communication",
     description: "Ethernet switches and firewall: the data links to every PCS, BMS and relay meet here (often on fibre in a ring, so one broken cable does not stop control).",
-    at: [0, 2.06, zc(n - 1)],
+    at: [0, 2.06, zc(n2 - 1)],
     rot: -90,
     size: [0.6, 0.09, 0.4],
     explode: [-1, 0.8, 0],
@@ -2530,7 +2530,7 @@ function partsOf4(p) {
     name: "GPS time clock",
     group: "communication",
     description: "Satellite time receiver. Every device in the station uses this clock, so events and alarms from different devices can be put in the right order.",
-    at: [0.2, 2.37, zc(n - 1) - 0.15],
+    at: [0.2, 2.37, zc(n2 - 1) - 0.15],
     size: [0.12, 0.4, 0.12],
     explode: [0, 1, 0],
     build: (ctx) => gpsAntenna(ctx, 0.3),
@@ -2615,8 +2615,8 @@ function draw4(ctx, p) {
     ctx.box(0.6, 0.6, W + 0.6, "galvanized", 0, p.h, 0);
     if (!ctx.low) for (let k2 = 0; k2 <= 8; k2++) ctx.bar([0, p.h - 0.3, -W / 2 + k2 * W / 8], [0, p.h + 0.3, -W / 2 + (k2 + 1) * W / 8], 0.04, "galvanized", { square: true });
     for (const z of zs) {
-      const n = Math.max(4, Math.round(p.voltage / 15e3));
-      ctx.bushing(n * 0.15, 0.03, 0.12, n, "insulatorGrey", 0, p.h - n * 0.15 - 0.3, z);
+      const n2 = Math.max(4, Math.round(p.voltage / 15e3));
+      ctx.bushing(n2 * 0.15, 0.03, 0.12, n2, "insulatorGrey", 0, p.h - n2 * 0.15 - 0.3, z);
     }
     if (!ctx.low) ctx.rbox(0.5, 0.6, 0.35, "cabinet", -0.8, 1.2, -W / 2, { r: 0.02 });
   }
@@ -2747,7 +2747,7 @@ function partsOf5(p) {
     ];
   }
   const W = 2 * ph + 2;
-  const n = Math.max(4, Math.round(p.voltage / 15e3));
+  const n2 = Math.max(4, Math.round(p.voltage / 15e3));
   const dh = Math.min(4.5, 2.2 + kv2 * 0.01);
   const Ir = stdAmps(Math.max(1250, Isc / 20));
   return [
@@ -2778,11 +2778,11 @@ function partsOf5(p) {
       description: "Metal-oxide arresters between each phase and earth at the line entry. They conduct lightning and switching surges to earth and protect the station equipment.",
       at: zs.map((z) => [-1, 0, z]),
       labels: PH,
-      size: [0.3, 2 + 0.05 * n, 0.3],
+      size: [0.3, 2 + 0.05 * n2, 0.3],
       explode: zs.map((z) => [-0.6, 0, z * 0.3]),
       build: (ctx) => {
         ctx.box(0.16, 2, 0.16, "galvanized", 0, 1, 0);
-        ctx.within(ctx.group(0, 2, 0), () => surgeArrester(ctx, 0.25 * n));
+        ctx.within(ctx.group(0, 2, 0), () => surgeArrester(ctx, 0.25 * n2));
       },
       live: () => [["Voltage across (phase to earth)", ue], ["Leakage current (model)", "0.5 mA"], ["Surges counted", "0"]],
       specs: () => [
@@ -2797,17 +2797,17 @@ function partsOf5(p) {
       name: "Insulator strings",
       group: "conductor",
       path: 2,
-      description: "Strings of " + n + " insulator discs hang the line conductors from the gantry beam. More discs for higher voltage.",
-      at: zs.map((z) => [0, p.h - n * 0.15 - 0.3, z]),
+      description: "Strings of " + n2 + " insulator discs hang the line conductors from the gantry beam. More discs for higher voltage.",
+      at: zs.map((z) => [0, p.h - n2 * 0.15 - 0.3, z]),
       labels: PH,
-      size: [0.24, n * 0.15, 0.24],
+      size: [0.24, n2 * 0.15, 0.24],
       explode: zs.map((z) => [0, 0, z * 0.25]),
-      build: (ctx) => insulatorDiscString(ctx, n * 0.15, n),
-      live: (s) => [["Voltage to earth", ue], ["Voltage per disc (model)", fmt(p.voltage / Math.sqrt(3) / n / 1e3, 1) + " kV"], ["Line current", amps2(s)]],
+      build: (ctx) => insulatorDiscString(ctx, n2 * 0.15, n2),
+      live: (s) => [["Voltage to earth", ue], ["Voltage per disc (model)", fmt(p.voltage / Math.sqrt(3) / n2 / 1e3, 1) + " kV"], ["Line current", amps2(s)]],
       specs: () => [
-        ["Discs", `${n} \xD7 toughened glass, cap and pin`],
+        ["Discs", `${n2} \xD7 toughened glass, cap and pin`],
         ["Rated voltage", "Um " + umk + " kV"],
-        ["Creepage distance", fmt(n * 320, 0) + " mm (" + n + " \xD7 320 mm)"],
+        ["Creepage distance", fmt(n2 * 320, 0) + " mm (" + n2 + " \xD7 320 mm)"],
         ["Mechanical rating", "70 kN per disc"]
       ]
     },
@@ -4239,19 +4239,19 @@ function cabinet(ctx, p, high) {
   ctx.rbox(1, 2.2, D, "cabinet", 0, 1.28, 0);
   ctx.rbox(1.08, 0.06, D + 0.08, "dark", 0, 2.41, 0, { r: 0.02 });
   ctx.rbox(1, 0.12, D, "dark", 0, 0.22, 0, { r: 0.01 });
-  const n = Math.max(2, Math.round(D / 0.6));
-  cabinetDoors(ctx, { fx: -0.5, dir: -1, y: 1.3, h: 2, z0: -D / 2 + 0.02, z1: D / 2 - 0.02, n });
+  const n2 = Math.max(2, Math.round(D / 0.6));
+  cabinetDoors(ctx, { fx: -0.5, dir: -1, y: 1.3, h: 2, z0: -D / 2 + 0.02, z1: D / 2 - 0.02, n: n2 });
   ctx.plate([`PCS ${fmt(p.pMaxMW, 1)} MW`], 0.6, 0.12, -0.535, 2.25, 0, -Math.PI / 2, { bg: "#1d2329", fg: "#fff", center: true, border: false });
-  for (let k2 = 0; k2 < Math.max(1, n - 1); k2++) {
-    const z = -D / 2 + (k2 + 1) * D / n;
+  for (let k2 = 0; k2 < Math.max(1, n2 - 1); k2++) {
+    const z = -D / 2 + (k2 + 1) * D / n2;
     ctx.box(0.01, 0.5, 0.4, "vent", 0.505, 1.9, z, { uv: [1, 3] });
   }
   ctx.rbox(0.1, 0.36, 0.5, "dark", -0.55, 0.45, 0, { r: 0.015 });
   ctx.rbox(0.1, 0.36, 0.5, "dark", 0.55, 0.45, 0, { r: 0.015 });
   if (high) {
-    ctx.rbox(0.03, 0.28, 0.36, "dark", -0.54, 1.55, -D / 2 + D / n / 2, { r: 0.01 });
-    ctx.box(0.01, 0.2, 0.28, "screen", -0.556, 1.55, -D / 2 + D / n / 2);
-    ctx.sign(-0.536, 1.95, D / 2 - D / n / 2, -Math.PI / 2, 0.14);
+    ctx.rbox(0.03, 0.28, 0.36, "dark", -0.54, 1.55, -D / 2 + D / n2 / 2, { r: 0.01 });
+    ctx.box(0.01, 0.2, 0.28, "screen", -0.556, 1.55, -D / 2 + D / n2 / 2);
+    ctx.sign(-0.536, 1.95, D / 2 - D / n2 / 2, -Math.PI / 2, 0.14);
     for (let k2 = 0; k2 < Math.max(1, Math.round(D / 1.2)); k2++) {
       const z = -D / 2 + (k2 + 0.5) * (D / Math.max(1, Math.round(D / 1.2)));
       ctx.cyl(0.22, 0.22, 0.12, "dark", 0.1, 2.5, z, { seg: 20 });
@@ -5118,7 +5118,7 @@ var FUNCS = {
   min: Math.min,
   max: Math.max,
   abs: Math.abs,
-  pad: (n, w = 2) => String(n).padStart(w, "0")
+  pad: (n2, w = 2) => String(n2).padStart(w, "0")
 };
 function tokenize(src) {
   const out = [];
@@ -5460,14 +5460,14 @@ function expandLayout(json) {
   }
   place(json.equipment, [0, 0, 0], 0, gvars, "", 0);
   addConnections(json.connections, gvars, "");
-  let n = 0;
+  let n2 = 0;
   const used = new Set(connections.filter((c) => c.id).map((c) => c.id));
   for (const c of connections) {
     if (!c.id) {
       do
-        n++;
-      while (used.has("C" + n));
-      c.id = "C" + n;
+        n2++;
+      while (used.has("C" + n2));
+      c.id = "C" + n2;
     }
   }
   return {
@@ -5520,19 +5520,19 @@ function ampacityOf(section, conductor) {
 function defaultConnectionType(port) {
   return port.kind === "data" ? "data" : "cable";
 }
-function sizeConnection(type, vclass, ratedCurrent, spec = {}) {
+function sizeConnection(type, vclass2, ratedCurrent, spec = {}) {
   if (type === "data") return { conductor: "fibre", crossSection: 0, parallel: 1, ampacity: Infinity, rPerKm: 0, auto: false, text: spec.medium || "Fibre / Ethernet" };
   const need = (ratedCurrent || 0) * (spec.margin ?? 1);
   if (type === "busbar") {
-    const perBar = spec.ampacityPerBar || (vclass === "mv" || vclass === "hv" ? 1250 : 1800);
+    const perBar = spec.ampacityPerBar || (vclass2 === "mv" || vclass2 === "hv" ? 1250 : 1800);
     const bars = spec.parallel || Math.max(1, Math.ceil(need / perBar));
     const ampacity2 = spec.ampacity || bars * perBar;
     return { conductor: "Cu", crossSection: spec.crossSection || 1e3 * bars, parallel: bars, ampacity: ampacity2, rPerKm: RHO.Cu / (1e3 * bars), auto: !spec.parallel, text: `${bars} \xD7 Cu bar 100 \xD7 10 mm` };
   }
   if (type === "overhead") {
     const per = spec.ampacityPerConductor || 645;
-    const n = spec.parallel || Math.max(1, Math.ceil(need / per));
-    return { conductor: "ACSR", crossSection: 240, parallel: n, ampacity: spec.ampacity || n * per, rPerKm: 0.12 / n, auto: !spec.parallel, text: `${n > 1 ? n + " \xD7 " : ""}ACSR 240/40` };
+    const n2 = spec.parallel || Math.max(1, Math.ceil(need / per));
+    return { conductor: "ACSR", crossSection: 240, parallel: n2, ampacity: spec.ampacity || n2 * per, rPerKm: 0.12 / n2, auto: !spec.parallel, text: `${n2 > 1 ? n2 + " \xD7 " : ""}ACSR 240/40` };
   }
   const conductor = spec.conductor || "Cu";
   let section = spec.crossSection;
@@ -5540,17 +5540,17 @@ function sizeConnection(type, vclass, ratedCurrent, spec = {}) {
   let auto = false;
   if (!section || !parallel) {
     auto = true;
-    const max = MAX_SECTION[vclass] || 300;
-    const min = MIN_SECTION[vclass] || 16;
+    const max = MAX_SECTION[vclass2] || 300;
+    const min = MIN_SECTION[vclass2] || 16;
     const sizes = CU_AMPACITY.map((r) => r[0]).filter((s) => s <= max && s >= min);
     if (section && !parallel) {
       parallel = Math.max(1, Math.ceil(need / ampacityOf(section, conductor)));
     } else if (!section) {
-      outer: for (let n = parallel || 1; n <= (parallel || 24); n++) {
+      outer: for (let n2 = parallel || 1; n2 <= (parallel || 24); n2++) {
         for (const s of sizes) {
-          if (ampacityOf(s, conductor) * n >= need) {
+          if (ampacityOf(s, conductor) * n2 >= need) {
             section = s;
-            parallel = n;
+            parallel = n2;
             break outer;
           }
         }
@@ -5562,7 +5562,7 @@ function sizeConnection(type, vclass, ratedCurrent, spec = {}) {
     }
   }
   const ampacity = spec.ampacity || ampacityOf(section, conductor) * parallel;
-  const cores = vclass === "dc" ? "2 \xD7 " : "3 \xD7 ";
+  const cores = vclass2 === "dc" ? "2 \xD7 " : "3 \xD7 ";
   return {
     conductor,
     crossSection: section,
@@ -5600,11 +5600,11 @@ function pathLength(pts) {
 }
 function leave(port, toward, y, stub) {
   const p = port.position;
-  const n = port.normal;
+  const n2 = port.normal;
   const pts = [p];
-  if (n[1] < -0.7) {
+  if (n2[1] < -0.7) {
     pts.push([p[0], y, p[2]]);
-  } else if (n[1] > 0.7) {
+  } else if (n2[1] > 0.7) {
     const up2 = add(p, [0, stub * 0.6, 0]);
     let h = port.exit;
     if (!h) {
@@ -5615,7 +5615,7 @@ function leave(port, toward, y, stub) {
     const out = add(up2, scale(h, stub * 2));
     pts.push(up2, out, [out[0], y, out[2]]);
   } else {
-    const out = add(p, scale([n[0], 0, n[2]], stub));
+    const out = add(p, scale([n2[0], 0, n2[2]], stub));
     pts.push(out, [out[0], y, out[2]]);
   }
   return pts;
@@ -5719,8 +5719,8 @@ var EquipmentInstance = class {
     const p = this.ports.get(portId);
     if (!p) return null;
     const r = rotateY(p.position, this.rot);
-    const n = rotateY(p.normal, this.rot);
-    const out = { ...p, position: [this.at[0] + r[0], this.at[1] + r[1], this.at[2] + r[2]], normal: n };
+    const n2 = rotateY(p.normal, this.rot);
+    const out = { ...p, position: [this.at[0] + r[0], this.at[1] + r[1], this.at[2] + r[2]], normal: n2 };
     if (p.exit) out.exit = rotateY(p.exit, this.rot);
     return out;
   }
@@ -5868,14 +5868,14 @@ var StationModel = class {
     const net = [...ems.ports.values()].find((p) => p.kind === "data");
     if (!net) return;
     const ids = new Set(this.connections.map((c) => c.id));
-    let n = 0;
+    let n2 = 0;
     for (const e of this.equipment.values()) {
       if (!["converter", "storage"].includes(e.role)) continue;
       const dp = [...e.ports.values()].find((p) => p.kind === "data");
       if (!dp || (e.links.get(dp.id) || []).length) continue;
       let id;
       do
-        id = `D${++n}`;
+        id = `D${++n2}`;
       while (ids.has(id));
       this._addConnection({ id, from: { id: ems.id, port: net.id }, to: { id: e.id, port: dp.id }, type: "data", spec: {} });
       this.connections[this.connections.length - 1].auto = true;
@@ -5889,19 +5889,19 @@ var StationModel = class {
     const topo = this.topology();
     const sub = /* @__PURE__ */ new Map();
     for (let k2 = topo.order.length - 1; k2 >= 0; k2--) {
-      const n = topo.order[k2];
-      const el = n.electrical;
+      const n2 = topo.order[k2];
+      const el = n2.electrical;
       let own = 0;
-      if (n.role === "converter") own = el.ratedMVA || el.pMaxMW || 0;
-      else if (n.role === "storage") own = el.pMaxMW || 0;
-      else if (n.role === "load") own = Math.hypot(el.pKW || 0, el.qKvar || 0) / 1e3;
+      if (n2.role === "converter") own = el.ratedMVA || el.pMaxMW || 0;
+      else if (n2.role === "storage") own = el.pMaxMW || 0;
+      else if (n2.role === "load") own = Math.hypot(el.pKW || 0, el.qKvar || 0) / 1e3;
       let sum = own;
-      for (const c of topo.children.get(n)) {
-        if (n.role === "converter" && c.kind === "dc") continue;
+      for (const c of topo.children.get(n2)) {
+        if (n2.role === "converter" && c.kind === "dc") continue;
         const child = topo.parent.get(c.from.inst) === c ? c.from.inst : c.to.inst;
         sum += sub.get(child) || 0;
       }
-      sub.set(n, sum);
+      sub.set(n2, sum);
     }
     for (const c of this.connections) {
       if (!c.valid) continue;
@@ -5989,7 +5989,7 @@ var StationModel = class {
   topology(openPorts = /* @__PURE__ */ new Set()) {
     const nodes = [...this.equipment.values()].filter((e) => POWER_ROLES.has(e.role));
     const isOpen = (c) => openPorts.has(`${c.from.id}.${c.from.port}`) || openPorts.has(`${c.to.id}.${c.to.port}`);
-    const adj = new Map(nodes.map((n) => [n, []]));
+    const adj = new Map(nodes.map((n2) => [n2, []]));
     for (const c of this.connections) {
       if (!c.valid || c.kind === "data") continue;
       if (!adj.has(c.from.inst) || !adj.has(c.to.inst)) continue;
@@ -5998,7 +5998,7 @@ var StationModel = class {
       adj.get(c.to.inst).push({ c, other: c.from.inst, open });
     }
     const parent = /* @__PURE__ */ new Map();
-    const children = new Map(nodes.map((n) => [n, []]));
+    const children = new Map(nodes.map((n2) => [n2, []]));
     const root = /* @__PURE__ */ new Map();
     const order = [];
     const ties = [];
@@ -6006,7 +6006,7 @@ var StationModel = class {
     const components = [];
     const seen = /* @__PURE__ */ new Set();
     const tieSet = /* @__PURE__ */ new Set();
-    const starts = [...nodes.filter((n) => n.role === "grid"), ...nodes.filter((n) => n.role !== "grid")];
+    const starts = [...nodes.filter((n2) => n2.role === "grid"), ...nodes.filter((n2) => n2.role !== "grid")];
     for (const s of starts) {
       if (seen.has(s)) continue;
       const comp = { root: s, grounded: s.role === "grid", members: [] };
@@ -6014,13 +6014,13 @@ var StationModel = class {
       const queue = [s];
       seen.add(s);
       while (queue.length) {
-        const n = queue.shift();
-        order.push(n);
-        comp.members.push(n);
-        root.set(n, s);
-        if (comp.grounded) energized.add(n);
-        for (const { c, other, open } of adj.get(n)) {
-          if (open || c === parent.get(n)) continue;
+        const n2 = queue.shift();
+        order.push(n2);
+        comp.members.push(n2);
+        root.set(n2, s);
+        if (comp.grounded) energized.add(n2);
+        for (const { c, other, open } of adj.get(n2)) {
+          if (open || c === parent.get(n2)) continue;
           if (seen.has(other)) {
             if (parent.get(other) !== c && !tieSet.has(c)) {
               tieSet.add(c);
@@ -6030,7 +6030,7 @@ var StationModel = class {
           }
           seen.add(other);
           parent.set(other, c);
-          children.get(n).push(c);
+          children.get(n2).push(c);
           queue.push(other);
         }
       }
@@ -6144,7 +6144,7 @@ var StationModel = class {
   summary() {
     const counts = /* @__PURE__ */ new Map();
     for (const e of this.equipment.values()) counts.set(e.def.name, (counts.get(e.def.name) || 0) + 1);
-    return [...counts].map(([n, k2]) => `${k2} \xD7 ${n}`).join(", ");
+    return [...counts].map(([n2, k2]) => `${k2} \xD7 ${n2}`).join(", ");
   }
   /** Rated totals: energy (MWh) and power (MW). */
   ratings() {
@@ -6442,9 +6442,9 @@ function designSkid(s, notes) {
         for (let i = 0; i < per; i++) {
           const px = x + (combine ? (i - (per - 1) / 2) * 2.2 : skPorts[i].position[0]);
           for (let j = 0; j < bat.k; j++) {
-            const n = i * bat.k + j;
-            const bx = x + (n - (nC - 1) / 2) * cW;
-            const bid = `${id}/B${n + 1}`;
+            const n2 = i * bat.k + j;
+            const bx = x + (n2 - (nC - 1) / 2) * cW;
+            const bid = `${id}/B${n2 + 1}`;
             equipment.push({ id: bid, type: "battery-container", at: [r2(bx), 0, r2(z + cZ)], rot: -90, ...Object.keys(bat.params).length ? { params: bat.params } : {} });
             if (combine) connections.push({ from: `${bid}.dc`, to: `${id}/CB${i + 1}.in${j + 1}` });
             else connections.push({ from: `${bid}.dc`, to: `${id}/SK.dc${i + 1}` });
@@ -6669,7 +6669,7 @@ var LAYOUT_FIELDS = Object.freeze({
   equipment: ["id", "type", "use", "at", "rot", "label", "params", "vars", "tags", "repeat", "columns", "if"],
   connection: ["id", "from", "to", "label", "type", "spec", "via", "repeat", "if", "route"]
 });
-var short = (list, n = 8) => list.length > n ? [...list.slice(0, n), `\u2026 and ${list.length - n} more`] : list;
+var short = (list, n2 = 8) => list.length > n2 ? [...list.slice(0, n2), `\u2026 and ${list.length - n2} more`] : list;
 var kv = (v) => v ? fmtVoltage(v) : "?";
 function unknownLayoutFields(layout) {
   const out = [];
@@ -6700,25 +6700,25 @@ function unknownLayoutFields(layout) {
 function pathToGrid(topo, start) {
   const nodes = [start];
   const conns = [];
-  let n = start;
-  const seen = /* @__PURE__ */ new Set([n]);
-  while (topo.parent.has(n)) {
-    const c = topo.parent.get(n);
-    const other = c.from.inst === n ? c.to.inst : c.from.inst;
+  let n2 = start;
+  const seen = /* @__PURE__ */ new Set([n2]);
+  while (topo.parent.has(n2)) {
+    const c = topo.parent.get(n2);
+    const other = c.from.inst === n2 ? c.to.inst : c.from.inst;
     if (seen.has(other)) break;
     conns.push(c);
     nodes.push(other);
     seen.add(other);
-    n = other;
+    n2 = other;
   }
-  return { nodes, conns, reachesGrid: n.role === "grid" };
+  return { nodes, conns, reachesGrid: n2.role === "grid" };
 }
 var conversionIndex = (p) => p.conns.findIndex((c, k2) => k2 > 0 && p.conns[k2 - 1].kind === "dc" && c.kind === "ac");
 var passThrough = (p, k2) => p.nodes[k2].role === "converter" && k2 > 0 && k2 < p.conns.length && p.conns[k2 - 1].kind === "ac" && p.conns[k2].kind === "ac";
 function checkPath(p) {
   const p3 = [];
   const p4 = [];
-  const name = p.nodes.map((n) => n.id).join(" \u2192 ");
+  const name = p.nodes.map((n2) => n2.id).join(" \u2192 ");
   const turns = p.conns.map((c, k2) => k2 > 0 && p.conns[k2 - 1].kind === "dc" && c.kind === "ac" ? k2 : -1).filter((k2) => k2 >= 0);
   if (turns.length !== 1 || p.conns[0]?.kind !== "dc") {
     p3.push(`${name}: ${turns.length ? turns.length + " DC/AC conversions" : "no DC to AC conversion"} on the path (exactly one PCS is needed)`);
@@ -6751,8 +6751,8 @@ function checkPath(p) {
 }
 function signature(p) {
   const out = [];
-  p.nodes.forEach((n, k2) => {
-    const t = passThrough(p, k2) ? `(RMU of other ${n.type})` : n.type;
+  p.nodes.forEach((n2, k2) => {
+    const t = passThrough(p, k2) ? `(RMU of other ${n2.type})` : n2.type;
     if (out[out.length - 1] !== t) out.push(t);
   });
   return out.join(" \u2192 ");
@@ -6813,7 +6813,7 @@ function runStationRules(model, o = {}) {
     p3.push(...r.p3);
     p4.push(...r.p4);
     const sig = signature(p);
-    if (!signatures.has(sig)) signatures.set(sig, { example: p.nodes.map((n) => n.id).join(" \u2192 "), count: 0 });
+    if (!signatures.has(sig)) signatures.set(sig, { example: p.nodes.map((n2) => n2.id).join(" \u2192 "), count: 0 });
     signatures.get(sig).count++;
     const st = voltageSteps(p);
     steps.set(st, (steps.get(st) || 0) + 1);
@@ -6828,19 +6828,19 @@ function runStationRules(model, o = {}) {
   for (const d of short(p3)) hit("P3", "fail", d);
   for (const d of short(p4)) hit("P4", "fail", d);
   if (checked && !p3.length) for (const [sig, v] of signatures) results.get("P3").details.push(`${v.count} path${v.count > 1 ? "s" : ""}: ${sig} (for example ${v.example})`);
-  if (checked && !p4.length) for (const [st, n] of steps) results.get("P4").details.push(`${n} path${n > 1 ? "s" : ""}: ${st}`);
+  if (checked && !p4.length) for (const [st, n2] of steps) results.get("P4").details.push(`${n2} path${n2 > 1 ? "s" : ""}: ${st}`);
   const noBreaker = [];
   for (const conv of eq.filter((e) => e.role === "converter")) {
     if (!topo.energized.has(conv)) continue;
     const p = pathToGrid(topo, conv);
     if (!p.reachesGrid) continue;
     const ok = p.conns.some((c) => c.from.inst.breakers.has(c.from.port) || c.to.inst.breakers.has(c.to.port));
-    if (!ok) noBreaker.push(`${conv.id} (${conv.def.name}): no breaker on ${p.nodes.map((n) => n.id).join(" \u2192 ")}`);
+    if (!ok) noBreaker.push(`${conv.id} (${conv.def.name}): no breaker on ${p.nodes.map((n2) => n2.id).join(" \u2192 ")}`);
   }
   for (const d of short(noBreaker)) hit("P5", "fail", d);
   if (!noBreaker.length) {
-    const n = eq.filter((e) => e.role === "converter" && topo.energized.has(e)).length;
-    if (n) results.get("P5").details.push(`${n} converter${n > 1 ? "s" : ""} switched by a breaker`);
+    const n2 = eq.filter((e) => e.role === "converter" && topo.energized.has(e)).length;
+    if (n2) results.get("P5").details.push(`${n2} converter${n2 > 1 ? "s" : ""} switched by a breaker`);
     else {
       results.get("P5").status = "skip";
       results.get("P5").details.push("No converter connected to the grid.");
@@ -6865,9 +6865,9 @@ function runStationRules(model, o = {}) {
     const r = results.get(id);
     if (r.status === "pass" && !r.details.length) r.details.push(text);
   };
-  const kinds = { dc: 0, ac: 0, data: 0 };
-  for (const c of conns) kinds[c.kind] = (kinds[c.kind] || 0) + 1;
-  note("C1", `${conns.length} connections: ${kinds.dc} DC, ${kinds.ac} AC, ${kinds.data} data`);
+  const kinds2 = { dc: 0, ac: 0, data: 0 };
+  for (const c of conns) kinds2[c.kind] = (kinds2[c.kind] || 0) + 1;
+  note("C1", `${conns.length} connections: ${kinds2.dc} DC, ${kinds2.ac} AC, ${kinds2.data} data`);
   const grids = eq.filter((e) => e.role === "grid");
   note("P1", grids.length ? `Grid ${grids[0].id} at ${kv(grids[0].params.voltage)}; all power equipment connected` : "");
   note("P2", `${storages.length} batteries, ${eq.filter((e) => e.role === "converter" && e.electrical.needsStorage !== false && [...e.ports.values()].some((p) => p.kind === "dc")).length} PCS with batteries`);
@@ -7219,8 +7219,8 @@ var Simulator = class {
     const el = s.electrical;
     const st = s.state;
     if (!st.owner || !st.energized) st.Pdc = 0;
-    const n = el.cellsSeries || 416;
-    const Voc = n * (el.ocv ? el.ocv(st.soc) : cellOCV(st.soc, el.chemistry));
+    const n2 = el.cellsSeries || 416;
+    const Voc = n2 * (el.ocv ? el.ocv(st.soc) : cellOCV(st.soc, el.chemistry));
     const R = el.rOhm ?? 0.01;
     const Pw = st.Pdc * 1e6;
     let disc = Voc * Voc - 4 * R * Pw;
@@ -7256,11 +7256,11 @@ var Simulator = class {
     const { order, parent, children } = this.topo;
     const up2 = /* @__PURE__ */ new Map();
     for (let k2 = order.length - 1; k2 >= 0; k2--) {
-      const n = order[k2];
-      const st = n.state;
+      const n2 = order[k2];
+      const st = n2.state;
       st.ports = {};
       if (!st.energized) {
-        up2.set(n, { P: 0, Q: 0, V: 0 });
+        up2.set(n2, { P: 0, Q: 0, V: 0 });
         continue;
       }
       let P = 0;
@@ -7268,7 +7268,7 @@ var Simulator = class {
       let Pdc = 0;
       let vdc = 0;
       let wdc = 0;
-      for (const c of children.get(n)) {
+      for (const c of children.get(n2)) {
         const f = c.flow;
         const childIsFrom = parent.get(c.from.inst) === c;
         const portHere = childIsFrom ? c.to.port : c.from.port;
@@ -7286,8 +7286,8 @@ var Simulator = class {
       let Pu = 0;
       let Qu = 0;
       let V = 0;
-      const el = n.electrical;
-      switch (n.role) {
+      const el = n2.electrical;
+      switch (n2.role) {
         case "storage":
           Pu = st.Pdc;
           Qu = 0;
@@ -7324,13 +7324,13 @@ var Simulator = class {
           st.P = Pu;
           st.Q = Qu;
       }
-      up2.set(n, { P: Pu, Q: Qu, V });
-      const pc = parent.get(n);
+      up2.set(n2, { P: Pu, Q: Qu, V });
+      const pc = parent.get(n2);
       if (pc) {
         const f = pc.flow;
-        const childIsFrom = pc.from.inst === n;
+        const childIsFrom = pc.from.inst === n2;
         const portHere = childIsFrom ? pc.from.port : pc.to.port;
-        const v = pc.kind === "dc" ? V || pc.voltage : n.ports.get(portHere).voltage;
+        const v = pc.kind === "dc" ? V || pc.voltage : n2.ports.get(portHere).voltage;
         const I = pc.kind === "dc" ? Pu * 1e6 / Math.max(v, 1) : Math.hypot(Pu, Qu) * 1e6 / (SQRT3 * v);
         const loss = (pc.kind === "dc" ? 2 : 3) * I * I * pc.resistance / 1e6;
         f.V = v;
@@ -7412,13 +7412,13 @@ function canvas(w, h) {
   c.height = h;
   return c;
 }
-function noiseTex(n, rgb, amp) {
-  const c = canvas(n, n);
+function noiseTex(n2, rgb, amp) {
+  const c = canvas(n2, n2);
   const g = c.getContext("2d");
-  const d = g.createImageData(n, n);
+  const d = g.createImageData(n2, n2);
   let seed = 12345;
   const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-  for (let i = 0; i < n * n; i++) {
+  for (let i = 0; i < n2 * n2; i++) {
     const v = (rnd() - 0.5) * amp + (rnd() < 0.02 ? -amp : 0);
     d.data[i * 4] = rgb[0] + v;
     d.data[i * 4 + 1] = rgb[1] + v;
@@ -7720,10 +7720,10 @@ var Builder = class {
     return this.level === "low";
   }
   /** Radial segments adapted to the level. */
-  seg(n) {
-    if (this.level === "high") return n;
-    if (this.level === "medium") return Math.max(8, Math.round(n * 0.6));
-    return Math.max(6, Math.round(n * 0.35));
+  seg(n2) {
+    if (this.level === "high") return n2;
+    if (this.level === "medium") return Math.max(8, Math.round(n2 * 0.6));
+    return Math.max(6, Math.round(n2 * 0.35));
   }
   mat(m) {
     return this.materials.get(m);
@@ -7789,10 +7789,10 @@ var Builder = class {
    * Insulator or bushing with n sheds.
    * @param {number} h height  @param {number} rb core radius  @param {number} rs shed radius
    */
-  bushing(h, rb, rs, n, mat, x, y, z, o = {}) {
+  bushing(h, rb, rs, n2, mat, x, y, z, o = {}) {
     if (this.level === "low") return this.cyl(rs * 0.8, rs * 0.9, h, mat, x, y + h / 2, z, { ...o, seg: 8 });
     const pts = [[1e-3, 0], [rb * 1.8, 0], [rb * 1.8, 0.04], [rb, 0.04]];
-    const nn = this.level === "high" ? n : Math.max(2, Math.ceil(n / 2));
+    const nn = this.level === "high" ? n2 : Math.max(2, Math.ceil(n2 / 2));
     const s = (h - 0.12) / nn;
     for (let k2 = 0; k2 < nn; k2++) {
       const yy = 0.06 + k2 * s;
@@ -7854,10 +7854,10 @@ var Builder = class {
     return im;
   }
   /** A row of n copies of a box, spaced by step [dx, dy, dz] (merged later). */
-  row(n, w, h, d, mat, x, y, z, step, o = {}) {
+  row(n2, w, h, d, mat, x, y, z, step, o = {}) {
     const geo = new THREE3.BoxGeometry(w, h, d);
     const ms = [];
-    for (let i = 0; i < n; i++) ms.push(new THREE3.Matrix4().makeTranslation(x + step[0] * i, y + step[1] * i, z + step[2] * i));
+    for (let i = 0; i < n2; i++) ms.push(new THREE3.Matrix4().makeTranslation(x + step[0] * i, y + step[1] * i, z + step[2] * i));
     return this.instanced(geo, mat, ms, o);
   }
   /**
@@ -7913,9 +7913,9 @@ function prepare(geo, matrix) {
   if (!g.attributes.normal) g.computeVertexNormals();
   if (!g.attributes.uv) g.setAttribute("uv", new THREE4.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
   if (!g.index) {
-    const n = g.attributes.position.count;
-    const idx = n > 65535 ? new Uint32Array(n) : new Uint16Array(n);
-    for (let i = 0; i < n; i++) idx[i] = i;
+    const n2 = g.attributes.position.count;
+    const idx = n2 > 65535 ? new Uint32Array(n2) : new Uint16Array(n2);
+    for (let i = 0; i < n2; i++) idx[i] = i;
     g.setIndex(new THREE4.BufferAttribute(idx, 1));
   }
   g.morphAttributes = {};
@@ -7993,10 +7993,10 @@ var InstancedGroup = class {
     this.levels = {};
     this.object = new THREE5.Group();
     this.object.name = "instanced:" + insts[0].type;
-    const n = insts.length;
+    const n2 = insts.length;
     for (const l of LEVELS) {
       this.levels[l] = baked[l].map((p) => {
-        const m = new THREE5.InstancedMesh(p.geometry, p.material, n);
+        const m = new THREE5.InstancedMesh(p.geometry, p.material, n2);
         m.castShadow = p.castShadow && renderer.shadows && l !== "low";
         m.receiveShadow = true;
         m.frustumCulled = false;
@@ -8013,7 +8013,7 @@ var InstancedGroup = class {
       const s = e.sphere();
       return new THREE5.Sphere(new THREE5.Vector3(...s.center), s.radius);
     });
-    this.current = new Int8Array(n).fill(-1);
+    this.current = new Int8Array(n2).fill(-1);
   }
   update(camera, frustum, forced, stats) {
     const lists = { high: [], medium: [], low: [] };
@@ -8245,7 +8245,7 @@ function segmentGeo(a, b, r, radial, square) {
   const q = new THREE6.Quaternion().setFromUnitVectors(UP2, dir);
   const m = new THREE6.Matrix4().compose(A.clone().add(B).multiplyScalar(0.5), q, new THREE6.Vector3(1, 1, 1));
   g.applyMatrix4(m);
-  for (const n of Object.keys(g.attributes)) if (!["position", "normal", "uv"].includes(n)) g.deleteAttribute(n);
+  for (const n2 of Object.keys(g.attributes)) if (!["position", "normal", "uv"].includes(n2)) g.deleteAttribute(n2);
   if (!g.index) {
     const idx = [];
     for (let i = 0; i < g.attributes.position.count; i++) idx.push(i);
@@ -8476,14 +8476,14 @@ var FlowRenderer = class {
       if (d > this.maxDistance) continue;
       const near = 1 / (1 + d / 60);
       const spacing = (isData ? 1.6 : 1.1) / (0.35 + load) / Math.max(0.35, near);
-      const n = Math.max(2, Math.floor(t.length / spacing));
-      want += n;
-      work.push({ t, n, load, dir, isData, d });
+      const n2 = Math.max(2, Math.floor(t.length / spacing));
+      want += n2;
+      work.push({ t, n: n2, load, dir, isData, d });
     }
     const k2 = want > this.budget ? this.budget / want : 1;
     for (const w of work) {
       const { t, load, dir, isData } = w;
-      const n = Math.max(1, Math.floor(w.n * k2));
+      const n2 = Math.max(1, Math.floor(w.n * k2));
       const speed = (isData ? 2.2 : 0.8 + 3.2 * Math.min(1, load)) * this.speedScale;
       t.phase = (t.phase + dir * speed * dt / Math.max(1, t.length)) % 1;
       if (t.phase < 0) t.phase += 1;
@@ -8491,9 +8491,9 @@ var FlowRenderer = class {
       const mesh = this.meshes[cls];
       const size = (isData ? 0.06 : cls === "mv" || cls === "hv" ? 0.13 : 0.11) * (1 + Math.min(1, w.d / 120) * 0.8);
       this._s.setScalar(size);
-      for (let i = 0; i < n; i++) {
+      for (let i = 0; i < n2; i++) {
         if (counts[cls] >= mesh.instanceMatrix.count) break;
-        const u = (i / n + t.phase) % 1;
+        const u = (i / n2 + t.phase) % 1;
         t.at(u * t.length, this._v);
         this._v.y += 0.02;
         this._m.compose(this._v, this._q, this._s);
@@ -8602,10 +8602,10 @@ var LabelLayer = class {
     }
     cand.sort((a, b) => b.pri - a.pri || a.d - b.d);
     const placed = [];
-    let n = 0;
+    let n2 = 0;
     for (const c of cand) {
       const it = c.it;
-      if (!c.pri && n >= this.max) {
+      if (!c.pri && n2 >= this.max) {
         this._hide(it);
         continue;
       }
@@ -8620,7 +8620,7 @@ var LabelLayer = class {
         continue;
       }
       placed.push(r);
-      n++;
+      n2++;
       it.d.style.display = "";
       it.shown = true;
       it.d.style.transform = `translate(${c.x}px,${c.y}px) translate(-50%,calc(-100% - 10px))`;
@@ -8669,8 +8669,8 @@ function buildSite(model, materials, o = {}) {
     const sides = [[[x0, z0], [x1, z0]], [[x1, z0], [x1, z1]], [[x1, z1], [x0, z1]], [[x0, z1], [x0, z0]]];
     for (const [a, c] of sides) {
       const L = Math.hypot(c[0] - a[0], c[1] - a[1]);
-      const n = Math.max(1, Math.round(L / 3));
-      for (let i = 0; i < n; i++) posts.push(new THREE9.Matrix4().makeTranslation(a[0] + (c[0] - a[0]) * i / n, h / 2, a[1] + (c[1] - a[1]) * i / n));
+      const n2 = Math.max(1, Math.round(L / 3));
+      for (let i = 0; i < n2; i++) posts.push(new THREE9.Matrix4().makeTranslation(a[0] + (c[0] - a[0]) * i / n2, h / 2, a[1] + (c[1] - a[1]) * i / n2));
       const panel = new THREE9.Mesh(new THREE9.PlaneGeometry(L, h - 0.1), materials.get("fence"));
       panel.position.set((a[0] + c[0]) / 2, h / 2, (a[1] + c[1]) / 2);
       panel.rotation.y = -Math.atan2(c[1] - a[1], c[0] - a[0]);
@@ -9840,8 +9840,3201 @@ function buildEquipmentModel(type, params = {}, level = "high", o = {}) {
   return g;
 }
 
+// src/diagrams/index.js
+var diagrams_exports = {};
+__export(diagrams_exports, {
+  COMMON_FIELDS: () => COMMON_FIELDS,
+  DIAGRAM_ACTIONS: () => DIAGRAM_ACTIONS,
+  DIAGRAM_CSS: () => DIAGRAM_CSS,
+  DIAGRAM_KIT_JS: () => DIAGRAM_KIT_JS,
+  DIAGRAM_PAGE_FORMAT: () => DIAGRAM_PAGE_FORMAT,
+  DIAGRAM_PAGE_JS: () => DIAGRAM_PAGE_JS,
+  DIAGRAM_PAGE_SCHEMA: () => DIAGRAM_PAGE_SCHEMA,
+  EXAMPLE_PAGE: () => EXAMPLE_PAGE,
+  K: () => K,
+  barsDiagram: () => barsDiagram,
+  blockDiagram: () => blockDiagram,
+  chartDiagram: () => chartDiagram,
+  checkDeckDiagrams: () => checkDeckDiagrams,
+  checkDiagram: () => checkDiagram,
+  checkDiagramFields: () => checkDiagramFields,
+  checkDiagramList: () => checkDiagramList,
+  checkDiagramPage: () => checkDiagramPage,
+  checkPageLinks: () => checkPageLinks,
+  curveDiagram: () => curveDiagram,
+  deckDiagrams: () => deckDiagrams,
+  defineDiagram: () => defineDiagram,
+  diagramCatalog: () => diagramCatalog,
+  diagramKit: () => diagramKit,
+  diagramOfBlock: () => diagramOfBlock,
+  diagramPage: () => diagramPage,
+  diagramSchema: () => diagramSchema,
+  diagramTriggers: () => diagramTriggers,
+  diagramsMarkdown: () => diagramsMarkdown,
+  elementsOf: () => elementsOf,
+  getDiagram: () => getDiagram,
+  impliedAction: () => impliedAction,
+  listDiagrams: () => listDiagrams,
+  nadirDiagram: () => nadirDiagram,
+  pageDiagrams: () => pageDiagrams,
+  phasorDiagram: () => phasorDiagram,
+  pqDiagram: () => pqDiagram,
+  readDiagramPage: () => readDiagramPage,
+  resolveStationDiagram: () => resolveStationDiagram,
+  singleLineDiagram: () => singleLineDiagram,
+  stationBreakers: () => stationBreakers,
+  stationRatings: () => stationRatings,
+  stationSingleLine: () => stationSingleLine,
+  trendDiagram: () => trendDiagram,
+  waveDiagram: () => waveDiagram
+});
+
+// src/diagrams/kit.js
+function diagramKit() {
+  "use strict";
+  const M = Math;
+  const SQ3 = M.sqrt(3);
+  const FUNCS2 = {
+    sqrt: M.sqrt,
+    cbrt: M.cbrt,
+    exp: M.exp,
+    log: M.log,
+    ln: M.log,
+    log10: M.log10,
+    log2: M.log2,
+    pow: M.pow,
+    min: M.min,
+    max: M.max,
+    abs: M.abs,
+    sign: M.sign,
+    round: M.round,
+    floor: M.floor,
+    ceil: M.ceil,
+    trunc: M.trunc,
+    sin: M.sin,
+    cos: M.cos,
+    tan: M.tan,
+    asin: M.asin,
+    acos: M.acos,
+    atan: M.atan,
+    atan2: M.atan2,
+    sinh: M.sinh,
+    cosh: M.cosh,
+    tanh: M.tanh,
+    hypot: M.hypot,
+    clamp: (v, a, b) => M.min(b, M.max(a, v)),
+    rad: (d) => d * M.PI / 180,
+    deg: (r) => r * 180 / M.PI,
+    sind: (d) => M.sin(d * M.PI / 180),
+    cosd: (d) => M.cos(d * M.PI / 180)
+  };
+  const CONSTS = { PI: M.PI, E: M.E, SQRT2: M.SQRT2, SQRT3: SQ3, Infinity: Infinity, true: true, false: false };
+  const NAMES = ["t", "x", "s"];
+  const own = (o, k2) => Object.prototype.hasOwnProperty.call(o, k2);
+  function tokens(src) {
+    const out = [];
+    const re = /\s+|((?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)|([A-Za-z_][A-Za-z0-9_]*)|('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")|(===|!==|\*\*|<=|>=|==|!=|&&|\|\||[-+*/%<>!?:()[\],.])/y;
+    let i = 0;
+    while (i < src.length) {
+      re.lastIndex = i;
+      const m = re.exec(src);
+      if (!m) throw new Error(`"${src[i]}" is not allowed in a formula`);
+      if (m[1] != null) out.push({ k: "num", v: parseFloat(m[1]) });
+      else if (m[2] != null) out.push({ k: "id", v: m[2] });
+      else if (m[3] != null) out.push({ k: "str", v: m[3].slice(1, -1).replace(/\\(.)/g, "$1") });
+      else if (m[4] != null) out.push({ k: "op", v: m[4] });
+      i = re.lastIndex;
+    }
+    return out;
+  }
+  const cache = /* @__PURE__ */ new Map();
+  function compile(src) {
+    if (typeof src === "number") return () => src;
+    if (typeof src === "boolean") return () => src;
+    if (typeof src !== "string" || !src.trim()) throw new Error("empty formula");
+    if (cache.has(src)) return cache.get(src);
+    const tk = tokens(src);
+    let p = 0;
+    const fail = (msg) => new Error(`${msg} (in "${src.length > 80 ? src.slice(0, 77) + "\u2026" : src}")`);
+    const isOp = (v) => p < tk.length && tk[p].k === "op" && tk[p].v === v;
+    const eat = (v) => {
+      if (!isOp(v)) throw fail(`"${v}" expected`);
+      p++;
+    };
+    const BIN = {
+      "+": (a, b) => a + b,
+      "-": (a, b) => a - b,
+      "*": (a, b) => a * b,
+      "/": (a, b) => a / b,
+      "%": (a, b) => a % b,
+      "<": (a, b) => a < b,
+      "<=": (a, b) => a <= b,
+      ">": (a, b) => a > b,
+      ">=": (a, b) => a >= b,
+      "==": (a, b) => a === b,
+      "===": (a, b) => a === b,
+      "!=": (a, b) => a !== b,
+      "!==": (a, b) => a !== b
+    };
+    const level = (next, ops) => () => {
+      let l = next();
+      while (p < tk.length && tk[p].k === "op" && ops.includes(tk[p].v)) {
+        const f2 = BIN[tk[p].v];
+        p++;
+        const r = next();
+        const L = l;
+        l = (t, x, s) => f2(L(t, x, s), r(t, x, s));
+      }
+      return l;
+    };
+    function expr() {
+      const c = or();
+      if (!isOp("?")) return c;
+      p++;
+      const a = expr();
+      eat(":");
+      const b = expr();
+      return (t, x, s) => c(t, x, s) ? a(t, x, s) : b(t, x, s);
+    }
+    function or() {
+      let l = and();
+      while (isOp("||")) {
+        p++;
+        const r = and();
+        const L = l;
+        l = (t, x, s) => L(t, x, s) || r(t, x, s);
+      }
+      return l;
+    }
+    function and() {
+      let l = cmp();
+      while (isOp("&&")) {
+        p++;
+        const r = cmp();
+        const L = l;
+        l = (t, x, s) => L(t, x, s) && r(t, x, s);
+      }
+      return l;
+    }
+    const cmp = level(() => add2(), ["<", "<=", ">", ">=", "==", "===", "!=", "!=="]);
+    const add2 = level(() => mul(), ["+", "-"]);
+    const mul = level(() => unary(), ["*", "/", "%"]);
+    function unary() {
+      if (isOp("-")) {
+        p++;
+        const a = unary();
+        return (t, x, s) => -a(t, x, s);
+      }
+      if (isOp("+")) {
+        p++;
+        const a = unary();
+        return (t, x, s) => +a(t, x, s);
+      }
+      if (isOp("!")) {
+        p++;
+        const a = unary();
+        return (t, x, s) => !a(t, x, s);
+      }
+      return pow();
+    }
+    function pow() {
+      const b = post();
+      if (!isOp("**")) return b;
+      p++;
+      const e = unary();
+      return (t, x, s) => b(t, x, s) ** e(t, x, s);
+    }
+    function post() {
+      let v = prim();
+      for (; ; ) {
+        if (isOp("[")) {
+          p++;
+          const k2 = expr();
+          eat("]");
+          const V = v;
+          v = (t, x, s) => {
+            const a = V(t, x, s);
+            const i = k2(t, x, s);
+            if (Array.isArray(a) || typeof a === "string") return Number.isInteger(i) ? a[i] : void 0;
+            return a && typeof a === "object" && typeof i === "string" && own(a, i) ? a[i] : void 0;
+          };
+        } else if (isOp(".")) {
+          p++;
+          const id = tk[p];
+          if (!id || id.k !== "id") throw fail('a name is expected after "."');
+          p++;
+          const V = v;
+          const name = id.v;
+          if (name === "length") v = (t, x, s) => {
+            const a = V(t, x, s);
+            return Array.isArray(a) || typeof a === "string" ? a.length : void 0;
+          };
+          else if (V._series) v = (t, x, s) => {
+            const a = V(t, x, s);
+            return a && own(a, name) ? a[name] : void 0;
+          };
+          else throw fail(`".${name}" can only follow s (a data series: s.price) or end in .length`);
+        } else if (isOp("(")) throw fail("only the listed functions can be called");
+        else return v;
+      }
+    }
+    function prim() {
+      const k2 = tk[p];
+      if (!k2) throw fail("the formula ends too early");
+      if (k2.k === "num" || k2.k === "str") {
+        p++;
+        const val = k2.v;
+        return () => val;
+      }
+      if (k2.k === "op" && k2.v === "(") {
+        p++;
+        const e = expr();
+        eat(")");
+        return e;
+      }
+      if (k2.k === "op" && k2.v === "[") {
+        p++;
+        const items = [];
+        if (!isOp("]")) for (; ; ) {
+          items.push(expr());
+          if (isOp(",")) {
+            p++;
+            continue;
+          }
+          break;
+        }
+        eat("]");
+        return (t, x, s) => items.map((f2) => f2(t, x, s));
+      }
+      if (k2.k === "id") {
+        p++;
+        if (isOp("(")) {
+          if (!own(FUNCS2, k2.v)) throw fail(`"${k2.v}" is not a function of the formula language (${Object.keys(FUNCS2).join(", ")})`);
+          const f2 = FUNCS2[k2.v];
+          p++;
+          const args = [];
+          if (!isOp(")")) for (; ; ) {
+            args.push(expr());
+            if (isOp(",")) {
+              p++;
+              continue;
+            }
+            break;
+          }
+          eat(")");
+          const [a0, a1, a2] = args;
+          if (args.length === 1) return (t, x, s) => f2(a0(t, x, s));
+          if (args.length === 2) return (t, x, s) => f2(a0(t, x, s), a1(t, x, s));
+          if (args.length === 3) return (t, x, s) => f2(a0(t, x, s), a1(t, x, s), a2(t, x, s));
+          return (t, x, s) => f2(...args.map((a) => a(t, x, s)));
+        }
+        if (k2.v === "t") return (t) => t;
+        if (k2.v === "x") return (t, x) => x;
+        if (k2.v === "s") {
+          const g = (t, x, s) => s || {};
+          g._series = true;
+          return g;
+        }
+        if (own(CONSTS, k2.v)) {
+          const val = CONSTS[k2.v];
+          return () => val;
+        }
+        throw fail(`unknown name "${k2.v}" (names: ${NAMES.join(", ")}, ${Object.keys(CONSTS).join(", ")}; functions: ${Object.keys(FUNCS2).join(", ")})`);
+      }
+      throw fail(`"${k2.v}" is not expected here`);
+    }
+    const f = expr();
+    if (p < tk.length) throw fail(`"${tk[p].v}" is not expected here`);
+    if (cache.size > 4e3) cache.clear();
+    cache.set(src, f);
+    return f;
+  }
+  const evaluate2 = (src, t = 0, x = 0, s = null) => compile(src)(t, x, s);
+  const fn = compile;
+  const COLORS = ["lv", "mv", "hv", "dc", "data", "dis", "chg", "bad", "ok", "mute", "ink", "acc"];
+  const ORDER = ["lv", "dc", "mv", "data", "hv"];
+  const nf = (v, d = 1) => typeof v === "string" ? v : typeof v === "boolean" ? v ? "yes" : "no" : !Number.isFinite(v) ? "\u2013" : (M.abs(v) < 0.5 * M.pow(10, -d) ? 0 : Number(v)).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+  const esc2 = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const C = (c) => !c ? "var(--lv)" : c[0] === "#" ? c : `var(--${c})`;
+  const f1 = (v) => Number.isFinite(v) ? v.toFixed(1) : "0";
+  const nice = (r) => {
+    const e = M.pow(10, M.floor(M.log10(r)));
+    const f = r / e;
+    return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * e;
+  };
+  const tickLabel = (v) => {
+    const a = M.abs(v);
+    if (a === 0) return "0";
+    if (a >= 1e4) return nf(v, 0);
+    if (a >= 1) return String(+v.toFixed(2));
+    return String(+v.toPrecision(2));
+  };
+  function tickTexts(vals) {
+    let out = vals.map(tickLabel);
+    for (let d = 1; d <= 6 && new Set(out).size < out.length; d++) out = vals.map((v) => v === 0 ? "0" : String(+v.toFixed(d)));
+    return out;
+  }
+  function ticks(a, b, log, n2) {
+    const out = [];
+    if (log) {
+      for (let e = M.floor(M.log10(a)); e <= M.ceil(M.log10(b)); e++) {
+        for (const m of [1, 2, 5]) {
+          const v = m * M.pow(10, e);
+          if (v >= a * 0.999 && v <= b * 1.001) out.push(v);
+        }
+      }
+      return out.length > 9 ? out.filter((v) => /^1/.test(v.toExponential())) : out;
+    }
+    if (!(b > a)) return [a];
+    const step = nice((b - a) / n2);
+    for (let v = M.ceil(a / step) * step; v <= b + step * 1e-9; v += step) out.push(+v.toPrecision(12));
+    return out;
+  }
+  function scale2(a, b, r0, r1, log) {
+    if (log) {
+      const la = M.log10(a);
+      const lb = M.log10(b);
+      return (v) => r0 + (M.log10(M.max(v, a * 1e-3)) - la) / (lb - la) * (r1 - r0);
+    }
+    return (v) => r0 + (v - a) / (b - a || 1) * (r1 - r0);
+  }
+  const samples = (a, b, log, n2) => Array.from({ length: n2 + 1 }, (_, i) => log ? a * M.pow(b / a, i / n2) : a + (b - a) * i / n2);
+  function sliderOf(d) {
+    if (!d || !d.x || typeof d.x !== "object") {
+      if (d && d.kind === "chart" && d.x === true) return { label: "Point", min: 0, max: M.max(1, chartLength(d) - 1), step: 1, value: 0, d: 0, index: true };
+      return null;
+    }
+    if (d.kind === "chart") {
+      const n2 = chartLength(d);
+      return { label: "Point", ...d.x, min: 0, max: M.max(1, n2 - 1), step: 1, value: M.min(n2 - 1, M.max(0, M.round(d.x.value ?? 0))), d: 0, index: true };
+    }
+    return d.x;
+  }
+  const sliderValues = (s) => s ? samples(s.min, s.max, s.log, 6) : [0];
+  let mctx;
+  const tw = (str, px = 14, wt = 400) => {
+    if (mctx === void 0) {
+      try {
+        mctx = typeof document !== "undefined" ? document.createElement("canvas").getContext("2d") : null;
+      } catch (e) {
+        mctx = null;
+      }
+    }
+    if (!mctx) return String(str).length * px * (wt >= 600 ? 0.56 : 0.52);
+    mctx.font = `${wt} ${px}px Barlow,"Segoe UI",system-ui,sans-serif`;
+    return mctx.measureText(String(str)).width;
+  };
+  const text = (x, y, s, o = {}) => `<text x="${f1(x)}" y="${f1(y)}"${o.anchor ? ` text-anchor="${o.anchor}"` : ""} class="${o.cls || "tl"}"${o.color ? ` style="fill:${C(o.color)}"` : ""}>${esc2(s)}</text>`;
+  const keyLabel = (x, y, s, color, o = {}) => {
+    const w = tw(s, 14, 700);
+    const x0 = o.anchor === "end" ? x - w - 20 : x;
+    return `<line x1="${f1(x0)}" x2="${f1(x0 + 14)}" y1="${f1(y - 5)}" y2="${f1(y - 5)}" class="key" style="stroke:${C(color)}"${o.dash ? ' stroke-dasharray="4 3"' : ""}/>` + text(x0 + 18, y, s, { cls: "tlab" });
+  };
+  const hit = (env, el, inner, label, extra = "") => {
+    const key = env && env.key ? env.key(el) : null;
+    if (key == null && !extra) return inner;
+    return `<g class="hit${extra ? " " + extra : ""}"${key != null ? ` data-pgl-do="${esc2(key)}"` : ""} role="button" tabindex="0" aria-label="${esc2(label || "")}">${inner}</g>`;
+  };
+  const markOf = (st, el, k2) => !!(st.mark != null && el && (el.id != null && String(el.id) === String(st.mark) || String(k2) === String(st.mark)));
+  const anyMark = (st, list) => st.mark != null && (list || []).some((el, k2) => markOf(st, el, k2));
+  const num = (v) => typeof v === "number" ? v : Number(v);
+  const memos = /* @__PURE__ */ new WeakMap();
+  const memo = (d) => {
+    let m = memos.get(d);
+    if (!m) memos.set(d, m = {});
+    return m;
+  };
+  function yRange(d, ax) {
+    const c = memo(d);
+    if (c.yr) return c.yr;
+    const ys = [];
+    for (const x of sliderValues(sliderOf(d))) {
+      for (const l of d.lines || []) for (const t of samples(ax.min, ax.max, ax.log, 40)) ys.push(fn(l.f)(t, x));
+    }
+    for (const m of d.hmarks || []) ys.push(m.v);
+    const ok = ys.filter((v) => Number.isFinite(v) && (!d.y.log || v > 0));
+    if (!ok.length) ok.push(0, 1);
+    let lo = d.y.min ?? M.min(0, ...ok);
+    let hi = d.y.max ?? M.max(...ok) * (d.y.log ? 2 : 1.08);
+    if (d.y.log) lo = d.y.min ?? M.max(M.min(...ok), hi / 1e4);
+    if (!(hi > lo)) hi = lo + 1;
+    c.yr = [lo, hi];
+    return c.yr;
+  }
+  function axes(P, W, H, sx, sy, xr, yr, xl, yl, yLog, xLog) {
+    let s = "";
+    const yt = ticks(yr[0], yr[1], yLog, M.max(3, M.round(H / 60)));
+    const yl0 = tickTexts(yt);
+    yt.forEach((v, i) => {
+      const y = sy(v);
+      s += `<line x1="${P.l}" x2="${W - P.r}" y1="${f1(y)}" y2="${f1(y)}" class="grid"/>` + text(P.l - 6, y + 4, yl0[i], { anchor: "end" });
+    });
+    const xt = ticks(xr[0], xr[1], xLog, M.max(3, M.round(W / 90)));
+    const xl0 = tickTexts(xt);
+    xt.forEach((v, i) => {
+      const xx = sx(v);
+      s += `<line x1="${f1(xx)}" x2="${f1(xx)}" y1="${P.t}" y2="${H - P.b}" class="grid"/>` + text(xx, H - P.b + 16, xl0[i], { anchor: "middle" });
+    });
+    s += text((P.l + W - P.r) / 2, H - 4, xl, { anchor: "middle", cls: "ta" });
+    s += `<text transform="translate(12 ${f1((P.t + H - P.b) / 2)}) rotate(-90)" text-anchor="middle" class="ta">${esc2(yl)}</text>`;
+    return s;
+  }
+  const axisLabel = (a) => a ? a.label + (a.unit ? ` (${a.unit})` : "") : "";
+  function curve(d, st, W, H, env) {
+    const x = st.x;
+    const ax = d.axis || d.x;
+    const P = { l: 52, r: 12, t: 12, b: 38 };
+    const [y0, y1] = yRange(d, ax);
+    const sx = scale2(ax.min, ax.max, P.l, W - P.r, ax.log);
+    const sy = scale2(y0, y1, H - P.b, P.t, d.y.log);
+    let s = "";
+    for (const z of d.zones || []) {
+      const ya = sy(M.min(y1, z.y1 ?? y1));
+      const yb = sy(M.max(y0, z.y0 ?? y0));
+      s += `<rect x="${P.l}" y="${f1(ya)}" width="${W - P.l - P.r}" height="${f1(M.max(0, yb - ya))}" style="fill:${C(z.color || "bad")}" opacity=".1"/>`;
+      if (z.label) s += text(W - P.r - 4, ya + 13, z.label, { anchor: "end", cls: "tz" });
+    }
+    s += axes(P, W, H, sx, sy, [ax.min, ax.max], [y0, y1], axisLabel(ax), axisLabel(d.y), d.y.log, ax.log);
+    for (const m of d.hmarks || []) {
+      if (m.v < y0 || m.v > y1) continue;
+      const y = sy(m.v);
+      s += `<line x1="${P.l}" x2="${W - P.r}" y1="${f1(y)}" y2="${f1(y)}" class="lim" style="stroke:${C(m.color || "bad")}"/>` + text(W - P.r - 4, y - 5, m.label, { anchor: "end", cls: "tm" });
+    }
+    for (const m of d.vmarks || []) {
+      const v = fn(m.v)(0, x);
+      if (!(v >= ax.min && v <= ax.max)) continue;
+      const xx = sx(v);
+      s += `<line x1="${f1(xx)}" x2="${f1(xx)}" y1="${P.t}" y2="${H - P.b}" class="lim" style="stroke:${C(m.color || "mute")}"/>` + text(xx + 4, P.t + 12, m.label, { cls: "tm", anchor: xx > W * 0.7 ? "end" : "start" });
+    }
+    const ts = samples(ax.min, ax.max, ax.log, M.min(400, M.max(120, M.round(W / 2))));
+    const marked = anyMark(st, d.lines);
+    (d.lines || []).forEach((l, k2) => {
+      const f = fn(l.f);
+      const color = l.color || ORDER[k2 % 5];
+      let path = "";
+      let pen = false;
+      let last = null;
+      for (const t of ts) {
+        const v = f(t, x);
+        if (!Number.isFinite(v) || d.y.log && (v < y0 / 1.2 || v > y1 * 1.2)) {
+          pen = false;
+          continue;
+        }
+        const yy = M.max(P.t - 2, M.min(H - P.b + 2, sy(v)));
+        path += (pen ? "L" : "M") + f1(sx(t)) + " " + f1(yy);
+        pen = true;
+        last = [sx(t), yy];
+      }
+      const on2 = markOf(st, l, k2);
+      let g = `<path d="${path}" class="ln${l.dash ? " dash" : ""}${on2 ? " on" : marked ? " dim" : ""}" style="stroke:${C(color)}"/>`;
+      if (env && env.key && env.key(l) != null) g += `<path d="${path}" class="hitline"/>`;
+      if (l.label) {
+        const t = l.at != null ? l.at : ax.log ? ax.min * M.pow(ax.max / ax.min, 0.62 + 0.08 * k2) : ax.min + (ax.max - ax.min) * (0.62 + 0.08 * k2);
+        const v = f(t, x);
+        if (Number.isFinite(v) && v >= y0 && v <= y1) g += keyLabel(sx(t) + 4, sy(v) - 7, l.label, color, { anchor: sx(t) > W * 0.78 ? "end" : "start", dash: l.dash });
+        else if (last) g += keyLabel(last[0] - 4, last[1] - 7, l.label, color, { anchor: "end", dash: l.dash });
+      }
+      s += hit(env, l, g, l.label);
+    });
+    const mt = d.axis ? d.at != null ? fn(d.at)(0, x) : null : x;
+    if (mt != null && mt >= ax.min && mt <= ax.max) {
+      const xx = sx(mt);
+      s += `<line x1="${f1(xx)}" x2="${f1(xx)}" y1="${P.t}" y2="${H - P.b}" class="mark"/>`;
+      (d.lines || []).forEach((l, k2) => {
+        if (l.dot === false) return;
+        const v = fn(l.f)(mt, x);
+        if (Number.isFinite(v) && v >= y0 && v <= y1) s += `<circle cx="${f1(xx)}" cy="${f1(sy(v))}" r="5" class="dot" style="fill:${C(l.color || ORDER[k2 % 5])}"/>`;
+      });
+    }
+    return { svg: s, h: H };
+  }
+  function barMax(d) {
+    const c = memo(d);
+    if (c.max) return c.max;
+    let m = d.max ?? 0;
+    if (d.max == null) {
+      for (const x of sliderValues(sliderOf(d))) {
+        const vals = (d.items || []).map((it) => fn(it.f)(0, x)).filter(Number.isFinite);
+        if (vals.length) m = M.max(m, d.stack ? vals.reduce((a, b) => a + b, 0) : M.max(...vals));
+      }
+      for (const l of d.limits || []) m = M.max(m, fn(l.v)(0, d.x ? d.x.value : 0));
+      m *= 1.08;
+    }
+    c.max = m || 1;
+    return c.max;
+  }
+  function bars(d, st, W, H, env) {
+    const x = st.x;
+    const max = barMax(d);
+    const items = d.items || [];
+    const marked = anyMark(st, items);
+    let s = "";
+    const limitsSVG = (h2) => {
+      let o = "";
+      for (const l of d.limits || []) {
+        const v = fn(l.v)(0, x);
+        if (!(v <= max)) continue;
+        const xx = sxG(v);
+        o += `<line x1="${f1(xx)}" x2="${f1(xx)}" y1="14" y2="${h2 - 8}" class="lim" style="stroke:${C(l.color || "bad")}"/>` + text(xx + 4, 12, l.label, { cls: "tm", anchor: xx > W * 0.7 ? "end" : "start" });
+      }
+      return o;
+    };
+    let sxG;
+    if (d.stack) {
+      const need2 = M.max(tw("Total", 14, 700), ...items.map((it) => tw(it.label, 14, 700))) + 6;
+      const side2 = need2 <= W * 0.42;
+      const lw2 = side2 ? M.max(60, need2) : 0;
+      const L2 = side2 ? lw2 + 10 : 4;
+      const R2 = W - 78;
+      const sx2 = scale2(0, max, L2, R2);
+      sxG = sx2;
+      const rowH2 = side2 ? 30 : 46;
+      const off2 = side2 ? 0 : 16;
+      const h2 = (items.length + 1) * rowH2 + 34;
+      const label = (y, str, cls) => side2 ? text(lw2, y + 15, str, { anchor: "end", cls }) : text(L2, y + 12, str, { cls });
+      let acc = 0;
+      items.forEach((it, k2) => {
+        const v = M.max(0, fn(it.f)(0, x));
+        const y = 24 + k2 * rowH2;
+        const a = sx2(acc);
+        const b = M.max(a + 3, sx2(M.min(max, acc + v)));
+        const hi = it.hi ? fn(it.hi)(0, x) : false;
+        const on2 = markOf(st, it, k2);
+        const g = label(y, it.label, hi || on2 ? "tb hi" : "tb") + `<rect x="${f1(a)}" y="${y + 3 + off2}" width="${f1(b - a)}" height="18" rx="3" class="bar${on2 ? " on" : marked ? " dim" : ""}" style="fill:${C(it.color || ["lv", "mv", "dc", "data", "hv"][k2 % 5])}"/>` + text(b + 6, y + 17 + off2, `${nf(v, d.d ?? 0)} ${d.unit || ""}`, { cls: "tv" });
+        s += hit(env, it, g, it.label);
+        acc += v;
+      });
+      const yt = 24 + items.length * rowH2;
+      s += `<line x1="${L2}" x2="${R2}" y1="${yt - 3}" y2="${yt - 3}" class="grid"/>`;
+      s += label(yt + 1, "Total", "tb hi");
+      s += `<rect x="${L2}" y="${yt + 3 + off2}" width="${f1(M.max(3, sx2(M.min(max, acc)) - L2))}" height="18" rx="3" style="fill:var(--ink)" opacity=".85"/>`;
+      s += text(sx2(M.min(max, acc)) + 6, yt + 18 + off2, `${nf(acc, d.d ?? 0)} ${d.unit || ""}`, { cls: "tv" });
+      s += limitsSVG(h2);
+      return { svg: s, h: h2 };
+    }
+    const need = M.max(0, ...items.map((it) => tw(it.label, 14, 700))) + 6;
+    const side = need <= W * 0.42;
+    const lw = side ? M.max(60, need) : 0;
+    const L = side ? lw + 8 : 4;
+    const R = W - 74;
+    const sx = scale2(0, max, L, R);
+    sxG = sx;
+    const rowH = side ? 34 : 50;
+    const off = side ? 0 : 16;
+    const h = items.length * rowH + 30;
+    items.forEach((it, k2) => {
+      const v = fn(it.f)(0, x);
+      const y = 22 + k2 * rowH;
+      const hi = it.hi ? fn(it.hi)(0, x) : false;
+      const on2 = markOf(st, it, k2);
+      const dim = on2 ? false : marked || items.some((q) => q.hi) && !hi;
+      const g = (side ? text(lw, y + 15, it.label, { anchor: "end", cls: hi || on2 ? "tb hi" : "tb" }) : text(L, y + 12, it.label, { cls: hi || on2 ? "tb hi" : "tb" })) + `<rect x="${L}" y="${y + 3 + off}" width="${f1(M.max(0, sx(M.max(0, M.min(v, max))) - L))}" height="20" rx="3" class="bar${on2 ? " on" : ""}" style="fill:${C(it.color || "lv")}" opacity="${dim ? 0.45 : 1}"/>` + text(sx(M.max(0, M.min(v, max))) + 6, y + 18 + off, `${nf(v, d.d ?? 0)} ${d.unit || ""}`, { cls: "tv" });
+      s += hit(env, it, g, it.label);
+    });
+    s += limitsSVG(h);
+    return { svg: s, h };
+  }
+  function pq(d, st, W, H) {
+    const x = st.x;
+    const S = num(d.S);
+    const pm = d.Pmax ?? S;
+    const r = M.max(40, M.min(W - 120, H - 70) / 2);
+    const cx = W / 2;
+    const cy = H / 2 - 4;
+    const k2 = r / S;
+    const mk = (id) => st.mark == null ? "" : String(st.mark) === id ? " on" : " dim";
+    let s = `<line x1="${f1(cx - r - 30)}" x2="${f1(cx + r + 30)}" y1="${f1(cy)}" y2="${f1(cy)}" class="axis"/><line x1="${f1(cx)}" x2="${f1(cx)}" y1="${f1(cy - r - 22)}" y2="${f1(cy + r + 22)}" class="axis"/>`;
+    s += `<circle cx="${f1(cx)}" cy="${f1(cy)}" r="${f1(r)}" class="pqc${mk("circle")}"/>`;
+    const a = M.min(1, pm / S);
+    const yq = M.sqrt(1 - a * a) * r;
+    s += `<path d="M${f1(cx - a * r)} ${f1(cy - yq)} A${f1(r)} ${f1(r)} 0 0 1 ${f1(cx + a * r)} ${f1(cy - yq)} L${f1(cx + a * r)} ${f1(cy + yq)} A${f1(r)} ${f1(r)} 0 0 1 ${f1(cx - a * r)} ${f1(cy + yq)} Z" class="pqa${mk("area")}"/>`;
+    if (pm < S) for (const sg of [-1, 1]) s += `<line x1="${f1(cx + sg * a * r)}" x2="${f1(cx + sg * a * r)}" y1="${f1(cy - yq)}" y2="${f1(cy + yq)}" class="lim${mk("area")}" style="stroke:var(--dis)"/>`;
+    if (d.x) {
+      const qx = M.sqrt(M.max(0, S * S - x * x));
+      const px = cx + x * k2;
+      s += `<g class="pqp${mk("p")}"><line x1="${f1(px)}" x2="${f1(px)}" y1="${f1(cy - qx * k2)}" y2="${f1(cy + qx * k2)}" class="pqline"/>`;
+      s += `<circle cx="${f1(px)}" cy="${f1(cy - qx * k2)}" r="5" class="dot" style="fill:var(--mv)"/><circle cx="${f1(px)}" cy="${f1(cy + qx * k2)}" r="5" class="dot" style="fill:var(--mv)"/><circle cx="${f1(px)}" cy="${f1(cy)}" r="6" class="dot" style="fill:var(--dc)"/></g>`;
+    }
+    const lv = st.live;
+    if (d.live && lv && Number.isFinite(lv.P) && Number.isFinite(lv.Q)) {
+      const lx = cx + M.max(-1.2, M.min(1.2, lv.P / S)) * r;
+      const ly = cy - M.max(-1.2, M.min(1.2, lv.Q / S)) * r;
+      s += `<g class="pqn${mk("now")}"><line x1="${f1(cx)}" y1="${f1(cy)}" x2="${f1(lx)}" y2="${f1(ly)}" class="pqlive"/><circle cx="${f1(lx)}" cy="${f1(ly)}" r="7" class="dot live" style="fill:var(--data)"/>`;
+      s += text(lx + 10, ly - 10, `now ${nf(lv.P, 2)} MW, ${nf(lv.Q, 2)} Mvar`, { cls: "tm" }) + "</g>";
+    }
+    s += text(cx + r + 30, cy + 18, "discharge P \u2192", { anchor: "end", cls: "ta" }) + text(cx - r - 30, cy + 18, "\u2190 charge P", { cls: "ta" });
+    const narrow = W < 480;
+    s += text(cx + 8, cy - r - 10, narrow ? "+Q gives" : "+Q gives reactive power", { cls: "ta" }) + text(cx + 8, cy + r + 20, narrow ? "\u2212Q absorbs" : "\u2212Q absorbs reactive power", { cls: "ta" });
+    s += text(cx + r * 0.72 + 6, cy - r * 0.72 - 6, `S = ${nf(S, 2)} ${d.unit || "MVA"}`, { cls: "tm" });
+    return { svg: s, h: H, vals: { S, Pmax: pm, Qleft: d.x ? M.sqrt(M.max(0, S * S - x * x)) : NaN } };
+  }
+  const NADIR = { f0: 50, dP: 0.08, H: 3, D: 1, R: 0.05, Tg: 8, Pb: 0.03, ramp: 0.25, tEnd: 20, ufls: 49 };
+  function simNadir(d0, delay) {
+    const d = { ...NADIR, ...d0 };
+    const dt = 0.01;
+    let f = 0;
+    let pg = 0;
+    const out = [];
+    for (let t = 0; t <= d.tEnd + 1e-9; t += dt) {
+      const pb = delay == null || t < delay ? 0 : d.Pb * M.min(1, (t - delay) / d.ramp);
+      out.push([t, d.f0 * (1 + f)]);
+      const dP = t >= 0.5 ? d.dP : 0;
+      pg += ((t >= 0.5 ? -f / d.R : 0) - pg) * (dt / d.Tg);
+      f += (-dP + pg + pb - d.D * f) / (2 * d.H) * dt;
+    }
+    return out;
+  }
+  function nadir(d0, st, W, H) {
+    const d = { ...NADIR, ...d0 };
+    const a = simNadir(d, null);
+    const b = simNadir(d, 0.5 + st.x);
+    const lo = M.min(...a.map((p) => p[1]), d.ufls ?? Infinity) - 0.05;
+    const P = { l: 52, r: 12, t: 12, b: 38 };
+    const sx = scale2(0, d.tEnd, P.l, W - P.r);
+    const sy = scale2(lo, d.f0 + 0.05, H - P.b, P.t);
+    let s = "";
+    for (const v of ticks(lo, d.f0 + 0.05, false, 4)) s += `<line x1="${P.l}" x2="${W - P.r}" y1="${f1(sy(v))}" y2="${f1(sy(v))}" class="grid"/>` + text(P.l - 6, sy(v) + 4, v.toFixed(2), { anchor: "end" });
+    for (const v of ticks(0, d.tEnd, false, 5)) s += text(sx(v), H - P.b + 16, tickLabel(v), { anchor: "middle" });
+    s += text((P.l + W - P.r) / 2, H - 4, "Time after the loss of a power plant (s)", { anchor: "middle", cls: "ta" });
+    s += `<text transform="translate(12 ${f1((P.t + H - P.b) / 2)}) rotate(-90)" text-anchor="middle" class="ta">Frequency (Hz)</text>`;
+    if (d.ufls) s += `<line x1="${P.l}" x2="${W - P.r}" y1="${f1(sy(d.ufls))}" y2="${f1(sy(d.ufls))}" class="lim" style="stroke:var(--bad)"/>` + text(W - P.r - 4, sy(d.ufls) - 5, `${d.ufls} Hz: first load shedding stage`, { anchor: "end", cls: "tm" });
+    const path = (pts) => pts.filter((_, i) => i % 3 === 0).map((p, i) => (i ? "L" : "M") + f1(sx(p[0])) + " " + f1(sy(p[1]))).join("");
+    s += `<path d="${path(a)}" class="ln dash" style="stroke:var(--mute)"/><path d="${path(b)}" class="ln" style="stroke:var(--data)"/>`;
+    const na = a.reduce((m, p) => p[1] < m[1] ? p : m);
+    const nb = b.reduce((m, p) => p[1] < m[1] ? p : m);
+    s += `<circle cx="${f1(sx(na[0]))}" cy="${f1(sy(na[1]))}" r="5" class="dot" style="fill:var(--mute)"/><circle cx="${f1(sx(nb[0]))}" cy="${f1(sy(nb[1]))}" r="5" class="dot" style="fill:var(--data)"/>`;
+    s += keyLabel(sx(na[0]) + 8, sy(na[1]) + 16, "without storage", "mute", { dash: true }) + keyLabel(sx(nb[0]) + 8, sy(nb[1]) - 8, "with storage", "data");
+    return { svg: s, h: H, vals: { nadirWith: nb[1], nadirWithout: na[1], gain: (nb[1] - na[1]) * 1e3, rocof: (a[60][1] - a[51][1]) / 0.09 } };
+  }
+  function wave(d, st, W, H0) {
+    const x = st.x;
+    const H = d.h || st.fill || 220;
+    const P = { l: 40, r: 10, t: 10, b: 34 };
+    const T2 = d.ms || 40;
+    const sig = (ms) => {
+      const w = 2 * M.PI * (d.hz || 50) * ms / 1e3;
+      let v = M.sin(w);
+      for (const [n2, a] of d.harm || []) v += a * M.sin(n2 * w);
+      if (d.spike && ms > d.spike[0]) v += d.spike[1] * M.exp(-(ms - d.spike[0]) / 0.6) * M.sin(2 * M.PI * 2.2 * (ms - d.spike[0]));
+      return v;
+    };
+    const sx = scale2(0, T2, P.l, W - P.r);
+    const sy = scale2(-1.8, 1.8, H - P.b, P.t);
+    let s = `<line x1="${P.l}" x2="${W - P.r}" y1="${f1(sy(0))}" y2="${f1(sy(0))}" class="axis"/>`;
+    for (const v of ticks(0, T2, false, 4)) s += text(sx(v), H - P.b + 16, tickLabel(v), { anchor: "middle" });
+    s += text((P.l + W - P.r) / 2, H - 4, "Time (ms)", { anchor: "middle", cls: "ta" });
+    let p = "";
+    for (let i2 = 0; i2 <= 600; i2++) {
+      const ms = T2 * i2 / 600;
+      p += (i2 ? "L" : "M") + f1(sx(ms)) + " " + f1(sy(sig(ms)));
+    }
+    s += `<path d="${p}" class="ln thin" style="stroke:var(--mute)"/>`;
+    const step = 1e3 / M.max(1e-6, x);
+    let q = "";
+    let dots = "";
+    let i = 0;
+    for (let ms = 0; ms <= T2 + 1e-9 && i < 5e3; ms += step, i++) {
+      q += (i ? "L" : "M") + f1(sx(ms)) + " " + f1(sy(sig(ms)));
+      if (step * (W / T2) > 5) dots += `<circle cx="${f1(sx(ms))}" cy="${f1(sy(sig(ms)))}" r="3" class="dot" style="fill:var(--lv)"/>`;
+    }
+    s += `<path d="${q}" class="ln" style="stroke:var(--lv)"/>` + dots;
+    s += text(W - P.r - 4, P.t + 12, "grey: the real wave \xB7 blue: what the recorder stores", { anchor: "end", cls: "tm" });
+    return { svg: s, h: H };
+  }
+  function vectors(d, x) {
+    const out = [];
+    const by = {};
+    const list = d.vectors || [];
+    const done2 = /* @__PURE__ */ new Set();
+    for (let pass = 0; pass < 4 && done2.size < list.length; pass++) {
+      list.forEach((v, k2) => {
+        if (done2.has(k2)) return;
+        const base = v.from != null ? by[v.from] : null;
+        if (v.from != null && !base) return;
+        const m = num(fn(v.mag)(0, x));
+        const a = num(fn(v.angle ?? 0)(0, x)) * M.PI / 180;
+        const ox = base ? base.ex : 0;
+        const oy = base ? base.ey : 0;
+        const r = { v, k: k2, m, a, ox, oy, ex: ox + m * M.cos(a), ey: oy + m * M.sin(a) };
+        out[k2] = r;
+        if (v.id != null) by[v.id] = r;
+        done2.add(k2);
+      });
+    }
+    return out.filter(Boolean);
+  }
+  function phasorExtent(d) {
+    const c = memo(d);
+    if (c.R) return c.R;
+    let R = 0;
+    for (const x of sliderValues(sliderOf(d))) {
+      for (const r of vectors(d, x)) R = M.max(R, M.hypot(r.ex, r.ey), M.hypot(r.ox, r.oy), M.abs(r.m));
+    }
+    c.R = d.max || (R > 0 && Number.isFinite(R) ? R * 1.12 : 1);
+    return c.R;
+  }
+  const arrow = (x1, y1, x2, y2, color, cls = "", dash = false) => {
+    const a = M.atan2(y2 - y1, x2 - x1);
+    const L = M.hypot(x2 - x1, y2 - y1);
+    const h = M.min(12, L * 0.45);
+    const bx = x2 - h * M.cos(a);
+    const by = y2 - h * M.sin(a);
+    const w = h * 0.45;
+    return `<line x1="${f1(x1)}" y1="${f1(y1)}" x2="${f1(bx)}" y2="${f1(by)}" class="ph${cls}"${dash ? ' stroke-dasharray="6 4"' : ""} style="stroke:${C(color)}"/><path d="M${f1(x2)} ${f1(y2)}L${f1(bx - w * M.sin(a))} ${f1(by + w * M.cos(a))}L${f1(bx + w * M.sin(a))} ${f1(by - w * M.cos(a))}Z" class="phh${cls}" style="fill:${C(color)}"/>`;
+  };
+  function phasor(d, st, W, H0, env) {
+    const x = st.x;
+    const withWaves = !!d.waves && W >= 460;
+    const H = d.h || st.fill || M.max(260, M.min(400, (withWaves ? W * 0.5 : W) * 0.72));
+    const side = withWaves ? M.min(H, W * 0.5) : M.min(W, H);
+    const cx = withWaves ? side / 2 + 4 : W / 2;
+    const cy = H / 2;
+    const R = phasorExtent(d);
+    const r = side / 2 - 34;
+    const k2 = r / R;
+    const vs = vectors(d, x);
+    const marked = anyMark(st, d.vectors);
+    let s = "";
+    for (const g of ticks(0, R, false, 3).filter((v) => v > 0 && v <= R)) s += `<circle cx="${f1(cx)}" cy="${f1(cy)}" r="${f1(g * k2)}" class="grid" fill="none"/>`;
+    s += `<line x1="${f1(cx - r - 14)}" x2="${f1(cx + r + 14)}" y1="${f1(cy)}" y2="${f1(cy)}" class="axis"/><line x1="${f1(cx)}" x2="${f1(cx)}" y1="${f1(cy - r - 14)}" y2="${f1(cy + r + 14)}" class="axis"/>`;
+    s += text(cx + r + 14, cy + 17, d.re || "Re", { anchor: "end", cls: "ta" }) + text(cx + 6, cy - r - 4, d.im || "Im (+j)", { cls: "ta" });
+    for (const a of d.arcs || []) {
+      const A = vs.find((q) => q.v.id === a.from);
+      const B = vs.find((q) => q.v.id === a.to);
+      if (!A || !B) continue;
+      const rr = 30 + d.arcs.indexOf(a) * 14;
+      let a0 = -A.a;
+      let a1 = -B.a;
+      const sweep = ((a1 - a0) % (2 * M.PI) + 3 * M.PI) % (2 * M.PI) - M.PI;
+      a1 = a0 + sweep;
+      const p0 = [cx + rr * M.cos(a0), cy + rr * M.sin(a0)];
+      const p1 = [cx + rr * M.cos(a1), cy + rr * M.sin(a1)];
+      s += `<path d="M${f1(p0[0])} ${f1(p0[1])}A${rr} ${rr} 0 0 ${sweep > 0 ? 1 : 0} ${f1(p1[0])} ${f1(p1[1])}" class="arc"/>`;
+      const am = (a0 + a1) / 2;
+      if (a.label) s += text(cx + (rr + 12) * M.cos(am), cy + (rr + 12) * M.sin(am) + 4, a.label, { anchor: "middle", cls: "tm" });
+    }
+    for (const q of vs) {
+      const v = q.v;
+      const color = v.color || ORDER[q.k % 5];
+      const on2 = markOf(st, v, q.k);
+      const x1 = cx + q.ox * k2;
+      const y1 = cy - q.oy * k2;
+      const x2 = cx + q.ex * k2;
+      const y2 = cy - q.ey * k2;
+      let g = M.hypot(x2 - x1, y2 - y1) > 2 ? arrow(x1, y1, x2, y2, color, on2 ? " on" : marked ? " dim" : "", v.dash) : `<circle cx="${f1(x1)}" cy="${f1(y1)}" r="3" style="fill:${C(color)}"/>`;
+      if (v.label) {
+        const ang = M.atan2(y2 - y1, x2 - x1);
+        const lx = x2 + 10 * M.cos(ang);
+        const ly = y2 + 10 * M.sin(ang) + 5;
+        g += keyLabel(lx + (M.cos(ang) < -0.2 ? -4 : 2), ly, v.label, color, { anchor: M.cos(ang) < -0.2 ? "end" : "start", dash: v.dash });
+      }
+      if (env && env.key && env.key(v) != null) g += `<line x1="${f1(x1)}" y1="${f1(y1)}" x2="${f1(x2)}" y2="${f1(y2)}" class="hitline"/>`;
+      s += hit(env, v, g, v.label);
+    }
+    if (withWaves) {
+      const L = side + 30;
+      const Rr = W - 12;
+      const sx = scale2(0, 360, L, Rr);
+      const sy = scale2(-R, R, cy + r, cy - r);
+      s += `<line x1="${L}" x2="${Rr}" y1="${f1(cy)}" y2="${f1(cy)}" class="axis"/>`;
+      for (const v of [0, 90, 180, 270, 360]) s += `<line x1="${f1(sx(v))}" x2="${f1(sx(v))}" y1="${f1(cy - r)}" y2="${f1(cy + r)}" class="grid"/>` + text(sx(v), cy + r + 16, `${v}\xB0`, { anchor: "middle" });
+      s += text((L + Rr) / 2, cy + r + 32, d.waveLabel || "Angle \u03C9t (one cycle)", { anchor: "middle", cls: "ta" });
+      for (const q of vs) {
+        if (q.v.wave === false || q.v.from != null) continue;
+        const color = q.v.color || ORDER[q.k % 5];
+        let p = "";
+        for (let i = 0; i <= 120; i++) {
+          const wt = i / 120 * 360;
+          p += (i ? "L" : "M") + f1(sx(wt)) + " " + f1(sy(q.m * M.cos(wt * M.PI / 180 + q.a)));
+        }
+        s += `<path d="${p}" class="ln${markOf(st, q.v, q.k) ? " on" : marked ? " dim" : ""}" style="stroke:${C(color)}"${q.v.dash ? ' stroke-dasharray="6 4"' : ""}/>`;
+      }
+    }
+    return { svg: s, h: H };
+  }
+  function chartLength(d) {
+    const a = d.axis || {};
+    if (Array.isArray(a.categories)) return a.categories.length;
+    if (Array.isArray(a.values)) return a.values.length;
+    return M.max(0, ...(d.series || []).map((s) => Array.isArray(s.values) ? s.values.length : 0));
+  }
+  const seriesMap = (d) => Object.fromEntries((d.series || []).filter((s) => s.id != null).map((s) => [s.id, s.values || []]));
+  function chart(d, st, W, H, env) {
+    const n2 = chartLength(d);
+    const a = d.axis || {};
+    const cats = Array.isArray(a.categories) ? a.categories : null;
+    const xv = cats ? null : Array.isArray(a.values) ? a.values : Array.from({ length: n2 }, (_, i) => i);
+    const series = d.series || [];
+    const hasCol = series.some((s2) => s2.type === "column");
+    const legend = series.length >= 2;
+    const P = { l: 52, r: 14, t: legend ? 34 : 12, b: 40 };
+    const vals = [];
+    for (const s2 of series) for (const v of s2.values || []) if (Number.isFinite(v)) vals.push(v);
+    for (const m of d.hmarks || []) vals.push(m.v);
+    if (!vals.length) vals.push(0, 1);
+    let y0 = d.y?.min ?? M.min(0, ...vals);
+    let y1 = d.y?.max ?? M.max(0, ...vals) * 1.08;
+    if (y1 <= y0) y1 = y0 + 1;
+    if (d.y?.min == null && y0 < 0) y0 *= 1.08;
+    const band = cats || hasCol;
+    const xs = band ? (i) => P.l + (i + 0.5) * (W - P.l - P.r) / M.max(1, n2) : (() => {
+      const lo = M.min(...xv);
+      const hi = M.max(...xv);
+      const f = scale2(lo, hi > lo ? hi : lo + 1, P.l, W - P.r);
+      return (i) => f(xv[i]);
+    })();
+    const sy = scale2(y0, y1, H - P.b, P.t);
+    let s = "";
+    for (const z of d.zones || []) {
+      const ya = sy(M.min(y1, z.y1 ?? y1));
+      const yb = sy(M.max(y0, z.y0 ?? y0));
+      s += `<rect x="${P.l}" y="${f1(ya)}" width="${W - P.l - P.r}" height="${f1(M.max(0, yb - ya))}" style="fill:${C(z.color || "bad")}" opacity=".1"/>`;
+      if (z.label) s += text(W - P.r - 4, ya + 13, z.label, { anchor: "end", cls: "tz" });
+    }
+    const ct = ticks(y0, y1, false, M.max(3, M.round(H / 60)));
+    const cl = tickTexts(ct);
+    for (const [i, v] of ct.entries()) {
+      s += `<line x1="${P.l}" x2="${W - P.r}" y1="${f1(sy(v))}" y2="${f1(sy(v))}" class="grid${v === 0 ? " zero" : ""}"/>` + text(P.l - 6, sy(v) + 4, cl[i], { anchor: "end" });
+    }
+    const lab = (i) => cats ? String(cats[i]) : tickLabel(xv[i]);
+    const wMax = M.max(1, ...Array.from({ length: n2 }, (_, i) => tw(lab(i), 13)));
+    const every = M.max(1, M.ceil((wMax + 10) / M.max(1, (W - P.l - P.r) / M.max(1, n2))));
+    for (let i = 0; i < n2; i += every) s += text(xs(i), H - P.b + 16, lab(i), { anchor: "middle" });
+    if (a.label) s += text((P.l + W - P.r) / 2, H - 4, axisLabel(a), { anchor: "middle", cls: "ta" });
+    if (d.y?.label) s += `<text transform="translate(12 ${f1((P.t + H - P.b) / 2)}) rotate(-90)" text-anchor="middle" class="ta">${esc2(axisLabel(d.y))}</text>`;
+    const marked = anyMark(st, series);
+    const cols = series.filter((q) => q.type === "column");
+    const slot = (W - P.l - P.r) / M.max(1, n2);
+    const bw = M.max(2, M.min(24, slot * 0.72 / M.max(1, cols.length)));
+    series.forEach((q, k2) => {
+      const color = q.color || ORDER[k2 % 5];
+      const on2 = markOf(st, q, k2);
+      const cls = on2 ? " on" : marked ? " dim" : "";
+      const v = q.values || [];
+      let g = "";
+      if (q.type === "column") {
+        const ci = cols.indexOf(q);
+        v.forEach((val, i) => {
+          if (!Number.isFinite(val)) return;
+          const cx = xs(i) - cols.length * bw / 2 + ci * bw + 1;
+          const top = sy(M.max(0, val));
+          const bot = sy(M.min(0, val));
+          const h = M.max(1, bot - top);
+          const rr = M.min(4, h / 2, (bw - 2) / 2);
+          g += val >= 0 ? `<path d="M${f1(cx)} ${f1(bot)}V${f1(top + rr)}Q${f1(cx)} ${f1(top)} ${f1(cx + rr)} ${f1(top)}H${f1(cx + bw - 2 - rr)}Q${f1(cx + bw - 2)} ${f1(top)} ${f1(cx + bw - 2)} ${f1(top + rr)}V${f1(bot)}Z" class="col${cls}" style="fill:${C(color)}"/>` : `<path d="M${f1(cx)} ${f1(top)}V${f1(bot - rr)}Q${f1(cx)} ${f1(bot)} ${f1(cx + rr)} ${f1(bot)}H${f1(cx + bw - 2 - rr)}Q${f1(cx + bw - 2)} ${f1(bot)} ${f1(cx + bw - 2)} ${f1(bot - rr)}V${f1(top)}Z" class="col${cls}" style="fill:${C(color)}"/>`;
+        });
+      } else {
+        let p = "";
+        let pen = false;
+        let first = null;
+        let lastX = 0;
+        v.forEach((val, i) => {
+          if (!Number.isFinite(val)) {
+            pen = false;
+            return;
+          }
+          const X = xs(i);
+          const Y = sy(val);
+          if (q.type === "step" && pen) p += `H${f1(X)}V${f1(Y)}`;
+          else p += (pen ? "L" : "M") + f1(X) + " " + f1(Y);
+          if (!pen && first == null) first = X;
+          pen = true;
+          lastX = X;
+        });
+        if (q.type === "area" && first != null) g += `<path d="${p}L${f1(lastX)} ${f1(sy(M.max(y0, 0)))}L${f1(first)} ${f1(sy(M.max(y0, 0)))}Z" class="area${cls}" style="fill:${C(color)}"/>`;
+        g += `<path d="${p}" class="ln${q.dash ? " dash" : ""}${cls}" style="stroke:${C(color)}"/>`;
+        if (v.length <= 16) v.forEach((val, i) => {
+          if (Number.isFinite(val)) g += `<circle cx="${f1(xs(i))}" cy="${f1(sy(val))}" r="4" class="dot" style="fill:${C(color)}"/>`;
+        });
+        if (env && env.key && env.key(q) != null) g += `<path d="${p}" class="hitline"/>`;
+      }
+      s += hit(env, q, g, q.label);
+    });
+    for (const m of d.hmarks || []) {
+      if (m.v < y0 || m.v > y1) continue;
+      const y = sy(m.v);
+      s += `<line x1="${P.l}" x2="${W - P.r}" y1="${f1(y)}" y2="${f1(y)}" class="lim" style="stroke:${C(m.color || "mute")}"/>` + text(W - P.r - 4, y - 5, m.label, { anchor: "end", cls: "tm" });
+    }
+    if (legend) {
+      let lx = P.l;
+      series.forEach((q, k2) => {
+        const color = q.color || ORDER[k2 % 5];
+        const w = tw(q.label || q.id || "", 13, 600) + 30;
+        if (lx + w > W - P.r && lx > P.l) return;
+        s += q.type === "column" ? `<rect x="${f1(lx)}" y="10" width="12" height="12" rx="3" style="fill:${C(color)}"/>` : `<line x1="${f1(lx)}" x2="${f1(lx + 14)}" y1="16" y2="16" class="key" style="stroke:${C(color)}"${q.dash ? ' stroke-dasharray="4 3"' : ""}/>`;
+        s += text(lx + 18, 21, q.label || q.id || "", { cls: "tleg" });
+        lx += w;
+      });
+    }
+    const sl = sliderOf(d);
+    if (sl) {
+      const i = M.max(0, M.min(n2 - 1, M.round(st.x)));
+      const X = xs(i);
+      s += `<line x1="${f1(X)}" x2="${f1(X)}" y1="${P.t}" y2="${H - P.b}" class="mark"/>`;
+      series.forEach((q, k2) => {
+        if (q.type === "column") return;
+        const val = (q.values || [])[i];
+        if (Number.isFinite(val)) s += `<circle cx="${f1(X)}" cy="${f1(sy(val))}" r="5" class="dot" style="fill:${C(q.color || ORDER[k2 % 5])}"/>`;
+      });
+    }
+    return { svg: s, h: H };
+  }
+  const LIVE = {
+    P: ["Power at the grid", "MW", "lv"],
+    Q: ["Reactive power", "Mvar", "mv"],
+    S: ["Apparent power", "MVA", "hv"],
+    pf: ["Power factor", "", "mute"],
+    soc: ["State of charge", "%", "data"],
+    energy: ["Stored energy", "MWh", "data"],
+    frequency: ["Grid frequency", "Hz", "hv"],
+    target: ["Target from the EMS", "MW", "mute"],
+    losses: ["All losses", "kW", "dc"],
+    load: ["Load", "% of rated power", "dis"],
+    hour: ["Simulated clock", "h", "mute"]
+  };
+  function trend(d, st, W, H) {
+    const span = d.span || 60;
+    const hist = st.hist || [];
+    const keys = (d.series || []).map((q) => typeof q === "string" ? { key: q } : q);
+    const P = { l: 52, r: 14, t: keys.length >= 2 ? 34 : 12, b: 38 };
+    const now = hist.length ? hist[hist.length - 1].t : 0;
+    const pts = hist.filter((h) => h.t >= now - span);
+    const vals = [];
+    for (const h of pts) for (const q of keys) if (Number.isFinite(h.v[q.key])) vals.push(h.v[q.key]);
+    let y0 = d.y?.min ?? (vals.length ? M.min(...vals) : 0);
+    let y1 = d.y?.max ?? (vals.length ? M.max(...vals) : 1);
+    if (d.y?.min == null && d.y?.max == null) {
+      if (vals.length && y0 > 0 && y0 < (y1 - y0) * 2) y0 = 0;
+      const least = M.abs((y0 + y1) / 2) * 0.01;
+      if (y1 - y0 < least) {
+        const m = (y0 + y1) / 2;
+        y0 = m - least / 2;
+        y1 = m + least / 2;
+      }
+      const pad = (y1 - y0) * 0.1 || M.max(0.5, M.abs(y1) * 0.05);
+      y0 = d.y?.min ?? y0 - (y0 === 0 ? 0 : pad);
+      y1 = y1 + pad;
+    }
+    if (!(y1 > y0)) y1 = y0 + 1;
+    const sx = scale2(-span, 0, P.l, W - P.r);
+    const sy = scale2(y0, y1, H - P.b, P.t);
+    const unit = d.y?.unit ?? (keys[0] ? LIVE[keys[0].key]?.[1] : "");
+    let s = axes(P, W, H, sx, sy, [-span, 0], [y0, y1], "Seconds ago (live)", `${d.y?.label || (keys.length === 1 ? LIVE[keys[0].key]?.[0] : "Value") || "Value"}${unit ? ` (${unit})` : ""}`, false, false);
+    if (!pts.length) s += text((P.l + W - P.r) / 2, (P.t + H - P.b) / 2, "Live values appear here while the lecture runs", { anchor: "middle", cls: "ta" });
+    keys.forEach((q, k2) => {
+      const color = q.color || LIVE[q.key]?.[2] || ORDER[k2 % 5];
+      let p = "";
+      let pen = false;
+      let last = null;
+      for (const h of pts) {
+        const v = h.v[q.key];
+        if (!Number.isFinite(v)) {
+          pen = false;
+          continue;
+        }
+        const X = sx(h.t - now);
+        const Y = M.max(P.t, M.min(H - P.b, sy(v)));
+        p += (pen ? "L" : "M") + f1(X) + " " + f1(Y);
+        pen = true;
+        last = [X, Y, v];
+      }
+      if (p) s += `<path d="${p}" class="ln" style="stroke:${C(color)}"/>`;
+      if (last) s += `<circle cx="${f1(last[0])}" cy="${f1(last[1])}" r="5" class="dot" style="fill:${C(color)}"/>` + text(last[0] - 8, last[1] - 9, nf(last[2], q.d ?? 2), { anchor: "end", cls: "tv" });
+    });
+    if (keys.length >= 2) {
+      let lx = P.l;
+      keys.forEach((q, k2) => {
+        const color = q.color || LIVE[q.key]?.[2] || ORDER[k2 % 5];
+        const label = q.label || LIVE[q.key]?.[0] || q.key;
+        s += `<line x1="${f1(lx)}" x2="${f1(lx + 14)}" y1="16" y2="16" class="key" style="stroke:${C(color)}"/>` + text(lx + 18, 21, label, { cls: "tleg" });
+        lx += tw(label, 13, 600) + 30;
+      });
+    }
+    for (const m of d.hmarks || []) {
+      if (m.v < y0 || m.v > y1) continue;
+      const y = sy(m.v);
+      s += `<line x1="${P.l}" x2="${W - P.r}" y1="${f1(y)}" y2="${f1(y)}" class="lim" style="stroke:${C(m.color || "mute")}"/>` + text(W - P.r - 4, y - 5, m.label, { anchor: "end", cls: "tm" });
+    }
+    return { svg: s, h: H };
+  }
+  function layoutGraph(nodes, links) {
+    var _a;
+    const ids = nodes.map((n2) => String(n2.id));
+    const has = new Set(ids);
+    const out = new Map(ids.map((id) => [id, []]));
+    const inc = new Map(ids.map((id) => [id, []]));
+    const back = /* @__PURE__ */ new Set();
+    links.forEach((l, i) => {
+      const a = String(l.from);
+      const b = String(l.to);
+      if (!has.has(a) || !has.has(b) || a === b) return;
+      out.get(a).push([b, i]);
+      inc.get(b).push([a, i]);
+    });
+    const state = /* @__PURE__ */ new Map();
+    const order = [];
+    const visit = (u) => {
+      state.set(u, 1);
+      order.push(u);
+      for (const [v, i] of out.get(u)) {
+        if (state.get(v) === 1) back.add(i);
+        else if (!state.get(v)) visit(v);
+      }
+      state.set(u, 2);
+    };
+    const roots = ids.filter((id) => !inc.get(id).length);
+    for (const r of roots.length ? roots : [ids[0]]) if (r != null && !state.get(r)) visit(r);
+    for (const id of ids) if (!state.get(id)) visit(id);
+    const pos = /* @__PURE__ */ new Map();
+    const given = nodes.filter((n2) => Array.isArray(n2.at));
+    if (given.length === nodes.length && nodes.length) {
+      for (const n2 of nodes) pos.set(String(n2.id), [num(n2.at[0]), num(n2.at[1])]);
+    } else {
+      const rank = /* @__PURE__ */ new Map();
+      const rk = (u, seen = /* @__PURE__ */ new Set()) => {
+        if (rank.has(u)) return rank.get(u);
+        if (seen.has(u)) return 0;
+        seen.add(u);
+        let r = 0;
+        for (const [v, i] of inc.get(u)) if (!back.has(i)) r = M.max(r, rk(v, seen) + 1);
+        rank.set(u, r);
+        return r;
+      };
+      ids.forEach((id) => rk(id));
+      const parents = (u) => inc.get(u).filter(([, i]) => !back.has(i));
+      const tree = ids.every((id) => parents(id).length <= 1);
+      if (tree) {
+        let leaf = 0;
+        const kids = (u) => out.get(u).filter(([v, i]) => !back.has(i) && parents(v)[0]?.[0] === u).map(([v]) => v);
+        const place = (u) => {
+          const k2 = kids(u);
+          if (!k2.length) {
+            pos.set(u, [leaf++, rank.get(u)]);
+            return;
+          }
+          k2.forEach(place);
+          const xs = k2.map((v) => pos.get(v)[0]);
+          pos.set(u, [(M.min(...xs) + M.max(...xs)) / 2, rank.get(u)]);
+        };
+        for (const id of order) if (!parents(id).length && !pos.has(id)) place(id);
+        for (const id of ids) if (!pos.has(id)) place(id);
+      } else {
+        const layers = [];
+        for (const id of order) (layers[_a = rank.get(id)] || (layers[_a] = [])).push(id);
+        const idx = /* @__PURE__ */ new Map();
+        const setIdx = () => layers.forEach((L) => (L || []).forEach((id, i) => idx.set(id, i)));
+        setIdx();
+        for (let sweep = 0; sweep < 4; sweep++) {
+          const down = sweep % 2 === 0;
+          for (let r = down ? 1 : layers.length - 2; down ? r < layers.length : r >= 0; r += down ? 1 : -1) {
+            const L = layers[r];
+            if (!L) continue;
+            const bc = (id) => {
+              const nb = down ? parents(id).map(([v]) => v) : out.get(id).filter(([, i]) => !back.has(i)).map(([v]) => v);
+              return nb.length ? nb.reduce((a, v) => a + idx.get(v), 0) / nb.length : idx.get(id);
+            };
+            L.sort((a, b) => bc(a) - bc(b));
+            setIdx();
+          }
+        }
+        const wide = M.max(...layers.map((L) => L ? L.length : 0));
+        layers.forEach((L, r) => (L || []).forEach((id, i) => pos.set(id, [i + (wide - L.length) / 2, r])));
+      }
+      for (const n2 of given) pos.set(String(n2.id), [num(n2.at[0]), num(n2.at[1])]);
+    }
+    const vals = [...pos.values()];
+    const minC = M.min(0, ...vals.map((p) => p[0]));
+    const minR = M.min(0, ...vals.map((p) => p[1]));
+    for (const [k2, p] of pos) pos.set(k2, [p[0] - minC, p[1] - minR]);
+    return { pos, cols: M.max(1, ...[...pos.values()].map((p) => p[0] + 1)), rows: M.max(1, ...[...pos.values()].map((p) => p[1] + 1)), back };
+  }
+  const LEVELS2 = ["dc", "lv", "mv", "hv", "data"];
+  const SOURCE = /* @__PURE__ */ new Set(["grid", "generator"]);
+  function energize(d, st) {
+    const nodes = d.nodes || [];
+    const links = d.links || [];
+    const isOpen = (el, k2, kind) => {
+      const bound = el.breaker && typeof el.breaker === "string" && st.live && st.live.breakers && el.breaker in st.live.breakers;
+      if (bound) return !st.live.breakers[el.breaker];
+      const id = el.id != null ? String(el.id) : `${kind}${k2}`;
+      if (st.open && id in st.open) return st.open[id];
+      return el.state === "open";
+    };
+    const openNode = new Set(nodes.filter((n2, k2) => ["breaker", "disconnector", "switch"].includes(n2.symbol) && isOpen(n2, k2, "n")).map((n2) => String(n2.id)));
+    const openLink = new Set(links.map((l, k2) => l.breaker || l.state ? isOpen(l, k2, "l") ? k2 : -1 : -1).filter((k2) => k2 >= 0));
+    const adj = new Map(nodes.map((n2) => [String(n2.id), []]));
+    links.forEach((l, k2) => {
+      if ((l.level || "mv") === "data" || openLink.has(k2)) return;
+      if (!adj.has(String(l.from)) || !adj.has(String(l.to))) return;
+      adj.get(String(l.from)).push([String(l.to), k2]);
+      adj.get(String(l.to)).push([String(l.from), k2]);
+    });
+    const reach = (starts, dist2) => {
+      const seen = /* @__PURE__ */ new Set();
+      const q = starts.map((u) => [u, 0]);
+      while (q.length) {
+        const [u, n2] = q.shift();
+        if (seen.has(u)) continue;
+        seen.add(u);
+        if (dist2) dist2.set(u, n2);
+        if (openNode.has(u)) continue;
+        for (const [v] of adj.get(u) || []) if (!seen.has(v)) q.push([v, n2 + 1]);
+      }
+      return seen;
+    };
+    const grids = nodes.filter((n2) => SOURCE.has(n2.symbol) || n2.source === true).map((n2) => String(n2.id));
+    const bats = nodes.filter((n2) => n2.symbol === "battery").map((n2) => String(n2.id));
+    const dist = /* @__PURE__ */ new Map();
+    const G = reach(grids, dist);
+    const B = reach(bats);
+    const live = /* @__PURE__ */ new Set([...G, ...B]);
+    return { openNode, openLink, G, B, live, dist, isOpen };
+  }
+  const SYM = {
+    grid: (c) => `<rect x="-26" y="-13" width="52" height="26" rx="3" class="sym" style="stroke:${c}"/><path d="M-20 9L-6 -9M-8 9L6 -9M4 9L18 -9" class="sym thin" style="stroke:${c}"/>`,
+    generator: (c) => `<circle r="17" class="sym" style="stroke:${c}"/><path d="M-9 0q4.5 -9 9 0t9 0" class="sym thin" style="stroke:${c}"/>`,
+    transformer: (c, c2) => `<circle cy="-8" r="13" class="sym" style="stroke:${c}"/><circle cy="8" r="13" class="sym" style="stroke:${c2 || c}"/>`,
+    breaker: (c, c2, open) => open ? `<rect x="-9" y="-9" width="18" height="18" rx="2" class="sym" style="stroke:${c}"/><path d="M-12 12L12 -12" class="sym thin" style="stroke:var(--bad)"/>` : `<rect x="-9" y="-9" width="18" height="18" rx="2" class="sym fill" style="stroke:${c};fill:${c}"/>`,
+    disconnector: (c, c2, open) => `<path d="M0 -14V-8M0 8V14" class="sym" style="stroke:${c}"/><path d="${open ? "M0 8L-10 -9" : "M0 8V-8"}" class="sym" style="stroke:${c}"/><circle cy="8" r="2.5" style="fill:${c}"/>`,
+    switch: (c, c2, open) => SYM.disconnector(c, c2, open),
+    battery: (c) => `<rect x="-20" y="-14" width="40" height="28" rx="4" class="sym" style="stroke:${c}"/><path d="M-10 -6V6M-4 -3V3M4 -6V6M10 -3V3" class="sym thin" style="stroke:${c}"/>`,
+    converter: (c, c2) => `<rect x="-17" y="-17" width="34" height="34" rx="3" class="sym" style="stroke:${c}"/><path d="M-17 17L17 -17" class="sym thin" style="stroke:${c}"/><path d="M-12 -9H-3M-12 -5H-3" class="sym thin" style="stroke:${c}"/><path d="M3 7q2.5 -5 5 0t5 0" class="sym thin" style="stroke:${c2 || c}"/>`,
+    svg: (c) => `<rect x="-17" y="-17" width="34" height="34" rx="3" class="sym" style="stroke:${c}"/><path d="M-10 0q5 -10 10 0t10 0" class="sym thin" style="stroke:${c}"/><path d="M-10 11H10" class="sym thin" style="stroke:${c}"/>`,
+    load: (c) => `<path d="M0 -14V2M-9 2L0 14L9 2Z" class="sym" style="stroke:${c}"/>`,
+    grounding: (c) => `<circle cy="-4" r="13" class="sym" style="stroke:${c}"/><path d="M-6 -10H6L-6 2H6" class="sym thin" style="stroke:${c}"/><path d="M0 9V14M-9 14H9M-5 18H5M-2 22H2" class="sym thin" style="stroke:${c}"/>`,
+    ct: (c) => `<circle r="8" class="sym" style="stroke:${c}"/><path d="M0 -14V14" class="sym thin" style="stroke:${c}"/>`,
+    meter: (c) => `<circle r="12" class="sym" style="stroke:${c}"/><path d="M-5 4L0 -5L5 4" class="sym thin" style="stroke:${c}"/>`,
+    relay: (c) => `<rect x="-17" y="-12" width="34" height="24" rx="5" class="sym" style="stroke:${c};stroke-dasharray:4 3"/>`,
+    box: (c) => `<rect x="-22" y="-15" width="44" height="30" rx="6" class="sym" style="stroke:${c}"/>`
+  };
+  const SYMBOLS = Object.keys(SYM).concat("bus");
+  const levelColor = (lv) => LEVELS2.includes(lv) ? `var(--${lv})` : C(lv || "mv");
+  function singleLine(d, st, W, H0, env) {
+    const nodes = (d.nodes || []).filter((n2) => n2 && n2.id != null);
+    const links = (d.links || []).filter((l) => l && l.from != null && l.to != null);
+    const right = d.direction === "right";
+    const lay = layoutGraph(nodes, links);
+    const en = energize({ nodes, links }, st);
+    const byId = new Map(nodes.map((n2) => [String(n2.id), n2]));
+    const ux = right ? 170 : 132;
+    const uy = right ? 96 : 104;
+    const pad = { l: 26, r: 26, t: 30, b: 34 };
+    const vw = (right ? lay.rows : lay.cols) * ux + pad.l + pad.r;
+    const vh = (right ? lay.cols : lay.rows) * uy + pad.t + pad.b;
+    const P = (id) => {
+      const p = lay.pos.get(String(id)) || [0, 0];
+      return right ? [pad.l + ux * (p[1] + 0.5) - 30, pad.t + uy * (p[0] + 0.5)] : [pad.l + ux * (p[0] + 0.5), pad.t + uy * (p[1] + 0.5)];
+    };
+    const half = (n2) => n2.symbol === "bus" ? 0 : n2.symbol === "breaker" || n2.symbol === "ct" ? 9 : n2.symbol === "disconnector" || n2.symbol === "switch" || n2.symbol === "load" ? 14 : n2.symbol === "transformer" ? 21 : n2.symbol === "grounding" ? 17 : n2.symbol === "grid" ? 13 : 17;
+    const halfW = (n2) => n2.symbol === "grid" ? 26 : half(n2);
+    const span = /* @__PURE__ */ new Map();
+    for (const n2 of nodes) {
+      if (n2.symbol !== "bus") continue;
+      const [x0, y0] = P(n2.id);
+      const nb = links.filter((l) => String(l.from) === String(n2.id) || String(l.to) === String(n2.id)).map((l) => P(String(l.from) === String(n2.id) ? l.to : l.from));
+      const along = nb.map((q) => right ? q[1] : q[0]).concat(right ? y0 : x0);
+      span.set(String(n2.id), [M.min(...along) - 30, M.max(...along) + 30]);
+    }
+    const mode = st.live && Number.isFinite(st.live.P) ? st.live.P > 0.02 ? "discharge" : st.live.P < -0.02 ? "charge" : "idle" : d.flow || "idle";
+    let wires = "";
+    let flows = "";
+    let brk = "";
+    links.forEach((l, k2) => {
+      const a = byId.get(String(l.from));
+      const b = byId.get(String(l.to));
+      if (!a || !b) return;
+      let [x1, y1] = P(a.id);
+      let [x2, y2] = P(b.id);
+      const lv = l.level || (a.level === b.level ? a.level : null) || "mv";
+      const data = lv === "data";
+      const live = data || en.live.has(String(a.id)) && !en.openNode.has(String(a.id)) && en.live.has(String(b.id)) && !en.openLink.has(k2);
+      let path;
+      if (right) {
+        x1 = a.symbol === "bus" ? x1 : x1 + half(a);
+        x2 = b.symbol === "bus" ? x2 : x2 - half(b);
+        if (a.symbol === "bus") {
+          path = `M${f1(x1)} ${f1(y2)}H${f1(x2)}`;
+          y1 = y2;
+        } else if (b.symbol === "bus") path = `M${f1(x1)} ${f1(y1)}H${f1(x2)}`;
+        else path = M.abs(y1 - y2) < 1 ? `M${f1(x1)} ${f1(y1)}H${f1(x2)}` : `M${f1(x1)} ${f1(y1)}H${f1((x1 + x2) / 2)}V${f1(y2)}H${f1(x2)}`;
+      } else {
+        y1 = a.symbol === "bus" ? y1 : y1 + half(a);
+        y2 = b.symbol === "bus" ? y2 : y2 - half(b);
+        if (a.symbol === "bus") {
+          path = `M${f1(x2)} ${f1(y1)}V${f1(y2)}`;
+          x1 = x2;
+        } else if (b.symbol === "bus") path = `M${f1(x1)} ${f1(y1)}V${f1(y2)}`;
+        else path = M.abs(x1 - x2) < 1 ? `M${f1(x1)} ${f1(y1)}V${f1(y2)}` : `M${f1(x1)} ${f1(y1)}V${f1((y1 + y2) / 2)}H${f1(x2)}V${f1(y2)}`;
+      }
+      const on2 = markOf(st, l, `link${k2}`);
+      wires += `<path d="${path}" class="wire${data ? " data" : ""}${live ? "" : " off"}${on2 ? " on" : ""}" style="stroke:${levelColor(lv)}"/>`;
+      if (!data && live && mode !== "idle" && en.G.has(String(a.id)) && en.G.has(String(b.id))) {
+        const gridIsA = (en.dist.get(String(a.id)) ?? Infinity) <= (en.dist.get(String(b.id)) ?? Infinity);
+        const loads = nodeSubtreeLoad(gridIsA ? b : a, gridIsA ? a : b);
+        const towardGrid = !loads && mode === "discharge";
+        const toA = towardGrid ? gridIsA : !gridIsA;
+        flows += `<path d="${path}" class="flow${toA ? " rev" : ""}"/>`;
+      }
+      if (l.breaker) {
+        const open = en.openLink.has(k2);
+        const mx = right ? (x1 + x2) / 2 : x2;
+        const my = right ? y2 : (y1 + y2) / 2 + (a.symbol === "bus" ? 6 : 0);
+        const label = typeof l.breaker === "string" ? l.breaker : l.id || `breaker ${k2 + 1}`;
+        const local = !(env && env.key && env.key(l) != null);
+        const g = `<g transform="translate(${f1(mx)} ${f1(my)})"><rect x="-13" y="-13" width="26" height="26" class="hbox"/>${SYM.breaker(levelColor(lv), null, open)}</g>` + (d.labels !== false && typeof l.breaker === "string" ? text(mx + (right ? 0 : 14), my + (right ? -15 : 4), l.label || label, { cls: "tsub", anchor: right ? "middle" : "start" }) : "");
+        brk += hit(env, l, g, `${label}: ${open ? "open" : "closed"}`, local ? `local brk" data-brk="l${k2}` : "brk");
+      }
+    });
+    function nodeSubtreeLoad(b, a) {
+      const seen = /* @__PURE__ */ new Set([String(a.id)]);
+      const q = [String(b.id)];
+      while (q.length) {
+        const u = q.shift();
+        if (seen.has(u)) continue;
+        seen.add(u);
+        const n2 = byId.get(u);
+        if (n2 && (n2.symbol === "battery" || SOURCE.has(n2.symbol) || n2.source === true)) return false;
+        for (const l of links) {
+          if ((l.level || "mv") === "data") continue;
+          if (String(l.from) === u && !seen.has(String(l.to))) q.push(String(l.to));
+          if (String(l.to) === u && !seen.has(String(l.from))) q.push(String(l.from));
+        }
+      }
+      return true;
+    }
+    let body2 = "";
+    const marked = st.mark != null;
+    const roomOf = (n2, x, y) => {
+      if (right) return Infinity;
+      let r = Infinity;
+      for (const m of nodes) {
+        if (m === n2 || m.symbol === "bus") continue;
+        const [mx, my] = P(m.id);
+        if (M.abs(my - y) < 30 && mx > x) r = M.min(r, mx - halfW(m) - 6 - (x + halfW(n2) + 8));
+      }
+      return r;
+    };
+    const clip = (str, px, wt, room) => {
+      const s0 = String(str);
+      if (!(room < Infinity) || tw(s0, px, wt) <= room) return s0;
+      let t = s0;
+      while (t.length > 3 && tw(t + "\u2026", px, wt) > room) t = t.slice(0, -1);
+      return t.trimEnd() + "\u2026";
+    };
+    nodes.forEach((n2, k2) => {
+      const [x, y] = P(n2.id);
+      const c = levelColor(n2.level || "mv");
+      const c2 = n2.level2 ? levelColor(n2.level2) : null;
+      const isLive2 = en.live.has(String(n2.id));
+      const open = en.openNode.has(String(n2.id));
+      const on2 = markOf(st, n2, k2);
+      let g = "";
+      if (n2.symbol === "bus") {
+        const [a, b] = span.get(String(n2.id)) || [x - 40, x + 40];
+        g += right ? `<path d="M${f1(x)} ${f1(a)}V${f1(b)}" class="bus${isLive2 ? "" : " off"}" style="stroke:${c}"/>` : `<path d="M${f1(a)} ${f1(y)}H${f1(b)}" class="bus${isLive2 ? "" : " off"}" style="stroke:${c}"/>`;
+        if (on2) g += right ? `<rect x="${f1(x - 8)}" y="${f1(a - 6)}" width="16" height="${f1(b - a + 12)}" rx="6" class="hl"/>` : `<rect x="${f1(a - 6)}" y="${f1(y - 8)}" width="${f1(b - a + 12)}" height="16" rx="6" class="hl"/>`;
+        g += text(right ? x + 8 : a, right ? a - 8 : y - 9, n2.label || n2.id, { cls: "tnode" });
+        if (n2.sub) g += text(right ? x + 8 : a, right ? a + 6 : y + 20, n2.sub, { cls: "tsub" });
+      } else {
+        const sym = SYM[n2.symbol] || SYM.box;
+        if (on2) g += `<rect x="${f1(x - 30)}" y="${f1(y - 28)}" width="60" height="56" rx="10" class="hl"/>`;
+        g += `<rect x="${f1(x - 26)}" y="${f1(y - 24)}" width="52" height="48" class="hbox"/>`;
+        g += `<g transform="translate(${f1(x)} ${f1(y)})" class="${isLive2 ? "" : "off"}${marked && !on2 ? " dim" : ""}">${sym(c, c2, open)}</g>`;
+        const lx2 = right ? x : x + halfW(n2) + 8;
+        const ly = right ? y + half(n2) + 16 : y - 2;
+        const anc = right ? "middle" : "start";
+        if (d.labels !== false) {
+          const room = roomOf(n2, x, y);
+          g += text(lx2, ly, clip(n2.label || n2.id, 13.5, 700, room), { cls: "tnode", anchor: anc });
+          if (n2.sub) g += text(lx2, ly + 15, clip(n2.sub, 12, 400, room), { cls: "tsub", anchor: anc });
+        }
+      }
+      const local = ["breaker", "disconnector", "switch"].includes(n2.symbol) && !(env && env.key && env.key(n2) != null);
+      body2 += hit(env, n2, g, `${n2.label || n2.id}${open ? " (open)" : ""}`, local ? `local brk" data-brk="n${k2}` : "");
+    });
+    const used = LEVELS2.filter((lv) => links.some((l) => (l.level || "mv") === lv) || nodes.some((n2) => n2.level === lv));
+    const LEG = { dc: "DC", lv: "AC \u2264 1 kV", mv: "AC 1\u201352 kV", hv: "AC > 52 kV", data: "control / data" };
+    let leg = "";
+    let lx = 8;
+    for (const lv of used) {
+      leg += `<line x1="${lx}" x2="${lx + 18}" y1="${vh - 12}" y2="${vh - 12}" class="wire${lv === "data" ? " data" : ""}" style="stroke:var(--${lv})"/>` + text(lx + 24, vh - 7, LEG[lv], { cls: "tsub" });
+      lx += 34 + tw(LEG[lv], 12) + 12;
+    }
+    const svg = `<g class="sld">${wires}${flows}${brk}${body2}${leg}</g>`;
+    return { svg, h: 0, vw: M.max(vw, lx + 10), vh };
+  }
+  function block(d, st, W, H0, env, uid) {
+    const nodes = (d.nodes || []).filter((n2) => n2 && n2.id != null);
+    const links = (d.links || []).filter((l) => l && l.from != null && l.to != null);
+    const down = d.direction === "down";
+    const lay = layoutGraph(nodes, links);
+    const bw = (n2) => M.min(220, M.max(n2.shape === "circle" ? 44 : 100, tw(n2.label || n2.id, 15, 600) + 28, n2.sub ? tw(n2.sub, 13) + 24 : 0));
+    const wMax = M.max(100, ...nodes.map(bw));
+    const ux = down ? wMax + 40 : wMax + 70;
+    const uy = down ? 104 : 92;
+    const backs = [...lay.back];
+    const backLab = down ? M.max(0, ...backs.map((k2) => links[k2] && links[k2].label ? tw(links[k2].label, 12, 600) + 12 : 0)) : 0;
+    const pad = { l: 16, r: 16 + (down && backs.length ? 34 + backLab : 0), t: 18, b: down ? 18 : 40 };
+    const vw = (down ? lay.cols : lay.rows) * ux + pad.l + pad.r;
+    const vh = (down ? lay.rows : lay.cols) * uy + pad.t + pad.b + (backs.length && !down ? 26 : 0);
+    const P = (id) => {
+      const p = lay.pos.get(String(id)) || [0, 0];
+      return down ? [pad.l + ux * (p[0] + 0.5), pad.t + uy * (p[1] + 0.5)] : [pad.l + ux * (p[1] + 0.5), pad.t + uy * (p[0] + 0.5)];
+    };
+    const byId = new Map(nodes.map((n2) => [String(n2.id), n2]));
+    const size = (n2) => n2.shape === "circle" ? [44, 44] : n2.shape === "diamond" ? [bw(n2) + 20, 58] : [bw(n2), n2.sub ? 52 : 40];
+    const marked = st.mark != null;
+    let s = `<defs><marker id="ar-${uid}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" class="arh"/></marker></defs>`;
+    let lab = "";
+    links.forEach((l, k2) => {
+      const a = byId.get(String(l.from));
+      const b = byId.get(String(l.to));
+      if (!a || !b) return;
+      const [x1, y1] = P(a.id);
+      const [x2, y2] = P(b.id);
+      const [wa, ha] = size(a);
+      const [wb, hb] = size(b);
+      const color = l.color ? C(l.color) : l.level ? levelColor(l.level) : "var(--mute)";
+      const on2 = markOf(st, l, `link${k2}`);
+      let path;
+      let mx;
+      let my;
+      if (lay.back.has(k2)) {
+        const yb = down ? null : M.max(y1 + ha / 2, y2 + hb / 2) + 22 + backs.indexOf(k2) * 10;
+        if (down) {
+          const xb = M.max(x1 + wa / 2, x2 + wb / 2) + 24 + backs.indexOf(k2) * 10;
+          path = `M${f1(x1 + wa / 2)} ${f1(y1)}H${f1(xb)}V${f1(y2)}H${f1(x2 + wb / 2 + 2)}`;
+          mx = xb + 4;
+          my = (y1 + y2) / 2;
+        } else {
+          path = `M${f1(x1)} ${f1(y1 + ha / 2)}V${f1(yb)}H${f1(x2)}V${f1(y2 + hb / 2 + 2)}`;
+          mx = (x1 + x2) / 2;
+          my = yb + 14;
+        }
+      } else if (down) {
+        const ya = y1 + ha / 2;
+        const yb2 = y2 - hb / 2 - 2;
+        path = M.abs(x1 - x2) < 1 ? `M${f1(x1)} ${f1(ya)}V${f1(yb2)}` : `M${f1(x1)} ${f1(ya)}V${f1((ya + yb2) / 2)}H${f1(x2)}V${f1(yb2)}`;
+        mx = x2 + 6;
+        my = (ya + yb2) / 2 - 4;
+      } else {
+        const xa = x1 + wa / 2;
+        const xb = x2 - wb / 2 - 2;
+        path = M.abs(y1 - y2) < 1 ? `M${f1(xa)} ${f1(y1)}H${f1(xb)}` : `M${f1(xa)} ${f1(y1)}H${f1((xa + xb) / 2)}V${f1(y2)}H${f1(xb)}`;
+        mx = (xa + xb) / 2;
+        my = (M.abs(y1 - y2) < 1 ? y1 : M.min(y1, y2)) - 7;
+      }
+      const g = `<path d="${path}" class="edge${l.dash || l.level === "data" ? " dash" : ""}${on2 ? " on" : marked ? " dim" : ""}" style="stroke:${color}" marker-end="url(#ar-${uid})"/>` + (env && env.key && env.key(l) != null ? `<path d="${path}" class="hitline"/>` : "");
+      s += hit(env, l, g, l.label || `${a.label || a.id} \u2192 ${b.label || b.id}`);
+      if (l.label) lab += text(mx + (down && lay.back.has(k2) ? 4 : 0), my, l.label, { anchor: down ? "start" : "middle", cls: "tedge" });
+    });
+    nodes.forEach((n2, k2) => {
+      const [x, y] = P(n2.id);
+      const [w, h] = size(n2);
+      const on2 = markOf(st, n2, k2);
+      const color = n2.color ? C(n2.color) : "var(--line)";
+      let shape;
+      if (n2.shape === "circle") shape = `<circle cx="${f1(x)}" cy="${f1(y)}" r="22" class="box${on2 ? " on" : ""}" style="stroke:${color}"/>`;
+      else if (n2.shape === "diamond") shape = `<path d="M${f1(x - w / 2)} ${f1(y)}L${f1(x)} ${f1(y - h / 2)}L${f1(x + w / 2)} ${f1(y)}L${f1(x)} ${f1(y + h / 2)}Z" class="box${on2 ? " on" : ""}" style="stroke:${color}"/>`;
+      else shape = `<rect x="${f1(x - w / 2)}" y="${f1(y - h / 2)}" width="${f1(w)}" height="${f1(h)}" rx="${n2.shape === "round" ? h / 2 : 9}" class="box${on2 ? " on" : ""}" style="stroke:${color}"/>`;
+      if (n2.color && n2.shape !== "circle" && n2.shape !== "diamond") shape += `<rect x="${f1(x - w / 2)}" y="${f1(y - h / 2)}" width="5" height="${f1(h)}" rx="2" style="fill:${color}"/>`;
+      let g = `<g class="${marked && !on2 ? "dim" : ""}">${shape}`;
+      g += text(x, n2.sub ? y - 3 : y + 5, n2.label || n2.id, { anchor: "middle", cls: "tnode" });
+      if (n2.sub) g += text(x, y + 14, n2.sub, { anchor: "middle", cls: "tsub" });
+      g += "</g>";
+      s += hit(env, n2, g, n2.label || n2.id);
+    });
+    return { svg: `<g class="blk">${s}${lab}</g>`, h: 0, vw, vh };
+  }
+  const KINDS = { curve, bars, pq, nadir, wave, phasor, chart, trend, "single-line": singleLine, block };
+  const GRAPH = /* @__PURE__ */ new Set(["single-line", "block"]);
+  let uidN = 0;
+  function render(d, st0 = {}, W = 640, env = null, box = null) {
+    const k2 = KINDS[d && d.kind];
+    if (!k2) throw new Error(`unknown diagram kind "${d && d.kind}"`);
+    const s = sliderOf(d);
+    const st = { x: s ? s.value : 0, mark: null, ...st0, fill: box && box.h > 120 ? box.h : 0 };
+    if (st.x == null) st.x = s ? s.value : 0;
+    const H = d.h || st.fill || (d.kind === "pq" ? M.min(380, M.max(280, W * 0.62)) : W < 520 ? 240 : 280);
+    const m = memo(d);
+    const uid = m.uid || (m.uid = `d${++uidN}`);
+    let r = k2(d, st, W, H, env, uid);
+    if (GRAPH.has(d.kind)) {
+      const most = st.fill ? 1.5 : 1.25;
+      const fitOf = (q) => M.min(most, W / q.vw, st.fill ? st.fill / q.vh : Infinity);
+      if (d.kind === "block" && d.direction == null && st.fill) {
+        const r22 = k2({ ...d, direction: "down" }, st, W, H, env, uid);
+        if (fitOf(r22) > fitOf(r) * 1.15) r = r22;
+      }
+      const sc = fitOf(r);
+      const h = st.fill ? M.max(M.round(r.vh * sc), M.floor(st.fill)) : M.round(r.vh * sc);
+      const ox = W / sc > r.vw + 1 ? (W / sc - r.vw) / 2 : 0;
+      const oy = h / sc > r.vh + 1 ? (h / sc - r.vh) / 2 : 0;
+      return { svg: `<svg width="${W}" height="${h}" viewBox="${f1(-ox)} ${f1(-oy)} ${f1(W / sc)} ${f1(h / sc)}" role="img" aria-label="${esc2(d.title || d.kind)}">${r.svg}</svg>`, h, vals: r.vals || {}, scale: sc };
+    }
+    return { svg: `<svg width="${W}" height="${r.h}" viewBox="0 0 ${W} ${r.h}" role="img" aria-label="${esc2(d.title || d.kind)}">${r.svg}</svg>`, h: r.h, vals: r.vals || {}, scale: 1 };
+  }
+  function readouts(d, st) {
+    const s = sliderOf(d);
+    const x0 = st.x != null ? st.x : s ? s.value : 0;
+    const x = s && s.index ? M.round(x0) : x0;
+    const ser = d.kind === "chart" ? seriesMap(d) : null;
+    return (d.readouts || []).map((r) => {
+      let v;
+      try {
+        if (r.k) v = st.vals ? st.vals[r.k] : NaN;
+        else if (r.live) v = st.live ? st.live[r.live] : NaN;
+        else v = fn(r.f)(0, x, ser);
+      } catch (e) {
+        v = NaN;
+      }
+      const txt = typeof v === "number" && M.abs(v) === Infinity && r.inf ? r.inf : `${nf(v, r.d ?? 1)}${r.u ? " " + r.u : ""}`;
+      let warn = false;
+      try {
+        warn = r.warn ? !!fn(r.warn)(v, x, ser) : false;
+      } catch (e) {
+        warn = false;
+      }
+      return { text: txt, warn, value: v };
+    });
+  }
+  function sliderText(d, x) {
+    const s = sliderOf(d);
+    if (!s) return "";
+    if (d.kind === "chart") {
+      const a = d.axis || {};
+      const i = M.max(0, M.min(chartLength(d) - 1, M.round(x)));
+      return Array.isArray(a.categories) ? String(a.categories[i]) : Array.isArray(a.values) ? `${tickLabel(a.values[i])} ${a.unit || ""}`.trim() : String(i);
+    }
+    return `${nf(x, s.d ?? 1)} ${s.unit || ""}`.trim();
+  }
+  function figureHTML(d, o = {}) {
+    const p = o.cls || "pgl-dg";
+    const s = sliderOf(d);
+    let sl = "";
+    if (s) {
+      const v = s.log ? M.round(1e3 * M.log(s.value / s.min) / M.log(s.max / s.min)) : s.value;
+      const attrs = s.log ? `min="0" max="1000" step="1" value="${v}"` : `min="${s.min}" max="${s.max}" step="${s.step || (s.max - s.min) / 100}" value="${s.value}"`;
+      const id = o.id || `${p}-sl-${++uidN}`;
+      const lock = d.follow ? ' data-follow="1"' : "";
+      sl = `<label class="${p}-sl" for="${esc2(id)}"${lock}><span>${esc2(s.label || "Value")}${d.follow ? " <i>live</i>" : ""}</span><input id="${esc2(id)}" type="range" ${attrs}><output>${esc2(sliderText(d, s.value))}</output></label>`;
+    }
+    const ro = readouts(d, { x: s ? s.value : 0 });
+    const roHTML = ro.length ? `<div class="${p}-ro">${ro.map((r, i) => `<div${r.warn ? ' class="warn"' : ""}><b data-dg-ro>${esc2(d.readouts[i].k || d.readouts[i].live ? "\u2013" : r.text)}</b><span>${esc2(d.readouts[i].l || "")}</span></div>`).join("")}</div>` : "";
+    return `${d.title && o.title !== false ? `<figcaption>${esc2(d.title)}</figcaption>` : ""}<div class="${p}-plot" data-dg-plot></div>${sl}${roHTML}${d.note ? `<p class="${p}-note">${esc2(d.note)}</p>` : ""}`;
+  }
+  function fit(svg, W, H) {
+    if (!svg || !svg.querySelectorAll) return;
+    const vb = svg.viewBox && svg.viewBox.baseVal;
+    const sc = vb && vb.width ? W / vb.width : 1;
+    const x0 = vb ? vb.x : 0;
+    const vW = vb && vb.width ? vb.width : W;
+    for (const t of svg.querySelectorAll("text")) {
+      let b;
+      try {
+        b = t.getBBox();
+      } catch (e) {
+        continue;
+      }
+      if (!b.width) continue;
+      const rot = t.hasAttribute("transform");
+      const room = (rot ? H / sc : vW) - 6;
+      if (b.width > room) {
+        const fs = parseFloat(getComputedStyle(t).fontSize) || 13;
+        t.style.fontSize = (fs * room / b.width).toFixed(2) + "px";
+        b = t.getBBox();
+      }
+      if (rot) continue;
+      const dx = b.x < x0 + 2 ? x0 + 2 - b.x : b.x + b.width > x0 + vW - 2 ? x0 + vW - 2 - (b.x + b.width) : 0;
+      if (dx) t.setAttribute("x", (+t.getAttribute("x") + dx).toFixed(1));
+    }
+  }
+  const isLive = (d) => !!d && (d.kind === "trend" || d.kind === "pq" && d.live || d.kind === "single-line" || !!d.follow || (d.readouts || []).some((r) => r.live));
+  function mount(fig, d, o = {}) {
+    const plot = fig.querySelector("[data-dg-plot]");
+    const input = fig.querySelector("input[type=range]");
+    const out = fig.querySelector("output");
+    const roEls = [...fig.querySelectorAll("[data-dg-ro]")];
+    const s = sliderOf(d);
+    const toX = (v) => s && s.log ? s.min * M.pow(s.max / s.min, v / 1e3) : +v;
+    const fromX = (x) => s && s.log ? M.round(1e3 * M.log(x / s.min) / M.log(s.max / s.min)) : x;
+    const st = { x: s ? s.value : 0, mark: null, live: null, hist: [], open: {}, vals: {} };
+    const keys = /* @__PURE__ */ new Map();
+    const env = { key: (el) => {
+      if (!o.key) return null;
+      if (!keys.has(el)) keys.set(el, o.key(el, d));
+      return keys.get(el);
+    } };
+    let lastW = 0;
+    let lastSvg = "";
+    let dead = false;
+    const draw10 = () => {
+      if (dead) return;
+      const W = M.max(240, M.floor(plot.clientWidth || 600));
+      lastW = W;
+      const fillH = fig.hasAttribute("data-fill") ? M.floor(plot.clientHeight || 0) : 0;
+      let r;
+      try {
+        r = render(d, st, W, env, fillH ? { h: fillH } : null);
+      } catch (e) {
+        r = { svg: `<svg width="${W}" height="40">${text(10, 24, "This diagram could not be drawn: " + e.message)}</svg>`, h: 40, vals: {} };
+      }
+      const same2 = r.svg === lastSvg && plot.firstChild;
+      if (!same2) {
+        plot.innerHTML = r.svg;
+        lastSvg = r.svg;
+        fit(plot.firstChild, W, r.h);
+      }
+      st.vals = r.vals || {};
+      if (out && s) out.textContent = sliderText(d, st.x);
+      readouts(d, st).forEach((x, i) => {
+        if (!roEls[i]) return;
+        roEls[i].textContent = x.text;
+        roEls[i].parentElement.classList.toggle("warn", x.warn);
+      });
+      if (o.onDraw && !same2) o.onDraw(fig);
+    };
+    const setX = (v) => {
+      if (!s || !Number.isFinite(+v)) return;
+      st.x = M.max(s.min, M.min(s.max, s.index ? M.round(+v) : +v));
+      if (input) input.value = fromX(st.x);
+    };
+    if (input) {
+      input.addEventListener("input", () => {
+        st.x = toX(input.value);
+        if (o.drive && d.drive) o.drive(d.drive, st.x, d);
+        draw10();
+      });
+    }
+    plot.addEventListener("click", (e) => {
+      const g = e.target.closest && e.target.closest(".local[data-brk]");
+      if (!g) return;
+      const k2 = g.getAttribute("data-brk");
+      const el = k2[0] === "n" ? (d.nodes || [])[+k2.slice(1)] : (d.links || [])[+k2.slice(1)];
+      if (!el) return;
+      const id = el.id != null ? String(el.id) : `${k2[0]}${k2.slice(1)}`;
+      const cur = id in st.open ? st.open[id] : el.state === "open";
+      st.open[id] = !cur;
+      draw10();
+    });
+    plot.addEventListener("keydown", (e) => {
+      if ((e.key === "Enter" || e.key === " ") && e.target.closest && e.target.closest(".local[data-brk]")) {
+        e.preventDefault();
+        e.target.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      }
+    });
+    let ro = null;
+    if (typeof ResizeObserver !== "undefined") {
+      let lastH = 0;
+      ro = new ResizeObserver(() => {
+        const h = fig.hasAttribute("data-fill") ? M.floor(plot.clientHeight || 0) : 0;
+        if (M.floor(plot.clientWidth || 0) !== lastW || h !== lastH) {
+          lastH = h;
+          draw10();
+        }
+      });
+      ro.observe(plot);
+    }
+    draw10();
+    return {
+      spec: d,
+      el: fig,
+      /** Moves the slider. */
+      set(v) {
+        setX(v);
+        draw10();
+      },
+      /** Highlights an element (node, line, bar, vector, series) by id; null clears. */
+      mark(id) {
+        st.mark = id == null || id === "" ? null : String(id);
+        draw10();
+      },
+      /** New live values of the running station ({ P, Q, soc, frequency, breakers, … }). */
+      live(v) {
+        st.live = v;
+        if (d.kind === "trend" && v) {
+          st.hist.push({ t: v.time != null ? v.time : Date.now() / 1e3, v });
+          const keep = (d.span || 60) + 5;
+          while (st.hist.length > 2 && st.hist[st.hist.length - 1].t - st.hist[0].t > keep) st.hist.shift();
+        }
+        if (d.follow && v && Number.isFinite(v[d.follow])) setX(v[d.follow]);
+        if (isLive(d)) draw10();
+      },
+      state: () => ({ x: s ? +st.x.toFixed(6) : null, mark: st.mark, open: { ...st.open } }),
+      reset() {
+        st.mark = null;
+        st.open = {};
+        st.hist = [];
+        setX(s ? s.value : 0);
+        draw10();
+      },
+      /** Draws again from scratch (after a web font arrived). */
+      redraw() {
+        lastSvg = "";
+        draw10();
+      },
+      destroy() {
+        dead = true;
+        if (ro) ro.disconnect();
+      }
+    };
+  }
+  return { compile, evaluate: evaluate2, render, readouts, sliderOf, sliderText, figureHTML, mount, fit, layoutGraph, energize, simNadir, isLive, chartLength, KINDS: Object.keys(KINDS), COLORS, SYMBOLS, LEVELS: LEVELS2, LIVE, FUNCS: Object.keys(FUNCS2), CONSTS: Object.keys(CONSTS) };
+}
+var DIAGRAM_KIT_JS = `(${diagramKit.toString()})()`;
+
+// src/diagrams/registry.js
+var K = diagramKit();
+var kinds = /* @__PURE__ */ new Map();
+var FORMULA = (description) => ({ type: "formula", description: `${description} A number, or a formula of x (slider value) and t (horizontal value) such as "0.5*x**2+3" (functions: sqrt, exp, log, log10, min, max, abs, sin, cos, sind, cosd, round, clamp \u2026; no other code).` });
+var COLOR = { type: "string", description: `A colour: ${K.COLORS.join(", ")} (voltage levels dc / lv / mv / hv, data green, dis amber, bad red \u2026) or "#rrggbb".` };
+var ACTION = { type: "any", description: 'In a lecture: the action a click on this element runs (a shorthand such as "P1:igbt", "explode:P1", "set:pq=2", "mark:sld:T1", a step object or a list), like a button.' };
+var SLIDER = {
+  type: "object",
+  description: "The slider under the diagram: what the viewer changes. Formulas read its value as x.",
+  properties: {
+    label: { type: "string", description: 'What the slider sets, e.g. "Load".' },
+    unit: { type: "string", description: "Unit shown after the value." },
+    min: { type: "number" },
+    max: { type: "number" },
+    step: { type: "number", description: "Step (default 1/100 of the range)." },
+    value: { type: "number", description: "Starting value (inside min\u2026max)." },
+    d: { type: "number", description: "Decimals shown (default 1)." },
+    log: { type: "boolean", description: "Logarithmic slider (min > 0)." }
+  },
+  required: ["label", "min", "max", "value"]
+};
+var AXIS = {
+  type: "object",
+  description: "An axis: { label, unit, min, max, log }.",
+  properties: { label: { type: "string" }, unit: { type: "string" }, min: { type: "number" }, max: { type: "number" }, log: { type: "boolean", description: "Logarithmic (min > 0)." } },
+  required: ["label"]
+};
+var READOUT = {
+  type: "object",
+  description: "A live number under the diagram.",
+  properties: {
+    l: { type: "string", description: 'Label, e.g. "Losses at this load".' },
+    f: FORMULA("The value."),
+    d: { type: "number", description: "Decimals (default 1)." },
+    u: { type: "string", description: "Unit." },
+    warn: { type: "formula", description: 'Formula of t (= this value) and x: the number turns red when it is true, e.g. "t>100".' },
+    inf: { type: "string", description: 'Text shown when the value is infinite (e.g. "never trips").' },
+    k: { type: "string", description: "A value the diagram computes itself (nadir: nadirWith, nadirWithout, gain, rocof)." },
+    live: { type: "string", enum: Object.keys(K.LIVE), description: "Lectures: a live value of the running station instead of a formula." }
+  },
+  required: ["l"]
+};
+var HMARK = { type: "object", description: "A horizontal reference line (limit, target).", properties: { v: { type: "number" }, label: { type: "string" }, color: COLOR }, required: ["v", "label"] };
+var VMARK = { type: "object", description: "A vertical reference line.", properties: { v: FORMULA("Where."), label: { type: "string" }, color: COLOR }, required: ["v", "label"] };
+var ZONE = { type: "object", description: "A shaded band of the vertical axis.", properties: { y0: { type: "number" }, y1: { type: "number" }, label: { type: "string" }, color: COLOR } };
+var COMMON_FIELDS = Object.freeze({
+  kind: { type: "string", description: "Which diagram (pgl_diagrams lists them)." },
+  id: { type: "string", description: 'Name of the diagram, so actions can move its slider ("set:<id>=<value>") or highlight an element ("mark:<id>:<element>").' },
+  title: { type: "string", description: "Title above the diagram (one line, under 90 characters)." },
+  note: { type: "string", description: "Small note under the diagram (source, simplification)." },
+  h: { type: "number", description: "Height in px (default: fits the box)." },
+  readouts: { type: "array", items: READOUT, maxItems: 6, description: "Live numbers under the diagram." },
+  follow: { type: "string", enum: Object.keys(K.LIVE), description: "Lectures: the slider follows this live value of the station (P in MW, soc in %, frequency in Hz, load in % \u2026)." },
+  drive: { type: "string", enum: ["power", "soc"], description: "Lectures: moving the slider sets the station: power (% of rated power) or soc (state of charge in %). The slider must run within 0\u2026100." }
+});
+function defineDiagram(def) {
+  if (!def || typeof def.kind !== "string" || !/^[a-z][a-z0-9-]*$/.test(def.kind)) throw new Error('defineDiagram: "kind" must be a lower-case id like "curve"');
+  if (!K.KINDS.includes(def.kind)) throw new Error(`defineDiagram(${def.kind}): the engine (kit.js) has no drawing for this kind`);
+  if (!def.name || !def.description) throw new Error(`defineDiagram(${def.kind}): "name" and "description" are required`);
+  if (!def.example || def.example.kind !== def.kind) throw new Error(`defineDiagram(${def.kind}): an example of this kind is required`);
+  const out = Object.freeze({
+    category: "chart",
+    required: [],
+    elements: () => [],
+    check: () => [],
+    station: () => false,
+    ...def,
+    fields: Object.freeze({ ...COMMON_FIELDS, ...def.fields || {} })
+  });
+  kinds.set(def.kind, out);
+  return out;
+}
+var getDiagram = (kind) => kinds.get(kind) || null;
+var listDiagrams = () => [...kinds.values()];
+var typeOf = (v) => Array.isArray(v) ? "array" : v === null ? "null" : typeof v;
+var short2 = (v) => {
+  const s = JSON.stringify(v);
+  return s && s.length > 40 ? s.slice(0, 37) + "\u2026" : s;
+};
+function checkValue(v, spec, path, out) {
+  if (v == null || !spec) return;
+  const t = typeOf(v);
+  const want = [].concat(spec.type || "any");
+  const ok = want.some((w) => w === "any" || w === t || w === "formula" && (t === "string" || t === "number") || w === "number" && t === "number" && Number.isFinite(v));
+  if (!ok) {
+    out.push(`${path} must be ${want.map((w) => w === "formula" ? "a formula (text or number)" : w === "array" ? "a list" : w === "object" ? "an object" : `a ${w}`).join(" or ")} (got ${short2(v)})`);
+    return;
+  }
+  if (spec.enum && !spec.enum.includes(v)) out.push(`${path} must be one of ${spec.enum.join(", ")} (got ${short2(v)})`);
+  if (t === "string" && spec.type === "formula") {
+    try {
+      K.compile(v);
+    } catch (e) {
+      out.push(`${path}: ${e.message}`);
+    }
+  }
+  if (t === "array" && spec.items) {
+    if (spec.minItems && v.length < spec.minItems) out.push(`${path} needs at least ${spec.minItems} item${spec.minItems > 1 ? "s" : ""}`);
+    v.forEach((x, i) => checkValue(x, spec.items, `${path}[${i + 1}]`, out));
+  }
+  if (t === "object" && spec.properties) {
+    for (const k2 of Object.keys(v)) if (!spec.properties[k2] && !(spec.extra && spec.extra.test(k2))) out.push(`${path}: unknown field "${k2}" (fields: ${Object.keys(spec.properties).join(", ")})`);
+    for (const k2 of spec.required || []) if (v[k2] == null || v[k2] === "") out.push(`${path}: "${k2}" is required`);
+    for (const [k2, s] of Object.entries(spec.properties)) if (v[k2] != null) checkValue(v[k2], s, `${path}.${k2}`, out);
+  }
+}
+function checkDiagramFields(d) {
+  const out = [];
+  if (!d || typeof d !== "object" || Array.isArray(d)) return ['must be an object { "kind": \u2026 }'];
+  const k2 = getDiagram(d.kind);
+  if (!k2) return [d.kind == null ? '"kind" is required (kinds: ' + listDiagrams().map((x) => x.kind).join(", ") + ")" : `"${d.kind}" is not a diagram kind of the library (kinds: ${listDiagrams().map((x) => x.kind).join(", ")})`];
+  for (const f of Object.keys(d)) if (!k2.fields[f] && !f.startsWith("_")) out.push(`unknown field "${f}" (fields of ${d.kind}: ${Object.keys(k2.fields).join(", ")})`);
+  for (const f of k2.required) if (d[f] == null || d[f] === "") out.push(`"${f}" is required`);
+  for (const [f, spec] of Object.entries(k2.fields)) if (d[f] != null && f !== "kind") checkValue(d[f], spec, f, out);
+  return out;
+}
+function impliedAction(el, o = {}) {
+  if (!el || typeof el !== "object") return null;
+  if (el.do != null) return el.do;
+  if (typeof el.breaker === "string" && (!o.breakers || o.breakers.has(el.breaker))) return `toggle:${el.breaker}`;
+  if (o.refs && el.ref != null) return String(el.ref);
+  return null;
+}
+function elementsOf(d) {
+  const k2 = getDiagram(d?.kind);
+  if (!k2) return [];
+  try {
+    return k2.elements(d) || [];
+  } catch {
+    return [];
+  }
+}
+function diagramTriggers(d, o = {}) {
+  const out = [];
+  for (const e of elementsOf(d)) {
+    const a = impliedAction(e.el, o);
+    if (a == null) continue;
+    out.push({ where: `${e.kind} ${e.id != null ? `"${e.id}"` : e.label ? `"${e.label}"` : ""}`.trim(), label: e.label || e.id || e.kind, action: a });
+  }
+  return out;
+}
+function diagramSchema() {
+  const toJSON = (s) => {
+    if (!s || typeof s !== "object") return {};
+    const o = {};
+    if (s.description) o.description = s.description;
+    const types2 = [].concat(s.type || "any").filter((t) => t !== "any").map((t) => t === "formula" ? ["string", "number"] : t).flat();
+    if (types2.length) o.type = types2.length === 1 ? types2[0] : types2;
+    if (s.enum) o.enum = s.enum;
+    if (s.items) o.items = toJSON(s.items);
+    if (s.properties) {
+      o.properties = Object.fromEntries(Object.entries(s.properties).map(([k2, v]) => [k2, toJSON(v)]));
+      o.additionalProperties = false;
+    }
+    if (s.required?.length) o.required = s.required;
+    return o;
+  };
+  return {
+    description: 'A diagram from the diagram library (pgl_diagrams): "kind" picks it, the other fields are its numbers, labels and formulas.',
+    anyOf: listDiagrams().map((k2) => ({ ...toJSON({ type: "object", properties: { ...k2.fields, kind: { type: "string", enum: [k2.kind] } }, required: ["kind", ...k2.required] }), description: `${k2.name}: ${k2.description}` }))
+  };
+}
+
+// src/diagrams/kinds/curve.js
+var curveDiagram = defineDiagram({
+  kind: "curve",
+  name: "Curve (formula plot)",
+  category: "chart",
+  description: 'Lines y = f(t, x) over a horizontal axis t; the slider sets x and a marker follows it. For how one quantity depends on another: losses against load, fault current against impedance, voltage against state of charge, trip time against current (log axes), efficiency curves. Without "axis" the slider moves along the horizontal axis; with "axis" the slider changes the lines (a fault lasting x seconds, a time series).',
+  fields: {
+    x: { ...SLIDER, description: 'The slider (x in the formulas). Without "axis" it also is the horizontal axis.' },
+    axis: { ...AXIS, required: ["label", "min", "max"], description: "Horizontal axis when it is not the slider (t in the formulas), e.g. time in seconds." },
+    y: { ...AXIS, description: "Vertical axis: { label, unit, min, max, log }." },
+    lines: {
+      type: "array",
+      minItems: 1,
+      description: "The lines, 1 to 6.",
+      items: {
+        type: "object",
+        properties: {
+          id: { type: "string", description: 'Name, for "mark" and clicks.' },
+          f: FORMULA("y at t."),
+          label: { type: "string", description: "Short label at the line." },
+          color: COLOR,
+          dash: { type: "boolean", description: "Dashed (a limit, an ideal or a reference)." },
+          dot: { type: "boolean", description: "false: no dot at the marker." },
+          at: { type: "number", description: "Where along the axis the label sits." },
+          do: ACTION
+        },
+        required: ["f"]
+      }
+    },
+    hmarks: { type: "array", items: HMARK, description: "Horizontal reference lines (limits)." },
+    vmarks: { type: "array", items: VMARK, description: "Vertical reference lines (rated value)." },
+    zones: { type: "array", items: ZONE, description: "Shaded bands (a forbidden zone)." },
+    at: FORMULA('With "axis": where the marker stands on the axis, as a formula of x.')
+  },
+  required: ["y", "lines"],
+  example: {
+    kind: "curve",
+    id: "loss",
+    title: "Transformer losses against load",
+    x: { label: "Load", unit: "% of rating", min: 0, max: 130, step: 1, value: 60, d: 0 },
+    y: { label: "Losses", unit: "kW", min: 0 },
+    lines: [
+      { id: "total", f: "8.8+82.9*(t/100)**2", label: "total losses", color: "dc" },
+      { id: "iron", f: "8.8", label: "iron losses", color: "mute", dash: true, dot: false }
+    ],
+    vmarks: [{ v: 100, label: "rated load" }],
+    readouts: [{ l: "Losses at this load", f: "8.8+82.9*(x/100)**2", d: 1, u: "kW" }, { l: "Efficiency", f: "100*125*x/(125*x+8.8+82.9*(x/100)**2)", d: 2, u: "%" }]
+  },
+  elements: (d) => (d.lines || []).map((l, k2) => ({ kind: "line", id: l.id ?? null, label: l.label, index: k2, el: l })),
+  check(d) {
+    const p = [];
+    if (!d.x && !d.axis) p.push('needs a slider "x" or an "axis"');
+    if (d.lines?.length > 6) p.push(`${d.lines.length} lines (at most 6: split it in two diagrams)`);
+    return p;
+  }
+});
+
+// src/diagrams/kinds/bars.js
+var barsDiagram = defineDiagram({
+  kind: "bars",
+  name: "Bars",
+  category: "chart",
+  description: 'Horizontal bars whose lengths are formulas of the slider x: compare a few quantities (surge voltage against insulation strength, energy that can be given and taken at a state of charge). With "stack": true the bars follow each other like a time budget (relay + breaker + arc = fault clearing time) with a total and limits.',
+  fields: {
+    x: { ...SLIDER, description: "The slider (x in the formulas). Optional." },
+    unit: { type: "string", description: "Unit after each value." },
+    d: { type: "number", description: "Decimals of the values." },
+    max: { type: "number", description: "Fixed end of the scale (default: the largest value over the slider range)." },
+    stack: { type: "boolean", description: "A time budget: each bar starts where the one before ended, with a total." },
+    items: {
+      type: "array",
+      minItems: 1,
+      description: "The bars, 1 to 12.",
+      items: {
+        type: "object",
+        properties: {
+          id: { type: "string" },
+          label: { type: "string", description: "Name of the bar." },
+          f: FORMULA("Its length."),
+          color: COLOR,
+          hi: FORMULA("Highlighted when true (formula of x)."),
+          do: ACTION
+        },
+        required: ["label", "f"]
+      }
+    },
+    limits: { type: "array", items: { type: "object", properties: { v: FORMULA("Where."), label: { type: "string" }, color: COLOR }, required: ["v", "label"] }, description: "Vertical limit lines." }
+  },
+  required: ["items"],
+  example: {
+    kind: "bars",
+    title: "Fault clearing time budget",
+    stack: true,
+    unit: "ms",
+    x: { label: "Relay operating time", unit: "ms", min: 10, max: 120, step: 1, value: 30, d: 0 },
+    items: [{ label: "Relay", f: "x", color: "data", hi: "1" }, { label: "Breaker opens", f: "40", color: "mv" }, { label: "Arc out", f: "10", color: "dc" }],
+    limits: [{ v: 150, label: "critical clearing time 150 ms" }],
+    readouts: [{ l: "Total", f: "x+50", d: 0, u: "ms", warn: "t>150" }]
+  },
+  elements: (d) => (d.items || []).map((it, k2) => ({ kind: "bar", id: it.id ?? null, label: it.label, index: k2, el: it })),
+  check: (d) => (d.items || []).length > 12 ? [`${d.items.length} bars (at most 12)`] : []
+});
+
+// src/diagrams/kinds/pq.js
+var pqDiagram = defineDiagram({
+  kind: "pq",
+  name: "P-Q capability circle",
+  category: "electrical",
+  description: `The active and reactive power a converter (or the whole station) can give: a circle of radius S, cut at \xB1Pmax. The slider sets P and shows the reactive power left at that P. In a lecture S: "station" takes the converters' ratings, and "live": true puts the station's operating point on it (it moves when the mode or power changes). Readouts can show the values S, Pmax and Qleft (reactive power left at the slider's P) with "k". "mark:<id>:circle", ":area", ":p" (the slider's P) and ":now" (the live point) highlight its parts.`,
+  fields: {
+    S: { type: ["number", "string"], description: 'Rated apparent power (MVA), or "station" in a lecture.' },
+    Pmax: { type: ["number", "string"], description: 'Active power limit (MW), default S; "station" in a lecture.' },
+    unit: { type: "string", description: "Unit of S (default MVA)." },
+    x: { ...SLIDER, description: "The slider: active power P (\u2212S \u2026 S)." },
+    live: { type: "boolean", description: "Lectures: show the station's live operating point (P, Q)." }
+  },
+  required: ["S"],
+  example: {
+    kind: "pq",
+    title: "What the PCS can give: P and Q",
+    S: 2.75,
+    Pmax: 2.5,
+    x: { label: "Active power P", unit: "MW", min: -2.75, max: 2.75, step: 0.05, value: 2, d: 2 },
+    readouts: [{ l: "Reactive power left", f: "sqrt(max(0,2.75**2-x**2))", d: 2, u: "Mvar" }]
+  },
+  // fixed parts for "mark:<id>:<part>": the S circle, the area within Pmax, the slider's P, the live point
+  elements: (d) => [
+    { kind: "part", id: "circle", label: "S circle", el: { id: "circle" } },
+    { kind: "part", id: "area", label: "area within Pmax", el: { id: "area" } },
+    ...d.x ? [{ kind: "part", id: "p", label: "P of the slider", el: { id: "p" } }] : [],
+    ...d.live ? [{ kind: "part", id: "now", label: "live operating point", el: { id: "now" } }] : []
+  ],
+  station: (d) => d.S === "station" || d.Pmax === "station" || !!d.live,
+  check(d, ctx) {
+    const p = [];
+    if (typeof d.S === "string" && d.S !== "station") p.push('"S" must be a number or "station"');
+    if (typeof d.S === "number" && !(d.S > 0)) p.push('"S" must be above 0');
+    if ((d.S === "station" || d.live) && !ctx.station) p.push(`${d.live ? '"live": true' : '"S": "station"'} needs a lecture with a station`);
+    return p;
+  }
+});
+
+// src/diagrams/kinds/nadir.js
+var n = (description) => ({ type: "number", description });
+var nadirDiagram = defineDiagram({
+  kind: "nadir",
+  name: "Frequency dip after a power plant trips",
+  category: "electrical",
+  description: `The grid frequency after the loss of a power plant (swing equation with a governor), with and without storage that answers after the slider's delay. Shows the nadir, the load-shedding limit and what fast storage gains. Readouts can show nadirWith, nadirWithout, gain (mHz) and rocof (Hz/s) with "k".`,
+  fields: {
+    x: { ...SLIDER, description: "The slider: how many seconds the storage needs to answer." },
+    f0: n("Nominal frequency (50 or 60 Hz)."),
+    dP: n("Lost generation in per unit of the system (0.08 = 8 %)."),
+    H: n("Inertia constant of the system in s (2\u20136)."),
+    D: n("Load damping in pu."),
+    R: n("Governor droop (0.05 = 5 %)."),
+    Tg: n("Governor time constant in s."),
+    Pb: n("Storage power in per unit of the system."),
+    ramp: n("Seconds the storage needs to reach full power."),
+    tEnd: n("End of the time axis in s."),
+    ufls: n("Frequency of the first load shedding stage (Hz).")
+  },
+  required: ["x"],
+  example: {
+    kind: "nadir",
+    title: "Frequency after a 8 % loss of generation",
+    x: { label: "Storage answers after", unit: "s", min: 0.1, max: 4, step: 0.1, value: 0.5, d: 1 },
+    readouts: [{ l: "Lowest frequency with storage", k: "nadirWith", d: 3, u: "Hz" }, { l: "Gain from the storage", k: "gain", d: 0, u: "mHz" }]
+  },
+  check: (d) => d.dP != null && !(d.dP > 0 && d.dP < 0.5) ? ['"dP" must be between 0 and 0.5 (per unit)'] : []
+});
+
+// src/diagrams/kinds/wave.js
+var waveDiagram = defineDiagram({
+  kind: "wave",
+  name: "Sampled wave",
+  category: "electrical",
+  description: "A 50 / 60 Hz wave with harmonics and an optional switching spike (grey), and the samples a recorder or a relay stores of it at the slider's sampling rate (blue). For sampling, aliasing, harmonics and fault recorders.",
+  fields: {
+    x: { ...SLIDER, description: "The slider: samples per second." },
+    ms: { type: "number", description: "Time shown in ms (default 40)." },
+    hz: { type: "number", description: "Fundamental frequency (default 50)." },
+    harm: { type: "array", items: { type: "array", items: { type: "number" } }, description: "Harmonics [[order, amplitude], \u2026], e.g. [[5, 0.12], [7, 0.08]]." },
+    spike: { type: "array", items: { type: "number" }, description: "A switching transient [time in ms, amplitude]." }
+  },
+  required: ["x"],
+  example: {
+    kind: "wave",
+    title: "What the fault recorder stores",
+    x: { label: "Sampling rate", unit: "samples/s", min: 200, max: 1e4, step: 100, value: 1e3, d: 0, log: true },
+    harm: [[5, 0.12], [7, 0.08]],
+    readouts: [{ l: "Samples per cycle", f: "x/50", d: 0 }]
+  },
+  check: (d) => d.x && !(d.x.min > 0) ? ["the sampling rate must be above 0"] : []
+});
+
+// src/diagrams/kinds/phasor.js
+var phasorDiagram = defineDiagram({
+  kind: "phasor",
+  name: "Phasor diagram",
+  category: "electrical",
+  description: 'Voltages and currents as arrows (magnitude and angle as formulas of the slider x). An arrow can start at the tip of another ("from") to add them, like U_grid + jX\xB7I = U_converter; arcs mark angles (\u03C6, \u03B4); "waves": true draws the time waves of the arrows next to it. For power factor, reactive power, how a converter sets P and Q with angle and voltage, voltage drop on a line.',
+  fields: {
+    x: { ...SLIDER, description: "The slider (x in the formulas). Optional." },
+    vectors: {
+      type: "array",
+      minItems: 1,
+      description: "The arrows, 1 to 8, drawn in this order.",
+      items: {
+        type: "object",
+        properties: {
+          id: { type: "string", description: 'Name (for "from", arcs, mark).' },
+          label: { type: "string", description: 'Label at the tip, e.g. "U grid".' },
+          mag: FORMULA("Length (per unit or real units)."),
+          angle: FORMULA("Angle in degrees, counter-clockwise from the real axis (lagging current: negative)."),
+          from: { type: "string", description: "Start at the tip of this arrow (tip-to-tail)." },
+          color: COLOR,
+          dash: { type: "boolean" },
+          wave: { type: "boolean", description: "false: no time wave for this arrow." },
+          do: { ...ACTION }
+        },
+        required: ["mag"]
+      }
+    },
+    arcs: { type: "array", items: { type: "object", properties: { from: { type: "string" }, to: { type: "string" }, label: { type: "string" } }, required: ["from", "to"] }, description: 'Angle arcs between two arrows (ids), e.g. { "from": "U", "to": "I", "label": "\u03C6" }.' },
+    waves: { type: "boolean", description: "Draw the time waves of the arrows beside the diagram (wide boxes)." },
+    max: { type: "number", description: "Radius of the drawing in the arrows' unit (default: fits all slider values)." },
+    re: { type: "string", description: 'Label of the horizontal axis (default "Re").' },
+    im: { type: "string", description: 'Label of the vertical axis (default "Im (+j)").' },
+    waveLabel: { type: "string" }
+  },
+  required: ["vectors"],
+  example: {
+    kind: "phasor",
+    id: "pf",
+    title: "Voltage and current at a power factor",
+    x: { label: "Power factor angle \u03C6", unit: "\xB0", min: -60, max: 60, step: 1, value: -25, d: 0 },
+    vectors: [{ id: "U", label: "U", mag: 1, angle: 0, color: "mv" }, { id: "I", label: "I", mag: 0.8, angle: "x", color: "dc" }],
+    arcs: [{ from: "U", to: "I", label: "\u03C6" }],
+    waves: true,
+    readouts: [{ l: "Power factor", f: "cosd(x)", d: 3 }, { l: "Q / S", f: "sind(x)", d: 2 }]
+  },
+  elements: (d) => (d.vectors || []).map((v, k2) => ({ kind: "vector", id: v.id ?? null, label: v.label, index: k2, el: v })),
+  check(d) {
+    const p = [];
+    const ids = new Set((d.vectors || []).map((v) => v.id).filter((x) => x != null));
+    for (const v of d.vectors || []) if (v.from != null && !ids.has(v.from)) p.push(`arrow ${v.id || v.label || ""}: "from" names no arrow ("${v.from}")`);
+    const by = Object.fromEntries((d.vectors || []).filter((v) => v.id != null).map((v) => [v.id, v]));
+    for (const v of d.vectors || []) {
+      let cur = v;
+      const seen = /* @__PURE__ */ new Set();
+      while (cur && cur.from != null) {
+        if (seen.has(cur.id)) {
+          p.push(`arrows start at each other's tips in a loop (${[...seen].join(" \u2192 ")})`);
+          break;
+        }
+        seen.add(cur.id);
+        cur = by[cur.from];
+      }
+    }
+    for (const a of d.arcs || []) if (!ids.has(a.from) || !ids.has(a.to)) p.push(`arc ${a.label || ""}: "${!ids.has(a.from) ? a.from : a.to}" is not an arrow id`);
+    if ((d.vectors || []).length > 8) p.push(`${d.vectors.length} arrows (at most 8)`);
+    return [...new Set(p)];
+  }
+});
+
+// src/diagrams/kinds/chart.js
+var chartDiagram = defineDiagram({
+  kind: "chart",
+  name: "Data chart",
+  category: "chart",
+  description: 'Numbers you have (not formulas): series over categories (hours of a day, months, equipment) or over numbers, drawn as line, area, column or step. For a daily price and charge / discharge schedule, a load profile, monthly energy, test results. "x": true adds a slider that walks along the points; readouts read the series there as s.<id>[x].',
+  fields: {
+    axis: {
+      type: "object",
+      description: 'The horizontal axis: { label, unit, categories: ["00:00", \u2026] } or { label, unit, values: [0, 1, \u2026] }.',
+      properties: { label: { type: "string" }, unit: { type: "string" }, categories: { type: "array", items: { type: ["string", "number"] } }, values: { type: "array", items: { type: "number" } } }
+    },
+    y: { type: "object", description: "Vertical axis { label, unit, min, max }. One axis only: put quantities of another unit in a second chart.", properties: { label: { type: "string" }, unit: { type: "string" }, min: { type: "number" }, max: { type: "number" } } },
+    series: {
+      type: "array",
+      minItems: 1,
+      description: "The series, 1 to 6, each with one value per point.",
+      items: {
+        type: "object",
+        properties: {
+          id: { type: "string", description: "Name; readouts read it as s.<id>." },
+          label: { type: "string" },
+          values: { type: "array", items: { type: ["number", "null"] } },
+          type: { type: "string", enum: ["line", "area", "column", "step"], description: "line (default), area, column or step." },
+          color: COLOR,
+          dash: { type: "boolean" },
+          do: ACTION
+        },
+        required: ["values"]
+      }
+    },
+    hmarks: { type: "array", items: HMARK },
+    zones: { type: "array", items: ZONE },
+    x: { type: ["boolean", "object"], description: "true or { label, value }: a slider that walks along the points (x = the point's index).", properties: { label: { type: "string" }, value: { type: "number" } } }
+  },
+  required: ["series"],
+  example: {
+    kind: "chart",
+    id: "day",
+    title: "One day of time shift",
+    axis: { label: "Hour", categories: ["0", "3", "6", "9", "12", "15", "18", "21"] },
+    y: { label: "Power", unit: "MW" },
+    series: [
+      { id: "p", label: "Storage power (+ discharge)", type: "column", values: [-8, -8, 0, 0, -4, 0, 10, 10], color: "lv" },
+      { id: "price", label: "Price (scaled)", type: "line", values: [3, 2, 4, 6, 5, 7, 10, 8], color: "dis" }
+    ],
+    x: { label: "Hour", value: 6 },
+    readouts: [{ l: "Storage power", f: "s.p[x]", d: 0, u: "MW" }]
+  },
+  elements: (d) => (d.series || []).map((q, k2) => ({ kind: "series", id: q.id ?? null, label: q.label, index: k2, el: q })),
+  check(d) {
+    const p = [];
+    const a = d.axis || {};
+    const n2 = Array.isArray(a.categories) ? a.categories.length : Array.isArray(a.values) ? a.values.length : null;
+    if (Array.isArray(a.categories) && Array.isArray(a.values)) p.push('the axis has "categories" or "values", not both');
+    for (const q of d.series || []) {
+      const len = Array.isArray(q.values) ? q.values.length : 0;
+      if (n2 != null && len !== n2) p.push(`series ${q.id || q.label || ""}: ${len} values but the axis has ${n2} points`);
+      if (!len) p.push(`series ${q.id || q.label || ""}: no values`);
+    }
+    if ((d.series || []).length > 6) p.push(`${d.series.length} series (at most 6)`);
+    const ids = (d.series || []).map((q) => q.id).filter((x) => x != null);
+    if (new Set(ids).size !== ids.length) p.push("two series have the same id");
+    return p;
+  }
+});
+
+// src/diagrams/kinds/trend.js
+var KEYS = Object.keys(K.LIVE);
+var trendDiagram = defineDiagram({
+  kind: "trend",
+  name: "Live trend",
+  category: "live",
+  description: `Lectures only: the live values of the running station over the last seconds, like a SCADA trend: press Discharge or start a frequency dip and the line moves. Values: ${KEYS.map((k2) => `${k2} (${K.LIVE[k2][0]}${K.LIVE[k2][1] ? ", " + K.LIVE[k2][1] : ""})`).join(", ")}. Put values of one unit in one trend.`,
+  fields: {
+    series: {
+      type: "array",
+      minItems: 1,
+      description: 'Live values to draw: ["P", "Q"] or [{ "key": "P", "label": "\u2026", "color": "lv" }].',
+      items: { type: ["string", "object"], properties: { key: { type: "string", enum: KEYS }, label: { type: "string" }, color: COLOR, d: { type: "number" } }, required: ["key"] }
+    },
+    span: { type: "number", description: "Seconds shown (10\u2013600, default 60)." },
+    y: { type: "object", description: "Vertical axis { label, unit, min, max } (default: fits the values).", properties: { label: { type: "string" }, unit: { type: "string" }, min: { type: "number" }, max: { type: "number" } } },
+    hmarks: { type: "array", items: HMARK }
+  },
+  required: ["series"],
+  example: { kind: "trend", title: "Power at the grid, live", series: ["P", "target"], span: 60 },
+  station: () => true,
+  check(d, ctx) {
+    const p = [];
+    if (!ctx.station) p.push("a trend shows live values: it needs a lecture with a station");
+    for (const q of d.series || []) {
+      const k2 = typeof q === "string" ? q : q?.key;
+      if (!KEYS.includes(k2)) p.push(`"${k2}" is not a live value (${KEYS.join(", ")})`);
+    }
+    const units = new Set((d.series || []).map((q) => K.LIVE[typeof q === "string" ? q : q?.key]?.[1]).filter((u) => u != null));
+    if (units.size > 1) p.push(`values of different units in one trend (${[...units].join(", ")}): one axis only, put them in two trends`);
+    if (d.span != null && !(d.span >= 10 && d.span <= 600)) p.push('"span" must be 10 to 600 seconds');
+    return p;
+  }
+});
+
+// src/diagrams/kinds/single-line.js
+var LEVEL = { type: "string", enum: K.LEVELS, description: "Voltage level and colour: dc, lv (AC \u2264 1 kV), mv (1\u201352 kV), hv (> 52 kV), data (control)." };
+var STATE = { type: "string", enum: ["open", "closed"], description: "Starting state of a breaker or switch (default closed)." };
+var singleLineDiagram = defineDiagram({
+  kind: "single-line",
+  name: "Single-line diagram",
+  category: "electrical",
+  description: `The electrical connections with standard symbols (${K.SYMBOLS.join(", ")}), wires coloured by voltage level, breakers that open and close, the parts that lose voltage greyed out, and moving dashes where power flows. In a lecture "from": "station" draws the lecture's own station (grid at the top, batteries at the bottom); a click on a unit flies the 3D model to it, a click on a breaker opens it in the model, and the model's state (open breakers, charge / discharge) shows in the diagram. Or give "nodes" and "links" for any scheme (a double busbar, a ring main, a protection zone): the layout is automatic (a tree from the first node), "at": [column, row] places a node by hand.`,
+  fields: {
+    from: { type: "string", enum: ["station"], description: "Lectures: draw the station of the lecture (no nodes or links needed)." },
+    max: { type: "number", description: 'With from: "station": like branches shown per busbar before "+N more" (default 2).' },
+    data: { type: "boolean", description: 'With from: "station": add the EMS and protection with their data links.' },
+    nodes: {
+      type: "array",
+      description: "The units.",
+      items: {
+        type: "object",
+        properties: {
+          id: { type: "string" },
+          symbol: { type: "string", enum: K.SYMBOLS, description: "grid, generator, transformer, breaker, disconnector, switch, battery, converter (PCS, inverter), svg, load, grounding, ct, meter, relay, box, bus (a busbar spanning its branches)." },
+          label: { type: "string", description: 'Short name, e.g. "T1".' },
+          sub: { type: "string", description: 'Second line, e.g. "35/0.69 kV \xB7 6.3 MVA".' },
+          level: LEVEL,
+          level2: { ...LEVEL, description: "Second side of a transformer or converter." },
+          state: STATE,
+          breaker: { type: "string", description: 'Lectures: the station breaker this switch shows ("SWG.f1"): its state follows the model and a click opens / closes it there.' },
+          ref: { type: "string", description: 'Lectures: equipment or sub-device it stands for ("T1", "P1:igbt"): a click focuses it, and it lights up when the model selects it.' },
+          source: { type: "boolean", description: "Feeds voltage like a grid." },
+          at: { type: "array", items: { type: "number" }, description: "[column, row] by hand." },
+          do: ACTION
+        },
+        required: ["id"]
+      }
+    },
+    links: {
+      type: "array",
+      description: "The connections between nodes.",
+      items: {
+        type: "object",
+        properties: {
+          id: { type: "string" },
+          from: { type: "string" },
+          to: { type: "string" },
+          level: LEVEL,
+          breaker: { type: ["boolean", "string"], description: `A breaker on this connection: true (the diagram's own; a click opens it), or a station breaker "SWG.f1" in a lecture.` },
+          state: STATE,
+          label: { type: "string" },
+          do: ACTION
+        },
+        required: ["from", "to"]
+      }
+    },
+    direction: { type: "string", enum: ["down", "right"], description: "down (default): grid at the top; right: from left to right." },
+    labels: { type: "boolean", description: "false: no labels." },
+    flow: { type: "string", enum: ["idle", "charge", "discharge"], description: "Pages: which way power flows (lectures follow the live station)." }
+  },
+  example: {
+    kind: "single-line",
+    id: "sld",
+    title: "A feeder with its breaker",
+    nodes: [
+      { id: "G", symbol: "grid", label: "Grid", sub: "110 kV", level: "hv" },
+      { id: "T", symbol: "transformer", label: "Main transformer", sub: "110/35 kV", level: "hv", level2: "mv" },
+      { id: "BUS", symbol: "bus", label: "35 kV busbar", level: "mv" },
+      { id: "TX", symbol: "transformer", label: "T1", sub: "35/0.69 kV", level: "mv", level2: "lv" },
+      { id: "PCS", symbol: "converter", label: "PCS", level: "dc", level2: "lv" },
+      { id: "BAT", symbol: "battery", label: "Battery", level: "dc" }
+    ],
+    links: [
+      { from: "G", to: "T", level: "hv" },
+      { from: "T", to: "BUS", level: "mv", breaker: true },
+      { id: "f1", from: "BUS", to: "TX", level: "mv", breaker: true },
+      { from: "TX", to: "PCS", level: "lv" },
+      { from: "PCS", to: "BAT", level: "dc" }
+    ],
+    flow: "discharge"
+  },
+  elements: (d) => [
+    ...(d.nodes || []).map((n2, k2) => ({ kind: "node", id: n2.id ?? null, label: n2.label || n2.id, index: k2, el: n2 })),
+    ...(d.links || []).map((l, k2) => ({ kind: "link", id: l.id ?? null, label: l.label || (typeof l.breaker === "string" ? l.breaker : `${l.from} \u2192 ${l.to}`), index: k2, el: l }))
+  ],
+  station: (d) => d.from === "station" || (d.nodes || []).some((n2) => n2.ref != null || n2.breaker != null) || (d.links || []).some((l) => typeof l.breaker === "string"),
+  check(d, ctx, given = d) {
+    const p = [];
+    if (d.from === "station") {
+      if (!ctx.station) p.push('"from": "station" needs a lecture with a station (or give nodes and links)');
+      if (given.nodes?.length || given.links?.length) p.push('"from": "station" draws the station itself: leave out "nodes" and "links"');
+      return p;
+    }
+    const nodes = d.nodes || [];
+    if (!nodes.length) p.push('needs "nodes" (or "from": "station" in a lecture)');
+    return p.concat(graphProblems(d, ctx));
+  }
+});
+function graphProblems(d, ctx) {
+  const p = [];
+  const ids = (d.nodes || []).map((n2) => String(n2.id));
+  const seen = /* @__PURE__ */ new Set();
+  for (const id of ids) {
+    if (seen.has(id)) p.push(`two nodes have the id "${id}"`);
+    seen.add(id);
+  }
+  (d.links || []).forEach((l, k2) => {
+    for (const end of ["from", "to"]) if (l[end] != null && !seen.has(String(l[end]))) p.push(`link ${k2 + 1}: "${end}": "${l[end]}" is not a node id (${ids.slice(0, 12).join(", ")})`);
+    if (String(l.from) === String(l.to)) p.push(`link ${k2 + 1} goes from "${l.from}" to itself`);
+  });
+  for (const n2 of d.nodes || []) if (n2.at != null && !(Array.isArray(n2.at) && n2.at.length === 2 && n2.at.every(Number.isFinite))) p.push(`node ${n2.id}: "at" must be [column, row]`);
+  const st = ctx.station;
+  for (const n2 of d.nodes || []) {
+    if (n2.ref != null) {
+      if (!st) p.push(`node ${n2.id}: "ref" names a unit of the lecture's station; a page has none (use "do" or leave it out)`);
+      else if (!refExists(st, n2.ref)) p.push(`node ${n2.id}: "ref": "${n2.ref}" is not equipment or a sub-device of this station`);
+    }
+  }
+  const brk = (where, b) => {
+    if (typeof b !== "string") return;
+    if (!st) {
+      p.push(`${where}: "${b}" names a breaker of the lecture's station; on a page use "breaker": true`);
+      return;
+    }
+    const [id, port] = b.split(".");
+    const e = st.get(id);
+    if (!e || !e.breakers.has(port)) p.push(`${where}: "${b}" is not a breaker of this station${e ? ` (${e.id} has ${[...e.breakers].map((x) => `${e.id}.${x}`).join(", ") || "none"})` : ""}`);
+  };
+  for (const n2 of d.nodes || []) brk(`node ${n2.id}`, n2.breaker);
+  (d.links || []).forEach((l, k2) => brk(`link ${k2 + 1}`, l.breaker));
+  return p;
+}
+function refExists(m, ref) {
+  const r = String(ref);
+  if (m.get(r)) return true;
+  if ([...m.equipment.values()].some((e) => e.type === r)) return true;
+  return r.includes(":") && !!m.resolvePart(r);
+}
+
+// src/diagrams/kinds/block.js
+var blockDiagram = defineDiagram({
+  kind: "block",
+  name: "Block diagram",
+  category: "flow",
+  description: 'Boxes and arrows laid out automatically from left to right (or top to bottom): control loops (EMS \u2192 PCS \u2192 battery, with the measurement fed back), protection chains (CT \u2192 relay \u2192 breaker trip), data flows (SCADA, dispatch), process steps and decisions. Arrows back to an earlier box are drawn as feedback loops under the boxes. Step through it with click steps that "mark" one box after the other.',
+  fields: {
+    nodes: {
+      type: "array",
+      minItems: 1,
+      description: "The boxes, 1 to 16.",
+      items: {
+        type: "object",
+        properties: {
+          id: { type: "string" },
+          label: { type: "string", description: "Text in the box (short)." },
+          sub: { type: "string", description: "Second line." },
+          shape: { type: "string", enum: ["box", "round", "diamond", "circle"], description: "box (default), round (start / end), diamond (a decision), circle (a summing point, a small node)." },
+          color: COLOR,
+          ref: { type: "string", description: "Lectures: equipment or sub-device it stands for: a click focuses it." },
+          at: { type: "array", items: { type: "number" }, description: "[column, row] by hand." },
+          do: ACTION
+        },
+        required: ["id"]
+      }
+    },
+    links: {
+      type: "array",
+      description: "The arrows.",
+      items: {
+        type: "object",
+        properties: { id: { type: "string" }, from: { type: "string" }, to: { type: "string" }, label: { type: "string", description: 'Text on the arrow (a signal: "P set-point").' }, color: COLOR, level: { type: "string", enum: K.LEVELS }, dash: { type: "boolean", description: "Dashed (a measurement, data)." }, do: ACTION },
+        required: ["from", "to"]
+      }
+    },
+    direction: { type: "string", enum: ["right", "down"], description: "right (default) or down." }
+  },
+  required: ["nodes"],
+  example: {
+    kind: "block",
+    id: "loop",
+    title: "How the EMS follows the grid operator",
+    nodes: [
+      { id: "tso", label: "Grid operator", sub: "set-point", shape: "round" },
+      { id: "ems", label: "EMS", color: "data" },
+      { id: "pcs", label: "PCS", sub: "power control", color: "lv" },
+      { id: "bat", label: "Battery", color: "dc" },
+      { id: "meter", label: "Meter", sub: "at the grid point", shape: "circle" }
+    ],
+    links: [
+      { from: "tso", to: "ems", label: "P target" },
+      { from: "ems", to: "pcs", label: "P, Q set-points" },
+      { from: "pcs", to: "bat", label: "DC current" },
+      { from: "bat", to: "meter", label: "power" },
+      { from: "meter", to: "ems", label: "measured P", dash: true }
+    ]
+  },
+  elements: (d) => [
+    ...(d.nodes || []).map((n2, k2) => ({ kind: "node", id: n2.id ?? null, label: n2.label || n2.id, index: k2, el: n2 })),
+    ...(d.links || []).map((l, k2) => ({ kind: "link", id: l.id ?? null, label: l.label || `${l.from} \u2192 ${l.to}`, index: k2, el: l }))
+  ],
+  station: (d) => (d.nodes || []).some((n2) => n2.ref != null),
+  check(d, ctx) {
+    const p = graphProblems(d, ctx);
+    if ((d.nodes || []).length > 16) p.push(`${d.nodes.length} boxes (at most 16: split it)`);
+    return p;
+  }
+});
+
+// src/diagrams/station.js
+var LOOK = {
+  grid: { symbol: "grid", name: "Grid" },
+  "hv-bay": { symbol: "disconnector", name: "HV bay" },
+  transformer: { symbol: "transformer", name: "Transformer" },
+  switchgear: { symbol: "bus", name: "MV switchgear" },
+  pcs: { symbol: "converter", name: "PCS" },
+  "mv-skid": { symbol: "converter", name: "MV skid" },
+  "battery-container": { symbol: "battery", name: "Battery" },
+  "dc-combiner": { symbol: "bus", name: "DC combiner" },
+  svg: { symbol: "svg", name: "SVG" },
+  "aux-transformer": { symbol: "transformer", name: "Auxiliary" },
+  "grounding-transformer": { symbol: "grounding", name: "Grounding" },
+  ems: { symbol: "relay", name: "EMS" },
+  "protection-panels": { symbol: "relay", name: "Protection" },
+  "dc-system": { symbol: "relay", name: "Station DC" }
+};
+var CONTROL = /* @__PURE__ */ new Set(["ems", "protection-panels", "dc-system"]);
+var toModel = (m) => m instanceof StationModel ? m : new StationModel(m);
+var vclass = (v) => v == null ? "mv" : v <= 1e3 ? "lv" : v <= 52e3 ? "mv" : "hv";
+var levelOf = (c) => c.kind === "data" ? "data" : c.kind === "dc" ? "dc" : c.vclass || vclass(c.voltage);
+function rating(e) {
+  try {
+    const r = e.def.rated ? e.def.rated(e.params) : [];
+    let v = String(r[0]?.[1] || "");
+    if (v.includes("=")) v = v.slice(v.lastIndexOf("=") + 1);
+    return v.split(/,| \(/)[0].trim();
+  } catch {
+    return "";
+  }
+}
+function stationSingleLine(station, o = {}) {
+  const m = toModel(station);
+  const max = Math.max(1, o.max ?? 2);
+  const all = [...m.equipment.values()];
+  const power = m.connections.filter((c) => c.kind !== "data" && c.valid !== false && m.get(c.from.id) && m.get(c.to.id));
+  const nb = new Map(all.map((e) => [e.id, []]));
+  for (const c of power) {
+    nb.get(c.from.id).push({ id: c.to.id, c });
+    nb.get(c.to.id).push({ id: c.from.id, c });
+  }
+  const root = all.find((e) => e.type === "grid") || all.find((e) => e.role === "bus") || all.find((e) => !CONTROL.has(e.type));
+  if (!root) return { nodes: [], links: [] };
+  const parent = /* @__PURE__ */ new Map([[root.id, null]]);
+  const kids = new Map(all.map((e) => [e.id, []]));
+  const q = [root.id];
+  while (q.length) {
+    const u = q.shift();
+    for (const { id, c } of nb.get(u) || []) {
+      if (parent.has(id)) continue;
+      parent.set(id, { id: u, c });
+      kids.get(u).push(id);
+      q.push(id);
+    }
+  }
+  const sig = (id) => `${m.get(id).type}(${kids.get(id).map(sig).sort().join(",")})`;
+  const count = (id) => 1 + kids.get(id).reduce((a, k2) => a + count(k2), 0);
+  const nodes = [];
+  const links = [];
+  const breakerOf = (c, pid) => {
+    for (const end of c.from.id === pid ? [c.from, c.to] : [c.to, c.from]) {
+      const e = m.get(end.id);
+      if (e && e.breakers.has(end.port)) return `${e.id}.${end.port}`;
+    }
+    return void 0;
+  };
+  const nodeOf = (e, extra = {}) => {
+    const look = LOOK[e.type] || { symbol: "box", name: e.def?.name || e.type };
+    const up2 = parent.get(e.id)?.c;
+    const down = kids.get(e.id).map((k2) => parent.get(k2).c);
+    const lvUp = up2 ? levelOf(up2) : e.type === "grid" ? vclass(e.params.voltage) : "mv";
+    const lvDown = down.length ? levelOf(down[0]) : lvUp;
+    const r = rating(e);
+    const n2 = { id: e.id, symbol: look.symbol, label: e.id, sub: [look.name, r].filter(Boolean).join(" \xB7 ").replace(/^(.{26}).+$/, "$1\u2026"), level: lvUp, ref: e.id };
+    if (look.symbol === "transformer" || look.symbol === "converter") n2.level2 = lvDown;
+    if (look.symbol === "transformer" && e.params.hvVoltage && e.params.lvVoltage) {
+      n2.level = vclass(e.params.hvVoltage);
+      n2.level2 = vclass(e.params.lvVoltage);
+    }
+    if (e.type === "battery-container" || e.type === "dc-combiner") n2.level = "dc";
+    if (e.type === "pcs" || e.type === "mv-skid") {
+      n2.level = "dc";
+      n2.level2 = lvUp;
+    }
+    if (e.type === "switchgear") n2.level = lvUp;
+    if (e.type === "grid") {
+      n2.label = "Grid";
+      n2.sub = r || e.id;
+    }
+    return { ...n2, ...extra };
+  };
+  const linkOf = (pid, id, c) => {
+    const l = { id: c.id, from: pid, to: id, level: levelOf(c) };
+    const b = breakerOf(c, pid);
+    if (b) l.breaker = b;
+    return l;
+  };
+  const nameOf = (e) => (LOOK[e.type] || {}).name || e.def?.name || e.type;
+  const place = (id) => {
+    const e = m.get(id);
+    nodes.push(nodeOf(e));
+    const groups = /* @__PURE__ */ new Map();
+    for (const k2 of kids.get(id)) {
+      const s = sig(k2);
+      if (!groups.has(s)) groups.set(s, []);
+      groups.get(s).push(k2);
+    }
+    for (const g of groups.values()) {
+      const first = m.get(g[0]);
+      const c0 = parent.get(g[0]).c;
+      if (first.type === e.type) {
+        let n2 = 0;
+        const stack = [...g];
+        while (stack.length) {
+          const u = stack.pop();
+          if (m.get(u).type === e.type) n2++;
+          stack.push(...kids.get(u));
+        }
+        const mid = `+${g[0]}`;
+        nodes.push({ id: mid, symbol: "box", label: `+${n2} more`, sub: `${nameOf(e)} in series`, level: levelOf(c0), ref: g[0] });
+        links.push(linkOf(id, mid, c0));
+        continue;
+      }
+      if (!kids.get(g[0]).length && g.length > 1) {
+        const mid = `${g[0]}\u2026`;
+        nodes.push(nodeOf(first, { id: mid, label: `${g[0]} \u2026 ${g[g.length - 1]}`, sub: `${g.length} \xD7 ${nameOf(first)}`, ref: g[0] }));
+        links.push(linkOf(id, mid, c0));
+        continue;
+      }
+      const show = g.length > max ? g.slice(0, max) : g;
+      for (const k2 of show) {
+        links.push(linkOf(id, k2, parent.get(k2).c));
+        place(k2);
+      }
+      if (g.length > show.length) {
+        const rest = g.slice(show.length);
+        const n2 = rest.reduce((a, k2) => a + count(k2), 0);
+        const mid = `+${rest[0]}`;
+        nodes.push({ id: mid, symbol: "box", label: `+${rest.length} more`, sub: `like these (${n2} units)`, level: levelOf(parent.get(rest[0]).c), ref: rest[0] });
+        links.push(linkOf(id, mid, parent.get(rest[0]).c));
+      }
+    }
+  };
+  place(root.id);
+  if (o.data) {
+    const shown = new Set(nodes.map((n2) => n2.ref).filter(Boolean));
+    for (const e of all.filter((x) => CONTROL.has(x.type))) {
+      nodes.push(nodeOf(e, { level: "data" }));
+      const seen = /* @__PURE__ */ new Set();
+      for (const c of m.connections.filter((x) => x.kind === "data" && (x.from.id === e.id || x.to.id === e.id))) {
+        const other = c.from.id === e.id ? c.to.id : c.from.id;
+        const target = shown.has(other) ? nodes.find((n2) => n2.ref === other && n2.id === other)?.id || nodes.find((n2) => n2.ref === other)?.id : null;
+        if (!target || seen.has(target)) continue;
+        seen.add(target);
+        links.push({ id: c.id, from: e.id, to: target, level: "data" });
+      }
+    }
+  }
+  return { nodes, links };
+}
+function stationRatings(station) {
+  const m = toModel(station);
+  let S = 0;
+  let P = 0;
+  for (const e of m.equipment.values()) {
+    if (e.role !== "converter") continue;
+    S += e.electrical?.ratedMVA || 0;
+    P += e.electrical?.pMaxMW || 0;
+  }
+  return { S: +S.toFixed(4), P: +P.toFixed(4) };
+}
+function resolveStationDiagram(d, station) {
+  if (!d || typeof d !== "object" || !station) return d;
+  if (d.kind === "single-line" && d.from === "station") {
+    const g = stationSingleLine(station, { max: d.max, data: d.data });
+    return { ...d, nodes: g.nodes, links: g.links };
+  }
+  if (d.kind === "pq" && (d.S === "station" || d.Pmax === "station")) {
+    const r = stationRatings(station);
+    return { ...d, S: d.S === "station" ? r.S : d.S, Pmax: d.Pmax === "station" || d.Pmax == null ? r.P : d.Pmax };
+  }
+  return d;
+}
+function stationBreakers(station) {
+  const m = toModel(station);
+  const out = /* @__PURE__ */ new Set();
+  for (const e of m.equipment.values()) for (const p of e.breakers) out.add(`${e.id}.${p}`);
+  return out;
+}
+
+// src/diagrams/check.js
+var FAKE_LIVE = { P: 4, Q: 1, S: 4.12, pf: 0.97, soc: 55, energy: 11, frequency: 49.98, target: 4, losses: 120, load: 40, hour: 12, time: 0, breakers: {} };
+var fakeHist = () => Array.from({ length: 30 }, (_, i) => ({ t: i, v: { ...FAKE_LIVE, P: 2 + Math.sin(i / 4), frequency: 50 - 0.01 * Math.cos(i / 5) } }));
+var toModel2 = (s) => !s ? null : s instanceof StationModel ? s : new StationModel(s);
+var isNum = (v) => typeof v === "number" && !Number.isNaN(v);
+function testValues(s) {
+  if (!s) return [0];
+  const v = [s.min, s.value, s.max, s.log ? Math.sqrt(s.min * s.max) : (s.min + s.max) / 2];
+  return [...new Set(s.index ? v.map(Math.round) : v)];
+}
+function checkDiagram(d, ctx = {}) {
+  const res = { f1: [], f2: [], f3: [], spec: d };
+  res.f1 = checkDiagramFields(d);
+  const kind = getDiagram(d?.kind);
+  if (!kind || res.f1.length) return res;
+  const station = toModel2(ctx.station);
+  const c = { ...ctx, station };
+  let spec;
+  try {
+    spec = resolveStationDiagram(JSON.parse(JSON.stringify(d)), station);
+  } catch (e) {
+    res.f2.push(`the station part could not be filled in: ${e.message}`);
+    return res;
+  }
+  res.spec = spec;
+  const f2 = res.f2;
+  const f3 = res.f3;
+  f2.push(...kind.check(spec, c, d) || []);
+  const s = K.sliderOf(spec);
+  if (spec.x && typeof spec.x === "object" && spec.kind !== "chart") {
+    const x = spec.x;
+    if (!(x.max > x.min)) f2.push(`slider: "max" (${x.max}) must be above "min" (${x.min})`);
+    else if (!(x.value >= x.min && x.value <= x.max)) f2.push(`slider: "value" ${x.value} is outside ${x.min} \u2026 ${x.max}`);
+    if (x.log && !(x.min > 0)) f2.push('slider: a logarithmic slider needs "min" above 0');
+    if (x.step != null && !(x.step > 0 && x.step <= x.max - x.min)) f2.push(`slider: "step" ${x.step} must be above 0 and within the range`);
+  }
+  for (const k2 of ["axis", "y"]) {
+    const a = spec[k2];
+    if (spec.kind !== "curve" || !a || typeof a !== "object") continue;
+    if (a.min != null && a.max != null && !(a.max > a.min)) f2.push(`${k2}: "max" must be above "min"`);
+    if (a.log && a.min != null && !(a.min > 0)) f2.push(`${k2}: a logarithmic axis needs "min" above 0`);
+  }
+  if (spec.follow || spec.drive) {
+    if (!station) f2.push(`"${spec.follow ? "follow" : "drive"}" uses the live station: it needs a lecture with a station`);
+    if (!s) f2.push(`"${spec.follow ? "follow" : "drive"}" needs a slider "x"`);
+    if (spec.follow && spec.drive) f2.push('a slider either follows the station ("follow") or drives it ("drive"), not both');
+    if (spec.drive && s && !(s.min >= 0 && s.max <= 100)) f2.push(`"drive": "${spec.drive}" sets a percentage: the slider must run within 0 \u2026 100`);
+  }
+  for (const r of spec.readouts || []) if (r.live && !station) f2.push(`readout "${r.l}": "live" needs a lecture with a station`);
+  for (const r of spec.readouts || []) if (!r.f && !r.k && !r.live) f2.push(`readout "${r.l}": needs "f" (a formula), "k" or "live"`);
+  const xs = testValues(s);
+  const run = (f, t, x, what, ser2) => {
+    try {
+      return K.compile(f)(t, x, ser2);
+    } catch (e) {
+      f2.push(`${what}: ${e.message}`);
+      return NaN;
+    }
+  };
+  if (spec.kind === "curve") {
+    const ax = spec.axis || spec.x;
+    if (ax && ax.max > ax.min) {
+      const ts = Array.from({ length: 41 }, (_, k2) => ax.log ? ax.min * (ax.max / ax.min) ** (k2 / 40) : ax.min + (ax.max - ax.min) * k2 / 40);
+      for (const l of spec.lines || []) {
+        const x0 = s ? s.value : 0;
+        const ok = ts.filter((t) => Number.isFinite(run(l.f, t, x0, `line "${l.label || l.id || l.f}"`))).length;
+        if (ok < 2) f2.push(`line "${l.label || l.id || l.f}" has no points at the starting slider value`);
+      }
+      for (const m of spec.vmarks || []) for (const x of xs) if (!isNum(run(m.v, 0, x, `mark "${m.label}"`))) {
+        f2.push(`mark "${m.label}" is not a number at x = ${x}`);
+        break;
+      }
+    }
+  }
+  if (spec.kind === "bars") {
+    for (const it of spec.items || []) for (const x of xs) if (!isNum(run(it.f, 0, x, `bar "${it.label}"`))) {
+      f2.push(`bar "${it.label}" is not a number at x = ${x}`);
+      break;
+    }
+    for (const l of spec.limits || []) for (const x of xs) if (!isNum(run(l.v, 0, x, `limit "${l.label}"`))) {
+      f2.push(`limit "${l.label}" is not a number at x = ${x}`);
+      break;
+    }
+  }
+  if (spec.kind === "phasor") {
+    for (const v of spec.vectors || []) for (const x of xs) {
+      const m = run(v.mag, 0, x, `arrow "${v.label || v.id}" length`);
+      const a = run(v.angle ?? 0, 0, x, `arrow "${v.label || v.id}" angle`);
+      if (!Number.isFinite(m) || !Number.isFinite(a)) {
+        f2.push(`arrow "${v.label || v.id}" has no length or angle at x = ${x}`);
+        break;
+      }
+    }
+  }
+  const ser = spec.kind === "chart" ? Object.fromEntries((spec.series || []).filter((q) => q.id != null).map((q) => [q.id, q.values || []])) : null;
+  for (const r of spec.readouts || []) {
+    if (!r.f || r.k || r.live) continue;
+    for (const x of xs) {
+      const v = run(r.f, 0, x, `readout "${r.l}"`, ser);
+      if (!(typeof v === "string" || isNum(v) || typeof v === "boolean")) {
+        f2.push(`readout "${r.l}" is not a number at x = ${x} (got ${v})`);
+        break;
+      }
+    }
+    const v0 = run(r.f, 0, s ? s.value : 0, `readout "${r.l}"`, ser);
+    if (!(typeof v0 === "string" || typeof v0 === "boolean" || Number.isFinite(v0) || r.inf && Math.abs(v0) === Infinity)) f2.push(`readout "${r.l}" has no value at the starting slider value`);
+  }
+  const ids = elementsOf(spec).map((e) => e.id).filter((x) => x != null).map(String);
+  const dup = ids.filter((x, i) => ids.indexOf(x) !== i && !["node", "link"].includes(elementsOf(spec).find((e) => String(e.id) === x)?.kind));
+  if (dup.length) f2.push(`two elements have the id "${dup[0]}"`);
+  if (!f2.length) {
+    const breakers = station ? stationBreakers(station) : null;
+    const live = station ? { ...FAKE_LIVE, breakers: Object.fromEntries([...breakers || []].map((b) => [b, true])) } : null;
+    const env = { key: (el) => el && (el.do != null || el.ref != null || typeof el.breaker === "string") ? "k" : null };
+    let vals = null;
+    outer: for (const W of [360, 900]) {
+      for (const x of xs) {
+        let r;
+        try {
+          r = K.render(spec, { x, live, hist: station ? fakeHist() : [] }, W, env);
+        } catch (e) {
+          f2.push(`the engine cannot draw it: ${e.message}`);
+          break outer;
+        }
+        if (!vals) vals = r.vals || {};
+        if (/NaN|undefined|Infinity/.test(r.svg)) {
+          f2.push(`the drawing at ${W} px wide${s ? ` and x = ${x}` : ""} has numbers that are not numbers (NaN): check the formulas and ranges`);
+          break outer;
+        }
+        if (!(r.h > 20)) {
+          f2.push(`the drawing at ${W} px wide is empty`);
+          break outer;
+        }
+      }
+    }
+    if (vals) {
+      for (const r of spec.readouts || []) if (r.k && !(r.k in vals)) f2.push(`readout "${r.l}": "k": "${r.k}" is not a value of a ${spec.kind} diagram (${Object.keys(vals).join(", ") || 'it has none: use "f"'})`);
+    }
+    if (!spec.title) f3.push('no "title"');
+    else if (spec.title.length > 90) f3.push(`title is ${spec.title.length} characters (keep it under 90)`);
+    for (const e of elementsOf(spec)) if (e.label && String(e.label).length > 40) f3.push(`${e.kind} label "${String(e.label).slice(0, 30)}\u2026" is ${String(e.label).length} characters (keep labels under 40)`);
+    if (["single-line", "block"].includes(spec.kind)) {
+      try {
+        const r = K.render(spec, { live }, 720, env);
+        if (r.scale < 0.62) f3.push(`the ${spec.kind} diagram is wide: at 720 px its text shrinks to ${Math.round(13 * r.scale)} px (fold units, "direction": "right", or split it)`);
+      } catch {
+      }
+      if (spec.kind === "single-line" && (spec.nodes || []).length > 30) f3.push(`${spec.nodes.length} nodes (more than 30 are hard to read)`);
+    }
+    if (spec.kind === "curve" && spec.y && !spec.y.unit && !/\(|%/.test(spec.y.label || "")) f3.push("the vertical axis has no unit");
+  }
+  res.f2 = [...new Set(f2)];
+  res.f3 = [...new Set(f3)];
+  return res;
+}
+function deckDiagrams(deck) {
+  const out = [];
+  (deck?.slides || []).forEach((s, i) => {
+    (Array.isArray(s.blocks) ? s.blocks : []).forEach((b, k2) => {
+      if (b && b.type === "diagram") out.push({ where: `Slide ${i + 1}, block ${k2 + 1} (diagram${b.id || b.diagram?.id ? ` "${b.id || b.diagram.id}"` : ""})`, slide: i, block: k2, id: b.id ?? b.diagram?.id ?? null, spec: b.diagram });
+    });
+  });
+  return out;
+}
+function pageDiagrams(page) {
+  return (page?.sections || []).map((s, i) => s && s.diagram ? { where: `Section ${i + 1}${s.title ? ` "${String(s.title).slice(0, 30)}"` : ""}`, section: i, id: s.id ?? s.diagram.id ?? null, spec: s.diagram } : null).filter(Boolean);
+}
+function checkDiagramList(list, ctx = {}) {
+  const out = { f1: [], f2: [], f3: [], count: list.length, kinds: {} };
+  const station = toModel2(ctx.station);
+  for (const it of list) {
+    const r = checkDiagram(it.spec, { ...ctx, station });
+    out.f1.push(...r.f1.map((p) => `${it.where}: ${p}`));
+    out.f2.push(...r.f2.map((p) => `${it.where}: ${p}`));
+    out.f3.push(...r.f3.map((p) => `${it.where}: ${p}`));
+    if (it.spec?.kind) out.kinds[it.spec.kind] = (out.kinds[it.spec.kind] || 0) + 1;
+  }
+  return out;
+}
+function checkDeckDiagrams(deck, layout) {
+  return checkDiagramList(deckDiagrams(deck), { station: layout || null });
+}
+function diagramOfBlock(b, station) {
+  if (!b || b.type !== "diagram" || !b.diagram) return null;
+  try {
+    return resolveStationDiagram(b.diagram, toModel2(station));
+  } catch {
+    return b.diagram;
+  }
+}
+
+// src/diagrams/catalog.js
+var fieldInfo = (f) => {
+  const o = { description: f.description || "" };
+  if (f.type) o.type = f.type;
+  if (f.enum) o.enum = f.enum;
+  if (f.properties) o.fields = Object.fromEntries(Object.entries(f.properties).map(([k2, v]) => [k2, fieldInfo(v)]));
+  if (f.items) o.items = fieldInfo(f.items);
+  if (f.required?.length) o.required = f.required;
+  return o;
+};
+var PLACES = Object.freeze([
+  ["lecture, beside the model", `a block { "type": "diagram", "id": "pq", "diagram": { "kind": \u2026 } } in the slide's "blocks" (text panel)`],
+  ["lecture, a diagram slide", 'a slide with "kind": "diagram": its diagram blocks (and blocks with "at": "stage") fill a board on the left, the live 3D model is a window at the top right, the text below it ("at": "panel" keeps a diagram in the text)'],
+  ["lecture, over the model", 'a diagram block with "at": "stage" on another slide kind (a card at the bottom right)'],
+  ["a page without 3D", "pgl_diagram_page / power-grid diagram-page: sections with text and one diagram each"]
+]);
+var DIAGRAM_ACTIONS = Object.freeze([
+  ["set:<id>=<value>", 'move the slider of diagram <id> (step field: { "set": { "<id>": value } })'],
+  ["mark:<id>:<element>", 'highlight an element (node, link, line, bar, arrow, series) of diagram <id> and dim the rest; "mark:<id>" clears (step field: { "mark": "<id>:<element>" })'],
+  ["click on a part", 'a node or link with "do" runs it; in a lecture a part with "breaker": "SWG.f1" toggles that breaker and a part with "ref": "P1" flies to that unit']
+]);
+function diagramCatalog(kind) {
+  const one = (k2) => ({
+    kind: k2.kind,
+    name: k2.name,
+    category: k2.category,
+    description: k2.description,
+    fields: Object.fromEntries(Object.entries(k2.fields).map(([f, v]) => [f, fieldInfo(v)])),
+    required: k2.required,
+    lecture_only: k2.kind === "trend",
+    example: k2.example
+  });
+  if (kind) {
+    const k2 = getDiagram(kind);
+    if (!k2) throw new Error(`Unknown diagram kind "${kind}". Kinds: ${listDiagrams().map((x) => x.kind).join(", ")}.`);
+    return one(k2);
+  }
+  return {
+    kinds: listDiagrams().map((k2) => ({ kind: k2.kind, name: k2.name, category: k2.category, description: k2.description, required: k2.required })),
+    details: 'pgl_diagrams({ "kind": "<kind>" }) gives the fields and an example of one kind.',
+    commonFields: Object.fromEntries(Object.entries(COMMON_FIELDS).map(([k2, f]) => [k2, fieldInfo(f)])),
+    formulas: { names: ["t (horizontal value)", "x (slider value)", "s (data series of a chart: s.<id>[x])", ...K.CONSTS], functions: K.FUNCS, operators: "+ - * / % ** < <= > >= == != && || ! a?b:c [list][i] 'text'" },
+    colors: K.COLORS,
+    symbols: K.SYMBOLS,
+    liveValues: Object.fromEntries(Object.entries(K.LIVE).map(([k2, [l, u]]) => [k2, `${l}${u ? ` (${u})` : ""}`])),
+    places: PLACES.map(([where, how]) => ({ where, how })),
+    actions: DIAGRAM_ACTIONS.map(([form, does]) => ({ form, does }))
+  };
+}
+function diagramsMarkdown() {
+  const L = [];
+  L.push("# Diagram library", "");
+  L.push("The third library of power-grid-library (next to the equipment library and the page component library). A lecture explains with these diagrams; the AI agent picks a kind, fills in numbers, labels and formulas, and binds elements to actions of the lecture. It never draws SVG or writes scripts: the self-check fails a diagram that is not in this library or has unknown fields (F1), one whose formulas, ranges or references do not work (F2), warns when it is hard to read (F3), and draws and moves every diagram in a browser (R3). Generated from `src/diagrams/`.", "");
+  L.push("## Where a diagram stands", "", "| Where | How |", "|---|---|");
+  for (const [w, h] of PLACES) L.push(`| ${w} | ${h} |`);
+  L.push("", "## Formulas", "", "Numbers, or expressions of `t` (value on the horizontal axis), `x` (slider value) and, in a chart, `s` (its series: `s.price[x]`). Operators `+ - * / % **`, comparisons, `&& || !`, `a ? b : c`, lists `[a, b][i]`, `'text'`. Constants " + K.CONSTS.map((c) => `\`${c}\``).join(", ") + ". Functions " + K.FUNCS.map((c) => `\`${c}\``).join(", ") + " (`sind`, `cosd` take degrees). Nothing else runs: a formula is data, not code.", "");
+  L.push("## Fields every diagram has", "", "| Field | Meaning |", "|---|---|");
+  for (const [k2, f] of Object.entries(COMMON_FIELDS)) L.push(`| \`${k2}\` | ${(f.description || "").replace(/\|/g, "\\|")}${f.enum && f.enum.length < 14 ? ` (${f.enum.join(", ")})` : ""} |`);
+  L.push("", 'Readouts: `{ "l": "label", "f": "formula", "d": decimals, "u": "unit", "warn": "t>100" }` (t is the value), `"k"` for a value the diagram computes, `"live"` for a live value of the station.', "");
+  L.push("Live values (`follow`, readouts `live`, trends): " + Object.entries(K.LIVE).map(([k2, [l, u]]) => `\`${k2}\` ${l.toLowerCase()}${u ? ` (${u})` : ""}`).join(", ") + ".", "");
+  L.push(`Colours: ${K.COLORS.map((c) => `\`${c}\``).join(", ")} or \`#rrggbb\`. Voltage levels: \`dc\` orange, \`lv\` cyan (AC \u2264 1 kV), \`mv\` violet (1\u201352 kV), \`hv\` pink (> 52 kV), \`data\` green.`, "");
+  L.push("## Kinds", "");
+  for (const k2 of listDiagrams()) {
+    L.push(`### \`${k2.kind}\`: ${k2.name}`, "", k2.description, "", "| Field | Meaning |", "|---|---|");
+    for (const [f, v] of Object.entries(k2.fields)) {
+      if (COMMON_FIELDS[f]) continue;
+      const sub = v.items?.properties ? ` Items: ${Object.keys(v.items.properties).map((x) => `\`${x}\``).join(", ")}.` : v.properties ? ` Fields: ${Object.keys(v.properties).map((x) => `\`${x}\``).join(", ")}.` : "";
+      L.push(`| \`${f}\`${k2.required.includes(f) ? " (required)" : ""} | ${(v.description || "").replace(/\|/g, "\\|")}${v.enum ? ` (${v.enum.join(", ")})` : ""}${sub} |`);
+    }
+    L.push("", "```json", JSON.stringify(k2.example), "```", "");
+  }
+  L.push("## Diagrams and the lecture (dispatching engine)", "", "| Shorthand | Does |", "|---|---|");
+  for (const [f, d] of DIAGRAM_ACTIONS) L.push(`| \`${f}\` | ${d} |`);
+  L.push(
+    "",
+    '- A click on an element with `do` runs that action (lines, bars, arrows, series, nodes, links). In a lecture a node with `ref` focuses that unit in the 3D model, and lights up when the model selects it; a breaker bound to the station (`"breaker": "SWG.f1"`, or every breaker of `from: "station"`) opens and closes it in the model.',
+    "- `follow` makes the slider follow a live value; `drive` makes the slider set the station's power or state of charge; `pq` with `live: true`, `trend` and `single-line` diagrams follow the running station by themselves.",
+    "- A diagram's name for `set` and `mark` is the block's `id` (or the diagram's own `id`).",
+    ""
+  );
+  return L.join("\n");
+}
+
+// src/diagrams/style.js
+var DIAGRAM_CSS = `
+.pgl-dg{--acc:var(--dis,#ffb02e);margin:0;display:flex;flex-direction:column;gap:6px;min-width:0}
+.pgl-dg figcaption{font-weight:600;font-size:15px;line-height:1.25;margin:0}
+.pgl-dg-plot{width:100%;min-height:120px;position:relative}
+.pgl-dg-plot svg{display:block;max-width:100%}
+.pgl-dg[data-fill]{height:100%;min-height:0}
+.pgl-dg[data-fill] .pgl-dg-plot{flex:1 1 0;min-height:160px;overflow:hidden}
+.pgl-dg-sl{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;font-size:14px;color:var(--mute);margin:0}
+.pgl-dg-sl input{width:100%;min-height:34px;accent-color:var(--acc);margin:0}
+.pgl-dg-sl output{font:600 17px/1 "Barlow Condensed",Barlow,sans-serif;color:var(--ink);font-variant-numeric:tabular-nums;min-width:6ch;text-align:right}
+.pgl-dg-sl i{font-style:normal;font-size:11px;font-weight:700;color:var(--data);border:1px solid currentColor;border-radius:999px;padding:0 6px;margin-left:4px;vertical-align:1px}
+.pgl-dg-ro{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:6px}
+.pgl-dg-ro div{border-left:3px solid var(--line);padding:1px 0 1px 9px}
+.pgl-dg-ro b{display:block;font:600 19px/1.15 "Barlow Condensed",Barlow,sans-serif;font-variant-numeric:tabular-nums}
+.pgl-dg-ro span{font-size:13px;color:var(--mute);line-height:1.25;display:block}
+.pgl-dg-ro div.warn{border-left-color:var(--bad)}.pgl-dg-ro div.warn b{color:var(--bad)}
+.pgl-dg-note{margin:0;font-size:13px;color:var(--mute)}
+@container (max-width:420px){.pgl-dg-sl{grid-template-columns:minmax(0,1fr) auto;gap:0 10px}.pgl-dg-sl span{grid-column:1;grid-row:1}.pgl-dg-sl output{grid-column:2;grid-row:1}.pgl-dg-sl input{grid-column:1/-1;grid-row:2}}
+.pgl-dg svg text{font-family:Barlow,"Segoe UI",system-ui,sans-serif;fill:var(--mute)}
+.pgl-dg svg .grid{stroke:var(--line);stroke-width:1}
+.pgl-dg svg .grid.zero{stroke:var(--mute);stroke-opacity:.6}
+.pgl-dg svg .axis{stroke:var(--mute);stroke-width:1.2}
+.pgl-dg svg .lim{stroke-width:1.5;stroke-dasharray:6 4;fill:none}
+.pgl-dg svg .mark{stroke:var(--acc);stroke-width:1.6;stroke-dasharray:3 4}
+.pgl-dg svg .ln{fill:none;stroke-width:2.6;stroke-linejoin:round;stroke-linecap:round;transition:opacity .2s}
+.pgl-dg svg .ln.dash{stroke-dasharray:7 6}
+.pgl-dg svg .ln.thin{stroke-width:1.4;opacity:.8}
+.pgl-dg svg .ln.on{stroke-width:4.2}
+.pgl-dg svg .dim{opacity:.3}
+.pgl-dg svg .key{stroke-width:3;stroke-linecap:round}
+.pgl-dg svg .area{fill-opacity:.12;stroke:none}
+.pgl-dg svg .bar.on,.pgl-dg svg .col.on{stroke:#ffd34d;stroke-width:2}
+.pgl-dg svg .dot{stroke:var(--panel2);stroke-width:2}
+.pgl-dg svg .dot.live{animation:pgl-dg-pulse 1.6s ease-in-out infinite}
+.pgl-dg svg .hitline{stroke:transparent;stroke-width:14;fill:none}
+.pgl-dg svg .tl{font-size:13px}
+.pgl-dg svg .ta{font-size:13px;paint-order:stroke;stroke:var(--panel2);stroke-width:4px;stroke-linejoin:round}
+.pgl-dg svg .tm,.pgl-dg svg .tz{font-size:13px;font-weight:600}
+.pgl-dg svg .tlab{font-size:14px;font-weight:700;fill:var(--ink)}
+.pgl-dg svg .tleg{font-size:13px;font-weight:600;fill:var(--ink)}
+.pgl-dg svg .tb{font-size:14px;fill:var(--ink)}
+.pgl-dg svg .tb.hi{font-weight:700}
+.pgl-dg svg .tv{font-size:14px;font-weight:600;fill:var(--ink)}
+.pgl-dg svg .tnode{font-size:13.5px;font-weight:700;fill:var(--ink)}
+.pgl-dg svg .tsub{font-size:12px;fill:var(--mute)}
+.pgl-dg svg .tedge{font-size:12px;font-weight:600;fill:var(--mute);paint-order:stroke;stroke:var(--panel2);stroke-width:4px;stroke-linejoin:round}
+.pgl-dg svg .pqc{fill:none;stroke:var(--mute);stroke-width:1.4;stroke-dasharray:4 4}
+.pgl-dg svg .pqa{fill:var(--mv);fill-opacity:.14;stroke:var(--mv);stroke-width:2}
+.pgl-dg svg .pqline{stroke:var(--mv);stroke-width:4;stroke-linecap:round}
+.pgl-dg svg .pqlive{stroke:var(--data);stroke-width:2;stroke-dasharray:3 3}
+.pgl-dg svg .pqc.on{stroke:#ffd34d;stroke-width:3;stroke-dasharray:none}
+.pgl-dg svg .pqa.on{stroke:#ffd34d;stroke-width:3;fill-opacity:.24}
+.pgl-dg svg .lim.on{stroke:#ffd34d!important;stroke-width:3}
+.pgl-dg svg .pqp.on .pqline{stroke:#ffd34d;stroke-width:5}
+.pgl-dg svg .pqn.on .pqlive{stroke:#ffd34d;stroke-width:3}
+.pgl-dg svg .ph{stroke-width:2.8;stroke-linecap:round}
+.pgl-dg svg .ph.on{stroke-width:4.4}
+.pgl-dg svg .arc{fill:none;stroke:var(--mute);stroke-width:1.4}
+.pgl-dg svg .wire{fill:none;stroke-width:3;stroke-linejoin:round}
+.pgl-dg svg .wire.data{stroke-dasharray:6 5;stroke-width:2}
+.pgl-dg svg .wire.off{stroke:var(--mute)!important;opacity:.5;stroke-dasharray:2 6}
+.pgl-dg svg .wire.on{stroke-width:5}
+.pgl-dg svg .bus{stroke-width:7;stroke-linecap:round;fill:none}
+.pgl-dg svg .bus.off{stroke:var(--mute)!important;opacity:.5}
+.pgl-dg svg .sym{fill:var(--panel2);stroke-width:2.2;stroke-linejoin:round}
+.pgl-dg svg .sym.thin{fill:none;stroke-width:1.8}
+.pgl-dg svg .off .sym{stroke:var(--mute)!important;opacity:.6}
+.pgl-dg svg .off .sym.fill{fill:var(--mute)!important}
+.pgl-dg svg .hbox{fill:transparent;stroke:none}
+.pgl-dg svg .hl{fill:color-mix(in srgb,#ffd34d 18%,transparent);stroke:#ffd34d;stroke-width:2}
+.pgl-dg svg .flow{fill:none;stroke:var(--ink);stroke-opacity:.9;stroke-width:2.4;stroke-dasharray:2 12;stroke-linecap:round;animation:pgl-dg-flow .9s linear infinite;pointer-events:none}
+.pgl-dg svg .flow.rev{animation-direction:reverse}
+.pgl-dg svg .box{fill:var(--panel2);stroke-width:1.6}
+.pgl-dg svg .box.on{stroke:#ffd34d!important;stroke-width:3;fill:color-mix(in srgb,#ffd34d 14%,var(--panel2))}
+.pgl-dg svg .edge{fill:none;stroke-width:2}
+.pgl-dg svg .edge.dash{stroke-dasharray:6 5}
+.pgl-dg svg .edge.on{stroke:#ffd34d!important;stroke-width:3.4}
+.pgl-dg svg .arh{fill:var(--mute)}
+.pgl-dg svg .hit{cursor:pointer;outline:none}
+.pgl-dg svg .hit:hover .sym,.pgl-dg svg .hit:hover .box{stroke-width:3}
+.pgl-dg svg .hit:hover .ln,.pgl-dg svg .hit:hover .ph,.pgl-dg svg .hit:hover .edge{stroke-width:4}
+.pgl-dg svg .hit:focus-visible .hbox,.pgl-dg svg .hit:focus-visible .box{stroke:var(--lv);stroke-width:2.5}
+.pgl-dg svg .hit.is-hit .hbox{fill:color-mix(in srgb,#ffd34d 16%,transparent);stroke:#ffd34d;stroke-width:2}
+.pgl-dg svg .hit.is-hit .box{stroke:#ffd34d;stroke-width:3}
+.pgl-dg svg .hit.is-hit .ln,.pgl-dg svg .hit.is-hit .ph{stroke-width:4.4}
+@keyframes pgl-dg-flow{to{stroke-dashoffset:-14}}
+@keyframes pgl-dg-pulse{50%{r:9}}
+@media (prefers-reduced-motion:reduce){.pgl-dg svg .flow,.pgl-dg svg .dot.live{animation:none}}
+@media print{.pgl-dg-sl input{display:none}}
+`;
+
+// src/diagrams/page.js
+var DIAGRAM_PAGE_FORMAT = "power-grid-library/diagram-page@1";
+var esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+var LINK = /\[([^[\]\n]+)\]\(([^()\n]+)\)/g;
+function rich(text) {
+  let out = "";
+  let last = 0;
+  const s = String(text ?? "");
+  for (const m of s.matchAll(LINK)) {
+    out += esc(s.slice(last, m.index));
+    out += `<a class="pgl-link" href="#" role="button" data-pgl-do="${esc(m[2].trim())}">${esc(m[1])}</a>`;
+    last = m.index + m[0].length;
+  }
+  return out + esc(s.slice(last));
+}
+var paras = (t) => String(t ?? "").split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${rich(p)}</p>`).join("");
+var DIAGRAM_PAGE_SCHEMA = {
+  type: "object",
+  description: "A diagram page: a title, an introduction and sections, each with text and one diagram from the diagram library.",
+  properties: {
+    format: { const: DIAGRAM_PAGE_FORMAT },
+    title: { type: "string" },
+    subtitle: { type: "string" },
+    author: { type: "string" },
+    date: { type: "string" },
+    lang: { type: "string", description: 'Language tag of the text, e.g. "en" or "zh-CN".' },
+    theme: { type: "string", enum: ["dark", "light"] },
+    intro: { type: "string", description: "Text under the title (blank lines make paragraphs)." },
+    sections: {
+      type: "array",
+      minItems: 1,
+      items: {
+        type: "object",
+        properties: {
+          id: { type: "string", description: "Name of the section and its diagram, for links set:<id>=<value> and mark:<id>:<part>." },
+          title: { type: "string" },
+          text: { type: "string", description: "Text beside the diagram; [words](set:<id>=<value>) moves a slider, [words](mark:<id>:<part>) marks a part." },
+          diagram: { type: "object", description: "A diagram spec (pgl_diagrams)." },
+          note: { type: "string", description: "A small note under the section." }
+        },
+        required: ["title"],
+        additionalProperties: false
+      }
+    }
+  },
+  required: ["title", "sections"],
+  additionalProperties: false
+};
+function diagramPageRuntime(K2) {
+  "use strict";
+  const el = document.getElementById("pgl-diagram-data");
+  if (!el) return;
+  const data = JSON.parse(el.textContent);
+  const figs = /* @__PURE__ */ new Map();
+  const all = [];
+  for (const fig of document.querySelectorAll("figure.pgl-dg[data-i]")) {
+    const s = data.sections[+fig.dataset.i];
+    if (!s || !s.diagram) continue;
+    const name = String(s.id ?? s.diagram.id ?? fig.dataset.i);
+    const h = K2.mount(fig, s.diagram, { key: (x) => x && x.do != null ? String(x.do) : null });
+    figs.set(name, h);
+    all.push(h);
+  }
+  const run = (a) => {
+    for (const step of String(a).split(";").map((x) => x.trim()).filter(Boolean)) {
+      const i = step.indexOf(":");
+      const verb = step.slice(0, i).toLowerCase();
+      const arg = step.slice(i + 1);
+      if (verb === "set") {
+        const m = /^([^=]+)=(.*)$/.exec(arg);
+        const h = m && figs.get(m[1].trim());
+        if (h) h.set(Number(m[2]));
+      } else if (verb === "mark") {
+        const j = arg.indexOf(":");
+        const h = figs.get(j < 0 ? arg : arg.slice(0, j));
+        if (h) h.mark(j < 0 ? null : arg.slice(j + 1) || null);
+      }
+    }
+  };
+  const state = () => JSON.stringify([...figs.entries()].map(([k2, h]) => [k2, h.state()]));
+  document.addEventListener("click", (e) => {
+    const t = e.target.closest && e.target.closest("[data-pgl-do]");
+    if (!t) return;
+    e.preventDefault();
+    document.querySelectorAll(".pgl-link.is-on").forEach((x) => x.classList.remove("is-on"));
+    if (t.classList.contains("pgl-link")) t.classList.add("is-on");
+    run(t.getAttribute("data-pgl-do"));
+  });
+  document.addEventListener("keydown", (e) => {
+    const t = (e.key === "Enter" || e.key === " ") && e.target.closest && e.target.closest("svg [data-pgl-do]");
+    if (t) {
+      e.preventDefault();
+      t.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    }
+  });
+  const root = document.documentElement;
+  const q = new URLSearchParams(location.search).get("theme");
+  if (q === "light" || q === "dark") root.dataset.theme = q;
+  const b = document.querySelector("button.pgl-theme");
+  if (b) {
+    const label = () => {
+      b.textContent = root.dataset.theme === "light" ? "Dark theme" : "Light theme";
+    };
+    b.addEventListener("click", () => {
+      root.dataset.theme = root.dataset.theme === "light" ? "dark" : "light";
+      label();
+    });
+    label();
+  }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => all.forEach((h) => h.redraw()));
+  window.__pglDiagrams = { run, state, figures: figs };
+  window.__pglDiagramOk = true;
+}
+var DIAGRAM_PAGE_JS = `(${diagramPageRuntime.toString()})(${DIAGRAM_KIT_JS});`;
+var DIAGRAM_PAGE_CSS = `
+:root{color-scheme:dark;--bg:#0c1114;--panel:#131b20;--panel2:#18232a;--line:#26343d;--ink:#e8eef1;--mute:#97a8b1;--lv:#2fbaff;--mv:#b08cff;--hv:#ff6b8b;--dc:#ff8a3d;--data:#4ee08a;--dis:#ffb02e;--bad:#ff4d5e;--ok:#2fbf68}
+:root[data-theme=light]{color-scheme:light;--bg:#eef2f3;--panel:#ffffff;--panel2:#f3f6f7;--line:#d3dbdf;--ink:#11181c;--mute:#56656d;--lv:#0a8fd1;--mv:#7b4fe0;--hv:#d6336c;--dc:#c45a00;--data:#178a45;--dis:#b86e00;--bad:#d42a3a;--ok:#1f8a4c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Barlow,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip}
+.pgl-wrap{max-width:1240px;margin:0 auto;padding:0 clamp(16px,3vw,32px)}
+header.pgl-head{padding:clamp(28px,5vw,64px) 0 clamp(16px,3vw,28px);display:grid;gap:10px}
+.pgl-kick{font:600 15px/1.2 "Barlow Condensed",Barlow,sans-serif;color:var(--mute);margin:0}
+h1{font:700 clamp(32px,4.4vw,50px)/1.06 Barlow,sans-serif;margin:0;text-wrap:balance}
+.pgl-sub{font-size:clamp(18px,1.8vw,22px);color:var(--mute);margin:0;max-width:62ch}
+.pgl-intro p{margin:0 0 10px;max-width:70ch;font-size:clamp(17px,1.4vw,19px)}
+.pgl-theme{justify-self:start;font:500 15px Barlow,sans-serif;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:0 12px;min-height:40px;cursor:pointer}
+section.pgl-sec{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.35fr);gap:clamp(16px,3vw,36px);align-items:start;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:clamp(16px,2.4vw,28px);margin:0 0 18px}
+section.pgl-sec.pgl-wide{grid-template-columns:minmax(0,1fr)}
+section.pgl-sec h2{font:700 clamp(22px,2.4vw,30px)/1.15 Barlow,sans-serif;margin:0 0 8px}
+.pgl-txt p{margin:0 0 10px}
+.pgl-note{color:var(--mute);font-size:15px;margin:8px 0 0}
+section.pgl-sec figure.pgl-dg{background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:12px 14px;container-type:inline-size}
+.pgl-link{color:inherit;cursor:pointer;text-decoration:underline dotted var(--lv);text-decoration-thickness:2px;text-underline-offset:3px;border-radius:4px;padding:0 1px}
+.pgl-link:hover,.pgl-link.is-on{background:color-mix(in srgb,var(--lv) 20%,transparent);text-decoration-style:solid}
+.pgl-link:focus-visible,.pgl-theme:focus-visible,input:focus-visible{outline:3px solid var(--dis);outline-offset:2px}
+footer.pgl-foot{color:var(--mute);font-size:14px;padding:18px 0 40px}
+@media(max-width:860px){section.pgl-sec{grid-template-columns:minmax(0,1fr)}}
+@media print{.pgl-theme{display:none}body{background:#fff}section.pgl-sec{break-inside:avoid}}
+${DIAGRAM_CSS}`;
+function diagramPage(page, o = {}) {
+  if (!page || !Array.isArray(page.sections)) throw new Error('A diagram page needs "sections": [{ "title", "text", "diagram" }].');
+  const p = { format: DIAGRAM_PAGE_FORMAT, ...page };
+  const kick = [p.author, p.date].filter(Boolean).join(" \xB7 ");
+  const secs = p.sections.map((s, i) => {
+    const d = s.diagram && getDiagram(s.diagram.kind) ? s.diagram : null;
+    const fig = d ? `<figure class="pgl-dg" data-i="${i}" data-dg="${esc(s.id ?? d.id ?? i)}">${K.figureHTML(d, { id: `pgl-sl-${i}` })}</figure>` : "";
+    const wide = d && ["single-line", "block", "trend"].includes(d.kind) && String(s.text || "").length < 160;
+    return `<section class="pgl-sec${wide ? " pgl-wide" : ""}" id="${esc(s.id ?? `s${i + 1}`)}"><div class="pgl-txt"><h2>${esc(s.title)}</h2>${paras(s.text)}${s.note ? `<p class="pgl-note">${rich(s.note)}</p>` : ""}</div>${fig}</section>`;
+  }).join("");
+  const data = JSON.stringify(p).replace(/</g, "\\u003c");
+  const search = [p.title, p.subtitle, ...(p.sections || []).map((s) => s.title)].filter(Boolean).join(" \xB7 ").slice(0, 300);
+  const html = `<!DOCTYPE html><html lang="${esc(p.lang || "en")}"${p.theme === "light" ? ' data-theme="light"' : ""}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(p.title)}</title><meta name="description" content="${esc(p.subtitle || p.title)}"><meta name="claude:search" content="${esc(search)}"><meta name="generator" content="power-grid-library ${esc(o.version || "")} diagram page"><style>${DIAGRAM_PAGE_CSS}</style></head><body><main class="pgl-wrap"><header class="pgl-head">${kick ? `<p class="pgl-kick">${esc(kick)}</p>` : ""}<h1>${esc(p.title)}</h1>${p.subtitle ? `<p class="pgl-sub">${esc(p.subtitle)}</p>` : ""}${p.intro ? `<div class="pgl-intro">${paras(p.intro)}</div>` : ""}<button class="pgl-theme" type="button">Light theme</button></header>${secs}<footer class="pgl-foot">Diagrams from the diagram library of power-grid-library${o.version ? ` ${esc(o.version)}` : ""}. Drag a slider or click the underlined words; the numbers follow.</footer></main><script type="application/json" id="pgl-diagram-data">${data}<\/script><script id="pgl-diagram-runtime">${DIAGRAM_PAGE_JS}<\/script></body></html>`;
+  return { html, title: p.title, diagrams: secs ? p.sections.filter((s) => s.diagram).length : 0, sections: p.sections.length };
+}
+function readDiagramPage(html) {
+  const m = /<script type="application\/json" id="pgl-diagram-data">([\s\S]*?)<\/script>/.exec(String(html));
+  if (!m) return { error: 'No diagram page data (id="pgl-diagram-data") in the file.' };
+  try {
+    return { page: JSON.parse(m[1]), at: m.index };
+  } catch (e) {
+    return { error: `The diagram page data is not valid JSON: ${e.message}` };
+  }
+}
+function checkPageLinks(page) {
+  const out = [];
+  const secs = Array.isArray(page?.sections) ? page.sections : [];
+  const dg = /* @__PURE__ */ new Map();
+  secs.forEach((s, i) => {
+    if (s && s.diagram) dg.set(String(s.id ?? s.diagram.id ?? i), s.diagram);
+  });
+  const texts = [["intro", page?.intro], ...secs.flatMap((s, i) => [[`Section ${i + 1}`, s?.text], [`Section ${i + 1} note`, s?.note]])];
+  for (const [where, t] of texts) {
+    for (const m of String(t ?? "").matchAll(LINK)) {
+      for (const step of m[2].split(";").map((x) => x.trim()).filter(Boolean)) {
+        const i = step.indexOf(":");
+        const verb = i < 0 ? step : step.slice(0, i).toLowerCase();
+        const arg = i < 0 ? "" : step.slice(i + 1);
+        const W = `${where}, link "${m[1].slice(0, 40)}" \u2192 "${m[2]}"`;
+        if (verb === "set") {
+          const mm = /^([^=]+)=(.*)$/.exec(arg);
+          const d = mm && dg.get(mm[1].trim());
+          if (!mm) {
+            out.push(`${W}: write set:<diagram id>=<value>`);
+            continue;
+          }
+          if (!d) {
+            out.push(`${W}: no diagram "${mm[1].trim()}" on the page (ids: ${[...dg.keys()].join(", ") || "none"})`);
+            continue;
+          }
+          const sl = K.sliderOf(d);
+          const v = Number(mm[2]);
+          if (!sl) out.push(`${W}: the diagram "${mm[1].trim()}" has no slider`);
+          else if (!Number.isFinite(v) || mm[2].trim() === "") out.push(`${W}: "${mm[2]}" is not a number`);
+          else if (v < sl.min || v > sl.max) out.push(`${W}: ${v} is outside the slider (${sl.min} to ${sl.max})`);
+        } else if (verb === "mark") {
+          const j = arg.indexOf(":");
+          const name = j < 0 ? arg : arg.slice(0, j);
+          const part = j < 0 ? "" : arg.slice(j + 1);
+          const d = dg.get(name);
+          if (!d) {
+            out.push(`${W}: no diagram "${name}" on the page (ids: ${[...dg.keys()].join(", ") || "none"})`);
+            continue;
+          }
+          const ids = elementsOf(d).map((e) => e.id).filter((x) => x != null).map(String);
+          if (part && !ids.includes(part)) out.push(`${W}: the diagram "${name}" has no part "${part}" (parts: ${ids.slice(0, 12).join(", ") || "none"})`);
+        } else out.push(`${W}: a diagram page has no 3D model; links may only use set:<id>=<value> or mark:<id>:<part>`);
+      }
+    }
+  }
+  for (const s of secs) for (const e of s?.diagram ? elementsOf(s.diagram) : []) {
+    const a = e.el && e.el.do;
+    if (a != null && !/^(set|mark):/i.test(String(a))) out.push(`Section "${s.title}": ${e.kind} "${e.id ?? e.label}" runs "${a}", but a diagram page has no 3D model (use set: or mark:)`);
+  }
+  return out;
+}
+function checkDiagramPage(html) {
+  const r = readDiagramPage(html);
+  const empty = { ok: false, diagrams: 0, f1: [], f2: [], f3: [], page: [], links: [] };
+  if (r.error) return { ...empty, page: [r.error], issues: [r.error] };
+  const p = r.page;
+  const pageIssues = [];
+  const secs = Array.isArray(p.sections) ? p.sections : [];
+  if (!p.title) pageIssues.push('The page has no "title".');
+  if (!secs.length) pageIssues.push("The page has no sections.");
+  for (const k2 of Object.keys(p)) if (!DIAGRAM_PAGE_SCHEMA.properties[k2]) pageIssues.push(`Unknown page field "${k2}".`);
+  secs.forEach((s, i) => {
+    if (!s || typeof s !== "object") {
+      pageIssues.push(`Section ${i + 1} must be an object.`);
+      return;
+    }
+    if (!s.title) pageIssues.push(`Section ${i + 1} has no "title".`);
+    for (const k2 of Object.keys(s)) if (!DIAGRAM_PAGE_SCHEMA.properties.sections.items.properties[k2]) pageIssues.push(`Section ${i + 1}: unknown field "${k2}".`);
+  });
+  const ids = secs.map((s, i) => s?.diagram ? String(s.id ?? s.diagram.id ?? i) : null).filter((x) => x != null);
+  const dup = ids.find((x, i) => ids.indexOf(x) !== i);
+  if (dup) pageIssues.push(`Two diagrams are named "${dup}": give each section its own "id".`);
+  const n2 = secs.filter((s) => s?.diagram && getDiagram(s.diagram.kind)).length;
+  const figs = (html.match(/<figure class="pgl-dg" data-i=/g) || []).length;
+  if (figs !== n2) pageIssues.push(`${figs} figures but ${n2} diagrams.`);
+  const scripts = (html.match(/<script\b/gi) || []).length;
+  if (scripts !== 2) pageIssues.push(`${scripts} scripts in the page (expected 2: the page data and the diagram engine).`);
+  if (!html.includes(DIAGRAM_PAGE_JS)) pageIssues.push("The page script is not the diagram engine of this library version (build the page with pgl_diagram_page).");
+  const visible = html.slice(0, r.at).replace(/<script[\s\S]*?<\/script>/g, "").replace(/<style[\s\S]*?<\/style>/g, "");
+  if (/\bNaN\b|\bundefined\b/.test(visible.replace(/<[^>]+>/g, " "))) pageIssues.push('The page text shows "NaN" or "undefined".');
+  const d = checkDiagramList(pageDiagrams(p), { page: true });
+  const links = checkPageLinks(p);
+  const issues = [...pageIssues, ...d.f1, ...d.f2, ...links];
+  return { ok: issues.length === 0, diagrams: n2, kinds: d.kinds, f1: d.f1, f2: d.f2, f3: d.f3, page: pageIssues, links, issues };
+}
+var EXAMPLE_PAGE = Object.freeze({
+  title: "Reactive power in three pictures",
+  subtitle: "Phasors, the P-Q circle and the losses it costs",
+  intro: "Drag the sliders or click the underlined words: the diagrams and the numbers follow.",
+  sections: [
+    { id: "pf", title: "Current and voltage out of step", text: "When the current lags the voltage by \u03C6, part of the power swings back and forth: reactive power. [Mark the current](mark:pf:I), or bring it [in step](set:pf=0).", diagram: { kind: "phasor", title: "U and I at a power factor angle \u03C6", x: { label: "Angle \u03C6", unit: "\xB0", min: -60, max: 60, step: 1, value: -25, d: 0 }, vectors: [{ id: "U", label: "U", mag: 1, angle: 0, color: "mv" }, { id: "I", label: "I", mag: 0.8, angle: "x", color: "dc" }], arcs: [{ from: "U", to: "I", label: "\u03C6" }], waves: true, readouts: [{ l: "Power factor", f: "cosd(x)", d: 3 }] } },
+    { id: "pq", title: "What a 2.75 MVA inverter can give", text: "P and Q share one limit S. At [full active power](set:pq=2.5) little Q is left; at [P = 0](set:pq=0) all of it.", diagram: { kind: "pq", title: "P-Q capability of one PCS", S: 2.75, Pmax: 2.5, x: { label: "Active power P", unit: "MW", min: -2.75, max: 2.75, step: 0.05, value: 2, d: 2 }, readouts: [{ l: "Reactive power left", k: "Qleft", d: 2, u: "Mvar" }] } }
+  ]
+});
+
 // src/core/version.js
-var VERSION = "0.9.0";
+var VERSION = "0.10.0";
 export {
   Builder,
   CHEMISTRIES,
@@ -9885,17 +13078,23 @@ export {
   cableRadius,
   cellData,
   cellOCV,
+  checkDiagram,
   checkLink,
   clamp,
   defaultConnectionType,
+  defineDiagram,
   defineEquipment,
   defineStrategy,
   designStation,
+  diagramKit,
+  diagramPage,
+  diagrams_exports as diagrams,
   evaluate,
   expandLayout,
   fmt,
   fmtPower,
   fmtVoltage,
+  getDiagram,
   getEquipmentType,
   getStrategy,
   hasEquipmentType,
@@ -9904,6 +13103,7 @@ export {
   interpolateDeep,
   lattice,
   lerp,
+  listDiagrams,
   listEquipmentTypes,
   listStrategies,
   lodDistances,
@@ -9923,6 +13123,7 @@ export {
   runStationRules,
   simplifyPath,
   sizeConnection,
+  stationSingleLine,
   stdAmps,
   subparts_exports as subparts,
   transformerBody,

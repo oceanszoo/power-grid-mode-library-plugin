@@ -34,15 +34,15 @@ const EVENTS = {
   preToolUse: 'pre', beforeShellExecution: 'pre', beforeMCPExecution: 'pre', beforeSubmitPrompt: 'prompt',
 };
 
-const BUILD_TOOL = /pgl_(build_lecture|export_html|equipment_lecture|equipment_intro)$/;
-const BUILD_CMD = /power-grid(\.js)?\s+(lecture|equipment|export|intro)\b|pgl_(build_lecture|export_html|equipment_lecture|equipment_intro)|build-demos/;
+const BUILD_TOOL = /pgl_(build_lecture|export_html|equipment_lecture|equipment_intro|diagram_page)$/;
+const BUILD_CMD = /power-grid(\.js)?\s+(lecture|equipment|export|intro|diagram-page)\b|pgl_(build_lecture|export_html|equipment_lecture|equipment_intro|diagram_page)|build-demos/;
 const SHELL = /^(Bash|Shell|shell|run_shell_command|exec_command|local_shell)$/;
 const EDIT = /^(Write|Edit|MultiEdit|apply_patch|write_file|replace|edit_file|Edit File|Write File)$|write|edit|patch|replace/i;
 
 /** Reading and asking: allowed while the gate is closed. */
 const READ_ONLY = /^(Read|Glob|Grep|LS|NotebookRead|AskUserQuestion|TodoWrite|TaskList|TaskGet|ListMcpResourcesTool|ReadMcpResourceTool|ExitPlanMode|update_plan|view_image|read_file|read_many_files|list_directory|glob|search_file_content|grep|google_web_search|web_fetch|WebSearch|WebFetch|codebase_search|file_search|list_dir|read_lints)$/;
-const READ_ONLY_PGL = /pgl_(self_check|check_layout|check_deck|catalog|components|schema|get_layout|parse_description|user_reply)$/;
-const READ_ONLY_CLI = /^\s*(node\s+\S*power-grid(\.js)?|npx\s+(-y\s+)?power-grid|power-grid(\.js)?)\s+(self-check|test|rules|check|catalog|components|help|status|reply|tools|parse)\b/;
+const READ_ONLY_PGL = /pgl_(self_check|check_layout|check_deck|catalog|components|schema|get_layout|parse_description|user_reply|diagrams|check_diagrams|station_diagram)$/;
+const READ_ONLY_CLI = /^\s*(node\s+\S*power-grid(\.js)?|npx\s+(-y\s+)?power-grid|power-grid(\.js)?)\s+(self-check|test|rules|check|catalog|components|help|status|reply|tools|parse|diagrams|check-diagrams)\b/;
 const READ_ONLY_SHELL = /^\s*(cat|ls|head|tail|grep|rg|wc|pwd|stat|file|less|tree|git\s+(status|diff|log|show))\b[^>;&|`$]*$/;
 
 /** Every string inside a value. */
@@ -105,13 +105,16 @@ export function builtFiles(n) {
       if (!existsSync(f) || statSync(f).size > 64 * 1024 * 1024) continue;
       const html = readFileSync(f, 'utf8');
       if (/\.json$/i.test(f)) {
-        if (!html.includes('"slides"')) continue;
+        const page = html.includes('"sections"') && html.includes('"diagram"');
+        if (!html.includes('"slides"') && !page) continue;
         let j = null;
         try { j = JSON.parse(html); } catch { out.push({ file: f, kind: 'deck', error: 'The file is not valid JSON.' }); continue; }
         const deck = j && Array.isArray(j.slides) ? j : j && j.deck && Array.isArray(j.deck.slides) ? j.deck : null;
         if (deck) out.push({ file: f, kind: 'deck', deck, layout: j.layout || null });
+        else if (j && Array.isArray(j.sections)) out.push({ file: f, kind: 'deck', page: j, layout: j.layout || null });
       } else if (html.includes('id="pgl-data"')) out.push({ file: f, kind: 'lecture' });
       else if (html.includes('id="pgl-intro-data"')) out.push({ file: f, kind: 'intro', html });
+      else if (html.includes('id="pgl-diagram-data"')) out.push({ file: f, kind: 'diagram-page' });
     } catch { /* unreadable: skip */ }
   }
   return out.slice(0, 3);
@@ -223,11 +226,22 @@ async function deckNote(f) {
     }
   }
   if (layout) await import(pathToFileURL(join(HERE, '../../src/equipment/index.js')).href);
-  const problems = [...ui.checkComponents(f.deck), ...ui.checkInteractions(f.deck, layout)];
+  const dg = await import(pathToFileURL(join(HERE, '../../src/diagrams/index.js')).href);
+  if (f.page) {
+    // a diagram page (pgl_diagram_page input): F1, F2 and its links
+    const r = dg.checkDiagramList(dg.pageDiagrams(f.page), { station: layout });
+    const problems = [...r.f1, ...r.f2, ...dg.checkPageLinks(f.page)];
+    const what = `${r.count} diagrams`;
+    if (!problems.length) return { ok: true, line: `${f.file}: OK (${what})`, text: `power-grid-library hook: ${f.file} was written. Diagrams (F1, F2) and links (F4): OK, ${what}.${r.f3.length ? ` Readability (F3): ${r.f3.slice(0, 5).join('; ')}` : ''}` };
+    return { ok: false, line: `${f.file}: ${problems.length} problems`, text: `power-grid-library hook: ${f.file} was written. ${problems.length} problem${problems.length > 1 ? 's' : ''} in its diagrams (F1, F2) or links (F4):\n- ${problems.slice(0, 15).join('\n- ')}` };
+  }
+  const d = dg.checkDeckDiagrams(f.deck, layout);
+  const problems = [...ui.checkComponents(f.deck), ...ui.checkInteractions(f.deck, layout), ...d.f1, ...d.f2];
   const c = ui.interactionCounts(f.deck);
-  const what = `${c.links} links, ${c.buttons} buttons, ${c.steps} click steps, ${c.blocks} blocks`;
-  if (!problems.length) return { ok: true, line: `${f.file}: OK (${what})`, text: `power-grid-library hook: ${f.file} was written. Page components (U1) and bindings (U2): OK, ${what}${layout ? '' : ' (no station layout found next to it: equipment ids were not checked; pgl_check_deck checks them)'}.` };
-  return { ok: false, line: `${f.file}: ${problems.length} problems`, text: `power-grid-library hook: ${f.file} was written. ${problems.length} problem${problems.length > 1 ? 's' : ''} in its page components (U1) or bindings (U2):\n- ${problems.slice(0, 15).join('\n- ')}` };
+  const what = `${c.links} links, ${c.buttons} buttons, ${c.steps} click steps, ${c.blocks} blocks${d.count ? `, ${d.count} diagrams` : ''}`;
+  const rules = d.count ? 'Page components (U1), bindings (U2) and diagrams (F1, F2)' : 'Page components (U1) and bindings (U2)';
+  if (!problems.length) return { ok: true, line: `${f.file}: OK (${what})`, text: `power-grid-library hook: ${f.file} was written. ${rules}: OK, ${what}${layout ? '' : ' (no station layout found next to it: equipment ids were not checked; pgl_check_deck checks them)'}.${d.f3.length ? ` Readability (F3): ${d.f3.slice(0, 5).join('; ')}` : ''}` };
+  return { ok: false, line: `${f.file}: ${problems.length} problems`, text: `power-grid-library hook: ${f.file} was written. ${problems.length} problem${problems.length > 1 ? 's' : ''} in its ${d.count ? 'page components (U1), bindings (U2) or diagrams (F1, F2)' : 'page components (U1) or bindings (U2)'}:\n- ${problems.slice(0, 15).join('\n- ')}` };
 }
 
 async function main() {

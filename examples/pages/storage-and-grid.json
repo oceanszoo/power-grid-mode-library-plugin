@@ -1,0 +1,63 @@
+{
+  "format": "power-grid-library/diagram-page@1",
+  "title": "How a storage station works with the grid",
+  "subtitle": "Nine diagrams from the diagram library, no 3D",
+  "author": "power-grid-library",
+  "intro": "Drag the sliders, click the breakers and the underlined words: the diagrams and the numbers follow. The numbers are typical textbook values, made to show trends.",
+  "sections": [
+    {
+      "id": "sld",
+      "title": "Where the battery connects",
+      "text": "Power goes battery → PCS → transformer → busbar → main transformer → grid. Click a breaker to open it: everything behind it loses voltage. [Mark the PCS](mark:sld:PCS), the [feeder](mark:sld:f1), or [clear](mark:sld).",
+      "diagram": {"kind":"single-line","id":"sld","title":"One feeder of a storage station","nodes":[{"id":"G","symbol":"grid","label":"Grid","sub":"110 kV","level":"hv"},{"id":"T","symbol":"transformer","label":"Main transformer","sub":"110/35 kV","level":"hv","level2":"mv"},{"id":"BUS","symbol":"bus","label":"35 kV busbar","level":"mv"},{"id":"TX","symbol":"transformer","label":"T1","sub":"35/0.69 kV","level":"mv","level2":"lv"},{"id":"PCS","symbol":"converter","label":"PCS","level":"dc","level2":"lv"},{"id":"BAT","symbol":"battery","label":"Battery","level":"dc"}],"links":[{"from":"G","to":"T","level":"hv"},{"from":"T","to":"BUS","level":"mv","breaker":true},{"id":"f1","from":"BUS","to":"TX","level":"mv","breaker":true},{"from":"TX","to":"PCS","level":"lv"},{"from":"PCS","to":"BAT","level":"dc"}],"flow":"discharge"}
+    },
+    {
+      "id": "pf",
+      "title": "Current and voltage out of step",
+      "text": "When the current lags the voltage by φ, part of the power swings back and forth: reactive power. [Mark the current](mark:pf:I), bring it [in step](set:pf=0) or let it [lead](set:pf=30).",
+      "diagram": {"kind":"phasor","id":"pf","title":"U and I at a power factor angle φ","x":{"label":"Angle φ","unit":"°","min":-60,"max":60,"step":1,"value":-25,"d":0},"vectors":[{"id":"U","label":"U","mag":1,"angle":0,"color":"mv"},{"id":"I","label":"I","mag":0.8,"angle":"x","color":"dc"}],"arcs":[{"from":"U","to":"I","label":"φ"}],"waves":true,"readouts":[{"l":"Power factor","f":"cosd(x)","d":3},{"l":"Q / S","f":"sind(x)","d":2}]}
+    },
+    {
+      "id": "pq",
+      "title": "What one 2.75 MVA inverter can give",
+      "text": "P and Q share one limit, the [circle](mark:pq:circle) of radius S. At [full active power](set:pq=2.5) little Q is left; at [P = 0](set:pq=0) all of it.",
+      "diagram": {"kind":"pq","id":"pq","title":"P-Q capability of one PCS","S":2.75,"Pmax":2.5,"x":{"label":"Active power P","unit":"MW","min":-2.75,"max":2.75,"step":0.05,"value":2,"d":2},"readouts":[{"l":"Reactive power left","k":"Qleft","d":2,"u":"Mvar"}]}
+    },
+    {
+      "id": "loss",
+      "title": "Transformer losses grow with the square of the load",
+      "text": "The [iron losses](mark:loss:iron) stay the same at any load; the copper losses grow with the square of the current. At [half load](set:loss=50) the transformer runs at its best efficiency, at [130 %](set:loss=130) it gets hot.",
+      "diagram": {"kind":"curve","id":"loss","title":"Losses of a 12.5 MVA transformer against load","x":{"label":"Load","unit":"% of rating","min":0,"max":130,"step":1,"value":60,"d":0},"y":{"label":"Losses","unit":"kW","min":0},"lines":[{"id":"total","f":"8.8+82.9*(t/100)**2","label":"total losses","color":"dc"},{"id":"iron","f":"8.8","label":"iron losses","color":"mute","dash":true,"dot":false}],"vmarks":[{"v":100,"label":"rated load"}],"readouts":[{"l":"Losses at this load","f":"8.8+82.9*(x/100)**2","d":1,"u":"kW"},{"l":"Efficiency","f":"100*125*x/(125*x+8.8+82.9*(x/100)**2)","d":2,"u":"%"}]}
+    },
+    {
+      "id": "clear",
+      "title": "How fast a fault must be cleared",
+      "text": "Relay, breaker and arc add up. With a [fast relay](set:clear=20) the total stays well under the limit; a [slow one](set:clear=110) breaks it.",
+      "diagram": {"kind":"bars","id":"clear","title":"Fault clearing time budget","stack":true,"unit":"ms","x":{"label":"Relay operating time","unit":"ms","min":10,"max":120,"step":1,"value":30,"d":0},"items":[{"id":"relay","label":"Relay","f":"x","color":"data","hi":"1"},{"id":"cb","label":"Breaker opens","f":"40","color":"mv"},{"id":"arc","label":"Arc out","f":"10","color":"dc"}],"limits":[{"v":150,"label":"critical clearing time 150 ms"}],"readouts":[{"l":"Total","f":"x+50","d":0,"u":"ms","warn":"t>150"}]}
+    },
+    {
+      "id": "nadir",
+      "title": "When a power plant trips",
+      "text": "The frequency falls until the governors catch up. Storage that answers [within 0.2 s](set:nadir=0.2) lifts the lowest point; after [3 s](set:nadir=3) it helps little.",
+      "diagram": {"kind":"nadir","id":"nadir","title":"Frequency after an 8 % loss of generation","x":{"label":"Storage answers after","unit":"s","min":0.1,"max":4,"step":0.1,"value":0.5,"d":1},"readouts":[{"l":"Lowest frequency with storage","k":"nadirWith","d":3,"u":"Hz"},{"l":"Gain from the storage","k":"gain","d":0,"u":"mHz"}]}
+    },
+    {
+      "id": "wave",
+      "title": "What the fault recorder sees",
+      "text": "An inverter adds small harmonics to the 50 Hz wave. The recorder needs enough samples per cycle to see them: compare [1 kHz](set:wave=1000) with [5 kHz](set:wave=5000).",
+      "diagram": {"kind":"wave","id":"wave","title":"A 50 Hz current with the 5th and 7th harmonics","x":{"label":"Sampling rate","unit":"samples/s","min":200,"max":10000,"step":100,"value":1000,"d":0,"log":true},"harm":[[5,0.12],[7,0.08]],"readouts":[{"l":"Samples per cycle","f":"x/50","d":0}]}
+    },
+    {
+      "id": "loop",
+      "title": "Who tells the battery what to do",
+      "text": "The grid operator sends a target, the [EMS](mark:loop:ems) turns it into set-points for the [PCS](mark:loop:pcs), and the [meter](mark:loop:meter) closes the loop.",
+      "diagram": {"kind":"block","id":"loop","title":"How the EMS follows the grid operator","nodes":[{"id":"tso","label":"Grid operator","sub":"set-point","shape":"round"},{"id":"ems","label":"EMS","color":"data"},{"id":"pcs","label":"PCS","sub":"power control","color":"lv"},{"id":"bat","label":"Battery","color":"dc"},{"id":"meter","label":"Meter","sub":"at the grid point","shape":"circle"}],"links":[{"from":"tso","to":"ems","label":"P target"},{"from":"ems","to":"pcs","label":"P, Q set-points"},{"from":"pcs","to":"bat","label":"DC current"},{"from":"bat","to":"meter","label":"power"},{"from":"meter","to":"ems","label":"measured P","dash":true}]}
+    },
+    {
+      "id": "day",
+      "title": "A day of time shift",
+      "text": "The battery charges at [night](set:day=0) when power is cheap and gives it back in the [evening peak](set:day=6).",
+      "diagram": {"kind":"chart","id":"day","title":"Storage power and price over one day","axis":{"label":"Hour","categories":["0","3","6","9","12","15","18","21"]},"y":{"label":"Power","unit":"MW"},"series":[{"id":"p","label":"Storage power (+ discharge)","type":"column","values":[-8,-8,0,0,-4,0,10,10],"color":"lv"},{"id":"price","label":"Price (scaled)","type":"line","values":[3,2,4,6,5,7,10,8],"color":"dis"}],"x":{"label":"Hour","value":6},"readouts":[{"l":"Storage power","f":"s.p[x]","d":0,"u":"MW"}]}
+    }
+  ]
+}

@@ -14,7 +14,7 @@ const SLIDE_SCHEMA = {
   type: 'object',
   properties: {
     title: { type: 'string', description: 'Slide title.' },
-    kind: { type: 'string', enum: ['title', 'split', 'full', 'text', 'explore'], description: 'title: big title over the 3D view. split: 3D left, text and live values right (default). full: 3D fills the slide, text in a small card. text: text only. explore: 3D with station panel and controls.' },
+    kind: { type: 'string', enum: ['title', 'split', 'full', 'text', 'explore', 'diagram'], description: 'title: big title over the 3D view. split: 3D left, text and live values right (default). full: 3D fills the slide, text in a small card. text: text only. explore: 3D with station panel and controls. diagram: a board of diagrams (diagram blocks) on the left, the live 3D model as a window at the top right, text below it.' },
     subtitle: { type: 'string' },
     bullets: { type: 'array', items: { type: 'string' }, description: '2 to 6 short points.' },
     body: { type: 'string', description: 'A short paragraph (optional).' },
@@ -569,7 +569,8 @@ export function checkDeck(deck, layout, o = {}) {
       const e = m.get(id);
       if (!e || !e.breakers.has(port)) out.push(`${n}: "${b}" is not a breaker of this station.`);
     }
-    if (s.kind && !['title', 'split', 'full', 'text', 'explore'].includes(s.kind)) out.push(`${n}: unknown kind "${s.kind}".`);
+    if (s.kind && !['title', 'split', 'full', 'text', 'explore', 'diagram'].includes(s.kind)) out.push(`${n}: unknown kind "${s.kind}".`);
+    if (s.kind === 'diagram' && !(Array.isArray(s.blocks) && s.blocks.some((b) => b && b.type === 'diagram'))) out.push(`${n}: a "diagram" slide needs at least one diagram block ({ "type": "diagram", "diagram": { "kind": … } }).`);
     if (s.event != null && !['frequency-drop', 'earth-fault'].includes(s.event)) out.push(`${n}: unknown event "${s.event}". Use frequency-drop or earth-fault.`);
     if (s.event === 'earth-fault' && !types.has('grounding-transformer')) out.push(`${n}: event "earth-fault" needs a grounding-transformer in the station (design spec grounding: "resistor").`);
   });
