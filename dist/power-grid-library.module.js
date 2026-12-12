@@ -11262,9 +11262,10 @@ function diagramKit() {
     if (GRAPH.has(d.kind)) {
       const most = st.fill ? 1.5 : 1.25;
       const fitOf = (q) => M.min(most, W / q.vw, st.fill ? st.fill / q.vh : Infinity);
-      if (d.kind === "block" && d.direction == null && st.fill) {
+      if (d.kind === "block" && d.direction == null && (st.fill || fitOf(r) < 0.8)) {
         const r22 = k2({ ...d, direction: "down" }, st, W, H, env, uid);
-        if (fitOf(r22) > fitOf(r) * 1.15) r = r22;
+        const s2 = fitOf(r22);
+        if (s2 > fitOf(r) * 1.15 && (st.fill || r22.vh * s2 <= M.max(720, W * 1.4))) r = r22;
       }
       const sc = fitOf(r);
       const h = st.fill ? M.max(M.round(r.vh * sc), M.floor(st.fill)) : M.round(r.vh * sc);

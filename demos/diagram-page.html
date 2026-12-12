@@ -1501,10 +1501,12 @@ footer.pgl-foot{color:var(--mute);font-size:14px;padding:18px 0 40px}
       // graphs are drawn in their own units and scaled to the box (at most 1.25 ×, 1.5 × when they fill a board)
       const most = st.fill ? 1.5 : 1.25;
       const fitOf = (q) => M.min(most, W / q.vw, st.fill ? st.fill / q.vh : Infinity);
-      // a block diagram without a direction on a tall board: top to bottom when that reads bigger
-      if (d.kind === 'block' && d.direction == null && st.fill) {
+      // a block diagram without a direction: top to bottom when left to right gets small (a tall board, a narrow screen)
+      // and the column reads clearly bigger without getting much taller than the screen is wide
+      if (d.kind === 'block' && d.direction == null && (st.fill || fitOf(r) < 0.8)) {
         const r2 = k({ ...d, direction: 'down' }, st, W, H, env, uid);
-        if (fitOf(r2) > fitOf(r) * 1.15) r = r2;
+        const s2 = fitOf(r2);
+        if (s2 > fitOf(r) * 1.15 && (st.fill || r2.vh * s2 <= M.max(720, W * 1.4))) r = r2;
       }
       const sc = fitOf(r);
       const h = st.fill ? M.max(M.round(r.vh * sc), M.floor(st.fill)) : M.round(r.vh * sc);

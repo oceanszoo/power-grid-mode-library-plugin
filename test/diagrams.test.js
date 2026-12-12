@@ -54,6 +54,15 @@ test('formula language: arithmetic and functions work, code does not run', () =>
   assert.deepEqual(diagramKit().KINDS.sort(), [...KINDS].sort());
 });
 
+test('block diagrams without a direction stack top to bottom when left to right gets too small', () => {
+  const d = { kind: 'block', title: 'b', nodes: ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, label: `Unit ${id}` })), links: [{ from: 'a', to: 'b' }, { from: 'b', to: 'c' }, { from: 'c', to: 'd' }, { from: 'd', to: 'e' }] };
+  const phone = K.render(d, {}, 390);
+  assert.ok(phone.scale >= 0.9 && phone.h > 300, `phone: scale ${phone.scale}, ${phone.h} px`);
+  const wide = K.render(d, {}, 1200);
+  assert.ok(wide.h < 300, `wide screens keep left to right: ${wide.h} px`);
+  assert.ok(K.render({ ...d, direction: 'right' }, {}, 390).h < 200, 'an explicit direction is kept');
+});
+
 test('diagram library: every kind is documented and its example passes F1–F3 and draws', () => {
   const kinds = listDiagrams().map((k) => k.kind);
   assert.deepEqual([...kinds].sort(), [...KINDS].sort());
@@ -268,8 +277,12 @@ test('R3: a headless browser draws every diagram of the demo lecture and a diagr
   exportDeck(demoLayout(), DEMO.deck, { file });
   const r = selfCheck({ file }, { render: true });
   for (const id of ['R1', 'R2', 'R3']) assert.equal(r.tests.find((t) => t.id === id)?.status, 'pass', `${id}: ${r.tests.find((t) => t.id === id)?.details?.join(' | ')}`);
-  const page = path.join(tmp, 'page-render.html');
-  fs.writeFileSync(page, diagramPage(EXAMPLE_PAGE).html);
-  const p = selfCheck({ file: page }, { render: true });
-  assert.equal(p.tests.find((t) => t.id === 'R3')?.status, 'pass', p.report);
+  // the example page and the gallery page (nine kinds), at desktop and phone width
+  const gallery = JSON.parse(fs.readFileSync(path.join(ROOT, 'examples/pages/storage-and-grid.json'), 'utf8'));
+  for (const [name, src] of [['page-render.html', EXAMPLE_PAGE], ['gallery-render.html', gallery]]) {
+    const page = path.join(tmp, name);
+    fs.writeFileSync(page, diagramPage(src).html);
+    const p = selfCheck({ file: page }, { render: true });
+    assert.equal(p.tests.find((t) => t.id === 'R3')?.status, 'pass', `${name}: ${p.report}`);
+  }
 });
