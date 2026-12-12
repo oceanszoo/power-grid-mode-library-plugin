@@ -23,7 +23,7 @@ import { selfCheck, selfCheckSummary } from './selfcheck.js';
 import { equipmentIntro, introIndex, checkIntro, introData, INTRO_TYPES } from './intro/page.js';
 import { createGate, askBlock, fileStore, memoryStore } from './permission.js';
 import { componentCatalog, autoLink, interactionCounts, checkInteractions, checkComponents, blockSchema, ACTION_SCHEMA } from '../ui/index.js';
-import { diagramCatalog, checkDiagramList, deckDiagrams, pageDiagrams, diagramSchema, diagramPage, DIAGRAM_PAGE_SCHEMA, stationSingleLine, stationBreakers } from '../diagrams/index.js';
+import { diagramCatalog, checkDiagramList, deckDiagrams, pageDiagrams, diagramSchema, diagramPage, DIAGRAM_PAGE_SCHEMA, stationSingleLine, stationBreakers, resolveUse, listReadyDiagrams } from '../diagrams/index.js';
 import { VERSION } from '../core/version.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -342,6 +342,39 @@ export function createToolbox(o = {}) {
       input_schema: { type: 'object', properties: { kind: { type: 'string', description: 'One diagram kind, e.g. "single-line".' } }, additionalProperties: false },
       run(a) {
         return diagramCatalog(a.kind);
+      },
+    },
+    {
+      name: 'pgl_diagram_library',
+      description:
+        'Ready-made diagrams by name, like the equipment library holds ready-made equipment: one per main parameter of every equipment type ("transformer/losses", "pcs/efficiency"), one per sub-device ("pcs:igbt", "hv-bay:breaker"), and topics of the whole station and the grid ("station/single-line", "station/pq", "grid/frequency-dip", "ems/control-loop" …). Use one in a lecture as { "type": "diagram", "diagram": { "use": "transformer/losses", "of": "MT" } } or in a diagram page section: the numbers come from that unit of the station (or "params", or the defaults). Prefer these to filling in a kind yourself. Without arguments: the list. With "type" or "topic": that part of the list. With "id": the diagram filled in (with layout_id and "of": for that unit), which you can copy and edit.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          type: { type: 'string', description: 'Only the diagrams of one equipment type, e.g. "transformer".' },
+          topic: { type: 'string', description: 'Only one topic: station, grid, control, protection, or an equipment category.' },
+          id: { type: 'string', description: 'One diagram, filled in, e.g. "transformer/losses".' },
+          of: { type: 'string', description: 'With id and a layout: the unit whose numbers it shows, e.g. "MT".' },
+          params: { type: 'object', description: 'With id and no layout: equipment parameters, e.g. { "ratedMVA": 50 }.' },
+          ...LAYOUT_REF,
+        },
+        additionalProperties: false,
+      },
+      run(a) {
+        if (a.id) {
+          const src = a.layout || a.layout_id || a.layout_path ? layoutFrom(a) : null;
+          const use = { use: a.id, ...(a.of != null ? { of: a.of } : {}), ...(a.params ? { params: a.params } : {}) };
+          const diagram = resolveUse(use, src ? src.layout : null);
+          const entry = listReadyDiagrams().find((x) => x.id === a.id) || null;
+          return { layout_id: src?.layout_id, use, entry, diagram, block: { type: 'diagram', id: diagram.id, diagram: use } };
+        }
+        const list = listReadyDiagrams({ type: a.type, topic: a.topic });
+        if (!list.length && (a.type || a.topic)) throw new Error(`No ready-made diagrams for ${a.type ? `type "${a.type}"` : `topic "${a.topic}"`}. Types: ${[...new Set(listReadyDiagrams().map((x) => x.type).filter(Boolean))].join(', ')}; topics: ${[...new Set(listReadyDiagrams().map((x) => x.topic))].join(', ')}.`);
+        return {
+          count: list.length,
+          how: 'In a lecture: { "type": "diagram", "id": "loss", "diagram": { "use": "<id>", "of": "<unit id>" } } (default: the first unit of that type). On a page: a section with "diagram": { "use": "<id>", "params": { … } }. Optional: id, title, note, h, value (slider start), follow, drive. pgl_diagram_library({ id }) shows one filled in.',
+          diagrams: list.map((x) => ({ id: x.id, kind: x.kind, name: x.name, ...(x.station ? { where: x.station } : {}), what: String(x.description || '').slice(0, 200) })),
+        };
       },
     },
     {

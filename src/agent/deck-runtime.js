@@ -38,7 +38,7 @@ export function stationCheck(model, rawLayout) {
   const short = failed.length ? `Self-check: ${failed.length} of ${tests.length} station rules failed (${failed.map((t) => t.id).join(', ')}).` : text;
   return { ok: !failed.length, ...c, tests, text, short };
 }
-export const VERSION = '0.10.0';
+export const VERSION = '0.11.0';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const KINDS = ['title', 'split', 'full', 'text', 'explore', 'diagram'];
@@ -1087,7 +1087,7 @@ export function mountDeck(host, data, o = {}) {
     if (!b || !b.diagram) return null;
     if (!dgCache.has(b)) {
       let d = b.diagram;
-      try { if (ctl.station) d = resolveStationDiagram(b.diagram, ctl.station.model); } catch (e) { console.warn('[power-grid-library] diagram:', e.message); }
+      try { d = resolveStationDiagram(b.diagram, ctl.station ? ctl.station.model : null); } catch (e) { console.warn('[power-grid-library] diagram:', e.message); }
       dgCache.set(b, d);
     }
     return dgCache.get(b);

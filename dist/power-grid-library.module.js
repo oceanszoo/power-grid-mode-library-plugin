@@ -1,4 +1,4 @@
-/*! power-grid-library 0.10.0 | MIT License */
+/*! power-grid-library 0.11.0 | MIT License */
 var __defProp = Object.defineProperty;
 var __export = (target, all) => {
   for (var name in all)
@@ -1939,7 +1939,7 @@ function partsOf2(p) {
   const um = umOf(p.voltage);
   const kv2 = fmt(um / 1e3, 1);
   const bil = bilOf(um);
-  const bars = p.busbarCurrent <= 1250 ? "1 \xD7 10 \xD7 100 mm" : p.busbarCurrent <= 2500 ? "2 \xD7 10 \xD7 100 mm" : "3 \xD7 10 \xD7 120 mm";
+  const bars2 = p.busbarCurrent <= 1250 ? "1 \xD7 10 \xD7 100 mm" : p.busbarCurrent <= 2500 ? "2 \xD7 10 \xD7 100 mm" : "3 \xD7 10 \xD7 120 mm";
   const ef = (station) => station?.sim.earthFault || null;
   const out = [
     {
@@ -1965,7 +1965,7 @@ function partsOf2(p) {
       specs: () => [
         ["Rated voltage", "Um " + kv2 + " kV, BIL " + bil + " kV"],
         ["Rated current", p.busbarCurrent + " A"],
-        ["Copper per phase", bars],
+        ["Copper per phase", bars2],
         ["Short-time withstand", "31.5 kA for 4 s, peak 80 kA"],
         ["Phase colours", "yellow, green, red (A, B, C)"]
       ]
@@ -5525,9 +5525,9 @@ function sizeConnection(type, vclass2, ratedCurrent, spec = {}) {
   const need = (ratedCurrent || 0) * (spec.margin ?? 1);
   if (type === "busbar") {
     const perBar = spec.ampacityPerBar || (vclass2 === "mv" || vclass2 === "hv" ? 1250 : 1800);
-    const bars = spec.parallel || Math.max(1, Math.ceil(need / perBar));
-    const ampacity2 = spec.ampacity || bars * perBar;
-    return { conductor: "Cu", crossSection: spec.crossSection || 1e3 * bars, parallel: bars, ampacity: ampacity2, rPerKm: RHO.Cu / (1e3 * bars), auto: !spec.parallel, text: `${bars} \xD7 Cu bar 100 \xD7 10 mm` };
+    const bars2 = spec.parallel || Math.max(1, Math.ceil(need / perBar));
+    const ampacity2 = spec.ampacity || bars2 * perBar;
+    return { conductor: "Cu", crossSection: spec.crossSection || 1e3 * bars2, parallel: bars2, ampacity: ampacity2, rPerKm: RHO.Cu / (1e3 * bars2), auto: !spec.parallel, text: `${bars2} \xD7 Cu bar 100 \xD7 10 mm` };
   }
   if (type === "overhead") {
     const per = spec.ampacityPerConductor || 645;
@@ -5654,9 +5654,9 @@ function routePorts(pa, pb, o = {}) {
     const span = Math.hypot(b2[0] - a2[0], b2[2] - a2[2]);
     const sag = o.sag ?? Math.min(3, 0.03 * span);
     const pts = [];
-    const N = 16;
-    for (let i = 0; i <= N; i++) {
-      const t = i / N;
+    const N2 = 16;
+    for (let i = 0; i <= N2; i++) {
+      const t = i / N2;
       pts.push([a2[0] + (b2[0] - a2[0]) * t, a2[1] + (b2[1] - a2[1]) * t - sag * 4 * t * (1 - t), a2[2] + (b2[2] - a2[2]) * t]);
     }
     return pts;
@@ -5957,8 +5957,8 @@ var StationModel = class {
     }
     const part = e?.part(r.part);
     if (!part) return null;
-    const index = r.index != null && r.index >= 0 && r.index < part.copies.length ? r.index : null;
-    return { equipment: e, part, index, ref: `${e.id}:${part.id}${index != null ? "#" + (index + 1) : ""}` };
+    const index2 = r.index != null && r.index >= 0 && r.index < part.copies.length ? r.index : null;
+    return { equipment: e, part, index: index2, ref: `${e.id}:${part.id}${index2 != null ? "#" + (index2 + 1) : ""}` };
   }
   get(id) {
     return this.equipment.get(id) || null;
@@ -7819,8 +7819,8 @@ var Builder = class {
   }
   /** A smooth tube through points (more triangles than pipe). */
   tube(points, r, mat, o = {}) {
-    const curve = new THREE3.CatmullRomCurve3(points.map((p) => new THREE3.Vector3(...p)), false, "catmullrom", o.tension ?? 0.1);
-    return this.mesh(new THREE3.TubeGeometry(curve, o.segments || Math.max(8, points.length * 8), r, this.seg(o.seg || 8)), mat, 0, 0, 0, o);
+    const curve2 = new THREE3.CatmullRomCurve3(points.map((p) => new THREE3.Vector3(...p)), false, "catmullrom", o.tension ?? 0.1);
+    return this.mesh(new THREE3.TubeGeometry(curve2, o.segments || Math.max(8, points.length * 8), r, this.seg(o.seg || 8)), mat, 0, 0, 0, o);
   }
   /** A flat plate with text, facing +Z (turn it with ry). */
   plate(lines, w, h, x, y, z, ry = 0, o = {}) {
@@ -8704,8 +8704,8 @@ function buildPartModel(type, partId, params = {}, o = {}) {
   b.root.name = `${type}:${partId}`;
   return b.root;
 }
-function partRef(id, partId, index = null) {
-  return `${id}:${partId}${index != null ? "#" + (index + 1) : ""}`;
+function partRef(id, partId, index2 = null) {
+  return `${id}:${partId}${index2 != null ? "#" + (index2 + 1) : ""}`;
 }
 function rotY(v, deg) {
   const a = deg * DEG3;
@@ -8837,12 +8837,12 @@ var PartsView = class {
     });
   }
   /** Named pieces (callouts) of one sub-device copy: [{ text, at }] in the copy's own frame. */
-  marksOf(id, partId, index = 0) {
+  marksOf(id, partId, index2 = 0) {
     const e = this.station.model.get(id);
     const part = e?.part(partId);
     if (!part || !part.build) return [];
     const level = part.copies.length > 8 ? "medium" : "high";
-    return this._baked(e, part, Math.min(index || 0, part.copies.length - 1), level).marks || [];
+    return this._baked(e, part, Math.min(index2 || 0, part.copies.length - 1), level).marks || [];
   }
   /** Turns the callouts of highlighted sub-devices on or off (default on). */
   setMarksVisible(on2) {
@@ -9022,15 +9022,15 @@ var PartsView = class {
     return out.isEmpty() ? null : out;
   }
   /** World box of one sub-device (all copies, or one with index). */
-  boundsOfPart(id, partId, index = null, final = true) {
-    return this.boundsOf(id, final, (it) => it.part.id === partId && (index == null || it.i === index));
+  boundsOfPart(id, partId, index2 = null, final = true) {
+    return this.boundsOf(id, final, (it) => it.part.id === partId && (index2 == null || it.i === index2));
   }
   /** Front direction (world) of a part copy. */
-  frontOf(id, partId, index = 0) {
+  frontOf(id, partId, index2 = 0) {
     const e = this.station.model.get(id);
     const part = e?.part(partId);
     if (!part) return null;
-    const c = part.copies[index || 0] || part.copies[0];
+    const c = part.copies[index2 || 0] || part.copies[0];
     const f = rotY(rotY([0, 0, 1], c.rot), e.rot);
     return new THREE10.Vector3(...f);
   }
@@ -9288,10 +9288,10 @@ var Station = class _Station extends EventTarget {
   describePart(ref) {
     const r = this.model.resolvePart(ref);
     if (!r) return null;
-    const { equipment: e, part, index } = r;
+    const { equipment: e, part, index: index2 } = r;
     let live = [];
     if (part.live) {
-      const idx = index ?? 0;
+      const idx = index2 ?? 0;
       try {
         live = part.live(e.state || { ports: {} }, e.params, e, this, idx) || [];
       } catch (err) {
@@ -9301,12 +9301,12 @@ var Station = class _Station extends EventTarget {
     let specs = [];
     if (part.specs) {
       try {
-        specs = part.specs(e.params, index ?? 0) || [];
+        specs = part.specs(e.params, index2 ?? 0) || [];
       } catch (err) {
         specs = [];
       }
     }
-    const copy = part.copies[index ?? 0];
+    const copy = part.copies[index2 ?? 0];
     const brk = copy?.breaker;
     return {
       ref: r.ref,
@@ -9314,18 +9314,18 @@ var Station = class _Station extends EventTarget {
       equipment: e.id,
       equipmentTitle: e.label || e.id,
       type: e.type,
-      title: index != null || part.copies.length === 1 ? copyTitle(part, copy) : part.name,
+      title: index2 != null || part.copies.length === 1 ? copyTitle(part, copy) : part.name,
       name: part.name,
       group: part.group,
       description: part.description,
       count: part.copies.length,
-      index,
+      index: index2,
       path: part.path,
       breaker: brk ? { port: brk, state: this.sim.isBreakerClosed(e.id, brk) ? "closed" : "open" } : null,
       status: this.statusOf(e),
       live,
       specs,
-      marks: this.parts.marksOf(e.id, part.id, index ?? 0).map((m) => m.text),
+      marks: this.parts.marksOf(e.id, part.id, index2 ?? 0).map((m) => m.text),
       mode: this.parts.modeOf(e.id)
     };
   }
@@ -9852,6 +9852,8 @@ __export(diagrams_exports, {
   DIAGRAM_PAGE_SCHEMA: () => DIAGRAM_PAGE_SCHEMA,
   EXAMPLE_PAGE: () => EXAMPLE_PAGE,
   K: () => K,
+  MAIN_NAMES: () => MAIN_NAMES,
+  USE_FIELDS: () => USE_FIELDS,
   barsDiagram: () => barsDiagram,
   blockDiagram: () => blockDiagram,
   chartDiagram: () => chartDiagram,
@@ -9861,9 +9863,11 @@ __export(diagrams_exports, {
   checkDiagramList: () => checkDiagramList,
   checkDiagramPage: () => checkDiagramPage,
   checkPageLinks: () => checkPageLinks,
+  checkUseFields: () => checkUseFields,
   curveDiagram: () => curveDiagram,
   deckDiagrams: () => deckDiagrams,
   defineDiagram: () => defineDiagram,
+  defineTopicDiagram: () => defineTopicDiagram,
   diagramCatalog: () => diagramCatalog,
   diagramKit: () => diagramKit,
   diagramOfBlock: () => diagramOfBlock,
@@ -9874,18 +9878,25 @@ __export(diagrams_exports, {
   elementsOf: () => elementsOf,
   getDiagram: () => getDiagram,
   impliedAction: () => impliedAction,
+  isReadyDiagram: () => isReadyDiagram,
   listDiagrams: () => listDiagrams,
+  listReadyDiagrams: () => listReadyDiagrams,
   nadirDiagram: () => nadirDiagram,
   pageDiagrams: () => pageDiagrams,
   phasorDiagram: () => phasorDiagram,
   pqDiagram: () => pqDiagram,
   readDiagramPage: () => readDiagramPage,
+  readyDiagramIds: () => readyDiagramIds,
+  readyDiagramsMarkdown: () => readyDiagramsMarkdown,
+  readyDiagramsPage: () => readyDiagramsPage,
   resolveStationDiagram: () => resolveStationDiagram,
+  resolveUse: () => resolveUse,
   singleLineDiagram: () => singleLineDiagram,
   stationBreakers: () => stationBreakers,
   stationRatings: () => stationRatings,
   stationSingleLine: () => stationSingleLine,
   trendDiagram: () => trendDiagram,
+  useName: () => useName,
   waveDiagram: () => waveDiagram
 });
 
@@ -9893,7 +9904,7 @@ __export(diagrams_exports, {
 function diagramKit() {
   "use strict";
   const M = Math;
-  const SQ3 = M.sqrt(3);
+  const SQ32 = M.sqrt(3);
   const FUNCS2 = {
     sqrt: M.sqrt,
     cbrt: M.cbrt,
@@ -9928,7 +9939,7 @@ function diagramKit() {
     sind: (d) => M.sin(d * M.PI / 180),
     cosd: (d) => M.cos(d * M.PI / 180)
   };
-  const CONSTS = { PI: M.PI, E: M.E, SQRT2: M.SQRT2, SQRT3: SQ3, Infinity: Infinity, true: true, false: false };
+  const CONSTS = { PI: M.PI, E: M.E, SQRT2: M.SQRT2, SQRT3: SQ32, Infinity: Infinity, true: true, false: false };
   const NAMES = ["t", "x", "s"];
   const own = (o, k2) => Object.prototype.hasOwnProperty.call(o, k2);
   function tokens(src) {
@@ -10280,7 +10291,7 @@ function diagramKit() {
     return s;
   }
   const axisLabel = (a) => a ? a.label + (a.unit ? ` (${a.unit})` : "") : "";
-  function curve(d, st, W, H, env) {
+  function curve2(d, st, W, H, env) {
     const x = st.x;
     const ax = d.axis || d.x;
     const P = { l: 52, r: 12, t: 12, b: 38 };
@@ -10363,7 +10374,7 @@ function diagramKit() {
     c.max = m || 1;
     return c.max;
   }
-  function bars(d, st, W, H, env) {
+  function bars2(d, st, W, H, env) {
     const x = st.x;
     const max = barMax(d);
     const items = d.items || [];
@@ -10434,7 +10445,7 @@ function diagramKit() {
     s += limitsSVG(h);
     return { svg: s, h };
   }
-  function pq(d, st, W, H) {
+  function pq2(d, st, W, H) {
     const x = st.x;
     const S = num(d.S);
     const pm = d.Pmax ?? S;
@@ -10484,7 +10495,7 @@ function diagramKit() {
     }
     return out;
   }
-  function nadir(d0, st, W, H) {
+  function nadir2(d0, st, W, H) {
     const d = { ...NADIR, ...d0 };
     const a = simNadir(d, null);
     const b = simNadir(d, 0.5 + st.x);
@@ -10506,7 +10517,7 @@ function diagramKit() {
     s += keyLabel(sx(na[0]) + 8, sy(na[1]) + 16, "without storage", "mute", { dash: true }) + keyLabel(sx(nb[0]) + 8, sy(nb[1]) - 8, "with storage", "data");
     return { svg: s, h: H, vals: { nadirWith: nb[1], nadirWithout: na[1], gain: (nb[1] - na[1]) * 1e3, rocof: (a[60][1] - a[51][1]) / 0.09 } };
   }
-  function wave(d, st, W, H0) {
+  function wave2(d, st, W, H0) {
     const x = st.x;
     const H = d.h || st.fill || 220;
     const P = { l: 40, r: 10, t: 10, b: 34 };
@@ -11246,7 +11257,7 @@ function diagramKit() {
     });
     return { svg: `<g class="blk">${s}${lab}</g>`, h: 0, vw, vh };
   }
-  const KINDS = { curve, bars, pq, nadir, wave, phasor, chart, trend, "single-line": singleLine, block };
+  const KINDS = { curve: curve2, bars: bars2, pq: pq2, nadir: nadir2, wave: wave2, phasor, chart, trend, "single-line": singleLine, block };
   const GRAPH = /* @__PURE__ */ new Set(["single-line", "block"]);
   let uidN = 0;
   function render(d, st0 = {}, W = 640, env = null, box = null) {
@@ -11265,7 +11276,7 @@ function diagramKit() {
       if (d.kind === "block" && d.direction == null && (st.fill || fitOf(r) < 0.8)) {
         const r22 = k2({ ...d, direction: "down" }, st, W, H, env, uid);
         const s2 = fitOf(r22);
-        if (s2 > fitOf(r) * 1.15 && (st.fill || r22.vh * s2 <= M.max(720, W * 1.4))) r = r22;
+        if (s2 > fitOf(r) * 1.15 && (st.fill || fitOf(r) < 0.5 || r22.vh * s2 <= M.max(720, W * 1.4))) r = r22;
       }
       const sc = fitOf(r);
       const h = st.fill ? M.max(M.round(r.vh * sc), M.floor(st.fill)) : M.round(r.vh * sc);
@@ -12219,6 +12230,2284 @@ var blockDiagram = defineDiagram({
   }
 });
 
+// src/agent/intro/kit.js
+var SQ3 = Math.sqrt(3);
+var N = (v) => String(+(+v).toPrecision(6));
+var entry = (param, value, effect, rule, dg) => ({ param, value, effect, rule, dg });
+var curve = (o) => ({ kind: "curve", ...o });
+var bars = (o) => ({ kind: "bars", ...o });
+var pq = (o) => ({ kind: "pq", ...o });
+var wave = (o) => ({ kind: "wave", ...o });
+var nadir = (o) => ({ kind: "nadir", f0: 50, dP: 0.08, H: 3, D: 1, R: 0.05, Tg: 8, Pb: 0.03, ramp: 0.25, tEnd: 20, ufls: 49, ...o });
+function lossCurve({ title = "Losses and efficiency against load", P0, Pk, S, value = 60 }) {
+  return curve({
+    title,
+    x: { label: "Load", unit: "% of rating", min: 0, max: 130, step: 1, value, d: 0 },
+    y: { label: "Losses", unit: "kW", min: 0 },
+    lines: [
+      { f: `${N(P0)}+${N(Pk)}*(t/100)**2`, label: "total losses", color: "dc" },
+      { f: N(P0), label: "iron (no-load) losses", color: "mute", dash: true, dot: false }
+    ],
+    vmarks: [{ v: 100, label: "rated load", color: "mute" }],
+    readouts: [
+      { l: "Losses at this load", f: `${N(P0)}+${N(Pk)}*(x/100)**2`, d: 1, u: "kW" },
+      { l: "Efficiency (power factor 1)", f: `x<=0?0:100*(${N(S * 1e3)}*x/100)/(${N(S * 1e3)}*x/100+${N(P0)}+${N(Pk)}*(x/100)**2)`, d: 2, u: "%" },
+      { l: "Best efficiency at", f: N(100 * Math.sqrt(P0 / Pk)), d: 0, u: "% load" }
+    ]
+  });
+}
+function faultCurve({ title, S, U, uk, limit, limitLabel, side = "" }) {
+  const k2 = N(S / (SQ3 * U));
+  return curve({
+    title: title || `Short-circuit current on the ${side || fmtKV(U)} side against uk`,
+    x: { label: "Short-circuit impedance uk", unit: "%", min: 3, max: 16, step: 0.1, value: uk, d: 1 },
+    y: { label: "Fault current", unit: "kA", min: 0 },
+    lines: [{ f: `${k2}/(t/100)`, label: "fault current", color: "bad" }],
+    hmarks: limit ? [{ v: limit, label: limitLabel, color: "dis" }] : [],
+    readouts: [
+      { l: "Fault current", f: `${k2}/(x/100)`, d: 1, u: "kA", warn: limit ? `t>${N(limit)}` : void 0 },
+      { l: "Fault level", f: `${N(S)}/(x/100)`, d: 0, u: "MVA" },
+      { l: "Reactive power taken at full load", f: `${N(S)}*x/100`, d: 2, u: "Mvar" }
+    ]
+  });
+}
+function fmtKV(u) {
+  return u >= 1 ? `${+u.toFixed(2)} kV` : `${Math.round(u * 1e3)} V`;
+}
+function withstandCurve({ title = "How long it can carry a fault current", Ik, tk, value }) {
+  const c = N(Ik * Ik * tk);
+  return curve({
+    title,
+    x: { label: "Fault current", unit: "kA", min: Math.max(1, Ik / 8), max: Ik * 2, step: 0.5, value: value ?? Ik * 0.6, d: 1 },
+    y: { label: "Allowed duration", unit: "s", log: true, min: 0.1, max: 200 },
+    lines: [{ f: `${c}/t**2`, label: "withstand limit", color: "dc" }],
+    hmarks: [{ v: 1, label: "backup protection clears in about 1 s", color: "data" }],
+    vmarks: [{ v: Ik, label: `rated ${N(Ik)} kA`, color: "mute" }],
+    readouts: [
+      { l: "Allowed duration", f: `${c}/x**2`, d: 2, u: "s", warn: "t<1" },
+      { l: "Heat (I\xB2t)", f: "x*x", d: 0, u: "kA\xB2s per s" }
+    ]
+  });
+}
+function thermalCurve({ title, In, rise, amb = 30, limit, unit = "A", label = "Current", value, limitLabel }) {
+  return curve({
+    title: title || "Temperature against current",
+    x: { label, unit, min: 0, max: In * 1.4, step: In > 100 ? 10 : 1, value: value ?? In * 0.8, d: 0 },
+    y: { label: "Temperature", unit: "\xB0C", min: amb - 5 },
+    lines: [{ f: `${N(amb)}+${N(rise)}*(t/${N(In)})**2`, label: "hottest spot", color: "dc" }],
+    hmarks: [{ v: limit, label: limitLabel || `limit ${limit} \xB0C`, color: "bad" }],
+    vmarks: [{ v: In, label: "rated", color: "mute" }],
+    readouts: [
+      { l: "Temperature", f: `${N(amb)}+${N(rise)}*(x/${N(In)})**2`, d: 0, u: "\xB0C", warn: `t>${N(limit)}` },
+      { l: "Load", f: `100*x/${N(In)}`, d: 0, u: "%" },
+      { l: "Losses compared with rated", f: `100*(x/${N(In)})**2`, d: 0, u: "%" }
+    ]
+  });
+}
+function insulationBars({ title = "Surge voltage against insulation strength", Um, bil, ures, value = 10 }) {
+  const ph = Um * Math.SQRT2 / SQ3;
+  const res = `${N(ures)}*(x/10)**0.06`;
+  return bars({
+    title,
+    x: { label: "Lightning surge current in the arrester", unit: "kA", min: 1, max: 40, step: 0.5, value, d: 1 },
+    unit: "kV",
+    items: [
+      { label: "Normal phase voltage (peak)", f: N(ph), color: "mv" },
+      { label: "Arrester protection level", f: res, color: "dc" },
+      { label: "Insulation withstand (BIL)", f: N(bil), color: "data" }
+    ],
+    readouts: [
+      { l: "Voltage left by the arrester", f: res, d: 0, u: "kV" },
+      { l: "Safety margin to the BIL", f: `100*(${N(bil)}/(${res})-1)`, d: 0, u: "%", warn: "t<20" }
+    ]
+  });
+}
+function creepageBars({ title = "Creepage distance needed against pollution", Um, have, value = 3 }) {
+  const need = `${N(Um)}*[12.7,16,20,25,31][round(x)]`;
+  return bars({
+    title,
+    x: { label: "Site pollution class", unit: "", min: 0, max: 4, step: 1, value, d: 0 },
+    unit: "mm",
+    items: [
+      { label: "Needed at this site", f: need, color: "dc" },
+      { label: "Creepage of this insulator", f: N(have), color: "data" }
+    ],
+    readouts: [
+      { l: "Pollution class", f: "['a: very light (desert, mountains)','b: light (farmland)','c: medium (industry, roads)','d: heavy (coast, heavy industry)','e: very heavy (salt spray)'][round(x)]" },
+      { l: "Needed", f: need, d: 0, u: "mm", warn: `t>${N(have)}` }
+    ]
+  });
+}
+function ctCurve({ title = "What the relay sees: secondary current against primary current", ratio, alf, rated }) {
+  const real = `t/(1+(t/${N(1.3 * alf)})**6)**(1/6)`;
+  return curve({
+    title,
+    x: { label: "Primary current", unit: `\xD7 ${ratio}`, min: 0, max: alf * 2, step: 0.5, value: alf * 0.5, d: 1 },
+    y: { label: "Secondary current", unit: "A", min: 0 },
+    lines: [
+      { f: "t", label: "ideal", color: "mute", dash: true },
+      { f: real, label: "real CT", color: "lv" }
+    ],
+    vmarks: [{ v: alf, label: `accuracy limit ${alf} \xD7`, color: "dis" }],
+    readouts: [
+      { l: "Primary current", f: `x*${N(rated)}`, d: 0, u: "A" },
+      { l: "Secondary current", f: real.replace(/t/g, "x"), d: 2, u: "A" },
+      { l: "Error", f: `100*(1-(${real.replace(/t/g, "x")})/max(x,1e-9))`, d: 1, u: "%", warn: "t>5" }
+    ]
+  });
+}
+function backupCurve({ title = "Backup time against load", usable, unit = "kW", min, max, value, need, needLabel }) {
+  return curve({
+    title,
+    x: { label: "Load", unit, min, max, step: (max - min) / 100, value, d: unit === "A" ? 0 : 1 },
+    y: { label: "Backup time", unit: "h", min: 0 },
+    lines: [{ f: `${N(usable)}/t`, label: "backup time", color: "data" }],
+    hmarks: need ? [{ v: need, label: needLabel || `required ${need} h`, color: "dis" }] : [],
+    readouts: [
+      { l: "Backup time", f: `${N(usable)}/x`, d: 1, u: "h", warn: need ? `t<${N(need)}` : void 0 },
+      { l: "Energy used per hour", f: unit === "A" ? "x" : "x", d: 1, u: unit === "A" ? "Ah" : "kWh" }
+    ]
+  });
+}
+function timeline({ title, steps, adj, x, limit, limitLabel, unit = "ms", d = 0 }) {
+  return bars({
+    title,
+    stack: true,
+    x,
+    unit,
+    d,
+    items: steps.map((s, i) => ({ label: s[0], f: i === adj ? "x" : N(s[1]), color: s[2], hi: i === adj ? "1" : void 0 })),
+    limits: limit ? [{ v: N(limit), label: limitLabel }] : [],
+    readouts: [{ l: "Total", f: `x+${N(steps.reduce((a, s, i) => a + (i === adj ? 0 : s[1]), 0))}`, d, u: unit, warn: limit ? `t>${N(limit)}` : void 0 }]
+  });
+}
+function lvrtCurve({ title = "Voltage dip during a fault and the ride-through rule", residual = 0.25, value = 0.15, where = "the storage PCS" }) {
+  const code = "t<0.15?0:t<0.625?0.2:t<2?0.2+0.7*(t-0.625)/1.375:0.9";
+  const cross = 0.625 + (residual - 0.2) / 0.7 * 1.375;
+  return curve({
+    title,
+    x: { label: "Fault clearing time (relay + breaker)", unit: "s", min: 0.05, max: 1.2, step: 0.01, value, d: 2 },
+    axis: { label: "Time", unit: "s", min: 0, max: 2.6 },
+    y: { label: "Voltage", unit: "pu", min: 0, max: 1.15 },
+    lines: [
+      { f: code, label: "must stay connected above this", color: "dis", dash: true, dot: false, at: 1.25 },
+      { f: `t<0.1?1:t<0.1+x?${N(residual)}:min(1,${N(residual)}+(1-${N(residual)})*(t-0.1-x)/0.3)`, label: "voltage at the station", color: "lv", dot: false, at: 2 }
+    ],
+    readouts: [
+      { l: "Fault lasts", f: "x*1000", d: 0, u: "ms" },
+      { l: `Does ${where} stay on?`, f: `x<${N(cross - 0.1)}?'yes, it rides through':'no: it may trip'`, warn: `x>=${N(cross - 0.1)}` }
+    ]
+  });
+}
+function stairs({ title, period, axisMax, ramp, y, unit }) {
+  return curve({
+    title,
+    x: period,
+    axis: { label: "Time", unit: "s", min: 0, max: axisMax },
+    y: { label: y, unit, min: 0 },
+    lines: [
+      { f: `min(${N(ramp[1])},max(0,(t-1)*${N(ramp[0])}))`, label: "target", color: "mute", dash: true, dot: false, at: axisMax * 0.75 },
+      { f: `min(${N(ramp[1])},max(0,(floor(t/x)*x-1)*${N(ramp[0])}))`, label: "what the plant does", color: "data", dot: false, at: axisMax * 0.2 }
+    ],
+    readouts: [
+      { l: "Largest gap to the target", f: `min(${N(ramp[1])},${N(ramp[0])}*x)`, d: 2, u: unit },
+      { l: "Updates per minute", f: "60/x", d: 0 }
+    ]
+  });
+}
+function tcc({ title, x, axis, lines, readouts, vmarks, hmarks }) {
+  return curve({ title, x, axis, y: { label: "Time to open", unit: "s", log: true, min: 1e-3, max: 1e3 }, lines, readouts, vmarks, hmarks, at: axis ? "x" : void 0 });
+}
+var idmt = (tms, m) => `(${m})>1.05?0.14*${N(tms)}/((${m})**0.02-1):1/0`;
+var fuseT = (ia, k2, i, n2 = 4) => `(${i})>${N(ia * 0.9)}?${N(k2)}*(${N(ia)}/(${i}))**${n2}:1/0`;
+function fitRange(s) {
+  if (!s) return;
+  const step = s.step || 0;
+  const snap = (v, up2) => step ? (up2 ? Math.ceil(v / step - 1e-9) : Math.floor(v / step + 1e-9)) * step : v;
+  if (s.log && !(s.min > 0)) s.min = (s.max > 0 ? s.max : 1) / 1e3;
+  if (!(s.max > s.min)) s.max = s.log ? s.min * 10 : s.min + (Math.abs(s.min) || 1);
+  if (s.value == null) return;
+  if (!Number.isFinite(s.value)) {
+    s.value = s.log ? Math.sqrt(s.min * s.max) : (s.min + s.max) / 2;
+    return;
+  }
+  if (s.value < s.min) s.min = s.log ? s.value / 1.5 : snap(Math.max(s.min >= 0 && s.value >= 0 ? 0 : -Infinity, s.value - (s.max - s.value) * 0.1), false);
+  if (s.value > s.max) s.max = s.log ? s.value * 1.5 : snap(s.value + (s.value - s.min) * 0.15, true);
+  if (s.log && !(s.min > 0)) s.min = s.value / 10;
+  if (!(s.max > s.min)) s.max = s.min + (step || 1);
+}
+
+// src/agent/intro/storage.js
+var ocv = (s) => `(3.2+0.18*(${s}-0.5)-0.65*exp(-(${s})/0.015)+0.25*exp(-(1-(${s}))/0.02))`;
+function pcsLoss(P, eta) {
+  const total = P * 1e3 * (1 - eta);
+  return { a0: total * 0.11, a1: total * 0.4, a2: total * 0.49 };
+}
+var STORAGE_INTRO = {
+  "battery-container": (p) => {
+    const P = p.energyMWh * p.cRate;
+    const dod = p.socMax - p.socMin;
+    const vNom = p.cellsSeries * 3.2;
+    const rackA = P * 1e6 / vNom / p.racks;
+    return {
+      node: "battery",
+      role: `Stores the energy. ${fmt(p.energyMWh, 2)} MWh in ${p.racks} racks of LFP cells; it can give or take about ${fmt(P, 2)} MW (${p.cRate} C). How long the station can hold a power, and how much reserve it can promise the grid operator, both start here.`,
+      main: [
+        entry(
+          "Energy and C-rate",
+          `${fmt(p.energyMWh, 2)} MWh at ${p.cRate} C`,
+          "Energy sets how long the station can keep up a power; the C-rate sets how much power the cells allow. A grid service is sold as power for a time (for example 2 MW for 2 hours), so both numbers go into every contract with the grid operator.",
+          `Hours at a power = usable energy \xF7 power. Here ${fmt(p.energyMWh * dod, 2)} MWh are usable (SOC ${Math.round(p.socMin * 100)}\u2013${Math.round(p.socMax * 100)} %).`,
+          curve({
+            title: "How long the container can hold a power",
+            x: { label: "Power", unit: "MW", min: P * 0.1, max: P * 2, step: 0.01, value: P, d: 2 },
+            y: { label: "Time", unit: "h", min: 0 },
+            lines: [{ f: `${N(p.energyMWh * dod)}/t`, label: "hours at this power", color: "data" }],
+            vmarks: [{ v: P, label: `rated ${p.cRate} C`, color: "mute" }],
+            readouts: [
+              { l: "Time at this power", f: `${N(p.energyMWh * dod)}/x`, d: 2, u: "h" },
+              { l: "C-rate", f: `x/${N(p.energyMWh)}`, d: 2, u: "C", warn: `t>${N(p.cRate)}` },
+              { l: "Current per rack", f: `x*1e6/${N(vNom)}/${p.racks}`, d: 0, u: "A" }
+            ]
+          })
+        ),
+        entry(
+          "State of charge (SOC) window",
+          `${Math.round(p.socMin * 100)} \u2026 ${Math.round(p.socMax * 100)} %`,
+          "The battery can only give energy it has and take energy it has room for. A station that sells frequency response must be ready to go both ways, so the EMS keeps the SOC near the middle. Near the limits the BMS lowers the allowed power and the station stops following the grid operator.",
+          "For services in both directions keep the SOC near 50 %; for peak shaving charge full before the peak.",
+          bars({
+            title: "Energy ready to give and room to take, at this SOC",
+            x: { label: "State of charge", unit: "%", min: 0, max: 100, step: 1, value: Math.round(p.soc * 100), d: 0 },
+            unit: "MWh",
+            d: 2,
+            max: p.energyMWh,
+            items: [
+              { label: "Can discharge (give to the grid)", f: `max(0,${N(p.energyMWh)}*(x/100-${N(p.socMin)}))`, color: "dis" },
+              { label: "Can charge (take from the grid)", f: `max(0,${N(p.energyMWh)}*(${N(p.socMax)}-x/100))`, color: "lv" }
+            ],
+            readouts: [
+              { l: "Hours of discharge at rated power", f: `max(0,${N(p.energyMWh)}*(x/100-${N(p.socMin)}))/${N(P)}`, d: 2, u: "h" },
+              { l: "Hours of charge at rated power", f: `max(0,${N(p.energyMWh)}*(${N(p.socMax)}-x/100))/${N(P)}`, d: 2, u: "h" }
+            ]
+          })
+        )
+      ],
+      parts: {
+        rack: entry(
+          "Rack voltage against SOC",
+          `${fmt(vNom, 0)} V nominal (${p.cellsSeries} cells in series)`,
+          "The racks set the DC voltage of the PCS. LFP voltage is flat in the middle and drops fast when the battery is nearly empty. Lower DC voltage means more current for the same power, more losses, and below about 1,000 V the PCS can no longer make full AC voltage, so the station must reduce power.",
+          `Rack current = rack power \xF7 rack voltage: about ${fmt(rackA, 0)} A at rated power and nominal voltage.`,
+          curve({
+            title: "Rack voltage against state of charge (LFP, model)",
+            x: { label: "State of charge", unit: "%", min: 0, max: 100, step: 1, value: Math.round(p.soc * 100), d: 0 },
+            y: { label: "Rack voltage", unit: "V" },
+            lines: [{ f: `${p.cellsSeries}*${ocv("t/100")}`, label: "open-circuit voltage", color: "dc" }],
+            hmarks: [{ v: 1e3, label: "lowest PCS DC voltage 1,000 V", color: "bad" }],
+            readouts: [
+              { l: "Rack voltage", f: `${p.cellsSeries}*${ocv("x/100")}`, d: 0, u: "V" },
+              { l: "Cell voltage", f: ocv("x/100"), d: 3, u: "V" },
+              { l: "Rack current at rated power", f: `${N(P * 1e6 / p.racks)}/(${p.cellsSeries}*${ocv("x/100")})`, d: 0, u: "A" }
+            ]
+          })
+        ),
+        "dc-panel": entry(
+          "Current sharing between racks",
+          `${p.racks} racks in parallel, ${stdAmps(rackA * 1.6)} A fuse each`,
+          "All racks hang on one DC bus. A rack with a lower resistance or a higher SOC carries more current, heats up more and ages faster. If one rack reaches its current limit, the whole container must reduce power, and the grid gets less than the EMS promised.",
+          "Racks should be within a few % of each other in SOC and resistance; the BMS balances them when the container is idle.",
+          bars({
+            title: "Rack currents when the racks are not equal",
+            x: { label: "Resistance difference between racks", unit: "%", min: 0, max: 30, step: 1, value: 5, d: 0 },
+            unit: "A",
+            items: [
+              { label: "Strongest rack", f: `${N(rackA)}*(1+x/200)/(1-x/200)`, color: "dc" },
+              { label: "Average rack", f: N(rackA), color: "lv" },
+              { label: "Weakest rack", f: `${N(rackA)}*(1-x/200)/(1+x/200)`, color: "mv" }
+            ],
+            limits: [{ v: N(stdAmps(rackA * 1.6)), label: "rack fuse" }, { v: N(rackA * 1.15), label: "rack current limit (BMS)", color: "dis" }],
+            readouts: [
+              { l: "Imbalance", f: `100*(1-((1-x/200)/(1+x/200))**2)`, d: 0, u: "%" },
+              { l: "Container power possible", f: `${N(P)}*min(1,1.15/((1+x/200)/(1-x/200)))`, d: 2, u: "MW", warn: `t<${N(P * 0.999)}` }
+            ]
+          })
+        ),
+        bms: entry(
+          "Cell voltage accuracy",
+          "\xB1 2 mV",
+          "The BMS tells the EMS the state of charge, and the EMS tells the grid operator how much reserve is there. LFP voltage hardly changes in the middle (about 0.6 mV per % SOC), so a small voltage error becomes a large SOC error: the station may promise energy it does not have, or keep unused energy in the battery.",
+          "In the flat part of the LFP curve, 1 mV of error \u2248 1.7 % of SOC; the BMS corrects it with current counting and full charges.",
+          curve({
+            title: "SOC error caused by a voltage error (flat LFP region)",
+            x: { label: "Voltage measurement error", unit: "mV", min: 0.5, max: 20, step: 0.5, value: 2, d: 1 },
+            y: { label: "SOC error", unit: "%", min: 0 },
+            lines: [{ f: "t/0.6", label: "SOC error", color: "dis" }],
+            hmarks: [{ v: 5, label: "typical EMS reserve margin 5 %", color: "mute" }],
+            readouts: [
+              { l: "SOC error", f: "x/0.6", d: 1, u: "%", warn: "t>5" },
+              { l: "Energy uncertainty", f: `${N(p.energyMWh * 1e3)}*x/0.6/100`, d: 0, u: "kWh" }
+            ]
+          })
+        )
+      }
+    };
+  },
+  pcs: (p) => {
+    const R = pcsRatings(p);
+    const L = pcsLoss(p.pMaxMW, p.eta);
+    const vMinNeeded = p.acVoltage * 1.1 * Math.SQRT2 / 0.98;
+    return {
+      node: "pcs",
+      role: `Turns battery DC into grid AC and back: ${fmt(p.pMaxMW, 2)} MW, ${fmt(p.ratedMVA, 2)} MVA at ${p.acVoltage} V. It decides how fast the station reacts, how much reactive power it can give, and how it behaves during grid faults.`,
+      main: [
+        entry(
+          "Apparent power S",
+          `${fmt(p.ratedMVA, 2)} MVA (${fmt(p.pMaxMW, 2)} MW active)`,
+          "The PCS current limit sets a circle: active power P and reactive power Q together cannot pass S. At full active power there is little room left for reactive power, so a PCS sized a bit above its MW rating can still support the grid voltage while it charges or discharges.",
+          "Reactive power still available = \u221A(S\xB2 \u2212 P\xB2).",
+          pq({
+            title: "P-Q capability: what the PCS can do at the same time",
+            S: p.ratedMVA,
+            Pmax: p.pMaxMW,
+            unit: "MVA",
+            x: { label: "Active power (\u2212 charge, + discharge)", unit: "MW", min: -p.pMaxMW, max: p.pMaxMW, step: 0.01, value: p.pMaxMW * 0.6, d: 2 },
+            readouts: [
+              { l: "Reactive power still available", f: `sqrt(max(0,${N(p.ratedMVA ** 2)}-x*x))`, d: 2, u: "Mvar" },
+              { l: "AC current", f: `${N(p.ratedMVA * 1e6)}/(${N(SQ3 * p.acVoltage)})`, d: 0, u: "A at the circle" }
+            ]
+          })
+        ),
+        entry(
+          "Efficiency",
+          `${fmt(p.eta * 100, 1)} % at rated power`,
+          `The PCS loses about ${fmt(R.lossKW, 1)} kW at full power, and it pays this twice per cycle: once when charging and once when discharging. At low power the fixed losses (fans, control, magnetising the filter) weigh more, so the EMS should not run many PCS units at very low power.`,
+          "Round-trip efficiency of the PCS alone \u2248 efficiency\xB2, about " + fmt(p.eta * p.eta * 100, 1) + " % here.",
+          curve({
+            title: "PCS losses and efficiency against power",
+            x: { label: "Power", unit: "% of rated", min: 2, max: 100, step: 1, value: 50, d: 0 },
+            y: { label: "Losses", unit: "kW", min: 0 },
+            lines: [{ f: `${N(L.a0)}+${N(L.a1)}*t/100+${N(L.a2)}*(t/100)**2`, label: "losses", color: "dc" }],
+            readouts: [
+              { l: "Losses", f: `${N(L.a0)}+${N(L.a1)}*x/100+${N(L.a2)}*(x/100)**2`, d: 1, u: "kW" },
+              { l: "Efficiency", f: `100*(1-(${N(L.a0)}+${N(L.a1)}*x/100+${N(L.a2)}*(x/100)**2)/(${N(p.pMaxMW * 1e3)}*x/100))`, d: 2, u: "%", warn: "t<96" }
+            ]
+          })
+        ),
+        entry(
+          "DC voltage window",
+          `${p.dcMin} \u2026 ${p.dcMax} V`,
+          "To make a sine wave of a given AC voltage the inverter needs a high enough DC voltage. When the battery is low or the grid voltage is high, the PCS runs out of voltage: it must reduce power or stop. This is why the battery voltage window and the transformer ratio are chosen together.",
+          `Needed DC \u2248 \u221A2 \xD7 AC line voltage (with space-vector modulation): about ${fmt(vMinNeeded, 0)} V for ${p.acVoltage} V + 10 %.`,
+          curve({
+            title: "Highest AC voltage the PCS can make from the DC voltage",
+            x: { label: "DC voltage", unit: "V", min: Math.round(p.dcMin * 0.8), max: Math.round(p.dcMax * 1.05), step: 5, value: Math.round((p.dcMin + p.dcMax) / 2), d: 0 },
+            y: { label: "AC line voltage", unit: "V" },
+            lines: [{ f: "t*0.98/sqrt(2)", label: "highest AC voltage", color: "lv" }],
+            hmarks: [{ v: p.acVoltage * 1.1, label: `grid voltage + 10 % (${fmt(p.acVoltage * 1.1, 0)} V)`, color: "bad" }, { v: p.acVoltage, label: `rated ${p.acVoltage} V`, color: "mute" }],
+            readouts: [
+              { l: "Highest AC voltage", f: "x*0.98/sqrt(2)", d: 0, u: "V", warn: `t<${N(p.acVoltage * 1.1)}` },
+              { l: "Battery current at full power", f: `${N(p.pMaxMW * 1e6)}/x`, d: 0, u: "A" }
+            ]
+          })
+        )
+      ],
+      parts: {
+        "dc-switch": entry(
+          "DC fuses",
+          `2 \xD7 ${R.fuseA} A, class aR`,
+          "A short circuit on the DC side is fed by the whole battery and has no current zero to stop it. The aR fuses must melt within a few milliseconds, before the IGBTs and the cables are damaged, but they must never blow at the highest normal battery current.",
+          "aR fuses protect semiconductors: they are fast at high currents and slow near their rating.",
+          tcc({
+            title: "How fast the DC fuse melts",
+            x: { label: "DC current", unit: "kA", min: R.fuseA / 1e3, max: 80, step: 0.1, log: true, value: 20, d: 1 },
+            axis: { label: "DC current", unit: "kA", min: R.fuseA / 1e3, max: 80, log: true },
+            lines: [{ f: fuseT(R.fuseA * 1.6 / 1e3, 10, "t", 6), label: "fuse melting time", color: "dc" }],
+            vmarks: [{ v: R.Idc / 1e3, label: "highest normal current", color: "data" }],
+            readouts: [{ l: "Melting time", f: `1000*(${fuseT(R.fuseA * 1.6 / 1e3, 10, "x", 6)})`, d: 1, u: "ms", inf: "does not melt" }]
+          })
+        ),
+        "dc-link": entry(
+          "DC-link capacitance",
+          `${fmt(R.Cdc * 1e3, 1)} mF`,
+          "The capacitors hold the DC voltage steady while the IGBTs switch thousands of times per second. Too little capacitance gives a wavy DC voltage, which shows up as distorted AC current in the grid; the capacitors also store the energy that carries the PCS through the first milliseconds of a grid fault.",
+          "Voltage ripple \u2248 ripple current \xF7 (2\u03C0 \xD7 switching frequency \xD7 C).",
+          curve({
+            title: "DC voltage ripple against capacitance",
+            x: { label: "DC-link capacitance", unit: "mF", min: 2, max: 30, step: 0.5, value: +(R.Cdc * 1e3).toFixed(1), d: 1 },
+            y: { label: "Voltage ripple", unit: "V", min: 0 },
+            lines: [{ f: `${N(R.Idc * 0.6)}/(2*PI*3000*t/1000)`, label: "ripple", color: "dc" }],
+            hmarks: [{ v: p.dcMin * 0.01, label: "1 % of the DC voltage", color: "dis" }],
+            readouts: [
+              { l: "Ripple", f: `${N(R.Idc * 0.6)}/(2*PI*3000*x/1000)`, d: 1, u: "V", warn: `t>${N(p.dcMin * 0.01)}` },
+              { l: "Stored energy", f: `0.5*x/1000*${N(p.dcMax ** 2)}/1000`, d: 1, u: "kJ" }
+            ]
+          })
+        ),
+        igbt: entry(
+          "Switching frequency",
+          "3 kHz",
+          "Faster switching makes the AC current smoother (fewer harmonics into the grid, smaller filter), but every switching costs energy, so losses and heat grow. Slower switching saves losses but puts more distortion into the grid and needs a bigger filter.",
+          "Switching losses grow about in proportion to the frequency; ripple current falls about in inverse proportion.",
+          curve({
+            title: "IGBT losses against switching frequency",
+            x: { label: "Switching frequency", unit: "kHz", min: 1, max: 10, step: 0.1, value: 3, d: 1 },
+            y: { label: "IGBT losses", unit: "kW", min: 0 },
+            lines: [
+              { f: `${N(R.lossKW * 0.3)}+${N(R.lossKW * 0.25)}*t/3`, label: "total IGBT losses", color: "dc" },
+              { f: N(R.lossKW * 0.3), label: "conduction losses", color: "mute", dash: true, dot: false }
+            ],
+            readouts: [
+              { l: "IGBT losses", f: `${N(R.lossKW * 0.3)}+${N(R.lossKW * 0.25)}*x/3`, d: 1, u: "kW" },
+              { l: "Current ripple (before the filter)", f: "9/x", d: 1, u: "%" }
+            ]
+          })
+        ),
+        "lcl-filter": entry(
+          "Filter resonance",
+          `${fmt(R.fres, 0)} Hz`,
+          "The LCL filter stops the switching frequency from reaching the grid. Above its resonance it blocks harmonics strongly; at the resonance itself it would amplify them, so it is damped and placed well below the switching frequency and well above the harmonics of the grid.",
+          "Put the resonance between 10 \xD7 grid frequency and half the switching frequency.",
+          curve({
+            title: "How much the filter lets through (harmonic current per volt)",
+            x: { label: "Switching frequency", unit: "Hz", min: 1e3, max: 1e4, step: 50, value: 3e3, d: 0 },
+            axis: { label: "Frequency", unit: "Hz", min: 100, max: 2e4, log: true },
+            at: "x",
+            y: { label: "Gain", unit: "dB", min: -80, max: 30 },
+            lines: [{ f: `-20*log10(t/${N(R.fres)})-20*log10(sqrt((1-(t/${N(R.fres)})**2)**2+(0.3*t/${N(R.fres)})**2))`, label: "filter gain", color: "lv" }],
+            hmarks: [{ v: 0, label: "0 dB: passes unchanged", color: "mute" }],
+            vmarks: [{ v: R.fres, label: "resonance", color: "dis" }],
+            readouts: [{ l: "Damping at the switching frequency", f: `-(-20*log10(x/${N(R.fres)})-20*log10(sqrt((1-(x/${N(R.fres)})**2)**2+(0.3*x/${N(R.fres)})**2)))`, d: 0, u: "dB" }]
+          })
+        ),
+        "ac-breaker": entry(
+          "Trip settings",
+          `Ir = ${fmt(R.Iac * 1.05, 0)} A, short-time ${fmt(R.Iac * 4, 0)} A`,
+          "The AC breaker separates the PCS from the transformer. Its long-time setting lets the PCS run at full current; the short-time and instantaneous settings clear an internal fault fast so the transformer and the other PCS units stay in service.",
+          "Long time for overload (seconds to minutes), short time for faults (0.1\u20130.4 s), instantaneous for very large currents.",
+          tcc({
+            title: "Trip curve of the AC breaker",
+            x: { label: "Current", unit: "\xD7 Ir", min: 1.1, max: 30, step: 0.1, log: true, value: 6, d: 1 },
+            axis: { label: "Current", unit: "\xD7 Ir", min: 1, max: 30, log: true },
+            lines: [{ f: "t<4?120/((t)**2-1):t<12?0.2:0.02", label: "L-S-I trip curve", color: "dc" }],
+            readouts: [
+              { l: "Current", f: `x*${N(R.Iac * 1.05)}`, d: 0, u: "A" },
+              { l: "Time to trip", f: "x<4?120/(x*x-1):x<12?0.2:0.02", d: 2, u: "s" }
+            ]
+          })
+        ),
+        controller: entry(
+          "Reactive current during a voltage dip",
+          "K = 1.5 (grid code setting)",
+          "When a fault makes the grid voltage dip, the controller must stay connected and inject reactive current to hold the voltage up. The factor K sets how much reactive current per volt of dip; a higher K helps the grid more but leaves less current for active power.",
+          "Reactive current (pu) = K \xD7 (0.9 \u2212 U), limited to about 1.05 pu.",
+          curve({
+            title: "Reactive current the PCS injects during a dip",
+            x: { label: "Factor K", unit: "", min: 1, max: 3, step: 0.1, value: 1.5, d: 1 },
+            axis: { label: "Grid voltage", unit: "pu", min: 0, max: 1.1 },
+            y: { label: "Reactive current", unit: "pu", min: 0, max: 1.2 },
+            lines: [{ f: "t<0.9?min(1.05,x*(0.9-t)):0", label: "reactive current", color: "mv", dot: false }],
+            vmarks: [{ v: 0.9, label: "dip starts below 0.9 pu", color: "mute" }],
+            readouts: [
+              { l: "At a dip to 0.5 pu", f: "min(1.05,x*0.4)", d: 2, u: "pu" },
+              { l: "Reactive current", f: `min(1.05,x*0.4)*${N(R.Iac)}`, d: 0, u: "A" }
+            ]
+          })
+        ),
+        cooling: entry(
+          "Cooling and ambient temperature",
+          `${fmt(R.lossKW, 1)} kW of heat at full power`,
+          "All PCS losses become heat that the fans must carry away. On a hot day the air is warmer, so the PCS must reduce its current to protect the IGBTs: the station can then give less power to the grid exactly when demand for air conditioning is highest.",
+          "Typical derating: full power up to 45 \xB0C, then about 2 % less per \xB0C.",
+          curve({
+            title: "Power the PCS can give against air temperature",
+            x: { label: "Ambient temperature", unit: "\xB0C", min: 0, max: 60, step: 1, value: 35, d: 0 },
+            y: { label: "Available power", unit: "MW", min: 0 },
+            lines: [{ f: `${N(p.pMaxMW)}*min(1,max(0,1-0.02*(t-45)))`, label: "available power", color: "dc" }],
+            readouts: [
+              { l: "Available power", f: `${N(p.pMaxMW)}*min(1,max(0,1-0.02*(x-45)))`, d: 2, u: "MW", warn: `t<${N(p.pMaxMW * 0.999)}` },
+              { l: "Air flow needed at full power", f: N(R.airflow), d: 0, u: "m\xB3/h" }
+            ]
+          })
+        )
+      }
+    };
+  },
+  "mv-skid": (p) => {
+    const R = pcsRatings({ pMaxMW: p.pcsMW, ratedMVA: p.pcsMW * 1.1, acVoltage: 690, dcMin: p.dcMin, dcMax: p.dcMax, eta: p.eta, depth: 0.9 });
+    const Imv = p.ratedMVA * 1e6 / (SQ3 * p.mvVoltage);
+    const uk = p.ratedMVA > 4 ? 8 : 7;
+    const P0 = p.ratedMVA * 1e3 * 8e-4;
+    const Pk = p.pMaxMW * 1e3 * (1 - p.eta) - P0;
+    const maxChain = Math.floor(p.rmuCurrent / Imv);
+    return {
+      node: ["pcs", "transformer"],
+      role: `${p.pcsCount} PCS units, a ${fmt(p.ratedMVA, 2)} MVA transformer and a ring main unit on one skid: battery DC in, ${fmt(p.mvVoltage / 1e3, 0)} kV AC out. Several skids are chained on one cable through their RMUs.`,
+      main: [
+        entry(
+          "Rating of the skid",
+          `${fmt(p.pMaxMW, 2)} MW / ${fmt(p.ratedMVA, 2)} MVA`,
+          "Like one big PCS, the skid can give active and reactive power inside a circle. The transformer is sized a bit above the MW rating so the station can still support the grid voltage at full power.",
+          "Reactive power still available = \u221A(S\xB2 \u2212 P\xB2).",
+          pq({
+            title: "P-Q capability of the skid",
+            S: p.ratedMVA,
+            Pmax: p.pMaxMW,
+            unit: "MVA",
+            x: { label: "Active power (\u2212 charge, + discharge)", unit: "MW", min: -p.pMaxMW, max: p.pMaxMW, step: 0.01, value: p.pMaxMW * 0.8, d: 2 },
+            readouts: [
+              { l: "Reactive power still available", f: `sqrt(max(0,${N(p.ratedMVA ** 2)}-x*x))`, d: 2, u: "Mvar" },
+              { l: "MV current", f: `abs(x)*1e6/${N(SQ3 * p.mvVoltage)}`, d: 1, u: "A" }
+            ]
+          })
+        ),
+        entry(
+          "Efficiency PCS + transformer",
+          `${fmt(p.eta * 100, 1)} %`,
+          "Every MWh that goes into the battery and comes back passes the PCS and the transformer twice. The transformer iron losses are there 24 hours a day, even when the station idles.",
+          "Round trip of the skid alone \u2248 efficiency\xB2 = " + fmt(p.eta * p.eta * 100, 1) + " %.",
+          lossCurve({ P0: P0 + p.pMaxMW * 1e3 * (1 - p.eta) * 0.1, Pk: Pk * 0.9, S: p.pMaxMW, title: "Skid losses and efficiency against load" })
+        )
+      ],
+      parts: {
+        pcs: entry(
+          "DC voltage window",
+          `${p.dcMin} \u2026 ${p.dcMax} V`,
+          "Each PCS must make 690 V AC from the battery voltage. When the battery is nearly empty its voltage is low, so the PCS needs more current for the same power and may have to limit power.",
+          "Battery current = power \xF7 DC voltage: lowest voltage, highest current.",
+          curve({
+            title: "Battery current of one PCS against DC voltage",
+            x: { label: "DC voltage", unit: "V", min: p.dcMin, max: p.dcMax, step: 5, value: Math.round((p.dcMin + p.dcMax) / 2), d: 0 },
+            y: { label: "DC current at full power", unit: "A", min: 0 },
+            lines: [{ f: `${N(p.pcsMW * 1e6)}/t`, label: "DC current", color: "dc" }],
+            readouts: [
+              { l: "DC current", f: `${N(p.pcsMW * 1e6)}/x`, d: 0, u: "A" },
+              { l: "Highest AC voltage possible", f: "x*0.98/sqrt(2)", d: 0, u: "V", warn: "t<759" }
+            ]
+          })
+        ),
+        transformer: entry(
+          "Short-circuit impedance uk",
+          `${uk} %`,
+          "The skid transformer limits the fault current that the 35 kV network can push into a PCS fault (and the PCS into a cable fault). A higher uk lowers the fault current but costs voltage drop and reactive power at full load.",
+          "Fault current \u2248 rated current \xF7 uk.",
+          faultCurve({ S: p.ratedMVA / p.pcsCount, U: 0.69, uk, limit: 65, limitLabel: "AC breaker 65 kA", side: "690 V (one LV winding)" })
+        ),
+        rmu: entry(
+          "RMU rated current and the cable chain",
+          `${p.rmuCurrent} A`,
+          `Skids are chained: the RMU of the first skid carries the current of every skid behind it. With ${fmt(Imv, 1)} A per skid, up to ${maxChain} skids could share one cable by the RMU rating, but the cable usually sets a lower limit.`,
+          "Current in the first RMU = number of skids \xD7 current per skid.",
+          bars({
+            title: "Current through the first RMU of a chain",
+            x: { label: "Skids on one cable", unit: "", min: 1, max: Math.max(8, maxChain + 2), step: 1, value: 4, d: 0 },
+            unit: "A",
+            items: [{ label: "Current in the first RMU", f: `x*${N(Imv)}`, color: "mv" }, { label: "Current of one skid", f: N(Imv), color: "lv" }],
+            limits: [{ v: N(p.rmuCurrent), label: `RMU rating ${p.rmuCurrent} A` }],
+            readouts: [
+              { l: "Power on this cable", f: `x*${N(p.pMaxMW)}`, d: 1, u: "MW" },
+              { l: "Load of the first RMU", f: `100*x*${N(Imv)}/${p.rmuCurrent}`, d: 0, u: "%", warn: "t>100" }
+            ]
+          })
+        )
+      }
+    };
+  },
+  "dc-combiner": (p) => {
+    const fuseA = stdAmps(p.ratedCurrent / p.inputs * 1.25);
+    const Pmax = p.ratedCurrent * p.vMin / 1e6;
+    return {
+      node: "combiner",
+      role: `Joins ${p.inputs} battery outputs on one DC busbar (${p.ratedCurrent} A) so one PCS can use several containers. It decides how much DC power can be collected and keeps a faulty container from pulling down the others.`,
+      main: [
+        entry(
+          "Busbar rated current",
+          `${p.ratedCurrent} A`,
+          "The power the PCS can take from the batteries is current \xD7 voltage. At a low battery voltage the same power needs more current, so the busbar rating limits the power exactly when the batteries are nearly empty.",
+          `At the lowest voltage (${p.vMin} V) the busbar allows ${fmt(Pmax, 2)} MW.`,
+          bars({
+            title: "Busbar current for a DC power",
+            x: { label: "DC power", unit: "MW", min: 0.2, max: Pmax * 1.6, step: 0.05, value: Pmax * 0.8, d: 2 },
+            unit: "A",
+            items: [
+              { label: `At the highest voltage (${p.vMax} V)`, f: `x*1e6/${p.vMax}`, color: "lv" },
+              { label: `At nominal voltage (${p.voltage} V)`, f: `x*1e6/${p.voltage}`, color: "dc" },
+              { label: `At the lowest voltage (${p.vMin} V)`, f: `x*1e6/${p.vMin}`, color: "bad" }
+            ],
+            limits: [{ v: N(p.ratedCurrent), label: `rating ${p.ratedCurrent} A` }],
+            readouts: [{ l: "Load at the lowest voltage", f: `100*x*1e6/${p.vMin}/${p.ratedCurrent}`, d: 0, u: "%", warn: "t>100" }]
+          })
+        ),
+        entry(
+          "Voltage match before connecting",
+          `${p.inputs} containers in parallel`,
+          "Containers at different SOC have different voltages. Closing an input switch connects them through very small resistances, so a large current flows from the fuller to the emptier container until the voltages meet. Too large a difference blows the fuse or stresses the cells.",
+          "Inrush current \u2248 voltage difference \xF7 (resistance of both containers); keep the difference within a few volts.",
+          curve({
+            title: "Current between two containers when they are connected",
+            x: { label: "Voltage difference", unit: "V", min: 0, max: 60, step: 0.5, value: 8, d: 1 },
+            y: { label: "Current", unit: "A", min: 0 },
+            lines: [{ f: "t/0.02", label: "current between containers", color: "dc" }],
+            hmarks: [{ v: fuseA, label: `input fuse ${fuseA} A`, color: "bad" }],
+            readouts: [{ l: "Current between containers", f: "x/0.02", d: 0, u: "A", warn: `t>${N(fuseA)}` }]
+          })
+        )
+      ],
+      parts: {
+        fuses: entry(
+          "Fuse rating",
+          `${fuseA} A gBat`,
+          "If one container has an internal short circuit, all the others feed into it. The fuse of that input must open fast enough to save the healthy containers and the busbar, while it lets the normal current pass all day.",
+          "gBat fuses are made for the high, fast-rising currents of batteries.",
+          tcc({
+            title: "Melting time of one input fuse",
+            x: { label: "Fault current", unit: "kA", min: fuseA / 1e3, max: 60, step: 0.1, log: true, value: 10, d: 1 },
+            axis: { label: "Current", unit: "kA", min: fuseA / 1e3, max: 60, log: true },
+            lines: [{ f: fuseT(fuseA * 2 / 1e3, 10, "t"), label: "melting time", color: "dc" }],
+            vmarks: [{ v: p.ratedCurrent / p.inputs / 1e3, label: "normal input current", color: "data" }],
+            readouts: [{ l: "Melting time", f: fuseT(fuseA * 2 / 1e3, 10, "x"), d: 3, u: "s", inf: "does not melt" }]
+          })
+        ),
+        busbar: entry(
+          "Temperature rise of the busbar",
+          `\u2264 30 K at ${p.ratedCurrent} A`,
+          "Busbar losses grow with the square of the current. A busbar that runs hot ages its supports and joints; a loose joint gets hotter still, which is the most common cause of fires in DC cabinets.",
+          "Twice the current gives four times the heat.",
+          thermalCurve({ title: "Busbar temperature against current", In: p.ratedCurrent, rise: 30, amb: 40, limit: 70, limitLabel: "temperature limit 70 \xB0C (40 \xB0C + 30 K)" })
+        ),
+        "dc-switch": entry(
+          "Short-time withstand",
+          "50 kA for 1 s",
+          "Before the fuses open, the fault current also flows through the main switch. It must survive the forces and the heat of that current without welding shut, so the container can be isolated afterwards.",
+          "Allowed time = rated current\xB2 \xD7 rated time \xF7 fault current\xB2.",
+          withstandCurve({ Ik: 50, tk: 1, value: 30 })
+        ),
+        monitor: entry(
+          "Imbalance alarm",
+          "10 %",
+          "The monitor compares the currents of the inputs. A container that carries much less current than the others is getting weak or has a blown fuse; one that carries much more ages faster. The EMS lowers the power or plans maintenance before the station loses capacity.",
+          "Alarm when (highest \u2212 lowest) \xF7 highest exceeds 10 %.",
+          bars({
+            title: "Input currents with a resistance difference",
+            x: { label: "Resistance difference between containers", unit: "%", min: 0, max: 40, step: 1, value: 6, d: 0 },
+            unit: "A",
+            items: [
+              { label: "Highest input", f: `${N(p.ratedCurrent / p.inputs * 0.75)}*(1+x/200)/(1-x/200)`, color: "dc" },
+              { label: "Lowest input", f: `${N(p.ratedCurrent / p.inputs * 0.75)}*(1-x/200)/(1+x/200)`, color: "mv" }
+            ],
+            readouts: [{ l: "Imbalance", f: "100*(1-((1-x/200)/(1+x/200))**2)", d: 1, u: "%", warn: "t>10" }]
+          })
+        )
+      }
+    };
+  }
+};
+
+// src/agent/intro/grid.js
+var topOil = (K2, R, n2 = 0.8, rise = 55) => `${N(rise)}*((1+${N(R)}*(${K2})**2)/(1+${N(R)}))**${n2}`;
+var hotSpot = (K2, R, n2, rise) => `(30+${topOil(K2, R, n2, rise)}+23*(${K2})**1.6)`;
+var GRID_INTRO = {
+  transformer: (p) => {
+    const T2 = transformerRatings(p);
+    const e = T2.e;
+    const R = e.loadLossKW / e.noLoadKW;
+    const lvKV = p.lvVoltage / 1e3;
+    const hvKV = p.hvVoltage / 1e3;
+    const big = p.hvVoltage > 52e3;
+    const tapOn = big || p.ratedMVA >= 20;
+    const n2 = /^ON/.test(p.cooling) ? 0.8 : 0.9;
+    return {
+      node: big ? "main-tx" : "transformer",
+      role: `Steps the voltage from ${fmtV(p.lvVoltage)} to ${fmtV(p.hvVoltage)} (${fmt(p.ratedMVA, 1)} MVA). Higher voltage means less current for the same power, so the cables and the network carry the station's power with small losses. Its impedance also sets how much fault current flows and how much the voltage drops.`,
+      main: [
+        entry(
+          "Rated power and load",
+          `${fmt(p.ratedMVA, 1)} MVA, ${p.cooling}`,
+          "The rating is set by temperature: losses heat the windings, and paper insulation ages twice as fast for every 6 K above 98 \xB0C at the hottest spot. The station can overload the transformer for a short time (a peak), but a long overload shortens its life.",
+          "Relative ageing = 2^((hot spot \u2212 98 \xB0C) \xF7 6). Ageing 1 = normal life.",
+          curve({
+            title: "Hot-spot temperature against load (30 \xB0C air)",
+            x: { label: "Load", unit: "% of rating", min: 0, max: 150, step: 1, value: 100, d: 0 },
+            y: { label: "Temperature", unit: "\xB0C", min: 20 },
+            lines: [
+              { f: hotSpot("t/100", R, n2, 55), label: "winding hot spot", color: "dc" },
+              { f: `30+${topOil("t/100", R, n2, 55)}`, label: "top oil", color: "dis", dash: true }
+            ],
+            hmarks: [{ v: 98, label: "98 \xB0C: normal ageing", color: "data" }, { v: 140, label: "140 \xB0C: emergency limit", color: "bad" }],
+            readouts: [
+              { l: "Hot spot", f: hotSpot("x/100", R, n2, 55), d: 0, u: "\xB0C", warn: "t>98" },
+              { l: "Relative ageing", f: `2**((${hotSpot("x/100", R, n2, 55)}-98)/6)`, d: 2, u: "\xD7 normal", warn: "t>1" }
+            ]
+          })
+        ),
+        entry(
+          "Short-circuit impedance uk",
+          `${fmt(p.uk * 100, 1)} %`,
+          "uk is the voltage, in % of rated, that drives rated current through the transformer when its other side is shorted. It limits the fault current that the breakers must interrupt, but it also causes voltage drop and reactive power demand at full load.",
+          `Fault current \u2248 rated current \xF7 uk: ${fmt(T2.Ilv / (p.lvWindings || 1), 0)} A \xF7 ${fmt(p.uk, 2)} \u2248 ${fmt(T2.Ilv / (p.lvWindings || 1) / p.uk / 1e3, 1)} kA on the ${fmtV(p.lvVoltage)} side${p.lvWindings === 2 ? " of one LV half" : ""}.`,
+          faultCurve({ S: p.ratedMVA / (p.lvWindings || 1), U: lvKV, uk: p.uk * 100, limit: lvKV < 1 ? 65 : lvKV <= 40.5 ? 31.5 : 40, limitLabel: lvKV < 1 ? "LV breaker 65 kA" : `switchgear ${lvKV <= 40.5 ? 31.5 : 40} kA`, side: fmtV(p.lvVoltage) + (p.lvWindings === 2 ? " (one LV half)" : "") })
+        ),
+        entry(
+          "Losses",
+          `no-load ${fmt(e.noLoadKW, 1)} kW, load ${fmt(e.loadLossKW, 1)} kW`,
+          "Iron losses are there all day, even when the battery idles; copper losses grow with the square of the load. For a storage station that idles many hours, low no-load losses save more energy than low load losses.",
+          `No-load losses over a year: ${fmt(e.noLoadKW * 8760 / 1e3, 0)} MWh, paid even if the station never runs.`,
+          lossCurve({ P0: e.noLoadKW, Pk: e.loadLossKW, S: p.ratedMVA })
+        )
+      ],
+      parts: {
+        core: entry(
+          "Flux density",
+          "1.7 T at rated voltage",
+          "The core carries the magnetic flux, which follows the voltage. If the grid voltage rises (or the frequency falls), the core nears saturation: the magnetising current rises steeply, is full of harmonics, and the core heats up. When the transformer is switched on it can draw an inrush current of 8\u201312 \xD7 rated current for a few hundred milliseconds.",
+          "Flux \u221D voltage \xF7 frequency. Keep U/f below about 1.1 pu for a long time.",
+          curve({
+            title: "Magnetising current against voltage (overexcitation)",
+            x: { label: "Voltage", unit: "pu", min: 0.85, max: 1.3, step: 0.01, value: 1, d: 2 },
+            y: { label: "Magnetising current", unit: "% of rated current", min: 0 },
+            lines: [{ f: "0.3*exp(9*(t-1))*t", label: "magnetising current", color: "mv" }],
+            vmarks: [{ v: 2 / 1.7, label: "core near saturation (2.0 T)", color: "bad" }],
+            readouts: [
+              { l: "Flux density", f: "1.7*x", d: 2, u: "T", warn: "t>1.9" },
+              { l: "Magnetising current", f: "0.3*exp(9*(x-1))*x", d: 2, u: "%" },
+              { l: "No-load losses", f: `${N(e.noLoadKW)}*x*x`, d: 1, u: "kW" }
+            ]
+          })
+        ),
+        "lv-winding": entry(
+          "Rated current",
+          `${fmt(T2.Ilv / (p.lvWindings || 1), 0)} A${p.lvWindings === 2 ? " per half" : ""}`,
+          `The LV winding carries the PCS current. Its temperature sets how long the transformer can carry an overload.${p.lvWindings === 2 ? " Split into two halves, it lets two PCS units share one transformer while their AC sides stay apart: a fault in one PCS is fed by the other only through the high impedance between the halves." : ""}`,
+          "Copper losses \u221D current\xB2: 20 % more current means 44 % more heat.",
+          curve({
+            title: "Winding hot spot against current",
+            x: { label: "Current", unit: "A", min: 0, max: Math.round(T2.Ilv / (p.lvWindings || 1) * 1.5), step: 10, value: Math.round(T2.Ilv / (p.lvWindings || 1)), d: 0 },
+            y: { label: "Temperature", unit: "\xB0C", min: 20 },
+            lines: [{ f: hotSpot(`t/${N(T2.Ilv / (p.lvWindings || 1))}`, R, n2, 55), label: "hot spot", color: "dc" }],
+            hmarks: [{ v: 98, label: "normal ageing", color: "data" }, { v: 140, label: "emergency limit", color: "bad" }],
+            readouts: [
+              { l: "Hot spot", f: hotSpot(`x/${N(T2.Ilv / (p.lvWindings || 1))}`, R, n2, 55), d: 0, u: "\xB0C", warn: "t>98" },
+              { l: "Load", f: `100*x/${N(T2.Ilv / (p.lvWindings || 1))}`, d: 0, u: "%" }
+            ]
+          })
+        ),
+        "hv-winding": entry(
+          "Load losses",
+          `${fmt(e.loadLossKW, 1)} kW at ${fmt(T2.Ihv, 1)} A`,
+          `The HV winding links the station to the ${fmtV(p.hvVoltage)} network. Its turns ratio to the LV winding fixes the voltage ratio, its insulation (BIL ${T2.bilHV} kV) must survive lightning surges from the network, and its resistance gives about half of the load losses.`,
+          "Load losses at part load = rated load losses \xD7 (current \xF7 rated current)\xB2.",
+          curve({
+            title: "Load losses against HV current",
+            x: { label: "HV current", unit: "A", min: 0, max: +(T2.Ihv * 1.4).toFixed(1), step: 0.5, value: +(T2.Ihv * 0.7).toFixed(1), d: 1 },
+            y: { label: "Load losses", unit: "kW", min: 0 },
+            lines: [{ f: `${N(e.loadLossKW)}*(t/${N(T2.Ihv)})**2`, label: "load losses (all phases)", color: "dc" }],
+            vmarks: [{ v: T2.Ihv, label: "rated", color: "mute" }],
+            readouts: [
+              { l: "Load losses", f: `${N(e.loadLossKW)}*(x/${N(T2.Ihv)})**2`, d: 1, u: "kW" },
+              { l: "Power through", f: `${N(SQ3 * hvKV)}*x/1000`, d: 2, u: "MVA" }
+            ]
+          })
+        ),
+        "tap-changer": entry(
+          "Tap range",
+          "\xB12 \xD7 2.5 %",
+          `The grid voltage is not always the same. The tap changer adds or removes HV turns so the PCS side stays near ${fmtV(p.lvVoltage)}. ${tapOn ? "This on-load tap changer moves while the transformer carries current." : "This off-circuit tap changer may only be moved with the transformer switched off, so its position is chosen for the usual grid voltage."}`,
+          "One tap = 2.5 % of voltage. Raising the HV turns lowers the LV voltage.",
+          bars({
+            title: `${fmtV(p.lvVoltage)} side voltage at each tap, for the grid voltage you set`,
+            x: { label: "Grid voltage", unit: "kV", min: +(hvKV * 0.9).toFixed(1), max: +(hvKV * 1.1).toFixed(1), step: +(hvKV / 200).toFixed(2), value: hvKV, d: 1 },
+            unit: lvKV < 1 ? "V" : "kV",
+            d: lvKV < 1 ? 0 : 2,
+            max: (lvKV < 1 ? p.lvVoltage : lvKV) * 1.25,
+            items: [-2, -1, 0, 1, 2].map((k2) => ({
+              label: `Tap ${k2 + 3} (${k2 > 0 ? "+" : ""}${(k2 * 2.5).toFixed(1)} %)`,
+              f: `${N(lvKV < 1 ? p.lvVoltage : lvKV)}*x/(${N(hvKV)}*(1+${N(k2 * 0.025)}))`,
+              color: "lv",
+              hi: `abs(x/(${N(hvKV)}*(1+${N(k2 * 0.025)}))-1)<=0.0126`
+            })),
+            limits: [{ v: N((lvKV < 1 ? p.lvVoltage : lvKV) * 1.1), label: "+10 %" }, { v: N((lvKV < 1 ? p.lvVoltage : lvKV) * 0.9), label: "\u221210 %", color: "dis" }],
+            readouts: [{ l: "Best tap", f: `'tap '+(min(5,max(1,round((x/${N(hvKV)}-1)/0.025)+3)))`, d: 0 }]
+          })
+        ),
+        "hv-bushing": entry(
+          "Insulation level",
+          `Um ${fmt(T2.umHV / 1e3, 1)} kV, BIL ${T2.bilHV} kV`,
+          "The bushing takes the HV conductor through the earthed tank lid. Lightning surges on the line can reach many times the normal voltage; the surge arresters cut them down, and the bushing insulation (BIL) must withstand what is left with a safety margin.",
+          "Keep the BIL at least 20 % above the arrester protection level.",
+          insulationBars({ Um: T2.umHV / 1e3, bil: T2.bilHV, ures: big ? hvKV * 2.4 : 1.38 * hvKV * 1.25 / SQ3 * 2.6 })
+        ),
+        "lv-bushing": entry(
+          "Rated current",
+          `${stdAmps(T2.Ilv * 1.25)} A`,
+          "The LV bushings carry the full PCS current. Every bolted joint has a small contact resistance; at thousands of amperes even a few micro-ohms make real heat, and a loose joint can overheat and fail.",
+          "Heat in a joint = current\xB2 \xD7 contact resistance.",
+          curve({
+            title: "Heat in one bolted joint against current",
+            x: { label: "Current", unit: "A", min: 0, max: Math.round(T2.Ilv * 1.3), step: 10, value: Math.round(T2.Ilv * 0.8), d: 0 },
+            y: { label: "Heat in the joint", unit: "W", min: 0 },
+            lines: [
+              { f: "t*t*10e-6", label: "good joint (10 \xB5\u03A9)", color: "data" },
+              { f: "t*t*50e-6", label: "loose joint (50 \xB5\u03A9)", color: "bad" }
+            ],
+            readouts: [
+              { l: "Good joint", f: "x*x*10e-6", d: 0, u: "W" },
+              { l: "Loose joint", f: "x*x*50e-6", d: 0, u: "W", warn: "t>150" }
+            ]
+          })
+        ),
+        radiators: entry(
+          "Cooling",
+          `${p.cooling}: ${fmt(e.loadLossKW + e.noLoadKW, 1)} kW of heat at rated load`,
+          "Radiators carry the heat of the losses to the air. With fans (ONAF) the same transformer can carry about 25\u201330 % more power, because the heat leaves faster. A hot day or blocked radiators means less power for the grid.",
+          "Fans switch on at a set oil temperature, so the transformer runs quietly at low load.",
+          curve({
+            title: "Top-oil temperature with and without fans (30 \xB0C air)",
+            x: { label: "Load", unit: "% of ONAN rating", min: 0, max: 140, step: 1, value: 100, d: 0 },
+            y: { label: "Top-oil temperature", unit: "\xB0C", min: 20 },
+            lines: [
+              { f: `30+${topOil("t/100", R, 0.8, 55)}`, label: "natural air (ONAN)", color: "dc" },
+              { f: `30+${topOil("t/130", R, 0.9, 55)}`, label: "fans on (ONAF)", color: "lv" }
+            ],
+            hmarks: [{ v: 90, label: "top-oil alarm 90 \xB0C", color: "bad" }],
+            readouts: [
+              { l: "Top oil, natural air", f: `30+${topOil("x/100", R, 0.8, 55)}`, d: 0, u: "\xB0C", warn: "t>90" },
+              { l: "Top oil, fans on", f: `30+${topOil("x/130", R, 0.9, 55)}`, d: 0, u: "\xB0C", warn: "t>90" }
+            ]
+          })
+        ),
+        conservator: entry(
+          "Oil volume",
+          `${fmt(T2.oilT, 1)} t of oil`,
+          "Oil expands when it warms up. The conservator gives it room, so the tank stays full at all temperatures. Its Buchholz relay catches gas from an internal fault and trips the transformer within about 0.1 s, before an arc can burst the tank; the station then leaves the grid.",
+          "Mineral oil expands about 0.075 % per \xB0C.",
+          curve({
+            title: "Oil level in the conservator against oil temperature",
+            x: { label: "Average oil temperature", unit: "\xB0C", min: -25, max: 105, step: 1, value: 50, d: 0 },
+            y: { label: "Conservator level", unit: "%", min: -10, max: 110 },
+            lines: [{ f: `40+100*${N(T2.oilT * 1e3 / 0.88)}*0.00075*(t-20)/${N(T2.oilT * 1e3 / 0.88 * 0.1)}`, label: "oil level", color: "dis" }],
+            hmarks: [{ v: 100, label: "high level", color: "bad" }, { v: 0, label: "low level alarm", color: "bad" }],
+            readouts: [
+              { l: "Oil volume change from 20 \xB0C", f: `${N(T2.oilT * 1e3 / 0.88)}*0.00075*(x-20)`, d: 0, u: "litres" },
+              { l: "Conservator level", f: `40+100*${N(T2.oilT * 1e3 / 0.88)}*0.00075*(x-20)/${N(T2.oilT * 1e3 / 0.88 * 0.1)}`, d: 0, u: "%", warn: "t>100||t<0" }
+            ]
+          })
+        ),
+        "neutral-device": entry(
+          "Neutral earthing",
+          `${fmtV(p.hvVoltage)} star point earthed`,
+          'Earthing the HV star point keeps the healthy phases close to normal voltage during an earth fault (an "effectively earthed" network), so the insulation can be smaller and the protection sees a clear fault current. The ratio X0/X1 of the network decides how high the healthy phases rise.',
+          "Effectively earthed when X0/X1 \u2264 3: healthy phases stay below 1.4 \xD7 normal.",
+          curve({
+            title: "Voltage of the healthy phases during an earth fault",
+            x: { label: "Network ratio X0/X1", unit: "", min: 0.5, max: 20, step: 0.1, value: 2, d: 1 },
+            y: { label: "Earth-fault factor", unit: "\xD7 normal", min: 0.9, max: 1.8 },
+            lines: [{ f: "sqrt(3)*sqrt(t*t+t+1)/(t+2)", label: "earth-fault factor", color: "hv" }],
+            hmarks: [{ v: 1.4, label: "1.4: effectively earthed limit", color: "dis" }],
+            readouts: [
+              { l: "Earth-fault factor", f: "sqrt(3)*sqrt(x*x+x+1)/(x+2)", d: 2, warn: "t>1.4" },
+              { l: "Healthy-phase voltage", f: `sqrt(3)*sqrt(x*x+x+1)/(x+2)*${N(hvKV / SQ3)}`, d: 1, u: "kV" }
+            ]
+          })
+        )
+      }
+    };
+  },
+  switchgear: (p) => {
+    const kv2 = p.voltage / 1e3;
+    const um = umOf(p.voltage);
+    const ka = 31.5;
+    const Smax = SQ3 * kv2 * p.busbarCurrent / 1e3;
+    const Rn = p.voltage / SQ3 / 400;
+    return {
+      node: "switchgear",
+      role: `Collects the feeders of the storage blocks on one ${fmtV(p.voltage)} busbar and connects them to the grid line. Its breakers clear faults so that one faulty cable or block does not take the whole station, or the grid, down with it.`,
+      main: [
+        entry(
+          "Busbar rated current",
+          `${p.busbarCurrent} A (${fmt(Smax, 0)} MVA)`,
+          `All feeder currents add up on the busbar. Its rating limits the station power that can reach the grid through this switchgear; each feeder panel (${p.feederCurrent} A) limits one storage block.`,
+          "Power = \u221A3 \xD7 voltage \xD7 current.",
+          bars({
+            title: "Currents for a station power",
+            x: { label: "Station power", unit: "MW", min: 1, max: Math.round(Smax * 1.2), step: 0.5, value: Math.round(Smax * 0.3), d: 1 },
+            unit: "A",
+            items: [
+              { label: "Busbar current", f: `x*1e3/${N(SQ3 * kv2)}`, color: "mv" },
+              { label: `One of ${p.feeders} feeders`, f: `x*1e3/${N(SQ3 * kv2)}/${p.feeders}`, color: "lv" }
+            ],
+            limits: [{ v: N(p.busbarCurrent), label: `busbar ${p.busbarCurrent} A` }, { v: N(p.feederCurrent), label: `feeder ${p.feederCurrent} A`, color: "dis" }],
+            readouts: [{ l: "Busbar load", f: `100*x*1e3/${N(SQ3 * kv2)}/${p.busbarCurrent}`, d: 0, u: "%", warn: "t>100" }]
+          })
+        ),
+        entry(
+          "Short-circuit rating",
+          `${ka} kA`,
+          "The breakers must interrupt, and the busbar must survive, the largest fault current: the grid contribution plus what the PCS units add. A stronger grid (or a new power plant nearby) raises the fault current; if it passes the rating, the switchgear must be replaced.",
+          "Fault current \u2248 grid short-circuit power \xF7 (\u221A3 \xD7 voltage).",
+          curve({
+            title: "Fault current at the busbar against grid strength",
+            x: { label: "Grid short-circuit power", unit: "MVA", min: 100, max: 4e3, step: 10, log: true, value: 500, d: 0 },
+            y: { label: "Fault current", unit: "kA", min: 0 },
+            lines: [{ f: `t/${N(SQ3 * kv2)}*1.05`, label: "fault current (grid + PCS)", color: "bad" }],
+            hmarks: [{ v: ka, label: `rating ${ka} kA`, color: "dis" }],
+            readouts: [
+              { l: "Fault current", f: `x/${N(SQ3 * kv2)}*1.05`, d: 1, u: "kA", warn: `t>${ka}` },
+              { l: "Margin to the rating", f: `100*(1-x/${N(SQ3 * kv2)}*1.05/${ka})`, d: 0, u: "%" }
+            ]
+          })
+        )
+      ],
+      parts: {
+        busbar: entry(
+          "Short-time withstand",
+          `${ka} kA for 4 s`,
+          "Until a breaker opens, the fault current heats the busbar and pushes the bars apart with large forces. The withstand rating says how long it survives; the protection must clear the fault well within that time.",
+          "Allowed time = rated current\xB2 \xD7 rated time \xF7 fault current\xB2.",
+          withstandCurve({ Ik: ka, tk: 4, value: 20 })
+        ),
+        vcb: entry(
+          "Fault clearing time",
+          "relay ~20 ms + breaker ~60 ms",
+          "Until the breaker opens, everyone near the fault sees a deep voltage dip. Storage units and wind or solar plants must ride through it; if the fault lasts longer than the grid code curve allows, they trip and the grid loses their power too.",
+          "Fast clearing keeps the dip short, so neighbouring units stay connected.",
+          lvrtCurve({ value: 0.12 })
+        ),
+        ct: entry(
+          "Accuracy limit",
+          `${stdAmps(p.feederCurrent)}/1 A, 5P20`,
+          "Relays see the grid only through current transformers. A protection CT must stay accurate up to its accuracy limit (here 20 \xD7 rated); above that the core saturates, the secondary current is too small, and a relay may trip late or not at all.",
+          "5P20: less than 5 % error up to 20 \xD7 rated current.",
+          ctCurve({ ratio: `${stdAmps(p.feederCurrent)} A`, alf: 20, rated: stdAmps(p.feederCurrent) })
+        ),
+        relay: entry(
+          "Time grading",
+          "feeder TMS 0.1, incomer TMS 0.3",
+          "Only the breaker nearest the fault should open. The feeder relay is set faster than the incomer relay, so a cable fault takes out one storage block and the rest of the station keeps working. The time gap between the curves is the grading margin.",
+          "Keep at least 0.3 s between neighbouring relays at every fault current.",
+          tcc({
+            title: "Feeder and incomer relays (IEC standard inverse)",
+            x: { label: "Fault current", unit: "\xD7 pickup", min: 1.2, max: 30, step: 0.1, log: true, value: 8, d: 1 },
+            axis: { label: "Current", unit: "\xD7 pickup", min: 1.1, max: 30, log: true },
+            lines: [
+              { f: idmt(0.1, "t"), label: "feeder relay", color: "lv" },
+              { f: idmt(0.3, "t"), label: "incomer relay", color: "mv" }
+            ],
+            readouts: [
+              { l: "Feeder trips after", f: idmt(0.1, "x"), d: 2, u: "s", inf: "no trip" },
+              { l: "Incomer trips after", f: idmt(0.3, "x"), d: 2, u: "s", inf: "no trip" },
+              { l: "Grading margin", f: `${idmt(0.3, "x")}-(${idmt(0.1, "x")})`, d: 2, u: "s", warn: "t<0.3" }
+            ]
+          })
+        ),
+        vt: entry(
+          "Earth-fault detection (open delta)",
+          "3U0 setting 10 V",
+          "In a resistance-earthed network an earth fault shifts the neutral voltage. The open-delta winding of the VT measures it (3U0): 100 V for a solid fault, less when the fault has resistance. This tells the station an earth fault exists even when the fault current is small.",
+          `Neutral shift \u2248 phase voltage \xD7 R_N \xF7 (R_N + fault resistance), with R_N \u2248 ${fmt(Rn, 0)} \u03A9.`,
+          curve({
+            title: "Open-delta voltage against fault resistance",
+            x: { label: "Fault resistance", unit: "\u03A9", min: 1, max: 5e3, step: 1, log: true, value: 100, d: 0 },
+            y: { label: "3U0 at the VT", unit: "V", min: 0, max: 110 },
+            lines: [{ f: `100*${N(Rn)}/(${N(Rn)}+t)`, label: "3U0", color: "mv" }],
+            hmarks: [{ v: 10, label: "relay setting 10 V", color: "dis" }],
+            readouts: [
+              { l: "3U0", f: `100*${N(Rn)}/(${N(Rn)}+x)`, d: 1, u: "V" },
+              { l: "Earth fault detected?", f: `100*${N(Rn)}/(${N(Rn)}+x)>=10?'yes':'no'`, warn: `100*${N(Rn)}/(${N(Rn)}+x)<10` }
+            ]
+          })
+        )
+      }
+    };
+  },
+  "aux-transformer": (p) => {
+    const S = p.ratedKVA;
+    const Ilv = S * 1e3 / (SQ3 * p.lvVoltage);
+    const P0 = S * 16e-4;
+    const Pk = S * 0.0112;
+    return {
+      node: "aux",
+      role: `Takes ${fmtV(p.hvVoltage)} from the station busbar and makes ${p.lvVoltage} V for the station's own needs: battery cooling, PCS fans, BMS, EMS and lighting. This power is bought from the grid and lowers the station's round-trip efficiency.`,
+      main: [
+        entry(
+          "Rating against auxiliary load",
+          `${S} kVA for ${p.loadKW} kW`,
+          "Storage stations use a few % of their power for cooling and control, all day. The auxiliary transformer must carry the peak (hot day, full charging), and every kWh it delivers is energy the station does not sell.",
+          "Auxiliary energy per day = auxiliary power \xD7 24 h.",
+          bars({
+            title: "Auxiliary load against the transformer rating",
+            x: { label: "Auxiliary load", unit: "kW", min: 10, max: Math.round(S * 1.2), step: 5, value: p.loadKW, d: 0 },
+            unit: "kVA",
+            items: [{ label: "Load", f: `x/${N(p.pf)}`, color: "lv" }, { label: "Rating", f: N(S), color: "data" }],
+            readouts: [
+              { l: "Loading", f: `100*x/${N(p.pf)}/${S}`, d: 0, u: "%", warn: "t>100" },
+              { l: "Energy per day", f: "x*24/1000", d: 2, u: "MWh" }
+            ]
+          })
+        ),
+        entry(
+          "Impedance",
+          "4 %",
+          "The impedance limits the fault current on the 400 V side. Low impedance gives a stiff voltage when big fans start, but a high fault current for the LV breakers.",
+          "Fault current \u2248 rated current \xF7 uk.",
+          faultCurve({ S: S / 1e3, U: p.lvVoltage / 1e3, uk: 4, limit: 50, limitLabel: "LV breakers 50 kA", side: `${p.lvVoltage} V` })
+        )
+      ],
+      parts: {
+        "core-windings": entry(
+          "Losses",
+          `no-load ${fmt(P0, 2)} kW, load ${fmt(Pk, 1)} kW`,
+          "Small transformers lose a larger share of their power. The no-load losses run 8,760 hours a year whether the station works or not.",
+          "Choose a low-loss core: no-load losses are paid every hour.",
+          lossCurve({ P0, Pk, S: S / 1e3 })
+        ),
+        "hv-bushing": entry(
+          "HV fuse",
+          `${stdAmps(S / (SQ3 * p.hvVoltage / 1e3) * 2.5)} A current-limiting`,
+          "A fault inside this small transformer must be cleared without tripping the whole 35 kV busbar. The HV fuse melts within milliseconds at fault current, but it must survive the inrush when the transformer is switched on (about 12 \xD7 rated for 0.1 s).",
+          "Fuse rating \u2248 2\u20133 \xD7 transformer current, checked against the inrush point.",
+          tcc({
+            title: "HV fuse melting time against current",
+            x: { label: "Current", unit: "A", min: 5, max: 2e3, step: 1, log: true, value: 200, d: 0 },
+            axis: { label: "Current", unit: "A", min: 5, max: 2e3, log: true },
+            lines: [{ f: fuseT(stdAmps(S / (SQ3 * p.hvVoltage / 1e3) * 2.5) * 2, 10, "t"), label: "fuse melting time", color: "dc" }],
+            vmarks: [{ v: 12 * S / (SQ3 * p.hvVoltage / 1e3), label: "inrush 12 \xD7 rated", color: "dis" }],
+            readouts: [{ l: "Melting time", f: fuseT(stdAmps(S / (SQ3 * p.hvVoltage / 1e3) * 2.5) * 2, 10, "x"), d: 3, u: "s", inf: "does not melt" }]
+          })
+        ),
+        "lv-box": entry(
+          "LV cable voltage drop",
+          `${fmt(Ilv, 0)} A rated`,
+          "The 400 V cables to the cooling units and the PCS fans drop some voltage. Too much drop and big motors fail to start on a hot day, exactly when cooling is needed most.",
+          "Keep the voltage drop under 4 % at full load.",
+          curve({
+            title: "Voltage drop in a 50 m, 240 mm\xB2 copper cable",
+            x: { label: "Current", unit: "A", min: 0, max: Math.round(Ilv * 1.3), step: 5, value: Math.round(Ilv * 0.6), d: 0 },
+            y: { label: "Voltage drop", unit: "%", min: 0 },
+            lines: [{ f: `sqrt(3)*t*0.05*(0.0754*0.95+0.08*0.31)/${p.lvVoltage}*100*4`, label: "one cable per phase", color: "lv" }],
+            hmarks: [{ v: 4, label: "4 % limit", color: "bad" }],
+            readouts: [{ l: "Voltage drop", f: `sqrt(3)*x*0.05*(0.0754*0.95+0.08*0.31)/${p.lvVoltage}*100*4`, d: 2, u: "%", warn: "t>4" }]
+          })
+        )
+      }
+    };
+  },
+  ems: (p) => {
+    const Pst = 10;
+    return {
+      node: "ems",
+      role: "The brain of the station. It reads every battery and PCS, follows the grid operator's orders (power targets, frequency and voltage support) and sends a power set-point to every PCS several times per second. How fast and how well it does this decides how much the station really helps the grid.",
+      main: [
+        entry(
+          "Response time",
+          "about 200 ms from frequency change to full power",
+          "When a big power plant trips, the grid frequency falls. A storage station that answers within a fraction of a second catches the fall early and keeps the lowest frequency higher, before slow power plants can react. The later the station answers, the less it helps.",
+          "Fast frequency response is worth most in the first 1\u20132 seconds.",
+          nadir({
+            title: "Frequency after the loss of a large power plant",
+            x: { label: "Storage response delay", unit: "s", min: 0.05, max: 5, step: 0.05, value: 0.2, d: 2 },
+            readouts: [
+              { l: "Lowest frequency with storage", k: "nadirWith", d: 3, u: "Hz" },
+              { l: "Lowest frequency without", k: "nadirWithout", d: 3, u: "Hz" },
+              { l: "Storage keeps it higher by", k: "gain", d: 0, u: "mHz" }
+            ]
+          })
+        ),
+        entry(
+          "Frequency droop",
+          "2 % (deadband \xB10.03 Hz)",
+          "Droop says how much power the station gives for a frequency change. A smaller droop gives more power for the same deviation: the station supports the grid harder but uses its energy faster.",
+          `Power change = \u2212(\u0394f \xF7 50 Hz) \xF7 droop \xD7 rated power. Example: a ${Pst} MW station.`,
+          curve({
+            title: `Power against grid frequency (${Pst} MW station)`,
+            x: { label: "Droop", unit: "%", min: 1, max: 10, step: 0.5, value: 2, d: 1 },
+            axis: { label: "Grid frequency", unit: "Hz", min: 48.8, max: 51.2 },
+            y: { label: "Station power (+ discharge)", unit: "MW", min: -Pst * 1.1, max: Pst * 1.1 },
+            lines: [{ f: `abs(t-50)<0.03?0:max(-${Pst},min(${Pst},-((t-50-sign(t-50)*0.03)/50)/(x/100)*${Pst}))`, label: "power set-point", color: "data", dot: false }],
+            readouts: [
+              { l: "Power at 49.8 Hz", f: `max(-${Pst},min(${Pst},((0.2-0.03)/50)/(x/100)*${Pst}))`, d: 2, u: "MW" },
+              { l: "Full power reached at", f: `50-0.03-x/100*50`, d: 2, u: "Hz" }
+            ]
+          })
+        )
+      ],
+      parts: {
+        "ems-controller": entry(
+          "Control cycle",
+          "200 ms",
+          "The EMS sends new set-points once per cycle. Between updates the station keeps the old value, so while the target ramps the output lags behind as a staircase. A slow cycle makes tracking of the grid operator's signal poor and costs payments in services that are paid by accuracy.",
+          "Tracking error \u2248 ramp rate \xD7 cycle time.",
+          stairs({ title: "Following a power ramp of 2 MW per second", period: { label: "Control cycle", unit: "s", min: 0.05, max: 2, step: 0.05, value: 0.2, d: 2 }, axisMax: 6, ramp: [2, 8], y: "Power", unit: "MW" })
+        ),
+        ups: entry(
+          "Backup time",
+          "about 2 h at 3 kW",
+          "If the auxiliary supply is lost (for example in a blackout), the UPS keeps the EMS, the network and the protection running, so the station stays controllable and can help restart the grid (black start).",
+          "Backup time = usable battery energy \xF7 load.",
+          backupCurve({ usable: 6.8, min: 0.5, max: 9, value: 3, need: 2, needLabel: "required 2 h" })
+        ),
+        scada: entry(
+          "Scan time",
+          "1 s",
+          "SCADA shows the operators what happens and stores the history. If it scans too slowly, short events (a frequency dip, a power swing) are missed or look smaller than they were, and the grid operator gets a wrong picture.",
+          "To see an event, scan at least several times during it.",
+          curve({
+            title: "A 3-second power swing seen by SCADA",
+            x: { label: "Scan time", unit: "s", min: 0.1, max: 6, step: 0.1, value: 1, d: 1 },
+            axis: { label: "Time", unit: "s", min: 0, max: 20 },
+            y: { label: "Power", unit: "MW", min: 0, max: 12 },
+            lines: [
+              { f: "6+(t>8&&t<11?4*sin(PI*(t-8)/3):0)", label: "real power", color: "mute", dash: true, dot: false, at: 13 },
+              { f: "6+(floor(t/x)*x>8&&floor(t/x)*x<11?4*sin(PI*(floor(t/x)*x-8)/3):0)", label: "what SCADA stores", color: "data", dot: false, at: 3 }
+            ],
+            readouts: [{ l: "Samples during the swing", f: "floor(3/x)", d: 0, warn: "t<3" }]
+          })
+        ),
+        rtu: entry(
+          "Telecontrol latency",
+          "IEC 60870-5-104",
+          "The RTU sends measurements to the grid operator and receives orders (AGC, AVC). Every step adds delay; with a long delay the operator controls the station on old values.",
+          "Dispatch usually wants measurements in less than 1\u20132 s.",
+          timeline({ title: "From measurement to the dispatch screen", steps: [["measure", 20, "lv"], ["RTU", 50, "mv"], ["network", 300, "dis"], ["dispatch", 200, "data"]], adj: 2, x: { label: "Network delay", unit: "ms", min: 20, max: 2e3, step: 10, value: 300, d: 0 }, limit: 1e3, limitLabel: "1 s target" })
+        ),
+        network: entry(
+          "Network delay",
+          "IEC 61850 GOOSE, a few ms",
+          "Protection relays send trip and blocking signals to each other over the station network (GOOSE). The network delay adds to the fault clearing time; with a slow or overloaded network the breakers open later and the voltage dip lasts longer.",
+          "The whole chain, fault to open breaker, should stay under about 100 ms.",
+          timeline({ title: "Time from fault to breaker open", steps: [["relay detects", 15, "lv"], ["GOOSE message", 4, "dis"], ["trip coil", 8, "mv"], ["breaker opens", 45, "dc"], ["arc out", 10, "bad"]], adj: 1, x: { label: "Network delay", unit: "ms", min: 1, max: 60, step: 1, value: 4, d: 0 }, limit: 100, limitLabel: "100 ms target" })
+        ),
+        gps: entry(
+          "Time accuracy",
+          "within 1 \xB5s",
+          "Events, fault records and phasor measurements carry a time stamp. A time error of 1 ms equals 18\xB0 of a 50 Hz wave, so phasor measurements (PMU) and fault analysis between stations need microsecond accuracy.",
+          "Angle error = 360\xB0 \xD7 50 Hz \xD7 time error.",
+          curve({
+            title: "Phase angle error caused by a time error",
+            x: { label: "Time error", unit: "\xB5s", min: 0.1, max: 1e4, step: 0.1, log: true, value: 1, d: 1 },
+            y: { label: "Angle error", unit: "\xB0", log: true, min: 1e-4, max: 300 },
+            lines: [{ f: "360*50*t*1e-6", label: "angle error", color: "mv" }],
+            hmarks: [{ v: 0.57, label: "PMU limit (1 % vector error)", color: "bad" }],
+            readouts: [{ l: "Angle error", f: "360*50*x*1e-6", d: 4, u: "\xB0", warn: "t>0.57" }]
+          })
+        )
+      }
+    };
+  },
+  grid: (p) => {
+    const kv2 = p.voltage / 1e3;
+    const um = umOf(p.voltage);
+    const bil = bilOf(um);
+    const ur = 1.38 * kv2 * 1.25 / SQ3;
+    const Isc = p.scMVA / (SQ3 * kv2);
+    const cos = 0.196;
+    const sin = 0.981;
+    return {
+      node: "grid",
+      role: `The point of interconnection: where the station meets the ${fmtV(p.voltage)} network. The strength of the grid here (${fmt(p.scMVA, 0)} MVA short-circuit power) decides how much the station's power moves the voltage, and the meter here decides what the station is paid.`,
+      main: [
+        entry(
+          "Grid strength (short-circuit power)",
+          `${fmt(p.scMVA, 0)} MVA`,
+          "A strong grid barely notices the station; a weak grid sees its voltage move when the station changes power. Reactive power moves the voltage about five times more than active power, which is why storage and SVGs control voltage with Q.",
+          "Short-circuit ratio SCR = grid short-circuit power \xF7 station power. Below 3 the grid is weak.",
+          curve({
+            title: "Voltage change caused by a 10 MW or 10 Mvar step",
+            x: { label: "Grid short-circuit power", unit: "MVA", min: 30, max: 5e3, step: 1, log: true, value: p.scMVA, d: 0 },
+            y: { label: "Voltage change", unit: "%", log: true, min: 0.01, max: 50 },
+            lines: [
+              { f: `10*${cos}/t*100`, label: "10 MW active power", color: "dc" },
+              { f: `10*${sin}/t*100`, label: "10 Mvar reactive power", color: "mv" }
+            ],
+            hmarks: [{ v: 3, label: "3 %: typical limit for a step", color: "bad" }],
+            readouts: [
+              { l: "Change from 10 MW", f: `10*${cos}/x*100`, d: 2, u: "%" },
+              { l: "Change from 10 Mvar", f: `10*${sin}/x*100`, d: 2, u: "%", warn: "t>3" },
+              { l: "SCR for a 10 MW station", f: "x/10", d: 0, warn: "t<3" }
+            ]
+          })
+        ),
+        entry(
+          "Connection voltage",
+          fmtV(p.voltage),
+          "For the same power, a higher voltage means a smaller current, so cables are thinner and losses smaller (losses grow with current\xB2). This is why large stations connect at 110 kV and small ones at 10 or 35 kV.",
+          "Current = power \xF7 (\u221A3 \xD7 voltage); line losses = 3 \xD7 current\xB2 \xD7 resistance.",
+          curve({
+            title: "Current for a power at three connection voltages",
+            x: { label: "Station power", unit: "MW", min: 1, max: 100, step: 1, value: 20, d: 0 },
+            y: { label: "Current", unit: "A", min: 0, max: 3500 },
+            lines: [
+              { f: "t*1e3/(sqrt(3)*10)", label: "10 kV", color: "lv" },
+              { f: "t*1e3/(sqrt(3)*35)", label: "35 kV", color: "mv" },
+              { f: "t*1e3/(sqrt(3)*110)", label: "110 kV", color: "hv" }
+            ],
+            readouts: [
+              { l: `Current at ${fmtV(p.voltage)}`, f: `x*1e3/(sqrt(3)*${N(kv2)})`, d: 0, u: "A" },
+              { l: "Losses in 10 km of 300 mm\xB2 Al", f: `3*(x*1e3/(sqrt(3)*${N(kv2)}))**2*1.0/1000`, d: 0, u: "kW" }
+            ]
+          })
+        )
+      ],
+      parts: {
+        "cable-termination": entry(
+          "Cable current rating",
+          "300 mm\xB2 XLPE aluminium",
+          "The cable from the station to the grid heats up with current. XLPE insulation may run at 90 \xB0C; above that it ages fast. The cable rating, not only the transformer, can limit the power the station exports.",
+          "Conductor temperature \u2248 ground + rise \xD7 (current \xF7 rated)\xB2.",
+          thermalCurve({ title: "Cable conductor temperature against current", In: 480, rise: 65, amb: 25, limit: 90, label: "Current", limitLabel: "XLPE limit 90 \xB0C" })
+        ),
+        "surge-arrester": entry(
+          "Protection level",
+          `Ur ${fmt(ur, 1)} kV`,
+          "Lightning on the overhead line sends a steep voltage wave into the station. The arrester conducts it to earth and limits the voltage to its residual voltage, so cables, transformers and switchgear survive.",
+          "BIL margin above the arrester residual voltage \u2265 20 %.",
+          insulationBars({ Um: um / 1e3, bil, ures: ur * 2.6 })
+        ),
+        insulators: entry(
+          "Creepage distance",
+          `${fmt(25 * um / 1e3, 0)} mm`,
+          "Dust, salt and rain make a conducting film on insulators. If the leakage path is too short, small discharges grow into a flashover and the line trips. The creepage needed depends on the pollution at the site.",
+          "Creepage = Um \xD7 specific creepage of the pollution class (IEC 60815).",
+          creepageBars({ Um: um / 1e3, have: 25 * um / 1e3 })
+        ),
+        disconnector: entry(
+          "Short-time withstand",
+          `${fmt(Isc, 1)} kA grid fault current`,
+          "The disconnector gives a visible open point for safe work. It never breaks load current, but it must survive the full fault current until the breaker clears it.",
+          "Allowed time = rated current\xB2 \xD7 rated time \xF7 fault current\xB2.",
+          withstandCurve({ Ik: 31.5, tk: 3, value: Math.min(50, Isc) })
+        ),
+        meter: entry(
+          "Accuracy class",
+          "0.2S",
+          "The meter counts every MWh the station exports and imports, and that is what the station is paid for. A small error over a year is a lot of energy.",
+          "Possible error = class % \xD7 energy.",
+          curve({
+            title: "Possible billing error per year",
+            x: { label: "Energy exported per year", unit: "GWh", min: 1, max: 200, step: 1, value: 15, d: 0 },
+            y: { label: "Possible error", unit: "MWh", min: 0 },
+            lines: [
+              { f: "t*1000*0.002", label: "class 0.2S", color: "data" },
+              { f: "t*1000*0.005", label: "class 0.5S", color: "dis" }
+            ],
+            readouts: [
+              { l: "Class 0.2S", f: "x*1000*0.002", d: 0, u: "MWh" },
+              { l: "Class 0.5S", f: "x*1000*0.005", d: 0, u: "MWh" }
+            ]
+          })
+        )
+      }
+    };
+  },
+  svg: (p) => {
+    const kv2 = p.voltage / 1e3;
+    const Ssc = 500;
+    const X = kv2 * kv2 / (p.ratedMvar / 0.15);
+    const cells = Math.max(4, Math.min(24, Math.round(kv2 * 0.35)));
+    const cellV = Math.round(p.voltage / SQ3 * Math.SQRT2 * 1.1 / cells);
+    const need = p.voltage / SQ3 * Math.SQRT2;
+    return {
+      node: "svg",
+      role: `Gives or absorbs reactive power (\xB1${fmt(p.ratedMvar, 1)} Mvar) within milliseconds to hold the grid voltage, and makes the station meet the power factor and voltage rules at the connection point.`,
+      main: [
+        entry(
+          "Reactive power rating",
+          `\xB1${fmt(p.ratedMvar, 1)} Mvar`,
+          "Reactive power moves the voltage: giving Q raises it, absorbing Q lowers it. The rating sets how far the SVG can push the voltage, and the grid strength sets how much one Mvar moves it.",
+          `Voltage change \u2248 Q \xF7 grid short-circuit power (here ${Ssc} MVA as an example).`,
+          curve({
+            title: `Voltage change against reactive power (grid ${Ssc} MVA)`,
+            x: { label: "Reactive power (+ gives, \u2212 absorbs)", unit: "Mvar", min: -p.ratedMvar, max: p.ratedMvar, step: 0.1, value: p.ratedMvar * 0.6, d: 1 },
+            y: { label: "Voltage change", unit: "%" },
+            lines: [{ f: `t*0.98/${Ssc}*100`, label: "voltage change", color: "mv" }],
+            readouts: [
+              { l: "Voltage change", f: `x*0.98/${Ssc}*100`, d: 2, u: "%" },
+              { l: "In kV", f: `x*0.98/${Ssc}*${N(kv2)}`, d: 3, u: "kV" }
+            ]
+          })
+        ),
+        entry(
+          "Voltage control slope",
+          "3 %",
+          "In voltage control the SVG gives more Q the lower the voltage is. The slope says how much: a small slope holds the voltage tightly but the SVG reaches its limit early; a larger slope shares the work with other plants.",
+          "Q = \u2212(U \u2212 U_ref) \xF7 slope \xD7 Q_rated, limited to \xB1Q_rated.",
+          curve({
+            title: "Reactive power against grid voltage",
+            x: { label: "Slope", unit: "%", min: 1, max: 10, step: 0.5, value: 3, d: 1 },
+            axis: { label: "Grid voltage", unit: "pu", min: 0.9, max: 1.1 },
+            y: { label: "Reactive power", unit: "Mvar", min: -p.ratedMvar * 1.1, max: p.ratedMvar * 1.1 },
+            lines: [{ f: `max(-${N(p.ratedMvar)},min(${N(p.ratedMvar)},-(t-1)/(x/100)*${N(p.ratedMvar)}))`, label: "Q set-point", color: "mv", dot: false }],
+            readouts: [
+              { l: "Q at 0.98 pu", f: `max(-${N(p.ratedMvar)},min(${N(p.ratedMvar)},0.02/(x/100)*${N(p.ratedMvar)}))`, d: 2, u: "Mvar" },
+              { l: "Full output reached at", f: "1-x/100", d: 3, u: "pu" }
+            ]
+          })
+        )
+      ],
+      parts: {
+        controller: entry(
+          "Response time",
+          "< 10 ms",
+          "The controller measures the voltage and changes the reactive current within one cycle. After a fault, a fast SVG pulls the voltage back up before motors stall and before other converters trip.",
+          "Time to 90 % \u2248 2.3 \xD7 time constant.",
+          curve({
+            title: "Reactive power after a voltage step",
+            x: { label: "Time constant", unit: "ms", min: 2, max: 100, step: 1, value: 4, d: 0 },
+            axis: { label: "Time", unit: "ms", min: 0, max: 200 },
+            y: { label: "Reactive power", unit: "Mvar", min: 0, max: p.ratedMvar * 1.1 },
+            lines: [{ f: `t<2?0:${N(p.ratedMvar)}*(1-exp(-(t-2)/x))`, label: "reactive power", color: "mv", dot: false }],
+            readouts: [{ l: "Time to 90 %", f: "2+2.3*x", d: 0, u: "ms", warn: "t>30" }]
+          })
+        ),
+        "power-modules": entry(
+          "Cells per phase",
+          `${cells} + 1 spare (${cellV} V each)`,
+          "Each phase is a chain of H-bridge cells in series: together they reach the grid voltage. If a cell fails it is bypassed; the spare keeps enough voltage for full output, so the SVG stays in service.",
+          "Chain voltage = working cells \xD7 cell voltage; it must stay above the grid peak voltage.",
+          bars({
+            title: "Chain voltage against failed cells",
+            x: { label: "Failed cells in one phase", unit: "", min: 0, max: 4, step: 1, value: 0, d: 0 },
+            unit: "kV",
+            d: 1,
+            items: [
+              { label: "Chain voltage", f: `(${cells + 1}-x)*${N(cellV / 1e3)}`, color: "mv" },
+              { label: "Needed (grid peak + 5 %)", f: N(need * 1.05 / 1e3), color: "mute" }
+            ],
+            readouts: [{ l: "Full output still possible?", f: `(${cells + 1}-x)*${N(cellV)}>=${N(need * 1.05)}?'yes':'no: reduced output'`, warn: `(${cells + 1}-x)*${N(cellV)}<${N(need * 1.05)}` }]
+          })
+        ),
+        cooling: entry(
+          "Air flow",
+          `${fmt(p.ratedMvar * 10, 0)} kW of heat at full output`,
+          "The cells lose about 1 % of the reactive power as heat. The fans must carry it away; on a hot day or with a failed fan the SVG must reduce its output.",
+          "Air temperature rise = heat \xF7 (air density \xD7 heat capacity \xD7 air flow).",
+          curve({
+            title: "Air temperature rise against fan speed",
+            x: { label: "Fan speed", unit: "%", min: 20, max: 100, step: 1, value: 80, d: 0 },
+            y: { label: "Air temperature rise", unit: "K", min: 0, max: 80 },
+            lines: [{ f: `${N(p.ratedMvar * 1e4)}/(1.2*1005*${N(p.ratedMvar * 10 * 199 / 3600)}*t/100)`, label: "air temperature rise", color: "dc" }],
+            hmarks: [{ v: 20, label: "20 K design limit", color: "bad" }],
+            readouts: [{ l: "Air temperature rise", f: `${N(p.ratedMvar * 1e4)}/(1.2*1005*${N(p.ratedMvar * 10 * 199 / 3600)}*x/100)`, d: 1, u: "K", warn: "t>20" }]
+          })
+        ),
+        reactor: entry(
+          "Reactor impedance",
+          `${fmt(X * 1e3 / (2 * Math.PI * 50), 1)} mH (0.15 pu)`,
+          "The SVG makes reactive power by pushing its own voltage above or below the grid voltage across the reactor. The reactor turns that voltage difference into reactive current and smooths the switching ripple.",
+          "Q = U_grid \xD7 (U_svg \u2212 U_grid) \xF7 X.",
+          curve({
+            title: "Reactive power against the SVG output voltage",
+            x: { label: "SVG voltage", unit: "pu of grid", min: 0.84, max: 1.16, step: 5e-3, value: 1.08, d: 3 },
+            y: { label: "Reactive power", unit: "Mvar" },
+            lines: [{ f: `${N(kv2 * kv2 / X)}*(t-1)`, label: "reactive power", color: "mv" }],
+            readouts: [
+              { l: "Reactive power", f: `${N(kv2 * kv2 / X)}*(x-1)`, d: 2, u: "Mvar", warn: `abs(t)>${N(p.ratedMvar)}` },
+              { l: "Current", f: `abs(${N(kv2 * kv2 / X)}*(x-1))*1e3/${N(SQ3 * kv2)}`, d: 0, u: "A" }
+            ]
+          })
+        )
+      }
+    };
+  },
+  "hv-bay": (p) => {
+    const kv2 = p.voltage / 1e3;
+    const um = umOf(p.voltage);
+    const bil = bilOf(um);
+    return {
+      node: "hv-bay",
+      role: `The ${fmtV(p.voltage)} switchyard bay between the main transformer and the grid line: disconnectors for safe work, a circuit breaker that clears faults, and the instrument transformers that the protection and the billing meter use.`,
+      main: [
+        entry(
+          "Breaking current",
+          `${p.breakingKA} kA`,
+          "The breaker must interrupt the largest fault current the grid can push at this point. As the grid grows (new lines, new plants), the fault level rises; a breaker that is too small cannot clear a fault, and a wider area must be switched off.",
+          "Fault current = grid short-circuit power \xF7 (\u221A3 \xD7 voltage).",
+          curve({
+            title: "Fault current against grid strength at this bay",
+            x: { label: "Grid short-circuit power", unit: "MVA", min: 500, max: 12e3, step: 10, log: true, value: 4e3, d: 0 },
+            y: { label: "Fault current", unit: "kA", min: 0 },
+            lines: [{ f: `t/${N(SQ3 * kv2)}`, label: "fault current", color: "bad" }],
+            hmarks: [{ v: p.breakingKA, label: `breaker ${p.breakingKA} kA`, color: "dis" }],
+            readouts: [{ l: "Fault current", f: `x/${N(SQ3 * kv2)}`, d: 1, u: "kA", warn: `t>${p.breakingKA}` }]
+          })
+        ),
+        entry(
+          "Rated current and CT ratio",
+          `${p.ratedCurrent} A, CT ${p.ctPrimary}/1 A`,
+          `The bay can carry ${fmt(SQ3 * kv2 * p.ratedCurrent / 1e3, 0)} MVA, far more than most storage stations. In practice the current transformers (${p.ctPrimary} A) set the useful range: metering is accurate up to about 120 % of the CT rating.`,
+          "Choose the CT ratio for the real station current, not for the bay rating, or the meter loses accuracy.",
+          bars({
+            title: "Bay current for a station power",
+            x: { label: "Station power", unit: "MW", min: 5, max: 200, step: 1, value: 50, d: 0 },
+            unit: "A",
+            items: [{ label: "Bay current", f: `x*1e3/${N(SQ3 * kv2)}`, color: "hv" }],
+            limits: [{ v: N(p.ctPrimary * 1.2), label: `CT ${p.ctPrimary} A + 20 %`, color: "dis" }],
+            readouts: [
+              { l: "CT loading", f: `100*x*1e3/${N(SQ3 * kv2)}/${p.ctPrimary}`, d: 0, u: "%", warn: "t>120" },
+              { l: "Bay loading", f: `100*x*1e3/${N(SQ3 * kv2)}/${p.ratedCurrent}`, d: 0, u: "%" }
+            ]
+          })
+        )
+      ],
+      parts: {
+        arrester: entry(
+          "Protection level",
+          `residual ${fmt(kv2 * 2.4, 0)} kV at 10 kA`,
+          "Arresters next to the transformer limit lightning and switching surges. The closer they are, the better they protect, because the wave reflects and grows along the conductor.",
+          "BIL margin above the arrester residual voltage \u2265 20 %.",
+          insulationBars({ Um: um / 1e3, bil, ures: kv2 * 2.4 })
+        ),
+        "tx-disconnector": entry(
+          "Short-time withstand",
+          `${p.breakingKA} kA for 3 s`,
+          "The disconnector gives a visible gap for safe work on the transformer. It does not break current, but it must carry the fault current until the breaker opens, without the contacts welding or the blade jumping open.",
+          "Allowed time = rated current\xB2 \xD7 rated time \xF7 fault current\xB2.",
+          withstandCurve({ Ik: p.breakingKA, tk: 3, value: p.breakingKA * 0.6 })
+        ),
+        breaker: entry(
+          "DC component at contact parting",
+          "break time \u2264 60 ms",
+          "A fault current starts with a DC offset that dies away with the network time constant (about 45 ms). The earlier the contacts part, the larger the offset the breaker must interrupt, and the harder its job. This is why breakers are tested for a stated DC component.",
+          "DC component = e^(\u2212t \xF7 \u03C4); \u03C4 = 45 ms is the standard value.",
+          curve({
+            title: "Fault current with DC offset (40 kA example)",
+            x: { label: "Contact parting time", unit: "ms", min: 10, max: 80, step: 1, value: 35, d: 0 },
+            axis: { label: "Time after fault", unit: "ms", min: 0, max: 100 },
+            at: "x",
+            y: { label: "Current", unit: "kA", min: -70, max: 110 },
+            lines: [{ f: `${N(p.breakingKA * Math.SQRT2)}*(sin(2*PI*50*t/1000-PI/2)+exp(-t/45))`, label: "fault current", color: "bad" }],
+            readouts: [
+              { l: "DC component at parting", f: "100*exp(-x/45)", d: 0, u: "%" },
+              { l: "Highest peak", f: N(p.breakingKA * Math.SQRT2 * (1 + Math.exp(-10 / 45))), d: 0, u: "kA" }
+            ]
+          })
+        ),
+        mechanism: entry(
+          "Auto-reclose dead time",
+          "O \u2013 0.3 s \u2013 CO",
+          "Most faults on overhead lines are brief (lightning, a bird). The breaker opens, waits, and closes again; if the fault is gone, the line is back in a fraction of a second. The air in the arc path needs time to recover, so the dead time cannot be too short.",
+          `Shortest dead time \u2248 (10.5 + kV \xF7 34.5) cycles = ${fmt((10.5 + kv2 / 34.5) / 50 * 1e3, 0)} ms at ${fmtV(p.voltage)}.`,
+          timeline({
+            title: "A transient line fault: open, wait, reclose",
+            steps: [["relay", 25, "lv"], ["breaker opens", 60, "dc"], ["dead time", 300, "dis"], ["breaker closes", 80, "data"]],
+            adj: 2,
+            x: { label: "Dead time", unit: "ms", min: 100, max: 2e3, step: 10, value: 300, d: 0 },
+            readouts: []
+          })
+        ),
+        ct: entry(
+          "Accuracy limit",
+          `${p.ctPrimary}/1 A, 5P30`,
+          "High-voltage faults carry large currents with a long DC offset, which pushes CT cores into saturation. Protection cores are chosen with a high accuracy limit (here 30 \xD7) so that distance and differential relays see the true current.",
+          "5P30: less than 5 % error up to 30 \xD7 rated current.",
+          ctCurve({ ratio: `${p.ctPrimary} A`, alf: 30, rated: p.ctPrimary })
+        ),
+        "line-disconnector": entry(
+          "Creepage distance",
+          `${fmt(25 * um / 1e3, 0)} mm`,
+          "Outdoor insulators of the disconnector are wet and dirty for much of the year. Enough creepage stops surface discharges from growing into a flashover that trips the line.",
+          "Creepage = Um \xD7 specific creepage of the pollution class.",
+          creepageBars({ Um: um / 1e3, have: 25 * um / 1e3 })
+        ),
+        cvt: entry(
+          "Transient response",
+          "C = 10,000 pF",
+          "A capacitor voltage transformer measures the line voltage with a capacitor divider. After a close-in fault its output does not drop at once but rings for a few cycles; a bigger capacitance rings less. Fast distance relays must not be fooled by this ringing.",
+          "Higher capacitance and good damping give a cleaner output after a fault.",
+          curve({
+            title: "CVT output when the line voltage collapses at 20 ms",
+            x: { label: "CVT capacitance", unit: "pF", min: 4e3, max: 2e4, step: 100, value: 1e4, d: 0 },
+            axis: { label: "Time", unit: "ms", min: 0, max: 60 },
+            y: { label: "Secondary voltage", unit: "pu", min: -1.2, max: 1.2 },
+            lines: [
+              { f: "t<20?cos(2*PI*50*t/1000):0", label: "true voltage", color: "mute", dash: true, dot: false, at: 45 },
+              { f: "t<20?cos(2*PI*50*t/1000):0.6*(5000/x)*exp(-(t-20)/8)*cos(2*PI*18*(t-20)/1000*10)", label: "CVT output", color: "hv", dot: false, at: 8 }
+            ],
+            readouts: [{ l: "Error 10 ms after the fault", f: "100*0.6*(5000/x)*exp(-10/8)", d: 0, u: "%", warn: "t>10" }]
+          })
+        ),
+        conductors: entry(
+          "Conductor temperature",
+          `${Math.ceil(p.ratedCurrent / 850)} \xD7 400 mm\xB2 ACSR`,
+          "The bay conductors heat up with current. Hot aluminium sags and loses strength; above about 80 \xB0C clearances to the ground shrink and the conductor ages.",
+          "Rise \u221D current\xB2; sun and still air make it worse.",
+          thermalCurve({ title: "Conductor temperature against current", In: p.ratedCurrent, rise: 45, amb: 35, limit: 80, limitLabel: "limit 80 \xB0C" })
+        ),
+        "control-cabinet": entry(
+          "Switching sequence",
+          "interlocked",
+          "To take the bay out for work the operator follows a fixed order: breaker, then disconnectors, then earthing switches. Interlocks block any wrong step (a disconnector cannot open under load). Motor drive times decide how fast the bay can be isolated or put back.",
+          "Breaker first, disconnectors next, earthing last; back in the reverse order.",
+          timeline({
+            title: "Taking the bay out of service",
+            steps: [["open breaker", 0.1, "dc"], ["open line disconnector", 12, "hv"], ["open transformer disconnector", 12, "hv"], ["close earthing switches", 10, "data"]],
+            adj: 1,
+            unit: "s",
+            d: 1,
+            x: { label: "Disconnector motor time", unit: "s", min: 4, max: 30, step: 1, value: 12, d: 0 }
+          })
+        )
+      }
+    };
+  },
+  "grounding-transformer": (p) => {
+    const Uph = p.voltage / SQ3;
+    const R = Uph / p.faultCurrentA;
+    const Ic = 30;
+    const mc = p.faultCurrentA ** 2 * R * p.ratingSeconds / 760;
+    return {
+      node: "grounding",
+      role: `Gives the ${fmtV(p.voltage)} network a neutral point (the step-up transformers are delta on this side) and earths it through a ${fmt(R, 1)} \u03A9 resistor. An earth fault then gives a controlled ${p.faultCurrentA} A that the relays can find, with no dangerous overvoltages.`,
+      main: [
+        entry(
+          "Earth-fault current",
+          `${p.faultCurrentA} A (${fmt(R, 1)} \u03A9)`,
+          "A small resistor gives a large fault current: easy to detect, but more damage at the fault. A large resistor limits damage but must still give more current than the cable capacitance (here about 30 A) or arcing faults can cause high overvoltages.",
+          "Resistor current should be at least the capacitive current of the network, usually 1\u20132 \xD7 more.",
+          curve({
+            title: "Earth-fault current against resistor value",
+            x: { label: "Neutral resistor", unit: "\u03A9", min: 5, max: 1e3, step: 1, log: true, value: Math.round(R), d: 0 },
+            y: { label: "Fault current", unit: "A", log: true, min: 10, max: 5e3 },
+            lines: [
+              { f: `sqrt((${N(Uph)}/t)**2+${Ic}**2)`, label: "fault current", color: "bad" },
+              { f: `${N(Uph)}/t`, label: "resistor part", color: "dc", dash: true }
+            ],
+            hmarks: [{ v: Ic, label: `cable capacitance \u2248 ${Ic} A`, color: "mv" }],
+            readouts: [
+              { l: "Fault current", f: `sqrt((${N(Uph)}/x)**2+${Ic}**2)`, d: 0, u: "A" },
+              { l: "Heat in the resistor", f: `(${N(Uph)}/x)**2*x/1e6`, d: 2, u: "MW" },
+              { l: "Resistor \u2265 capacitive current?", f: `${N(Uph)}/x>=${Ic}?'yes':'no: overvoltage risk'`, warn: `${N(Uph)}/x<${Ic}` }
+            ]
+          })
+        ),
+        entry(
+          "Rating time",
+          `${p.ratingSeconds} s`,
+          "The resistor only has to carry the fault current until the protection clears the fault. The feeder relay should act first; the neutral relay is the backup. The rating time leaves room for both, with margin.",
+          "Feeder relay < neutral backup relay < resistor rating time.",
+          timeline({
+            title: "Who clears an earth fault, and when",
+            steps: [["feeder relay + breaker", 0.5, "lv"], ["grading margin", 0.4, "mute"], ["backup 51N + breaker", 0.1, "dis"]],
+            adj: 0,
+            unit: "s",
+            d: 1,
+            x: { label: "Feeder relay time", unit: "s", min: 0.1, max: 3, step: 0.1, value: 0.5, d: 1 },
+            limit: p.ratingSeconds,
+            limitLabel: `resistor rating ${p.ratingSeconds} s`
+          })
+        )
+      ],
+      parts: {
+        "core-windings": entry(
+          "Zig-zag winding",
+          `${p.ratedKVA} kVA`,
+          "The zig-zag winding has a high impedance for normal (balanced) currents, so it takes almost no current in service. For an earth fault (zero-sequence current) its impedance is low, and the fault current splits equally into its three phases.",
+          "Each phase carries one third of the earth-fault current.",
+          bars({
+            title: "Current in each winding phase during an earth fault",
+            x: { label: "Earth-fault current", unit: "A", min: 50, max: 1500, step: 10, value: p.faultCurrentA, d: 0 },
+            unit: "A",
+            items: ["A", "B", "C"].map((ph) => ({ label: `Phase ${ph}`, f: "x/3", color: "mv" })),
+            limits: [{ v: N(p.faultCurrentA / 3), label: "short-time rating", color: "dis" }],
+            readouts: [{ l: "Per phase", f: "x/3", d: 0, u: "A", warn: `t>${N(p.faultCurrentA / 3)}` }]
+          })
+        ),
+        "hv-bushing": entry(
+          "Creepage distance",
+          `${fmt(25 * umOf(p.voltage) / 1e3, 0)} mm`,
+          "During an earth fault the healthy phases rise to line voltage, so the bushings are stressed more than in normal service. Clean, long creepage paths keep them from flashing over.",
+          "Creepage = Um \xD7 specific creepage of the pollution class.",
+          creepageBars({ Um: umOf(p.voltage) / 1e3, have: 25 * umOf(p.voltage) / 1e3 })
+        ),
+        "neutral-bushing": entry(
+          "Neutral voltage during a fault",
+          `up to ${fmt(Uph / 1e3, 1)} kV`,
+          "In normal service the neutral is near earth potential. During an earth fault the neutral point rises toward the phase voltage; how far depends on the fault resistance. The neutral bushing and cable are insulated for the full phase voltage.",
+          "Neutral voltage \u2248 phase voltage \xD7 R_N \xF7 (R_N + R_fault).",
+          curve({
+            title: "Neutral voltage against fault resistance",
+            x: { label: "Fault resistance", unit: "\u03A9", min: 0.1, max: 2e3, step: 0.1, log: true, value: 10, d: 1 },
+            y: { label: "Neutral voltage", unit: "kV", min: 0 },
+            lines: [{ f: `${N(Uph / 1e3)}*${N(R)}/(${N(R)}+t)`, label: "neutral voltage", color: "mv" }],
+            readouts: [
+              { l: "Neutral voltage", f: `${N(Uph / 1e3)}*${N(R)}/(${N(R)}+x)`, d: 2, u: "kV" },
+              { l: "Fault current", f: `${N(Uph)}/(${N(R)}+x)`, d: 0, u: "A" }
+            ]
+          })
+        ),
+        "neutral-ct": entry(
+          "Relay sensitivity",
+          `${stdAmps(p.faultCurrentA * 1.25)}/1 A, setting 0.1 A`,
+          "Faults through high resistance (a tree, dry soil) give a small current. The neutral CT and relay must still see it; the setting decides the highest fault resistance that is still detected.",
+          "Detected while the secondary current is above the relay setting.",
+          curve({
+            title: "Relay current against fault resistance",
+            x: { label: "Fault resistance", unit: "\u03A9", min: 1, max: 5e3, step: 1, log: true, value: 100, d: 0 },
+            y: { label: "Relay current", unit: "A", log: true, min: 5e-3, max: 2 },
+            lines: [{ f: `${N(Uph)}/(${N(R)}+t)/${stdAmps(p.faultCurrentA * 1.25)}`, label: "secondary current", color: "lv" }],
+            hmarks: [{ v: 0.1, label: "relay setting 0.1 A", color: "dis" }],
+            readouts: [
+              { l: "Secondary current", f: `${N(Uph)}/(${N(R)}+x)/${stdAmps(p.faultCurrentA * 1.25)}`, d: 3, u: "A" },
+              { l: "Detected?", f: `${N(Uph)}/(${N(R)}+x)/${stdAmps(p.faultCurrentA * 1.25)}>=0.1?'yes':'no'`, warn: `${N(Uph)}/(${N(R)}+x)/${stdAmps(p.faultCurrentA * 1.25)}<0.1` }
+            ]
+          })
+        ),
+        resistor: entry(
+          "Energy rating",
+          `${fmt(p.faultCurrentA ** 2 * R * p.ratingSeconds / 1e6, 0)} MJ`,
+          "All the fault energy goes into the resistor grids as heat. The longer the fault lasts, the hotter they get; stainless steel may reach 760 \xB0C rise, after which the resistor needs time to cool before the next fault.",
+          "Temperature rise = current\xB2 \xD7 resistance \xD7 time \xF7 heat capacity.",
+          curve({
+            title: "Resistor temperature rise against fault duration",
+            x: { label: "Fault duration", unit: "s", min: 0.2, max: p.ratingSeconds * 1.5, step: 0.1, value: 2, d: 1 },
+            y: { label: "Temperature rise", unit: "K", min: 0 },
+            lines: [{ f: `${N(p.faultCurrentA ** 2 * R)}*t/${N(mc)}`, label: "temperature rise", color: "dc" }],
+            hmarks: [{ v: 760, label: "760 K limit (IEEE 32)", color: "bad" }],
+            readouts: [
+              { l: "Temperature rise", f: `${N(p.faultCurrentA ** 2 * R)}*x/${N(mc)}`, d: 0, u: "K", warn: "t>760" },
+              { l: "Energy", f: `${N(p.faultCurrentA ** 2 * R)}*x/1e6`, d: 1, u: "MJ" }
+            ]
+          })
+        )
+      }
+    };
+  },
+  "protection-panels": (p) => {
+    const kv2 = p.lineVoltage / 1e3;
+    return {
+      node: "protection",
+      role: `The protection, metering and dispatch panels. They find faults in milliseconds, open only the breakers that must open, record what happened, count the energy for billing and take orders from the grid operator over the ${fmtV(p.lineVoltage)} line.`,
+      main: [
+        entry(
+          "Fault clearing time",
+          "main protection < 30 ms + breaker 60 ms",
+          "The faster a fault is cleared, the shorter the voltage dip that every customer and every power plant nearby sees, and the less damage at the fault. Fast clearing keeps generators in step and inverter plants connected.",
+          "Total clearing time = relay time + breaker time.",
+          lvrtCurve({ value: 0.09, where: "neighbouring storage and wind plants" })
+        ),
+        entry(
+          "Breaker failure backup",
+          "50BF after 150 ms",
+          "If a breaker fails to open, the breaker-failure function trips all the neighbouring breakers. The delay must be long enough to be sure the breaker has failed, but short enough to clear the fault before the system loses stability.",
+          "Total = relay + breaker failure delay + neighbour breakers.",
+          timeline({
+            title: "Clearing a fault when the breaker fails to open",
+            steps: [["relay", 20, "lv"], ["breaker should open", 60, "dc"], ["50BF delay", 150, "dis"], ["neighbours open", 60, "bad"]],
+            adj: 2,
+            x: { label: "Breaker failure delay", unit: "ms", min: 80, max: 400, step: 5, value: 150, d: 0 },
+            limit: 300,
+            limitLabel: "stability limit (example 300 ms)"
+          })
+        )
+      ],
+      parts: {
+        "line-protection": entry(
+          "Distance zones",
+          "zone 1 = 80 % of the line, instantaneous",
+          "The distance relay measures the impedance to the fault and so knows roughly where the fault is. Faults close to this end are cleared at once (zone 1); faults near the far end, or beyond it, wait a little so the relay at the other end can act first.",
+          "Zone 1: 80 % instant; zone 2: 120 % after 0.3 s; zone 3: backup after 1 s.",
+          curve({
+            title: "Trip time against fault location (20 km line)",
+            x: { label: "Fault distance", unit: "km", min: 0, max: 40, step: 0.5, value: 10, d: 1 },
+            y: { label: "Trip time", unit: "s", min: 0, max: 1.3 },
+            lines: [{ f: "t<=16?0.03:t<=24?0.33:t<=36?1.03:1/0", label: "trip time", color: "hv" }],
+            vmarks: [{ v: 20, label: "far end of the line", color: "mute" }],
+            readouts: [
+              { l: "Zone", f: "x<=16?'zone 1':x<=24?'zone 2':x<=36?'zone 3':'out of reach'" },
+              { l: "Trip time", f: "x<=16?0.03:x<=24?0.33:x<=36?1.03:1/0", d: 2, u: "s" }
+            ]
+          })
+        ),
+        "transformer-protection": entry(
+          "Differential stability",
+          "slope 30 %",
+          "The differential relay compares the current into and out of the transformer. Inside faults give a difference and trip at once; for outside faults the two currents should match, but tap position and CT errors make a small difference. The slope keeps the relay stable for these.",
+          "Trip only when the difference is above the slope line.",
+          curve({
+            title: "Differential current for an outside fault at 4 \xD7 rated",
+            x: { label: "Mismatch (taps + CT error)", unit: "%", min: 0, max: 50, step: 1, value: 10, d: 0 },
+            axis: { label: "Through (bias) current", unit: "pu", min: 0, max: 6 },
+            y: { label: "Differential current", unit: "pu", min: 0, max: 3 },
+            lines: [
+              { f: "max(0.2,t<2?0.3*t:0.6+0.6*(t-2))", label: "trip above this line", color: "bad", dot: false },
+              { f: "t*x/100", label: "measured difference", color: "lv", dot: false }
+            ],
+            readouts: [
+              { l: "Difference at 4 pu", f: "4*x/100", d: 2, u: "pu" },
+              { l: "Relay stays stable?", f: "4*x/100<1.8?'yes':'no: false trip'", warn: "4*x/100>=1.8" }
+            ]
+          })
+        ),
+        "busbar-protection": entry(
+          "Breaker failure delay",
+          "150 ms",
+          "The busbar protection trips every breaker on a faulty bus section at once, and backs up any breaker that fails. A good setting clears the bus fault before the voltage dip spreads.",
+          "Bus faults are rare but severe: clear them in one step.",
+          timeline({
+            title: "Bus fault cleared with one breaker failing",
+            steps: [["87B detects", 15, "lv"], ["breakers open", 60, "dc"], ["50BF delay", 150, "dis"], ["backup breakers", 60, "bad"]],
+            adj: 2,
+            x: { label: "Breaker failure delay", unit: "ms", min: 80, max: 400, step: 5, value: 150, d: 0 },
+            limit: 300,
+            limitLabel: "300 ms example limit"
+          })
+        ),
+        "fault-recorder": entry(
+          "Sampling rate",
+          "10 kHz",
+          "After a fault, engineers read the recorder to see what happened. A higher sampling rate shows harmonics and fast transients; a recorder that samples too slowly smooths them away and hides the cause.",
+          "It can only see up to half the sampling rate (Nyquist).",
+          wave({
+            title: "A distorted current and what the recorder stores",
+            x: { label: "Sampling rate", unit: "Hz", min: 400, max: 1e4, step: 50, log: true, value: 1e3, d: 0 },
+            harm: [[5, 0.2], [13, 0.12]],
+            spike: [24, 0.8],
+            readouts: [
+              { l: "Samples per cycle", f: "x/50", d: 0 },
+              { l: "Highest harmonic it can see", f: "floor(x/100)", d: 0, warn: "t<13" }
+            ]
+          })
+        ),
+        metering: entry(
+          "Accuracy class",
+          "0.2S, main + check meter",
+          "Revenue meters must be very accurate over the whole load range, because storage stations often run at part load. The check meter catches a faulty main meter.",
+          "Possible error = class % \xD7 energy.",
+          curve({
+            title: "Possible billing error per year",
+            x: { label: "Energy per year", unit: "GWh", min: 1, max: 200, step: 1, value: 30, d: 0 },
+            y: { label: "Possible error", unit: "MWh", min: 0 },
+            lines: [{ f: "t*1000*0.002", label: "class 0.2S", color: "data" }, { f: "t*1000*0.005", label: "class 0.5S", color: "dis" }],
+            readouts: [{ l: "Class 0.2S", f: "x*1000*0.002", d: 0, u: "MWh" }]
+          })
+        ),
+        dispatch: entry(
+          "AGC update period",
+          "4 s",
+          "Automatic generation control from the grid operator sends a new power target every few seconds. The station follows each new target at once, so the update period sets how smooth and fast the response looks to the grid.",
+          "Shorter periods and fast ramps earn better performance scores in regulation markets.",
+          stairs({ title: "Following an AGC ramp of 1 MW per second", period: { label: "Update period", unit: "s", min: 1, max: 10, step: 0.5, value: 4, d: 1 }, axisMax: 30, ramp: [1, 20], y: "Power", unit: "MW" })
+        )
+      }
+    };
+  },
+  "dc-system": (p) => {
+    const cells = p.voltage === 110 ? 52 : 104;
+    const modA = Math.ceil((p.loadA + p.batteryAh * 0.1) / (p.chargerModules - 1));
+    const backup = p.batteryAh * 0.8 / p.loadA;
+    return {
+      node: "dc",
+      role: `The station's own ${p.voltage} V DC supply for relays, breaker trip and close coils and control systems. If the AC supply is lost, its battery keeps the protection working for about ${fmt(backup, 1)} hours, so the station can still clear faults instead of forcing the grid to switch off a wider area.`,
+      main: [
+        entry(
+          "Battery capacity",
+          `${p.batteryAh} Ah`,
+          "In a blackout the DC battery is all that keeps the protection and the breakers working. If it runs flat, the station can no longer trip a faulty circuit, and faults must be cleared by the grid upstream, switching off much more.",
+          "Backup time \u2248 0.8 \xD7 capacity \xF7 load current.",
+          backupCurve({ usable: p.batteryAh * 0.8, unit: "A", min: 2, max: 60, value: p.loadA, need: 2, needLabel: "typical requirement 2 h" })
+        ),
+        entry(
+          "End-of-discharge voltage",
+          `${fmt(cells * 1.8, 0)} V (1.80 V per cell)`,
+          "As the battery discharges, the DC voltage falls. Trip and close coils need a minimum voltage to operate (about 70 % and 85 % of rated); below that a breaker may fail to open or close when asked.",
+          "Size the battery so the voltage at the end of the backup time is still above the coil limits.",
+          curve({
+            title: "DC bus voltage during a discharge",
+            x: { label: "DC load", unit: "A", min: 2, max: 60, step: 1, value: p.loadA, d: 0 },
+            axis: { label: "Time without AC supply", unit: "h", min: 0, max: 20 },
+            y: { label: "Bus voltage", unit: "V", min: p.voltage * 0.6, max: p.voltage * 1.1 },
+            lines: [{ f: `${cells}*max(1.6,2.05-0.25*(t/(${N(p.batteryAh * 0.8)}/x))**3)`, label: "bus voltage", color: "dc", dot: false }],
+            hmarks: [{ v: p.voltage * 0.85, label: "close coils need 85 %", color: "dis" }, { v: p.voltage * 0.7, label: "trip coils need 70 %", color: "bad" }],
+            readouts: [{ l: "Time until the battery is empty", f: `${N(p.batteryAh * 0.8)}/x`, d: 1, u: "h" }]
+          })
+        )
+      ],
+      parts: {
+        chargers: entry(
+          "N+1 redundancy",
+          `${p.chargerModules} \xD7 ${modA} A`,
+          "The chargers feed the DC loads and recharge the battery after an outage. One spare module means a module can fail (or be replaced) without the DC system running on its battery.",
+          "With one module out, the rest must still carry the load plus the battery charge current.",
+          bars({
+            title: "Charger capacity against demand",
+            x: { label: "DC load", unit: "A", min: 1, max: Math.round(modA * p.chargerModules * 1.2), step: 1, value: p.loadA, d: 0 },
+            unit: "A",
+            items: [
+              { label: "Demand (load + battery charge)", f: `x+${N(p.batteryAh * 0.1)}`, color: "dc" },
+              { label: "All modules working", f: N(modA * p.chargerModules), color: "data" },
+              { label: "One module failed", f: N(modA * (p.chargerModules - 1)), color: "lv" }
+            ],
+            readouts: [{ l: "Margin with one module failed", f: `${N(modA * (p.chargerModules - 1))}-x-${N(p.batteryAh * 0.1)}`, d: 0, u: "A", warn: "t<0" }]
+          })
+        ),
+        battery: entry(
+          "Battery room temperature",
+          "design life 12 years at 25 \xB0C",
+          "Lead-acid batteries age faster when warm. A battery that is older than expected may not last through a blackout, and nobody notices until the day it is needed. Battery rooms are kept cool and the battery is tested regularly.",
+          "Life about halves for every 10 \xB0C above 25 \xB0C.",
+          curve({
+            title: "Battery life against room temperature",
+            x: { label: "Room temperature", unit: "\xB0C", min: 15, max: 45, step: 1, value: 25, d: 0 },
+            y: { label: "Expected life", unit: "years", min: 0 },
+            lines: [{ f: "12*2**(-(max(t,20)-25)/10)", label: "expected life", color: "data" }],
+            readouts: [{ l: "Expected life", f: "12*2**(-(max(x,20)-25)/10)", d: 1, u: "years", warn: "t<8" }]
+          })
+        ),
+        "dc-feeders": entry(
+          "Selectivity",
+          "MCB C16 under a 50 A battery fuse",
+          "A short circuit in one DC circuit must open only that circuit's breaker, not the battery fuse, or every relay and trip coil in the station loses its supply at once. At very high currents the fuse can be faster than the breaker, so the levels are checked.",
+          "The upstream device must be slower at every possible fault current.",
+          tcc({
+            title: "Feeder MCB and battery fuse",
+            x: { label: "Fault current", unit: "A", min: 20, max: 4e3, step: 1, log: true, value: 300, d: 0 },
+            axis: { label: "Current", unit: "A", min: 20, max: 4e3, log: true },
+            lines: [
+              { f: "t>=160?0.01:t>23?60*(23/t)**2:1/0", label: "feeder MCB C16", color: "lv" },
+              { f: fuseT(100, 10, "t"), label: "battery fuse 50 A", color: "dc" }
+            ],
+            readouts: [
+              { l: "MCB opens after", f: "x>=160?0.01:x>23?60*(23/x)**2:1/0", d: 3, u: "s" },
+              { l: "Fuse melts after", f: fuseT(100, 10, "x"), d: 3, u: "s", inf: "does not melt" },
+              { l: "Only the MCB opens?", f: `(x>=160?0.01:x>23?60*(23/x)**2:1/0)<(${fuseT(100, 10, "x")})?'yes':'no: the battery fuse goes too'`, warn: `(x>=160?0.01:x>23?60*(23/x)**2:1/0)>=(${fuseT(100, 10, "x")})` }
+            ]
+          })
+        ),
+        "insulation-monitor": entry(
+          "Alarm setting",
+          "25 k\u03A9 (pre-warning 100 k\u03A9)",
+          "The DC system is not earthed, so a single earth fault does no harm. But a second one can connect a trip coil to the supply through earth and open a breaker by itself. The insulation monitor finds the first fault while it is still harmless.",
+          "Find and fix the first earth fault before a second one appears.",
+          curve({
+            title: "Current through a trip-coil input with an earth fault",
+            x: { label: "Insulation resistance", unit: "k\u03A9", min: 1, max: 1e3, step: 1, log: true, value: 50, d: 0 },
+            y: { label: "Current into the coil input", unit: "mA", log: true, min: 0.05, max: 200 },
+            lines: [{ f: `${p.voltage}/(t+2)`, label: "stray current", color: "dc" }],
+            hmarks: [{ v: 10, label: "binary input may pick up (10 mA)", color: "bad" }],
+            vmarks: [{ v: 25, label: "alarm", color: "dis" }, { v: 100, label: "pre-warning", color: "mute" }],
+            readouts: [
+              { l: "Stray current", f: `${p.voltage}/(x+2)`, d: 1, u: "mA", warn: "t>10" },
+              { l: "State", f: "x<25?'ALARM':x<100?'pre-warning':'healthy'", warn: "x<25" }
+            ]
+          })
+        )
+      }
+    };
+  }
+};
+function fmtV(v) {
+  return v >= 1e3 ? `${+(v / 1e3).toFixed(2)} kV` : `${v} V`;
+}
+
+// src/diagrams/library.js
+var INTRO = { ...STORAGE_INTRO, ...GRID_INTRO };
+var index = null;
+var toModel = (m) => m == null ? null : m instanceof StationModel ? m : new StationModel(m);
+var clone = (o) => JSON.parse(JSON.stringify(o));
+var MAIN_NAMES = Object.freeze({
+  "battery-container": { "Energy and C-rate": "energy", "State of charge (SOC) window": "soc-window" },
+  "dc-combiner": { "Busbar rated current": "busbar-current", "Voltage match before connecting": "voltage-match" },
+  pcs: { "Apparent power S": "pq", Efficiency: "efficiency", "DC voltage window": "dc-window" },
+  "mv-skid": { "Rating of the skid": "rating", "Efficiency PCS + transformer": "efficiency" },
+  transformer: { "Rated power and load": "load", "Short-circuit impedance uk": "uk", Losses: "losses" },
+  switchgear: { "Busbar rated current": "busbar-current", "Short-circuit rating": "short-circuit" },
+  "hv-bay": { "Breaking current": "breaking-current", "Rated current and CT ratio": "ct-ratio" },
+  grid: { "Grid strength (short-circuit power)": "strength", "Connection voltage": "voltage" },
+  svg: { "Reactive power rating": "rating", "Voltage control slope": "slope" },
+  "aux-transformer": { "Rating against auxiliary load": "rating", Impedance: "impedance" },
+  "grounding-transformer": { "Earth-fault current": "fault-current", "Rating time": "rating-time" },
+  "protection-panels": { "Fault clearing time": "clearing-time", "Breaker failure backup": "breaker-failure" },
+  "dc-system": { "Battery capacity": "capacity", "End-of-discharge voltage": "end-voltage" },
+  ems: { "Response time": "response-time", "Frequency droop": "droop" }
+});
+var slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+var USE_FIELDS = Object.freeze({
+  use: 'The name of a ready-made diagram (pgl_diagram_library lists them), e.g. "transformer/losses", "pcs:igbt", "station/pq".',
+  of: 'Lectures: the unit of the station whose numbers it shows, e.g. "MT" (default: the first unit of that type).',
+  params: `Parameters of the equipment when there is no station (a page), e.g. { "ratedMVA": 50 }; in a lecture they change the unit's own.`,
+  id: 'Name for "set:" and "mark:" (default: the last part of "use", e.g. "losses").',
+  title: "Another title.",
+  note: "Another note under the diagram (default: the rule of thumb).",
+  h: "Height in px.",
+  value: "Where the slider starts.",
+  follow: "Lectures: the slider follows a live value of the station (P, soc, load \u2026).",
+  drive: "Lectures: the slider sets the station's power or state of charge (slider 0\u2026100)."
+});
+var TOPICS = /* @__PURE__ */ new Map();
+function defineTopicDiagram(t) {
+  if (!t || !/^[a-z]+\/[a-z0-9-]+$/.test(t.id || "")) throw new Error(`defineTopicDiagram: "id" must look like "grid/frequency-dip" (got ${JSON.stringify(t?.id)})`);
+  if (!t.name || !t.description || typeof t.build !== "function") throw new Error(`defineTopicDiagram(${t.id}): name, description and build(ctx) are required`);
+  TOPICS.set(t.id, Object.freeze({ station: "uses", ...t }));
+  index = null;
+  return t;
+}
+defineTopicDiagram({
+  id: "station/single-line",
+  topic: "station",
+  name: "The station on one line",
+  description: "The single-line diagram of the lecture's own station: grid at the top, batteries at the bottom, wires coloured by voltage level. Its breakers open and close the breakers of the 3D model; a click on a unit flies the model to it.",
+  station: "needs",
+  build: () => ({ kind: "single-line", title: "The station on one line", from: "station", note: "Grey lines carry no voltage. Squares are breakers: click one to switch it." })
+});
+defineTopicDiagram({
+  id: "station/pq",
+  topic: "station",
+  name: "What the station can give: P and Q",
+  description: "The P-Q capability circle of all the station's inverters together, with the reactive power left at the slider's active power and, in a lecture, the live operating point.",
+  build: ({ ratings }) => {
+    const S = ratings ? ratings.S : 2.75;
+    const P = ratings ? ratings.P : 2.5;
+    const step = S > 20 ? 0.5 : S > 5 ? 0.1 : 0.05;
+    return {
+      kind: "pq",
+      title: ratings ? "What the station can give: P and Q" : "What one PCS can give: P and Q",
+      S: ratings ? "station" : S,
+      Pmax: ratings ? "station" : P,
+      live: !!ratings,
+      x: { label: "Active power P", unit: "MW", min: -+P.toFixed(2), max: +P.toFixed(2), step, value: +(P * 0.8).toFixed(2), d: 2 },
+      readouts: [{ l: "Reactive power left", k: "Qleft", d: 2, u: "Mvar" }, ...ratings ? [{ l: "Q now", live: "Q", d: 2, u: "Mvar" }] : []]
+    };
+  }
+});
+defineTopicDiagram({
+  id: "station/power",
+  topic: "station",
+  name: "Power at the grid, live",
+  description: "A live trend of the power the station gives to the grid (+) or takes from it (\u2212), with the EMS target. Changes as soon as the mode or the power changes.",
+  station: "needs",
+  build: () => ({ kind: "trend", title: "Power at the grid and the EMS target (live)", series: ["P", "target"], span: 60 })
+});
+defineTopicDiagram({
+  id: "station/duration",
+  topic: "station",
+  name: "Power and how long it lasts",
+  description: "How long a full battery lasts at each power, with a slider that sets the station's power and the live power and state of charge under it: drag it and the station follows.",
+  station: "needs",
+  build: ({ ratings }) => {
+    const hours = ratings && ratings.P > 0 && ratings.E > 0 ? ratings.E / ratings.P : 2;
+    const use = +(hours * 0.9).toFixed(3);
+    return {
+      kind: "curve",
+      title: "Power you ask for, and how long a full battery lasts",
+      drive: "power",
+      x: { label: "Power", unit: "% of rated", min: 5, max: 100, step: 5, value: 50, d: 0 },
+      y: { label: "Hours from full to empty", unit: "h", min: 0 },
+      lines: [{ id: "h", f: `${use}*100/t`, label: "hours at this power", color: "data" }],
+      readouts: [{ l: "Hours at this power", f: `${use}*100/x`, d: 1, u: "h" }, { l: "Power at the grid now", live: "P", d: 2, u: "MW" }, { l: "State of charge", live: "soc", d: 1, u: "%" }],
+      note: "About 90 % of the energy is usable (state of charge window). Drag the slider: the station follows."
+    };
+  }
+});
+defineTopicDiagram({
+  id: "station/losses",
+  topic: "station",
+  name: "Where the losses go",
+  description: "The station's losses against power (no-load losses of the transformers and auxiliaries, plus losses that grow with the square of the current); the slider sets the station's power in a lecture.",
+  build: ({ ratings }) => {
+    const P = ratings ? ratings.P : 10;
+    const fixed = +(P * 4).toFixed(1);
+    const var100 = +(P * 26).toFixed(1);
+    return {
+      kind: "curve",
+      title: "Station losses against power",
+      ...ratings ? { drive: "power" } : {},
+      x: { label: "Power", unit: "% of rated", min: 0, max: 100, step: 5, value: 60, d: 0 },
+      y: { label: "Losses", unit: "kW", min: 0 },
+      lines: [{ id: "total", f: `${fixed}+${var100}*(t/100)**2`, label: "all losses", color: "dc" }, { id: "fixed", f: `${fixed}`, label: "no-load and auxiliaries", color: "mute", dash: true }],
+      readouts: [{ l: "Losses at this power", f: `${fixed}+${var100}*(x/100)**2`, d: 0, u: "kW" }, { l: "Efficiency", f: `x>0?100*${P * 1e3}*x/100/(${P * 1e3}*x/100+${fixed}+${var100}*(x/100)**2):0`, d: 2, u: "%" }],
+      note: "Typical shares (model): about 0.4 % of rated power at no load, 2.6 % more at full power."
+    };
+  }
+});
+defineTopicDiagram({
+  id: "grid/frequency-dip",
+  topic: "grid",
+  name: "When a power plant trips",
+  description: "The grid frequency after the loss of a power plant (swing equation with a governor), with and without storage that answers after the slider's delay: the nadir, the load-shedding limit, what fast storage gains.",
+  build: () => ({
+    kind: "nadir",
+    title: "Frequency after an 8 % loss of generation",
+    f0: 50,
+    dP: 0.08,
+    H: 3,
+    D: 1,
+    R: 0.05,
+    Tg: 8,
+    Pb: 0.03,
+    ramp: 0.25,
+    tEnd: 20,
+    ufls: 49,
+    x: { label: "Storage answers after", unit: "s", min: 0.1, max: 4, step: 0.1, value: 0.5, d: 1 },
+    readouts: [{ l: "Lowest frequency with storage", k: "nadirWith", d: 3, u: "Hz" }, { l: "Gain from the storage", k: "gain", d: 0, u: "mHz" }]
+  })
+});
+defineTopicDiagram({
+  id: "grid/power-factor",
+  topic: "grid",
+  name: "Voltage and current out of step",
+  description: "Voltage and current phasors at a power factor angle, with the waves they make: what reactive power is.",
+  build: () => ({
+    kind: "phasor",
+    title: "U and I at a power factor angle \u03C6",
+    x: { label: "Angle \u03C6", unit: "\xB0", min: -60, max: 60, step: 1, value: -25, d: 0 },
+    vectors: [{ id: "U", label: "U", mag: 1, angle: 0, color: "mv" }, { id: "I", label: "I", mag: 0.8, angle: "x", color: "dc" }],
+    arcs: [{ from: "U", to: "I", label: "\u03C6" }],
+    waves: true,
+    readouts: [{ l: "Power factor", f: "cosd(x)", d: 3 }, { l: "Q / S", f: "sind(x)", d: 2 }]
+  })
+});
+defineTopicDiagram({
+  id: "grid/time-shift",
+  topic: "grid",
+  name: "A day of time shift",
+  description: "One day of charging when power is cheap and discharging in the evening peak, with the price; the slider moves through the hours.",
+  build: ({ ratings }) => {
+    const P = ratings ? ratings.P : 10;
+    const r = (k2) => +(P * k2).toFixed(1);
+    return {
+      kind: "chart",
+      title: "Storage power and price over one day",
+      axis: { label: "Hour", categories: ["0", "3", "6", "9", "12", "15", "18", "21"] },
+      y: { label: "Power", unit: "MW" },
+      series: [
+        { id: "p", label: "Storage power (+ discharge)", type: "column", values: [r(-0.8), r(-0.8), 0, 0, r(-0.4), 0, r(1), r(1)], color: "lv" },
+        { id: "price", label: "Price (scaled)", type: "line", values: [3, 2, 4, 6, 5, 7, 10, 8].map((v) => +(v * P / 10).toFixed(1)), color: "dis" }
+      ],
+      x: { label: "Hour", value: 6 },
+      readouts: [{ l: "Storage power", f: "s.p[x]", d: 1, u: "MW" }]
+    };
+  }
+});
+defineTopicDiagram({
+  id: "grid/harmonics",
+  topic: "grid",
+  name: "What the fault recorder sees",
+  description: "A 50 Hz current with the 5th and 7th harmonics an inverter adds, sampled at the slider's rate: how many samples a recorder needs.",
+  build: () => ({
+    kind: "wave",
+    title: "A 50 Hz current with the 5th and 7th harmonics",
+    x: { label: "Sampling rate", unit: "samples/s", min: 200, max: 1e4, step: 100, value: 1e3, d: 0, log: true },
+    harm: [[5, 0.12], [7, 0.08]],
+    readouts: [{ l: "Samples per cycle", f: "x/50", d: 0 }]
+  })
+});
+defineTopicDiagram({
+  id: "ems/control-loop",
+  topic: "control",
+  name: "Who tells the battery what to do",
+  description: "The control loop from the grid operator through the EMS and the PCS to the battery, with the meter closing the loop. In a lecture each box flies the 3D model to its unit.",
+  build: ({ unit }) => {
+    const ref = (t) => {
+      const u = unit(t);
+      return u ? { ref: u } : {};
+    };
+    return {
+      kind: "block",
+      title: "How the EMS follows the grid operator",
+      nodes: [
+        { id: "tso", label: "Grid operator", sub: "set-point", shape: "round" },
+        { id: "ems", label: "EMS", color: "data", ...ref("ems") },
+        { id: "pcs", label: "PCS", sub: "power control", color: "lv", ...unit("pcs") ? ref("pcs") : ref("mv-skid") },
+        { id: "bat", label: "Battery", color: "dc", ...ref("battery-container") },
+        { id: "meter", label: "Meter", sub: "at the grid point", shape: "circle", ...unit("hv-bay") ? ref("hv-bay") : ref("grid") }
+      ],
+      links: [
+        { from: "tso", to: "ems", label: "P target" },
+        { from: "ems", to: "pcs", label: "P, Q set-points" },
+        { from: "pcs", to: "bat", label: "DC current" },
+        { from: "bat", to: "meter", label: "power" },
+        { from: "meter", to: "ems", label: "measured P", dash: true }
+      ]
+    };
+  }
+});
+defineTopicDiagram({
+  id: "protection/clearing-budget",
+  topic: "protection",
+  name: "How fast a fault must be cleared",
+  description: "The fault clearing time as a budget: relay, breaker and arc add up and must stay under the critical clearing time.",
+  build: () => ({
+    kind: "bars",
+    title: "Fault clearing time budget",
+    stack: true,
+    unit: "ms",
+    x: { label: "Relay operating time", unit: "ms", min: 10, max: 120, step: 1, value: 30, d: 0 },
+    items: [{ id: "relay", label: "Relay", f: "x", color: "data", hi: "1" }, { id: "cb", label: "Breaker opens", f: "40", color: "mv" }, { id: "arc", label: "Arc out", f: "10", color: "dc" }],
+    limits: [{ v: 150, label: "critical clearing time 150 ms" }],
+    readouts: [{ l: "Total", f: "x+50", d: 0, u: "ms", warn: "t>150" }]
+  })
+});
+defineTopicDiagram({
+  id: "protection/power-path",
+  topic: "protection",
+  name: "From cell to grid, step by step",
+  description: "The power path of a storage station as a chain of boxes (battery, DC switch, PCS, transformer, switchgear, main transformer, grid). In a lecture each box flies the 3D model to its unit; click steps can mark one box after the other.",
+  build: ({ unit }) => {
+    const ref = (t) => {
+      const u = unit(t);
+      return u ? { ref: u } : {};
+    };
+    const steps = [
+      ["bat", "Battery", "DC", "dc", "battery-container"],
+      ["pcs", "PCS", "DC \u2192 AC", "lv", "pcs"],
+      ["tx", "Transformer", "LV \u2192 MV", "mv", "transformer"],
+      ["swg", "Switchgear", "MV busbar", "mv", "switchgear"],
+      ["mt", "Main transformer", "MV \u2192 HV", "hv", "transformer"],
+      ["grid", "Grid", "HV", "hv", "grid"]
+    ];
+    return {
+      kind: "block",
+      title: "The power path of a storage station",
+      nodes: steps.map(([id, label, sub, color, type]) => ({ id, label, sub, color, ...ref(type) })),
+      links: steps.slice(1).map((s, i) => ({ from: steps[i][0], to: s[0], level: s[3] === "hv" && steps[i][3] !== "hv" ? "mv" : steps[i][3] }))
+    };
+  }
+});
+var introOf = (type, p) => INTRO[type](p, getEquipmentType(type));
+function readyIndex() {
+  if (index) return index;
+  index = /* @__PURE__ */ new Map();
+  for (const type of Object.keys(INTRO)) {
+    const def = getEquipmentType(type);
+    if (!def) continue;
+    const c = introOf(type, resolveParams(def, {}));
+    const names = MAIN_NAMES[type] || {};
+    (c.main || []).forEach((e, i) => {
+      const id = `${type}/${names[e.param] || slug(e.param)}`;
+      index.set(id, { id, type, main: e.param, index: i, topic: def.category || "equipment" });
+    });
+    for (const part of Object.keys(c.parts || {})) index.set(`${type}:${part}`, { id: `${type}:${part}`, type, part, topic: def.category || "equipment" });
+  }
+  for (const t of TOPICS.values()) index.set(t.id, { id: t.id, topicDiagram: t, topic: t.topic });
+  return index;
+}
+function entryOf(it, p) {
+  const c = introOf(it.type, p);
+  if (it.part) return c.parts?.[it.part] || null;
+  return (c.main || []).find((e) => e.param === it.main) || (c.main || [])[it.index] || null;
+}
+function unitParams(it, d, m) {
+  const def = getEquipmentType(it.type);
+  if (m) {
+    let e = null;
+    if (d.of != null) {
+      e = m.equipment.get(String(d.of));
+      if (!e) throw new Error(`"of": there is no unit "${d.of}" in this station (units of type ${it.type}: ${[...m.equipment.values()].filter((x) => x.type === it.type).map((x) => x.id).join(", ") || "none"})`);
+      if (e.type !== it.type) throw new Error(`"of": ${d.of} is a ${e.type}, but "${it.id}" is a diagram of a ${it.type}`);
+    } else e = [...m.equipment.values()].find((x) => x.type === it.type) || null;
+    if (e) return { p: resolveParams(def, { ...e.params, ...d.params || {} }), unit: e.id };
+    if (!d.params) throw new Error(`this station has no ${it.type}: "${it.id}" would show made-up numbers (give "params" to show a ${it.type} that is not in the station)`);
+  } else if (d.of != null) throw new Error(`"of" names a unit of the lecture's station: it needs a lecture with a station (on a page give "params")`);
+  return { p: resolveParams(def, d.params || {}), unit: null };
+}
+function autoIds(spec) {
+  const list = { curve: spec.lines, bars: spec.items, phasor: spec.vectors, chart: spec.series }[spec.kind];
+  if (!Array.isArray(list)) return;
+  const used = new Set(list.map((e) => e && e.id).filter((x) => x != null).map(String));
+  for (const e of list) {
+    if (!e || e.id != null || !e.label) continue;
+    const base = slug(String(e.label).replace(/\(.*?\)/g, " ")).split("-").filter(Boolean)[0] || "part";
+    let id = base;
+    for (let n2 = 2; used.has(id); n2++) id = `${base}-${n2}`;
+    used.add(id);
+    e.id = id;
+  }
+}
+var useName = (use) => String(use).split(/[/:]/).pop();
+function resolveUse(d, station = null) {
+  const it = readyIndex().get(String(d.use));
+  if (!it) throw new Error(`"${d.use}" is not a diagram of the diagram library (pgl_diagram_library lists them)`);
+  const m = toModel(station);
+  let spec;
+  let rule = null;
+  let unit = null;
+  if (it.topicDiagram) {
+    const t = it.topicDiagram;
+    if (t.station === "needs" && !m) throw new Error(`"${d.use}" shows the lecture's live station: it needs a lecture with a station`);
+    if (d.of != null) throw new Error(`"of" is not used by "${d.use}" (it shows the whole station)`);
+    const units = m ? [...m.equipment.values()] : [];
+    spec = clone(t.build({ station: m, ratings: m ? stationRatings(m) : null, unit: (type) => units.find((e) => e.type === type)?.id ?? null }));
+  } else {
+    const u = unitParams(it, d, m);
+    unit = u.unit;
+    const e = entryOf(it, u.p);
+    if (!e || !e.dg) throw new Error(`"${d.use}" has no diagram for these parameters`);
+    spec = clone(e.dg);
+    rule = e.rule || null;
+    if (unit && spec.title) spec.title = `${unit}: ${spec.title}`;
+  }
+  if (spec.kind !== "chart") {
+    fitRange(spec.x);
+    if (spec.axis) fitRange(spec.axis);
+  }
+  autoIds(spec);
+  spec.id = d.id ?? spec.id ?? useName(d.use);
+  for (const k2 of ["title", "note", "h", "follow", "drive"]) if (d[k2] != null) spec[k2] = d[k2];
+  if (spec.note == null && rule) spec.note = rule.length > 220 ? rule.slice(0, 217) + "\u2026" : rule;
+  if (d.value != null && spec.x && typeof spec.x === "object") {
+    spec.x = { ...spec.x, value: d.value };
+    fitRange(spec.x);
+  }
+  return spec;
+}
+function checkUseFields(d) {
+  const out = [];
+  if (typeof d.use !== "string" || !d.use) return ['"use" must be the name of a ready-made diagram, e.g. "transformer/losses"'];
+  if (!readyIndex().has(d.use)) {
+    const near = [...readyIndex().keys()].filter((k2) => k2.startsWith(d.use.split(/[/:]/)[0])).slice(0, 12);
+    out.push(`"${d.use}" is not a diagram of the diagram library${near.length ? ` (${d.use.split(/[/:]/)[0]}: ${near.join(", ")})` : " (pgl_diagram_library lists them)"}`);
+  }
+  for (const f of Object.keys(d)) if (!USE_FIELDS[f] && !f.startsWith("_")) out.push(`unknown field "${f}" next to "use" (fields: ${Object.keys(USE_FIELDS).join(", ")}; to change more, copy the resolved diagram from pgl_diagram_library and edit it)`);
+  if (d.params != null && (typeof d.params !== "object" || Array.isArray(d.params))) out.push('"params" must be an object');
+  if (d.value != null && typeof d.value !== "number") out.push('"value" must be a number');
+  return out;
+}
+function listReadyDiagrams(o = {}) {
+  const out = [];
+  const cache = /* @__PURE__ */ new Map();
+  for (const it of readyIndex().values()) {
+    if (o.type && it.type !== o.type && !(it.topicDiagram && o.type === it.topic)) continue;
+    if (o.topic && it.topic !== o.topic) continue;
+    if (it.topicDiagram) {
+      const t = it.topicDiagram;
+      let kind = null;
+      try {
+        kind = t.build({ station: null, ratings: null, unit: () => null }).kind;
+      } catch {
+      }
+      out.push({ id: it.id, topic: it.topic, name: t.name, kind, description: t.description, station: t.station === "needs" ? "lectures only (live station)" : "lectures and pages" });
+      continue;
+    }
+    const def = getEquipmentType(it.type);
+    if (!cache.has(it.type)) cache.set(it.type, resolveParams(def, {}));
+    const e = entryOf(it, cache.get(it.type));
+    if (!e) continue;
+    out.push({ id: it.id, type: it.type, typeName: def.name, ...it.part ? { part: it.part } : {}, topic: it.topic, name: `${def.name}: ${e.param}`, param: e.param, kind: e.dg?.kind, title: e.dg?.title, description: e.effect, value: e.value, rule: e.rule });
+  }
+  return out;
+}
+var readyDiagramIds = () => [...readyIndex().keys()];
+var isReadyDiagram = (id) => readyIndex().has(String(id));
+function readyDiagramsMarkdown() {
+  const all = listReadyDiagrams();
+  const L = [];
+  L.push("# Diagram library: ready-made diagrams", "");
+  L.push('Like the equipment library holds ready-made equipment, the diagram library holds ready-made diagrams. Pick one by name and the library fills in the numbers: from a unit of the lecture\'s station (`"of": "MT"`, default the first unit of that type), from `"params"` on a page, or from the type\'s defaults. Generated from `src/diagrams/library.js`.', "");
+  L.push("```json", '{ "type": "diagram", "id": "loss", "diagram": { "use": "transformer/losses", "of": "MT" } }', '{ "type": "diagram", "diagram": { "use": "station/pq" } }', "```", "");
+  L.push("| Field | Meaning |", "|---|---|");
+  for (const [k2, v] of Object.entries(USE_FIELDS)) L.push(`| \`${k2}\` | ${v} |`);
+  L.push("", 'Each one resolves to a diagram of one of the kinds (`reference/diagrams.md`), so `set:<id>=<value>`, `mark:<id>:<part>`, the checks F1\u2013F3 and the browser check R3 work the same. To change more than the fields above, take the resolved diagram from `pgl_diagram_library({ "id": \u2026 })` and edit it.', "");
+  const topics = all.filter((x) => !x.type);
+  L.push("## The station and the grid", "", "| Name | Kind | Where | What it shows |", "|---|---|---|---|");
+  for (const t of topics) L.push(`| \`${t.id}\` | ${t.kind || ""} | ${t.station} | ${t.description} |`);
+  const types2 = [...new Set(all.filter((x) => x.type).map((x) => x.type))];
+  for (const type of types2) {
+    const def = getEquipmentType(type);
+    L.push("", `## ${def.name} (\`${type}\`)`, "", "| Name | Kind | Parameter | What it does to the grid |", "|---|---|---|---|");
+    for (const x of all.filter((y) => y.type === type)) L.push(`| \`${x.id}\` | ${x.kind} | ${x.name.split(": ").slice(1).join(": ")} | ${String(x.description || "").replace(/\|/g, "/").slice(0, 220)} |`);
+  }
+  return L.join("\n") + "\n";
+}
+
 // src/diagrams/station.js
 var LOOK = {
   grid: { symbol: "grid", name: "Grid" },
@@ -12237,7 +14526,7 @@ var LOOK = {
   "dc-system": { symbol: "relay", name: "Station DC" }
 };
 var CONTROL = /* @__PURE__ */ new Set(["ems", "protection-panels", "dc-system"]);
-var toModel = (m) => m instanceof StationModel ? m : new StationModel(m);
+var toModel2 = (m) => m instanceof StationModel ? m : new StationModel(m);
 var vclass = (v) => v == null ? "mv" : v <= 1e3 ? "lv" : v <= 52e3 ? "mv" : "hv";
 var levelOf = (c) => c.kind === "data" ? "data" : c.kind === "dc" ? "dc" : c.vclass || vclass(c.voltage);
 function rating(e) {
@@ -12251,7 +14540,7 @@ function rating(e) {
   }
 }
 function stationSingleLine(station, o = {}) {
-  const m = toModel(station);
+  const m = toModel2(station);
   const max = Math.max(1, o.max ?? 2);
   const all = [...m.equipment.values()];
   const power = m.connections.filter((c) => c.kind !== "data" && c.valid !== false && m.get(c.from.id) && m.get(c.to.id));
@@ -12380,18 +14669,22 @@ function stationSingleLine(station, o = {}) {
   return { nodes, links };
 }
 function stationRatings(station) {
-  const m = toModel(station);
+  const m = toModel2(station);
   let S = 0;
   let P = 0;
+  let E = 0;
   for (const e of m.equipment.values()) {
+    if (e.type === "battery-container") E += +e.params?.energyMWh || 0;
     if (e.role !== "converter") continue;
     S += e.electrical?.ratedMVA || 0;
     P += e.electrical?.pMaxMW || 0;
   }
-  return { S: +S.toFixed(4), P: +P.toFixed(4) };
+  return { S: +S.toFixed(4), P: +P.toFixed(4), E: +E.toFixed(4) };
 }
 function resolveStationDiagram(d, station) {
-  if (!d || typeof d !== "object" || !station) return d;
+  if (!d || typeof d !== "object") return d;
+  if (d.use != null) d = resolveUse(d, station || null);
+  if (!station) return d;
   if (d.kind === "single-line" && d.from === "station") {
     const g = stationSingleLine(station, { max: d.max, data: d.data });
     return { ...d, nodes: g.nodes, links: g.links };
@@ -12403,7 +14696,7 @@ function resolveStationDiagram(d, station) {
   return d;
 }
 function stationBreakers(station) {
-  const m = toModel(station);
+  const m = toModel2(station);
   const out = /* @__PURE__ */ new Set();
   for (const e of m.equipment.values()) for (const p of e.breakers) out.add(`${e.id}.${p}`);
   return out;
@@ -12412,7 +14705,7 @@ function stationBreakers(station) {
 // src/diagrams/check.js
 var FAKE_LIVE = { P: 4, Q: 1, S: 4.12, pf: 0.97, soc: 55, energy: 11, frequency: 49.98, target: 4, losses: 120, load: 40, hour: 12, time: 0, breakers: {} };
 var fakeHist = () => Array.from({ length: 30 }, (_, i) => ({ t: i, v: { ...FAKE_LIVE, P: 2 + Math.sin(i / 4), frequency: 50 - 0.01 * Math.cos(i / 5) } }));
-var toModel2 = (s) => !s ? null : s instanceof StationModel ? s : new StationModel(s);
+var toModel3 = (s) => !s ? null : s instanceof StationModel ? s : new StationModel(s);
 var isNum = (v) => typeof v === "number" && !Number.isNaN(v);
 function testValues(s) {
   if (!s) return [0];
@@ -12421,10 +14714,21 @@ function testValues(s) {
 }
 function checkDiagram(d, ctx = {}) {
   const res = { f1: [], f2: [], f3: [], spec: d };
+  if (d && typeof d === "object" && !Array.isArray(d) && d.use != null) {
+    res.f1 = checkUseFields(d);
+    if (res.f1.length) return res;
+    try {
+      d = resolveUse(JSON.parse(JSON.stringify(d)), ctx.station ? toModel3(ctx.station) : null);
+    } catch (e) {
+      res.f2.push(e.message);
+      return res;
+    }
+    res.spec = d;
+  }
   res.f1 = checkDiagramFields(d);
   const kind = getDiagram(d?.kind);
   if (!kind || res.f1.length) return res;
-  const station = toModel2(ctx.station);
+  const station = toModel3(ctx.station);
   const c = { ...ctx, station };
   let spec;
   try {
@@ -12578,13 +14882,15 @@ function pageDiagrams(page) {
 }
 function checkDiagramList(list, ctx = {}) {
   const out = { f1: [], f2: [], f3: [], count: list.length, kinds: {} };
-  const station = toModel2(ctx.station);
+  const station = toModel3(ctx.station);
   for (const it of list) {
     const r = checkDiagram(it.spec, { ...ctx, station });
     out.f1.push(...r.f1.map((p) => `${it.where}: ${p}`));
     out.f2.push(...r.f2.map((p) => `${it.where}: ${p}`));
     out.f3.push(...r.f3.map((p) => `${it.where}: ${p}`));
-    if (it.spec?.kind) out.kinds[it.spec.kind] = (out.kinds[it.spec.kind] || 0) + 1;
+    const kind = r.spec?.kind || it.spec?.kind;
+    if (kind) out.kinds[kind] = (out.kinds[kind] || 0) + 1;
+    if (it.spec?.use != null) out.ready = (out.ready || 0) + 1;
   }
   return out;
 }
@@ -12594,7 +14900,7 @@ function checkDeckDiagrams(deck, layout) {
 function diagramOfBlock(b, station) {
   if (!b || b.type !== "diagram" || !b.diagram) return null;
   try {
-    return resolveStationDiagram(b.diagram, toModel2(station));
+    return resolveStationDiagram(b.diagram, toModel3(station));
   } catch {
     return b.diagram;
   }
@@ -12812,7 +15118,8 @@ var DIAGRAM_PAGE_SCHEMA = {
           id: { type: "string", description: "Name of the section and its diagram, for links set:<id>=<value> and mark:<id>:<part>." },
           title: { type: "string" },
           text: { type: "string", description: "Text beside the diagram; [words](set:<id>=<value>) moves a slider, [words](mark:<id>:<part>) marks a part." },
-          diagram: { type: "object", description: "A diagram spec (pgl_diagrams)." },
+          diagram: { type: "object", description: 'A ready-made diagram { "use": "<name>", "params": { \u2026 } } (pgl_diagram_library), or a diagram spec { "kind": \u2026 } (pgl_diagrams).' },
+          group: { type: "string", description: "A heading over this section and the next ones with the same group (a catalogue of many diagrams)." },
           note: { type: "string", description: "A small note under the section." }
         },
         required: ["title"],
@@ -12903,6 +15210,7 @@ h1{font:700 clamp(32px,4.4vw,50px)/1.06 Barlow,sans-serif;margin:0;text-wrap:bal
 .pgl-theme{justify-self:start;font:500 15px Barlow,sans-serif;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:0 12px;min-height:40px;cursor:pointer}
 section.pgl-sec{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.35fr);gap:clamp(16px,3vw,36px);align-items:start;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:clamp(16px,2.4vw,28px);margin:0 0 18px}
 section.pgl-sec.pgl-wide{grid-template-columns:minmax(0,1fr)}
+h2.pgl-group{font:700 clamp(26px,3vw,38px)/1.1 Barlow,sans-serif;margin:44px 0 16px;padding-top:14px;border-top:1px solid var(--line)}
 section.pgl-sec h2{font:700 clamp(22px,2.4vw,30px)/1.15 Barlow,sans-serif;margin:0 0 8px}
 .pgl-txt p{margin:0 0 10px}
 .pgl-note{color:var(--mute);font-size:15px;margin:8px 0 0}
@@ -12916,13 +15224,23 @@ footer.pgl-foot{color:var(--mute);font-size:14px;padding:18px 0 40px}
 ${DIAGRAM_CSS}`;
 function diagramPage(page, o = {}) {
   if (!page || !Array.isArray(page.sections)) throw new Error('A diagram page needs "sections": [{ "title", "text", "diagram" }].');
-  const p = { format: DIAGRAM_PAGE_FORMAT, ...page };
+  const p = { format: DIAGRAM_PAGE_FORMAT, ...page, sections: page.sections.map((s, i) => {
+    if (!s || !s.diagram || s.diagram.use == null) return s;
+    try {
+      return { ...s, diagram: { ...resolveStationDiagram(s.diagram, null), _use: s.diagram.use } };
+    } catch (e) {
+      throw new Error(`Section ${i + 1}: ${e.message}`);
+    }
+  }) };
   const kick = [p.author, p.date].filter(Boolean).join(" \xB7 ");
+  let group = null;
   const secs = p.sections.map((s, i) => {
+    const head = s.group && s.group !== group ? `<h2 class="pgl-group" id="g-${esc(String(s.group).toLowerCase().replace(/[^a-z0-9]+/g, "-"))}">${esc(s.group)}</h2>` : "";
+    if (s.group) group = s.group;
     const d = s.diagram && getDiagram(s.diagram.kind) ? s.diagram : null;
     const fig = d ? `<figure class="pgl-dg" data-i="${i}" data-dg="${esc(s.id ?? d.id ?? i)}">${K.figureHTML(d, { id: `pgl-sl-${i}` })}</figure>` : "";
     const wide = d && ["single-line", "block", "trend"].includes(d.kind) && String(s.text || "").length < 160;
-    return `<section class="pgl-sec${wide ? " pgl-wide" : ""}" id="${esc(s.id ?? `s${i + 1}`)}"><div class="pgl-txt"><h2>${esc(s.title)}</h2>${paras(s.text)}${s.note ? `<p class="pgl-note">${rich(s.note)}</p>` : ""}</div>${fig}</section>`;
+    return `${head}<section class="pgl-sec${wide ? " pgl-wide" : ""}" id="${esc(s.id ?? `s${i + 1}`)}"><div class="pgl-txt"><h2>${esc(s.title)}</h2>${paras(s.text)}${s.note ? `<p class="pgl-note">${rich(s.note)}</p>` : ""}</div>${fig}</section>`;
   }).join("");
   const data = JSON.stringify(p).replace(/</g, "\\u003c");
   const search = [p.title, p.subtitle, ...(p.sections || []).map((s) => s.title)].filter(Boolean).join(" \xB7 ").slice(0, 300);
@@ -12943,7 +15261,13 @@ function checkPageLinks(page) {
   const secs = Array.isArray(page?.sections) ? page.sections : [];
   const dg = /* @__PURE__ */ new Map();
   secs.forEach((s, i) => {
-    if (s && s.diagram) dg.set(String(s.id ?? s.diagram.id ?? i), s.diagram);
+    if (!s || !s.diagram) return;
+    let d = s.diagram;
+    try {
+      d = resolveStationDiagram(d, null);
+    } catch {
+    }
+    dg.set(String(s.id ?? d.id ?? i), d);
   });
   const texts = [["intro", page?.intro], ...secs.flatMap((s, i) => [[`Section ${i + 1}`, s?.text], [`Section ${i + 1} note`, s?.note]])];
   for (const [where, t] of texts) {
@@ -13033,9 +15357,28 @@ var EXAMPLE_PAGE = Object.freeze({
     { id: "pq", title: "What a 2.75 MVA inverter can give", text: "P and Q share one limit S. At [full active power](set:pq=2.5) little Q is left; at [P = 0](set:pq=0) all of it.", diagram: { kind: "pq", title: "P-Q capability of one PCS", S: 2.75, Pmax: 2.5, x: { label: "Active power P", unit: "MW", min: -2.75, max: 2.75, step: 0.05, value: 2, d: 2 }, readouts: [{ l: "Reactive power left", k: "Qleft", d: 2, u: "Mvar" }] } }
   ]
 });
+function readyDiagramsPage(o = {}) {
+  const list = listReadyDiagrams(o.type ? { type: o.type } : {}).filter((x) => x.type || !/only/.test(x.station || ""));
+  const sections2 = list.map((x) => ({
+    id: x.id.replace(/[/:]/g, "-"),
+    group: x.type ? x.typeName : "The station and the grid",
+    title: x.type ? x.param : x.name,
+    text: `${x.description || ""}
+
+Use it as { "use": "${x.id}" }${x.type ? ' (in a lecture add "of": "<unit>")' : ""}.`,
+    diagram: { use: x.id }
+  }));
+  const groups = [...new Set(sections2.map((s) => s.group))];
+  return diagramPage({
+    title: "The diagram library",
+    subtitle: `${sections2.length} ready-made diagrams: ${groups.length} groups`,
+    intro: "Like the equipment library holds ready-made equipment, the diagram library holds ready-made diagrams. An agent picks one by name; the numbers come from a unit of the lecture's station, from parameters, or, as here, from the default ratings of each equipment type. Drag the sliders: the curves and the numbers follow.\n\nGroups: " + groups.join(" \xB7 ") + ". The live diagrams of a running station (its single-line diagram, power trend, power slider) only show in a lecture.",
+    sections: sections2
+  }, o);
+}
 
 // src/core/version.js
-var VERSION = "0.10.0";
+var VERSION = "0.11.0";
 export {
   Builder,
   CHEMISTRIES,

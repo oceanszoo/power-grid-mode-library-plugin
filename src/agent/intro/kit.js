@@ -225,3 +225,21 @@ export function tcc({ title, x, axis, lines, readouts, vmarks, hmarks }) {
 export const idmt = (tms, m) => `(${m})>1.05?0.14*${N(tms)}/((${m})**0.02-1):1/0`;
 /** A fuse: melting time ≈ k·(Ia/I)^n (a simple model: n = 4 for gG / gBat, 6 for the faster aR). */
 export const fuseT = (ia, k, i, n = 4) => `(${i})>${N(ia * 0.9)}?${N(k)}*(${N(ia)}/(${i}))**${n}:1/0`;
+
+/**
+ * Keeps a slider (or axis) usable for any parameters: max above min, a positive start on
+ * a log scale, and the starting value inside the range (the range grows to take it in).
+ */
+export function fitRange(s) {
+  if (!s) return;
+  const step = s.step || 0;
+  const snap = (v, up) => (step ? (up ? Math.ceil(v / step - 1e-9) : Math.floor(v / step + 1e-9)) * step : v);
+  if (s.log && !(s.min > 0)) s.min = (s.max > 0 ? s.max : 1) / 1000;
+  if (!(s.max > s.min)) s.max = s.log ? s.min * 10 : s.min + (Math.abs(s.min) || 1);
+  if (s.value == null) return;
+  if (!Number.isFinite(s.value)) { s.value = s.log ? Math.sqrt(s.min * s.max) : (s.min + s.max) / 2; return; }
+  if (s.value < s.min) s.min = s.log ? s.value / 1.5 : snap(Math.max(s.min >= 0 && s.value >= 0 ? 0 : -Infinity, s.value - (s.max - s.value) * 0.1), false);
+  if (s.value > s.max) s.max = s.log ? s.value * 1.5 : snap(s.value + (s.value - s.min) * 0.15, true);
+  if (s.log && !(s.min > 0)) s.min = s.value / 10;
+  if (!(s.max > s.min)) s.max = s.min + (step || 1);
+}

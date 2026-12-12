@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>power-grid-library demos</title>
-<meta name="description" content="Interactive three.js lectures about battery energy storage stations, made by power-grid-library 0.10.0.">
+<meta name="description" content="Interactive three.js lectures about battery energy storage stations, made by power-grid-library 0.11.0.">
 <style>
 :root{--bg:#0f161a;--card:#172127;--line:#26343c;--text:#e8eef1;--dim:#9db0ba;--accent:#2fbaff}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -37,7 +37,8 @@ code{background:#1d2a31;padding:1px 6px;border-radius:5px;font-size:14px}
 <h2>Diagrams</h2>
 <p class="sub">From the diagram library: the agent fills in a kind (single-line, P-Q circle, phasor, curve, bars, frequency dip, wave, chart, live trend, block diagram) and binds it to the lecture. Click a breaker in the single-line diagram and it opens in the 3D model; move a slider and the station follows.</p>
 <div class="grid">
-<a class="card big" href="diagram-demo.html"><div class="thumb"><img src="diagram-demo.jpg" alt="" loading="lazy" onerror="this.remove()"></div><div class="body"><h3>Diagrams that move with the station</h3><p>The station on one line (its breakers open the model's breakers), live power and charge, the P-Q circle with the operating point, the frequency after a power plant trips, a phasor, a day of time shift and the EMS control loop, each beside the live model.</p><span class="meta">8 slides · 9 diagrams · 8 kinds</span></div></a>
+<a class="card big" href="diagram-demo.html"><div class="thumb"><img src="diagram-demo.jpg" alt="" loading="lazy" onerror="this.remove()"></div><div class="body"><h3>Diagrams that move with the station</h3><p>The station on one line (its breakers open the model's breakers), live power and charge, the P-Q circle with the operating point, the frequency after a power plant trips, a phasor, a day of time shift and the EMS control loop, each beside the live model.</p><span class="meta">9 slides · 11 diagrams · 8 kinds</span></div></a>
+<a class="card" href="diagram-library.html"><div class="thumb"><img src="diagram-library.jpg" alt="" loading="lazy" onerror="this.remove()"></div><div class="body"><h3>The diagram library</h3><p>Every ready-made diagram, grouped by equipment type: one per main parameter and per sub-device, and topics of the station and the grid. An agent uses one by name, { &quot;use&quot;: &quot;transformer/losses&quot;, &quot;of&quot;: &quot;MT&quot; }, and the library fills in that unit's numbers.</p><span class="meta">112 ready-made diagrams</span></div></a>
 <a class="card" href="diagram-page.html"><div class="thumb"><img src="diagram-page.jpg" alt="" loading="lazy" onerror="this.remove()"></div><div class="body"><h3>How a storage station works with the grid</h3><p>A page of diagrams without 3D, one file that works offline: a feeder with breakers, phasors, the P-Q circle, transformer losses, a fault clearing budget, the frequency dip, harmonics, the EMS loop and a day chart.</p><span class="meta">9 diagrams · 107 KB</span></div></a>
 </div>
 
@@ -120,7 +121,7 @@ code{background:#1d2a31;padding:1px 6px;border-radius:5px;font-size:14px}
 <li><a href="../examples/05-catalog.html">5 · Equipment catalogue</a></li>
 </ul>
 
-<footer>power-grid-library 0.10.0 · MIT licence · <a href="https://github.com/oceanszoo/power-grid-mode-library-plugin">source on GitHub</a> · rebuilt with <code>node tools/build-demos.mjs</code></footer>
+<footer>power-grid-library 0.11.0 · MIT licence · <a href="https://github.com/oceanszoo/power-grid-mode-library-plugin">source on GitHub</a> · rebuilt with <code>node tools/build-demos.mjs</code></footer>
 </main>
 </body>
 </html>

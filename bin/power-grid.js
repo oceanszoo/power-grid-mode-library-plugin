@@ -8,7 +8,7 @@ import { resolve, join } from 'node:path';
 import { createToolbox, toolDefinitions, openAITools, anthropicTools, mcpTools } from '../src/agent/tools.js';
 import { catalogMarkdown } from '../src/agent/catalog.js';
 import { componentsMarkdown } from '../src/ui/index.js';
-import { diagramsMarkdown } from '../src/diagrams/index.js';
+import { diagramsMarkdown, readyDiagramsMarkdown } from '../src/diagrams/index.js';
 import { designStation } from '../src/core/design.js';
 import { startMcpServer } from '../src/agent/mcp.js';
 import { rulesMarkdown } from '../src/core/rules.js';
@@ -27,7 +27,9 @@ Usage
   power-grid deck    layout.json [-o deck.json] [--title T] [--no-links]
   power-grid link    layout.json --deck deck.json [-o deck.linked.json]   (or lecture.html: links its deck)
   power-grid components [type] [--md]          (page component library: units, layouts, actions)
-  power-grid diagrams [kind] [--md]            (diagram library: kinds, fields, formula language, actions)
+  power-grid diagrams [kind] [--md]            (diagram kinds: fields, formula language, actions)
+  power-grid diagram-library [type|topic|name] [--md] [--layout layout.json --of MT] [--params '{json}']
+                                               (ready-made diagrams by name: "transformer/losses", "pcs:igbt", "station/pq")
   power-grid diagram-page page.json [-o page.html]    (a page of diagrams with text, no 3D; self-checked)
   power-grid check-diagrams file.json [--layout layout.json]   (diagrams, a deck or a page: F1–F3)
   power-grid station-diagram layout.json [-o sld.json]          (the single-line diagram of a station)
@@ -56,6 +58,9 @@ Interactive pages (dispatching engine)
   lecture, equipment and deck link the text to the model by themselves (--no-links: plain text).
 
 Diagrams (diagram library)
+  Ready-made diagrams by name: { "type": "diagram", "diagram": { "use": "transformer/losses", "of": "MT" } }
+  takes the numbers from unit MT (power-grid diagram-library lists 115: every main parameter and
+  sub-device of every equipment type, and topics of the station and the grid).
   A "diagram" block (or a slide with "kind": "diagram") shows a live diagram beside the model: curves
   with a slider, bars, the P-Q circle, frequency nadir, phasors, charts, live trends, the station's
   single-line ("from": "station") and block diagrams. Actions "set:<id>=<value>" and "mark:<id>:<part>"
@@ -219,6 +224,18 @@ async function main() {
       if (opt.md) print(diagramsMarkdown());
       else print(tb.run('pgl_diagrams', pos[0] ? { kind: pos[0] } : {}));
       break;
+    case 'diagram-library': {
+      if (opt.md) { print(readyDiagramsMarkdown()); break; }
+      const q = pos[0];
+      const isId = q && /[/:]/.test(q);
+      const types = new Set(tb.run('pgl_diagram_library', {}).diagrams.map((x) => x.id.split(/[/:]/)[0]));
+      const args = !q ? {} : isId ? { id: q } : types.has(q) ? { type: q } : { topic: q };
+      if (isId && opt.layout) args.layout_path = opt.layout;
+      if (isId && opt.of) args.of = String(opt.of);
+      if (isId && opt.params) args.params = JSON.parse(opt.params);
+      print(tb.run('pgl_diagram_library', args));
+      break;
+    }
     case 'diagram-page': {
       if (!pos[0]) throw new Error('Give the page JSON: power-grid diagram-page page.json [-o page.html] ({ "title", "intro", "sections": [{ "id", "title", "text", "diagram" }] }).');
       const j = readJSON(pos[0]);

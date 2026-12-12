@@ -16,6 +16,8 @@ import { K, getDiagram } from './registry.js';
 import { DIAGRAM_CSS } from './style.js';
 import { checkDiagramList, pageDiagrams } from './check.js';
 import { elementsOf } from './registry.js';
+import { resolveStationDiagram } from './station.js';
+import { listReadyDiagrams } from './library.js';
 import './kinds/index.js';
 
 export const DIAGRAM_PAGE_FORMAT = 'power-grid-library/diagram-page@1';
@@ -61,7 +63,8 @@ export const DIAGRAM_PAGE_SCHEMA = {
           id: { type: 'string', description: 'Name of the section and its diagram, for links set:<id>=<value> and mark:<id>:<part>.' },
           title: { type: 'string' },
           text: { type: 'string', description: 'Text beside the diagram; [words](set:<id>=<value>) moves a slider, [words](mark:<id>:<part>) marks a part.' },
-          diagram: { type: 'object', description: 'A diagram spec (pgl_diagrams).' },
+          diagram: { type: 'object', description: 'A ready-made diagram { "use": "<name>", "params": { … } } (pgl_diagram_library), or a diagram spec { "kind": … } (pgl_diagrams).' },
+          group: { type: 'string', description: 'A heading over this section and the next ones with the same group (a catalogue of many diagrams).' },
           note: { type: 'string', description: 'A small note under the section.' },
         },
         required: ['title'],
@@ -150,6 +153,7 @@ h1{font:700 clamp(32px,4.4vw,50px)/1.06 Barlow,sans-serif;margin:0;text-wrap:bal
 .pgl-theme{justify-self:start;font:500 15px Barlow,sans-serif;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:0 12px;min-height:40px;cursor:pointer}
 section.pgl-sec{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.35fr);gap:clamp(16px,3vw,36px);align-items:start;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:clamp(16px,2.4vw,28px);margin:0 0 18px}
 section.pgl-sec.pgl-wide{grid-template-columns:minmax(0,1fr)}
+h2.pgl-group{font:700 clamp(26px,3vw,38px)/1.1 Barlow,sans-serif;margin:44px 0 16px;padding-top:14px;border-top:1px solid var(--line)}
 section.pgl-sec h2{font:700 clamp(22px,2.4vw,30px)/1.15 Barlow,sans-serif;margin:0 0 8px}
 .pgl-txt p{margin:0 0 10px}
 .pgl-note{color:var(--mute);font-size:15px;margin:8px 0 0}
@@ -170,13 +174,20 @@ ${DIAGRAM_CSS}`;
  */
 export function diagramPage(page, o = {}) {
   if (!page || !Array.isArray(page.sections)) throw new Error('A diagram page needs "sections": [{ "title", "text", "diagram" }].');
-  const p = { format: DIAGRAM_PAGE_FORMAT, ...page };
+  // ready-made diagrams ("use") are filled in now: the page holds plain diagrams of the kinds
+  const p = { format: DIAGRAM_PAGE_FORMAT, ...page, sections: page.sections.map((s, i) => {
+    if (!s || !s.diagram || s.diagram.use == null) return s;
+    try { return { ...s, diagram: { ...resolveStationDiagram(s.diagram, null), _use: s.diagram.use } }; } catch (e) { throw new Error(`Section ${i + 1}: ${e.message}`); }
+  }) };
   const kick = [p.author, p.date].filter(Boolean).join(' · ');
+  let group = null;
   const secs = p.sections.map((s, i) => {
+    const head = s.group && s.group !== group ? `<h2 class="pgl-group" id="g-${esc(String(s.group).toLowerCase().replace(/[^a-z0-9]+/g, '-'))}">${esc(s.group)}</h2>` : '';
+    if (s.group) group = s.group;
     const d = s.diagram && getDiagram(s.diagram.kind) ? s.diagram : null;
     const fig = d ? `<figure class="pgl-dg" data-i="${i}" data-dg="${esc(s.id ?? d.id ?? i)}">${K.figureHTML(d, { id: `pgl-sl-${i}` })}</figure>` : '';
     const wide = d && ['single-line', 'block', 'trend'].includes(d.kind) && String(s.text || '').length < 160;
-    return `<section class="pgl-sec${wide ? ' pgl-wide' : ''}" id="${esc(s.id ?? `s${i + 1}`)}"><div class="pgl-txt"><h2>${esc(s.title)}</h2>${paras(s.text)}${s.note ? `<p class="pgl-note">${rich(s.note)}</p>` : ''}</div>${fig}</section>`;
+    return `${head}<section class="pgl-sec${wide ? ' pgl-wide' : ''}" id="${esc(s.id ?? `s${i + 1}`)}"><div class="pgl-txt"><h2>${esc(s.title)}</h2>${paras(s.text)}${s.note ? `<p class="pgl-note">${rich(s.note)}</p>` : ''}</div>${fig}</section>`;
   }).join('');
   const data = JSON.stringify(p).replace(/</g, '\\u003c');
   const search = [p.title, p.subtitle, ...(p.sections || []).map((s) => s.title)].filter(Boolean).join(' · ').slice(0, 300);
@@ -202,7 +213,12 @@ export function checkPageLinks(page) {
   const out = [];
   const secs = Array.isArray(page?.sections) ? page.sections : [];
   const dg = new Map();
-  secs.forEach((s, i) => { if (s && s.diagram) dg.set(String(s.id ?? s.diagram.id ?? i), s.diagram); });
+  secs.forEach((s, i) => {
+    if (!s || !s.diagram) return;
+    let d = s.diagram;
+    try { d = resolveStationDiagram(d, null); } catch { /* F1/F2 report it */ }
+    dg.set(String(s.id ?? d.id ?? i), d);
+  });
   const texts = [['intro', page?.intro], ...secs.flatMap((s, i) => [[`Section ${i + 1}`, s?.text], [`Section ${i + 1} note`, s?.note]])];
   for (const [where, t] of texts) {
     for (const m of String(t ?? '').matchAll(LINK)) {
@@ -289,3 +305,27 @@ export const EXAMPLE_PAGE = Object.freeze({
     { id: 'pq', title: 'What a 2.75 MVA inverter can give', text: 'P and Q share one limit S. At [full active power](set:pq=2.5) little Q is left; at [P = 0](set:pq=0) all of it.', diagram: { kind: 'pq', title: 'P-Q capability of one PCS', S: 2.75, Pmax: 2.5, x: { label: 'Active power P', unit: 'MW', min: -2.75, max: 2.75, step: 0.05, value: 2, d: 2 }, readouts: [{ l: 'Reactive power left', k: 'Qleft', d: 2, u: 'Mvar' }] } },
   ],
 });
+
+/**
+ * The catalogue of the diagram library as one diagram page: every ready-made diagram
+ * that works without a station (equipment diagrams with the default ratings, topics),
+ * grouped by equipment type, each with what it shows and its name for "use".
+ * @param {{ version?: string, type?: string }} [o]
+ */
+export function readyDiagramsPage(o = {}) {
+  const list = listReadyDiagrams(o.type ? { type: o.type } : {}).filter((x) => x.type || !/only/.test(x.station || ''));
+  const sections = list.map((x) => ({
+    id: x.id.replace(/[/:]/g, '-'),
+    group: x.type ? x.typeName : 'The station and the grid',
+    title: x.type ? x.param : x.name,
+    text: `${x.description || ''}\n\nUse it as { "use": "${x.id}" }${x.type ? ' (in a lecture add "of": "<unit>")' : ''}.`,
+    diagram: { use: x.id },
+  }));
+  const groups = [...new Set(sections.map((s) => s.group))];
+  return diagramPage({
+    title: 'The diagram library',
+    subtitle: `${sections.length} ready-made diagrams: ${groups.length} groups`,
+    intro: 'Like the equipment library holds ready-made equipment, the diagram library holds ready-made diagrams. An agent picks one by name; the numbers come from a unit of the lecture\'s station, from parameters, or, as here, from the default ratings of each equipment type. Drag the sliders: the curves and the numbers follow.\n\nGroups: ' + groups.join(' · ') + '. The live diagrams of a running station (its single-line diagram, power trend, power slider) only show in a lecture.',
+    sections,
+  }, o);
+}

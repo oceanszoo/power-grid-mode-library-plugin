@@ -8,7 +8,8 @@
  *   skills/power-grid-library/reference/catalog.md   equipment catalogue for the skill
  *   skills/power-grid-library/reference/rules.md     the station rules that the self-check tests
  *   skills/power-grid-library/reference/components.md  the page component library and the action vocabulary
- *   skills/power-grid-diagrams/reference/diagrams.md   the diagram library (kinds, fields, formulas, examples)
+ *   skills/power-grid-diagrams/reference/diagrams.md   the diagram kinds (fields, formulas, examples)
+ *   skills/power-grid-diagrams/reference/library.md    the ready-made diagrams by name ({ "use": "transformer/losses" })
  *   skills/power-grid-diagrams/reference/example-page.json  a diagram page to start from
  *
  *   node tools/build-plugin.mjs
@@ -60,6 +61,7 @@ writeFileSync(r('skills/power-grid-library/reference/components.md'), ui.compone
 const dg = await import(r('src/diagrams/index.js'));
 mkdirSync(r('skills/power-grid-diagrams/reference'), { recursive: true });
 writeFileSync(r('skills/power-grid-diagrams/reference/diagrams.md'), dg.diagramsMarkdown());
+writeFileSync(r('skills/power-grid-diagrams/reference/library.md'), dg.readyDiagramsMarkdown());
 writeFileSync(r('skills/power-grid-diagrams/reference/example-page.json'), JSON.stringify(dg.EXAMPLE_PAGE, null, 2) + '\n');
 const { DIAGRAM_RULES } = await import(r('src/agent/selfcheck.js'));
 const diagramRules = DIAGRAM_RULES.map((x) => `| ${x.id} | ${x.title} |`).join('\n');
@@ -115,4 +117,4 @@ writeFileSync(r('dist/lecture-template.html'), deckShell({ data: null, runtime: 
 const kb = (p) => Math.round(statSync(r(p)).size / 1024) + ' KB';
 console.log(`dist/power-grid-deck.min.js        ${kb('dist/power-grid-deck.min.js')}`);
 console.log(`dist/power-grid-library.module.js  ${kb('dist/power-grid-library.module.js')}`);
-console.log('plugin/tools.openai.json, plugin/tools.anthropic.json, skills/power-grid-library/reference/catalog.md, components.md, rules.md, skills/power-grid-diagrams/reference/diagrams.md, rules.md, example-page.json');
+console.log('plugin/tools.openai.json, plugin/tools.anthropic.json, skills/power-grid-library/reference/catalog.md, components.md, rules.md, skills/power-grid-diagrams/reference/diagrams.md, library.md, rules.md, example-page.json');

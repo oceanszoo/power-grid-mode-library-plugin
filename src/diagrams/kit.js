@@ -1351,7 +1351,8 @@ export function diagramKit() {
       if (d.kind === 'block' && d.direction == null && (st.fill || fitOf(r) < 0.8)) {
         const r2 = k({ ...d, direction: 'down' }, st, W, H, env, uid);
         const s2 = fitOf(r2);
-        if (s2 > fitOf(r) * 1.15 && (st.fill || r2.vh * s2 <= M.max(720, W * 1.4))) r = r2;
+        // (a row whose text would shrink below half size is unreadable: then the column wins at any height)
+        if (s2 > fitOf(r) * 1.15 && (st.fill || fitOf(r) < 0.5 || r2.vh * s2 <= M.max(720, W * 1.4))) r = r2;
       }
       const sc = fitOf(r);
       const h = st.fill ? M.max(M.round(r.vh * sc), M.floor(st.fill)) : M.round(r.vh * sc);

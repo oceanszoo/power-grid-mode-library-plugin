@@ -148,14 +148,14 @@ Shows the slide's click steps ("steps") as a numbered list: the step that ran la
 
 ### `diagram`: Diagram
 
-A live diagram from the diagram library (pgl_diagrams): curves with a slider, bars, the P-Q circle, frequency nadir, phasors, charts, live trends of the running station, single-line and block diagrams. Clicks on its parts run actions (a node with "ref" flies to that unit, a breaker toggles it); actions move its slider ({"set": {"<id>": value}}) and mark its parts ({"mark": "<id>:<part>"}). On a "diagram" slide it fills the board beside the model.
+A live diagram: a ready-made one from the diagram library by name ({ "use": "transformer/losses", "of": "MT" }, pgl_diagram_library), or one filled in from a diagram kind (pgl_diagrams): curves with a slider, bars, the P-Q circle, frequency nadir, phasors, charts, live trends of the running station, single-line and block diagrams. Clicks on its parts run actions (a node with "ref" flies to that unit, a breaker toggles it); actions move its slider ({"set": {"<id>": value}}) and mark its parts ({"mark": "<id>:<part>"}). On a "diagram" slide it fills the board beside the model.
 
 | Field | Meaning |
 |---|---|
 | `id` | Name of this unit, so actions can write into it (say + box), show or hide it. |
 | `at` | panel (default): in the text panel, after the slide text. stage: a card over the model area. (panel, stage) |
 | `hidden` | Hidden until an action shows it ({ "show": "<id>" }). |
-| `diagram` (required) | The diagram spec: { "kind": "curve" \| "bars" \| "pq" \| "nadir" \| "wave" \| "phasor" \| "chart" \| "trend" \| "single-line" \| "block", … } (see pgl_diagrams for the fields of each kind). |
+| `diagram` (required) | A ready-made diagram { "use": "<name>", "of": "<unit>" } (pgl_diagram_library), or a diagram spec: { "kind": "curve" \| "bars" \| "pq" \| "nadir" \| "wave" \| "phasor" \| "chart" \| "trend" \| "single-line" \| "block", … } (see pgl_diagrams for the fields of each kind). |
 
 ```json
 {"type":"diagram","id":"pq","diagram":{"kind":"pq","title":"What the inverters can give, and where they are now","S":"station","live":true,"x":{"label":"Active power","unit":"MW","min":-10,"max":10,"step":0.5,"value":6}}}

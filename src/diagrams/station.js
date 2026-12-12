@@ -5,6 +5,7 @@
  * runtime (live diagrams), the self-check and the tools. No DOM.
  */
 import { StationModel } from '../core/model.js';
+import { resolveUse } from './library.js';
 
 /** Symbol, voltage levels and a short name of each equipment type in a single-line diagram. */
 const LOOK = {
@@ -168,28 +169,34 @@ export function stationSingleLine(station, o = {}) {
   return { nodes, links };
 }
 
-/** Rated apparent power and active power of the converters of a station (for a P-Q diagram). */
+/** Rated apparent power S (MVA) and active power P (MW) of the converters of a station (for a P-Q diagram), and the energy E (MWh) of its batteries. */
 export function stationRatings(station) {
   const m = toModel(station);
   let S = 0;
   let P = 0;
+  let E = 0;
   for (const e of m.equipment.values()) {
+    if (e.type === 'battery-container') E += +e.params?.energyMWh || 0;
     if (e.role !== 'converter') continue;
     S += e.electrical?.ratedMVA || 0;
     P += e.electrical?.pMaxMW || 0;
   }
-  return { S: +S.toFixed(4), P: +P.toFixed(4) };
+  return { S: +S.toFixed(4), P: +P.toFixed(4), E: +E.toFixed(4) };
 }
 
 /**
- * A diagram with its station parts filled in: a single-line diagram with
+ * A diagram with its station parts filled in: a ready-made diagram ("use")
+ * becomes a diagram of its kind (works without a station too); a single-line diagram with
  * from: "station" gets the nodes and links of the station; a P-Q diagram with
  * S: "station" gets the converters' ratings. Other diagrams come back as they are.
  * @param {object} d diagram spec
  * @param {object|null} station StationModel or layout (null: nothing to fill in)
  */
 export function resolveStationDiagram(d, station) {
-  if (!d || typeof d !== 'object' || !station) return d;
+  if (!d || typeof d !== 'object') return d;
+  // a ready-made diagram of the diagram library ("use"): filled in from the station's unit, params or defaults
+  if (d.use != null) d = resolveUse(d, station || null);
+  if (!station) return d;
   if (d.kind === 'single-line' && d.from === 'station') {
     const g = stationSingleLine(station, { max: d.max, data: d.data });
     return { ...d, nodes: g.nodes, links: g.links };

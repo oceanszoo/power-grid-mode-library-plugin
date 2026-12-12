@@ -16,6 +16,9 @@ import {
   diagramPage, readDiagramPage, checkDiagramPage, checkPageLinks, EXAMPLE_PAGE, DIAGRAM_PAGE_FORMAT,
 } from '../src/diagrams/index.js';
 import { checkComponents, checkInteractions, interactionCounts, parseShorthand } from '../src/ui/index.js';
+import { resolveUse, checkUseFields, listReadyDiagrams, readyDiagramIds, readyDiagramsMarkdown, readyDiagramsPage, MAIN_NAMES } from '../src/diagrams/index.js';
+import { INTRO, INTRO_TYPES } from '../src/agent/intro/page.js';
+import { getEquipmentType, resolveParams } from '../src/core/registry.js';
 import { checkDeck } from '../src/agent/deck.js';
 import { createToolbox } from '../src/agent/tools.js';
 import { exportDeck, RUNTIME_PATH } from '../src/agent/export.js';
@@ -180,6 +183,123 @@ test('diagram page: one file, data and engine only, links move sliders and mark 
   broken.sections[0].diagram = { kind: 'curve', title: 'x', y: {}, lines: [{ f: 'alert(1)' }] };
   assert.equal(checkDiagramPage(diagramPage(broken).html).ok, false);
   assert.throws(() => diagramPage({ title: 'x' }), /sections/);
+});
+
+test('diagram library: a ready-made diagram for every main parameter and sub-device of every type, and topics', () => {
+  const ids = readyDiagramIds();
+  for (const t of INTRO_TYPES) {
+    const def = getEquipmentType(t);
+    const c = INTRO[t](resolveParams(def, {}), def);
+    // stable names: every main parameter has one in MAIN_NAMES (decks refer to them)
+    for (const e of c.main) assert.ok(MAIN_NAMES[t]?.[e.param], `${t}: "${e.param}" has a stable name in MAIN_NAMES`);
+    for (const name of Object.values(MAIN_NAMES[t])) assert.ok(ids.includes(`${t}/${name}`), `${t}/${name}`);
+    for (const part of Object.keys(c.parts)) assert.ok(ids.includes(`${t}:${part}`), `${t}:${part}`);
+  }
+  for (const id of ['station/single-line', 'station/pq', 'station/power', 'station/duration', 'station/losses', 'grid/frequency-dip', 'grid/power-factor', 'grid/time-shift', 'grid/harmonics', 'ems/control-loop', 'protection/clearing-budget', 'protection/power-path']) assert.ok(ids.includes(id), id);
+  assert.ok(ids.length >= 115, `${ids.length} ready-made diagrams`);
+  assert.equal(new Set(ids).size, ids.length, 'names are unique');
+  // every one passes F1–F3 on three different stations (when the station has that type) and on a page (when it needs no station)
+  const stations = [demoLayout(), designStation({ powerMW: 100, energyMWh: 200, gridKV: 220, svgMvar: 20 }).layout, designStation({ powerMW: 10, energyMWh: 20, gridKV: 110, architecture: 'dc-coupled' }).layout];
+  let checked = 0;
+  for (const id of ids) {
+    for (const st of [...stations, null]) {
+      const r = checkDiagram({ use: id }, { station: st });
+      const p = [...r.f1, ...r.f2];
+      if (p.length && /needs a lecture|this station has no/.test(p.join())) continue;
+      assert.deepEqual(p, [], `${id} ${st ? 'in a lecture' : 'on a page'}`);
+      assert.deepEqual(r.f3, [], `${id}: F3`);
+      checked++;
+    }
+  }
+  assert.ok(checked > 350, `${checked} checked`);
+  const list = listReadyDiagrams();
+  assert.equal(list.length, ids.length);
+  assert.ok(list.every((x) => x.name && x.kind && x.description), 'documented');
+  assert.equal(listReadyDiagrams({ type: 'transformer' }).length, 12);
+  const md = readyDiagramsMarkdown();
+  for (const id of ['transformer/losses', 'pcs:igbt', 'station/pq']) assert.ok(md.includes(`\`${id}\``), id);
+});
+
+test('ready-made diagrams take the numbers of the unit they name, and fail clearly', () => {
+  const big = designStation({ powerMW: 100, energyMWh: 200, gridKV: 220, svgMvar: 20 }).layout;
+  const small = demoLayout();
+  const mt = (l) => l.equipment.find((e) => e.type === 'transformer' && /MT/.test(e.id))?.id || l.equipment.find((e) => e.type === 'transformer').id;
+  const a = resolveUse({ use: 'transformer/losses', of: mt(small) }, small);
+  const b = resolveUse({ use: 'transformer/losses', of: mt(big) }, big);
+  assert.equal(a.kind, 'curve');
+  assert.notEqual(a.lines[0].f, b.lines[0].f, 'a bigger transformer has other losses');
+  assert.match(a.title, new RegExp(`^${mt(small)}:`));
+  assert.equal(a.id, 'losses');
+  assert.deepEqual(a.lines.map((l) => l.id), ['total', 'iron'], 'lines get ids from their labels');
+  // fields next to "use"
+  const c = resolveUse({ use: 'transformer/losses', id: 'loss', title: 'Losses', value: 100, note: 'n' }, null);
+  assert.equal(c.id, 'loss');
+  assert.equal(c.title, 'Losses');
+  assert.equal(c.x.value, 100);
+  assert.equal(c.note, 'n');
+  assert.notEqual(resolveUse({ use: 'transformer/losses', params: { ratedMVA: 50 } }).lines[0].f, resolveUse({ use: 'transformer/losses' }).lines[0].f, 'params change the numbers');
+  // station topics
+  const pq = resolveStationDiagram(resolveUse({ use: 'station/pq' }, small), small);
+  assert.equal(pq.kind, 'pq');
+  assert.equal(pq.S, stationRatings(small).S);
+  assert.equal(resolveStationDiagram({ use: 'station/single-line' }, small).nodes.length > 8, true);
+  // errors
+  assert.throws(() => resolveUse({ use: 'transformer/nope' }), /not a diagram of the diagram library/);
+  assert.throws(() => resolveUse({ use: 'transformer/losses', of: 'P1' }, small), /is a pcs/);
+  assert.throws(() => resolveUse({ use: 'transformer/losses', of: 'XX' }, small), /no unit "XX"/);
+  assert.throws(() => resolveUse({ use: 'transformer/losses', of: 'MT' }, null), /needs a lecture/);
+  assert.throws(() => resolveUse({ use: 'station/power' }, null), /needs a lecture/);
+  assert.throws(() => resolveUse({ use: 'mv-skid/rating' }, small), /has no mv-skid/);
+  assert.ok(resolveUse({ use: 'mv-skid/rating', params: {} }, small), 'params show a type the station does not have');
+  assert.match(checkUseFields({ use: 'transformer/losses', kind: 'curve' }).join(), /unknown field "kind"/);
+  assert.match(checkUseFields({ use: 'transformer/lose' }).join(), /transformer\/losses/);
+  // in a deck: U1, U2 with set/mark on the filled-in diagram, F2 for a missing unit
+  const deck = deckOf({ kind: 'diagram', title: 'x', bullets: ['[a](set:loss=100) [b](mark:loss:iron) [c](mark:loss:nope)'], blocks: [{ type: 'diagram', id: 'loss', diagram: { use: 'transformer/losses', of: 'MT' } }] });
+  assert.deepEqual(checkComponents(deck), []);
+  const u2 = checkInteractions(deck, small);
+  assert.equal(u2.length, 1);
+  assert.match(u2[0], /nope/);
+  assert.match(checkComponents(deckOf({ title: 'x', blocks: [{ type: 'diagram', diagram: { use: 'nope/x' } }] })).join(), /nope/);
+  assert.match(checkDeckDiagrams(deckOf({ title: 'x', blocks: [{ type: 'diagram', diagram: { use: 'mv-skid/rating' } }] }), small).f2.join(), /has no mv-skid/);
+});
+
+test('diagram pages fill in ready-made diagrams; the catalogue page draws all of them', () => {
+  const page = { title: 'T', sections: [{ id: 'loss', title: 'Losses', text: '[Rated](set:loss=100), [iron](mark:loss:iron)', diagram: { use: 'transformer/losses', params: { ratedMVA: 20 } } }] };
+  assert.deepEqual(checkPageLinks(page), []);
+  const r = diagramPage(page);
+  const c = checkDiagramPage(r.html);
+  assert.ok(c.ok, c.issues.join(' | '));
+  assert.equal(readDiagramPage(r.html).page.sections[0].diagram.kind, 'curve');
+  assert.equal(readDiagramPage(r.html).page.sections[0].diagram._use, 'transformer/losses');
+  assert.throws(() => diagramPage({ title: 'T', sections: [{ title: 'x', diagram: { use: 'station/power' } }] }), /Section 1: .*needs a lecture/);
+  const lib = readyDiagramsPage({ version: 'test' });
+  assert.ok(lib.diagrams > 100);
+  const lc = checkDiagramPage(lib.html);
+  assert.ok(lc.ok, lc.issues.slice(0, 5).join(' | '));
+  assert.ok(lib.html.includes('class="pgl-group"'));
+});
+
+test('tool and CLI: pgl_diagram_library lists, filters and fills in; it stays open while the gate is closed', { skip: !hasRuntime && 'run npm run build first' }, () => {
+  const tb = createToolbox({ outDir: path.join(tmp, 'lib'), gate: 'on' });
+  const all = tb.run('pgl_diagram_library', {});
+  assert.ok(all.count >= 115 && all.how);
+  assert.equal(tb.run('pgl_diagram_library', { type: 'pcs' }).diagrams.every((x) => x.id.startsWith('pcs')), true);
+  assert.ok(tb.run('pgl_diagram_library', { topic: 'grid' }).diagrams.some((x) => x.id === 'grid/frequency-dip'));
+  assert.throws(() => tb.run('pgl_diagram_library', { type: 'nope' }), /No ready-made diagrams/);
+  const d = tb.run('pgl_design_storage_station', DEMO.spec);
+  const one = tb.run('pgl_diagram_library', { id: 'transformer/uk', layout_id: d.layout_id, of: 'MT' });
+  assert.equal(one.diagram.kind, 'curve');
+  assert.deepEqual(one.block.diagram, { use: 'transformer/uk', of: 'MT' });
+  tb.run('pgl_diagram_page', { ...EXAMPLE_PAGE, file: 'p.html' });
+  assert.ok(tb.permission(), 'the gate is closed');
+  assert.ok(tb.run('pgl_diagram_library', {}).count, 'reading the library is allowed');
+  const c = cli('diagram-library', 'transformer');
+  assert.equal(c.status, 0, c.stderr);
+  assert.equal(JSON.parse(c.stdout).count, 12);
+  fs.writeFileSync(path.join(tmp, 'layout-lib.json'), JSON.stringify(demoLayout()));
+  const one2 = JSON.parse(cli('diagram-library', 'pcs:igbt', '--layout', 'layout-lib.json', '--of', 'P2').stdout);
+  assert.match(one2.diagram.title, /^P2:/);
+  assert.match(cli('diagram-library', '--md').stdout, /# Diagram library/);
 });
 
 test('tools: pgl_diagrams, pgl_check_diagrams, pgl_station_diagram, pgl_diagram_page; the gate blocks only the page', () => {

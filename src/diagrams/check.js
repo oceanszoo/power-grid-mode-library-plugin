@@ -12,6 +12,7 @@
  */
 import { K, getDiagram, checkDiagramFields, elementsOf } from './registry.js';
 import { resolveStationDiagram, stationBreakers } from './station.js';
+import { resolveUse, checkUseFields } from './library.js';
 import { StationModel } from '../core/model.js';
 import './kinds/index.js';
 
@@ -36,6 +37,13 @@ function testValues(s) {
  */
 export function checkDiagram(d, ctx = {}) {
   const res = { f1: [], f2: [], f3: [], spec: d };
+  // a ready-made diagram: its own fields (F1), then filled in (F2 when it cannot be), then checked as its kind
+  if (d && typeof d === 'object' && !Array.isArray(d) && d.use != null) {
+    res.f1 = checkUseFields(d);
+    if (res.f1.length) return res;
+    try { d = resolveUse(JSON.parse(JSON.stringify(d)), ctx.station ? toModel(ctx.station) : null); } catch (e) { res.f2.push(e.message); return res; }
+    res.spec = d;
+  }
   res.f1 = checkDiagramFields(d);
   const kind = getDiagram(d?.kind);
   if (!kind || res.f1.length) return res;
@@ -175,7 +183,9 @@ export function checkDiagramList(list, ctx = {}) {
     out.f1.push(...r.f1.map((p) => `${it.where}: ${p}`));
     out.f2.push(...r.f2.map((p) => `${it.where}: ${p}`));
     out.f3.push(...r.f3.map((p) => `${it.where}: ${p}`));
-    if (it.spec?.kind) out.kinds[it.spec.kind] = (out.kinds[it.spec.kind] || 0) + 1;
+    const kind = r.spec?.kind || it.spec?.kind;
+    if (kind) out.kinds[kind] = (out.kinds[kind] || 0) + 1;
+    if (it.spec?.use != null) out.ready = (out.ready || 0) + 1;
   }
   return out;
 }

@@ -41,8 +41,8 @@ const EDIT = /^(Write|Edit|MultiEdit|apply_patch|write_file|replace|edit_file|Ed
 
 /** Reading and asking: allowed while the gate is closed. */
 const READ_ONLY = /^(Read|Glob|Grep|LS|NotebookRead|AskUserQuestion|TodoWrite|TaskList|TaskGet|ListMcpResourcesTool|ReadMcpResourceTool|ExitPlanMode|update_plan|view_image|read_file|read_many_files|list_directory|glob|search_file_content|grep|google_web_search|web_fetch|WebSearch|WebFetch|codebase_search|file_search|list_dir|read_lints)$/;
-const READ_ONLY_PGL = /pgl_(self_check|check_layout|check_deck|catalog|components|schema|get_layout|parse_description|user_reply|diagrams|check_diagrams|station_diagram)$/;
-const READ_ONLY_CLI = /^\s*(node\s+\S*power-grid(\.js)?|npx\s+(-y\s+)?power-grid|power-grid(\.js)?)\s+(self-check|test|rules|check|catalog|components|help|status|reply|tools|parse|diagrams|check-diagrams)\b/;
+const READ_ONLY_PGL = /pgl_(self_check|check_layout|check_deck|catalog|components|schema|get_layout|parse_description|user_reply|diagrams|check_diagrams|station_diagram|diagram_library)$/;
+const READ_ONLY_CLI = /^\s*(node\s+\S*power-grid(\.js)?|npx\s+(-y\s+)?power-grid|power-grid(\.js)?)\s+(self-check|test|rules|check|catalog|components|help|status|reply|tools|parse|diagrams|check-diagrams|diagram-library)\b/;
 const READ_ONLY_SHELL = /^\s*(cat|ls|head|tail|grep|rg|wc|pwd|stat|file|less|tree|git\s+(status|diff|log|show))\b[^>;&|`$]*$/;
 
 /** Every string inside a value. */
