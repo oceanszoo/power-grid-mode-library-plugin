@@ -22,6 +22,7 @@ import { exportDeck, viewerDeck } from './export.js';
 import { selfCheck, selfCheckSummary } from './selfcheck.js';
 import { equipmentIntro, introIndex, checkIntro, introData, INTRO_TYPES } from './intro/page.js';
 import { createGate, askBlock, fileStore, memoryStore } from './permission.js';
+import { componentCatalog, autoLink, interactionCounts, checkInteractions, checkComponents, blockSchema, ACTION_SCHEMA } from '../ui/index.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -30,6 +31,10 @@ const LAYOUT_REF = {
   layout: { type: 'object', description: 'A complete station layout JSON (format "power-grid-library/station@1"), for example one you edited.' },
   layout_path: { type: 'string', description: 'Path of a layout .json file, or of an exported lecture .html file.' },
 };
+
+/** Text links and buttons added to a built deck (the dispatching engine). */
+const LINKS = { type: 'boolean', description: 'Turn names of equipment and sub-devices in the slide text into links that show them in the 3D model, "charging" / "discharging" into mode switches, and add a "Follow the power path" button (an animated tour) to inside / exploded slides. Default true. See pgl_link_deck and pgl_components.' };
+const linked = (deck, layout, a) => (a.links === false ? deck : autoLink(deck, layout).deck);
 
 const DECK_META = {
   title: { type: 'string', description: 'Lecture title (default: the station name).' },
@@ -169,6 +174,7 @@ export function createToolbox(o = {}) {
           text: { type: 'string', description: 'The user\'s description, e.g. "20 MW / 40 MWh station, 110 kV grid, with a 5 Mvar SVG". English or Chinese.' },
           spec: { ...DESIGN_SPEC_SCHEMA, description: 'Station numbers you already know. Fields here win over what is read from text. Give text, spec or both.' },
           ...DECK_META,
+          links: LINKS,
           ...OUTPUT,
         },
         additionalProperties: false,
@@ -184,7 +190,7 @@ export function createToolbox(o = {}) {
         const d = designStation(spec);
         const id = remember(d.layout);
         const check = checkLayout(d.layout);
-        const deck = defaultDeck(d.layout, deckOpts(a));
+        const deck = linked(defaultDeck(d.layout, deckOpts(a)), d.layout, a);
         const file = outFile(a.file, slug(a.title || d.layout.name) + '.html');
         const ex = exportDeck(d.layout, deck, { file, mode: a.mode });
         const layoutFile = file.replace(/\.html?$/i, '') + '.layout.json';
@@ -238,10 +244,12 @@ export function createToolbox(o = {}) {
     },
     {
       name: 'pgl_schema',
-      description: 'Returns a JSON Schema: "layout" (station layout file), "deck" (lecture slides) or "spec" (input of the designer).',
-      input_schema: { type: 'object', properties: { name: { type: 'string', enum: ['layout', 'deck', 'spec'] } }, required: ['name'], additionalProperties: false },
+      description: 'Returns a JSON Schema: "layout" (station layout file), "deck" (lecture slides, with blocks and actions), "spec" (input of the designer), "block" (one page component of a slide\'s "blocks") or "action" (what a link, button or step runs).',
+      input_schema: { type: 'object', properties: { name: { type: 'string', enum: ['layout', 'deck', 'spec', 'block', 'action'] } }, required: ['name'], additionalProperties: false },
       run(a) {
         if (a.name === 'deck') return DECK_SCHEMA;
+        if (a.name === 'block') return blockSchema();
+        if (a.name === 'action') return ACTION_SCHEMA;
         if (a.name === 'spec') return DESIGN_SPEC_SCHEMA;
         return JSON.parse(readFileSync(join(ROOT, 'schema/station.schema.json'), 'utf8'));
       },
@@ -273,21 +281,52 @@ export function createToolbox(o = {}) {
       name: 'pgl_default_deck',
       description:
         'Writes a full lecture outline (about 18 to 21 slides) for a station from its real numbers: overview, power path, battery and BMS (inside view), one battery rack, PCS (exploded view of its power path, then the IGBT modules) or MV power station (exploded), transformers (inside / exploded), switchgear with one panel inside and a breaker demo, grid connection, SVG, auxiliary supply, EMS, frequency response, charging, losses, summary, free exploration. Returns the deck JSON: rewrite titles, bullets and notes, translate, reorder or remove slides, change "parts" (whole / inside / exploded) or the sub-device focus to suit the audience, then call pgl_export_html with it.',
-      input_schema: { type: 'object', properties: { ...LAYOUT_REF, ...DECK_META }, additionalProperties: false },
+      input_schema: { type: 'object', properties: { ...LAYOUT_REF, ...DECK_META, links: LINKS }, additionalProperties: false },
       run(a) {
         const { layout, layout_id } = layoutFrom(a);
-        const deck = defaultDeck(layout, deckOpts(a));
-        return { layout_id, slides: deck.slides.length, deck };
+        const deck = linked(defaultDeck(layout, deckOpts(a)), layout, a);
+        return { layout_id, slides: deck.slides.length, interactions: interactionCounts(deck), deck };
       },
     },
     {
       name: 'pgl_check_deck',
-      description: 'Checks a deck against a station: titles, focus ids and sub-device refs ("P1:igbt"), "parts" modes, "onlyParts", breakers, slide kinds.',
+      description: 'Checks a deck against a station: titles, focus ids and sub-device refs ("P1:igbt"), "parts" modes, "onlyParts", breakers, slide kinds, and the interactive parts: every block is a component of the library with known fields (U1), every text link, button, step and model-click trigger runs known actions on equipment, sub-devices, breakers and blocks that exist (U2). Run it after you write links or blocks, before pgl_export_html.',
       input_schema: { type: 'object', properties: { ...LAYOUT_REF, deck: { type: 'object', description: 'Deck JSON (see pgl_schema name "deck").' } }, required: ['deck'], additionalProperties: false },
       run(a) {
         const { layout, layout_id } = layoutFrom(a);
         const issues = checkDeck(a.deck, layout);
-        return { layout_id, ok: issues.length === 0, issues };
+        return { layout_id, ok: issues.length === 0, issues, interactions: interactionCounts(a.deck) };
+      },
+    },
+    {
+      name: 'pgl_components',
+      description:
+        'The page component library (the second library, next to the equipment library): the units a lecture page is assembled from (model area, title, text box, list, button row, caption, live value, step list, live card), the slide layouts, the link syntax [words](action) and the action vocabulary of the dispatching engine (focus a sub-device, explode / inside / whole, highlight, pulse, camera angle, mode, power, state of charge, breakers, events, say, show / hide, wait, reset, go). With "type": one component with its fields and an example. Pick components and fill in their text; never write HTML.',
+      input_schema: { type: 'object', properties: { type: { type: 'string', description: 'One component type, e.g. "buttons".' } }, additionalProperties: false },
+      run(a) {
+        return componentCatalog(a.type);
+      },
+    },
+    {
+      name: 'pgl_link_deck',
+      description:
+        'Links the plain text of a deck to the 3D model (the dispatching engine): names of sub-devices of the focused equipment and of other equipment become links that show them, "charging" / "discharging" switch the mode, inside / exploded slides with a power path get a "Follow the power path" button (an animated tour with captions), event slides a button to run the event again. Existing links, blocks and actions are kept. Returns the linked deck, what was added, and the check of all bindings. Then add your own blocks (buttons, text boxes, live values, steps: see pgl_components) and export with pgl_export_html.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          ...LAYOUT_REF,
+          deck: { type: 'object', description: 'Deck JSON (pgl_default_deck or your own).' },
+          max_links: { type: 'integer', minimum: 0, maximum: 12, description: 'Most links per slide (default 6).' },
+          buttons: { type: 'boolean', description: 'Also add the tour and event buttons (default true).' },
+        },
+        required: ['deck'],
+        additionalProperties: false,
+      },
+      run(a) {
+        const { layout, layout_id } = layoutFrom(a);
+        const r = autoLink(a.deck, layout, { max: a.max_links, buttons: a.buttons });
+        const issues = checkDeck(r.deck, layout);
+        return { layout_id, added: r.added, interactions: interactionCounts(r.deck), ok: issues.length === 0, issues, deck: r.deck };
       },
     },
     {
@@ -302,6 +341,7 @@ export function createToolbox(o = {}) {
           spec: { ...DESIGN_SPEC_SCHEMA, description: 'Optional numbers for the small station around it.' },
           max_parts: { type: 'integer', minimum: 0, maximum: 20, description: 'Most sub-device slides (default 8).' },
           ...DECK_META,
+          links: LINKS,
           ...OUTPUT,
         },
         required: ['type'],
@@ -311,7 +351,7 @@ export function createToolbox(o = {}) {
         const d = stationFor(a.type, a.params, a.spec || {});
         const id = remember(d.layout);
         const check = checkLayout(d.layout);
-        const deck = equipmentDeck(d.layout, d.focus, { ...deckOpts(a), maxParts: a.max_parts });
+        const deck = linked(equipmentDeck(d.layout, d.focus, { ...deckOpts(a), maxParts: a.max_parts }), d.layout, a);
         const file = outFile(a.file, slug(a.title || a.type) + '-lecture.html');
         const ex = exportDeck(d.layout, deck, { file, mode: a.mode });
         return {
@@ -428,7 +468,7 @@ export function createToolbox(o = {}) {
     {
       name: 'pgl_self_check',
       description:
-        'Test-like self-check of a lecture (or a station). Runs by itself after pgl_build_lecture, pgl_export_html and pgl_equipment_lecture; call it again after any hand edit. Pass / fail per rule: equipment only from the library and only library code in the HTML (L1–L5), connection rules (C1–C7: ends exist, DC/AC/data kinds, voltages, connection type, one cable per port, no dangling ports, cable size), power path battery → PCS → transformer → switchgear → grid (P1–P7), EMS and MV grounding (G1–G2), simulation (S1), slides (D1–D2), every slide rendered in a headless browser (R1). Rules: skills/power-grid-library/reference/rules.md. Afterwards STOP, show the report and ask the user before any next step.',
+        'Test-like self-check of a lecture (or a station). Runs by itself after pgl_build_lecture, pgl_export_html and pgl_equipment_lecture; call it again after any hand edit. Pass / fail per rule: equipment only from the library and only library code in the HTML (L1–L5), connection rules (C1–C7: ends exist, DC/AC/data kinds, voltages, connection type, one cable per port, no dangling ports, cable size), power path battery → PCS → transformer → switchgear → grid (P1–P7), EMS and MV grounding (G1–G2), simulation (S1), slides (D1–D2), page components from the component library (U1), links / buttons / steps / triggers that run known actions on things that exist (U2), every slide rendered in a headless browser (R1) and every link, button and step clicked there (R2). Rules: skills/power-grid-library/reference/rules.md. Afterwards STOP, show the report and ask the user before any next step.',
       input_schema: {
         type: 'object',
         properties: {

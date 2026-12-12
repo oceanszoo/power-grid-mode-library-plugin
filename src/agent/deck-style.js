@@ -121,6 +121,25 @@ export const DECK_CSS = `
 .pgl-checks{display:flex;gap:14px;flex-wrap:wrap}
 .pgl-checks label{display:flex;gap:6px;align-items:center;color:var(--ink)}
 .pgl-err{position:absolute;left:50%;top:14px;transform:translateX(-50%);z-index:9;background:var(--bad);color:#fff;font-weight:600;padding:8px 14px;border-radius:10px;max-width:90%}
+/* page components and links (component library: src/ui) */
+.pgl-link{color:inherit;cursor:pointer;text-decoration:underline dotted var(--lv);text-decoration-thickness:2px;text-underline-offset:3px;border-radius:4px;padding:0 1px;transition:background .15s,box-shadow .15s}
+.pgl-link:hover{background:color-mix(in srgb,var(--lv) 18%,transparent);text-decoration-style:solid}
+.pgl-link:focus-visible{outline:2px solid var(--lv);outline-offset:1px}
+.pgl-link.is-on{background:color-mix(in srgb,var(--lv) 22%,transparent);text-decoration-style:solid}
+.pgl-link.is-hit{background:color-mix(in srgb,#ffd34d 30%,transparent);box-shadow:0 0 0 1px #ffd34d;text-decoration-color:#ffd34d}
+.pgl-units{display:grid;gap:12px;margin-top:14px}
+.pgl-unit h5{margin:0 0 6px;font:600 12px/1.2 Barlow,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.pgl-unit[hidden]{display:none}
+.pgl-deck[data-kind=title] .pgl-units,.pgl-deck[data-kind=full] .pgl-units,.pgl-deck[data-kind=explore] .pgl-units{pointer-events:auto}
+.pgl-say{margin-top:14px;border-left:4px solid #ffd34d;background:var(--panel2);border-radius:0 10px 10px 0;padding:9px 13px;font-size:clamp(15px,1.15vw,18px);line-height:1.4}
+.pgl-say[hidden]{display:none}
+.pgl-boxes{position:absolute;right:16px;bottom:14px;z-index:3;display:flex;flex-direction:column;align-items:flex-end;gap:8px;max-width:min(380px,44%);pointer-events:none}
+.pgl-boxes[hidden]{display:none}
+.pgl-boxes>.pgl-unit{pointer-events:auto;background:color-mix(in srgb,var(--panel) 92%,transparent);backdrop-filter:blur(6px);border:1px solid var(--line);border-radius:12px;padding:10px 14px;box-shadow:0 4px 18px rgba(0,0,0,.25)}
+.pgl-boxes>.pgl-u-value{padding:0;background:none;border:0;box-shadow:none}
+.pgl-boxes>.pgl-u-caption{padding:0;background:none;border:0;box-shadow:none}
+.pgl-deck[data-kind=explore] .pgl-boxes{right:auto;left:16px;align-items:flex-start}
+.pgl-deck[data-kind=text] .pgl-boxes{display:none}
 @media (max-width:820px){
   .pgl-main{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,52%) minmax(0,1fr)}
   .pgl-deck[data-kind=split] .pgl-text{border-left:0;border-top:1px solid var(--line)}
@@ -130,6 +149,7 @@ export const DECK_CSS = `
   .pgl-legend{display:none}
   .pgl-side{width:44px;height:44px;margin-top:-22px}.pgl-side-l{left:8px}.pgl-side-r{right:8px}
   .pgl-hint{display:none}
+  .pgl-boxes{max-width:70%}
   .pgl-prog{flex-basis:30px}
   .pgl-bar .pgl-seg,.pgl-bar .pgl-hide-s{display:none}
 }

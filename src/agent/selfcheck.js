@@ -12,6 +12,10 @@
  *   Simulation  the station runs and delivers its power
  *   Lecture     slides point at real equipment, are readable, and render in a
  *               headless browser (when one is available)
+ *   Components  every page unit comes from the component library (U1); every
+ *               link, button, step and model-click trigger runs known actions
+ *               on things that exist (U2); in the browser each one is clicked
+ *               and must change the page without errors (R2)
  *
  * After the report the agent must stop and ask the user before any next step
  * (ASK_USER). Node only (reads files, may start a browser in a child process).
@@ -30,6 +34,7 @@ import { runStationRules, RULE_GROUPS } from '../core/rules.js';
 import { checkLayout } from './check.js';
 import { checkDeck } from './deck.js';
 import { scriptCode, deckShell } from './shell.js';
+import { checkComponents, checkInteractions, interactionCounts, plainText } from '../ui/index.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const RUNTIME_FILE = resolve(HERE, '../../dist/power-grid-deck.min.js');
@@ -44,7 +49,7 @@ const ASK_USER_FAILED =
   'STOP HERE. Some checks FAILED. Show the user the failed checks and what they mean, and ask whether you may fix them (or what else to do). ' +
   'Do not change or rebuild anything before the user gives permission.';
 
-const GROUPS = { ...RULE_GROUPS, simulation: 'Simulation', lecture: 'Lecture' };
+const GROUPS = { ...RULE_GROUPS, simulation: 'Simulation', lecture: 'Lecture', ui: 'Page components and their links to the model' };
 const MARK = { pass: '✓', fail: '✗', warn: '!', skip: '-' };
 
 /** Reads the lecture data and the scripts out of an exported lecture HTML. */
@@ -107,7 +112,7 @@ function deckTests(deck, layout, isFile) {
     d2.status = 'skip';
     return [d1, d2];
   }
-  const issues = checkDeck(deck, layout);
+  const issues = checkDeck(deck, layout, { interactions: false });
   if (issues.length) { d1.status = 'fail'; d1.details.push(...issues.slice(0, 10)); if (issues.length > 10) d1.details.push(`… and ${issues.length - 10} more`); }
   else d1.details.push(`${deck.slides.length} slides checked`);
   (deck.slides || []).forEach((s, i) => {
@@ -117,11 +122,27 @@ function deckTests(deck, layout, isFile) {
     if (String(s.title).length > 80) w(`title is ${String(s.title).length} characters (keep it under 80)`);
     const b = s.bullets || [];
     if (b.length > 6) w(`${b.length} bullets (at most 6)`);
-    const long = b.filter((x) => String(x).length > 160).length;
+    const long = b.filter((x) => plainText(x).length > 160).length;
     if (long) w(`${long} bullet${long > 1 ? 's are' : ' is'} longer than 160 characters`);
   });
   if (d2.details.length > 10) d2.details = [...d2.details.slice(0, 10), `… and ${d2.details.length - 10} more`];
   return [d1, d2];
+}
+
+/** U1, U2: the page components and the bindings of links, buttons, steps and triggers. */
+function componentTests(deck, layout) {
+  const u1 = { id: 'U1', group: 'ui', title: 'Every page unit comes from the component library: known type, known fields, unique ids', status: 'pass', details: [] };
+  const u2 = { id: 'U2', group: 'ui', title: 'Every text link, button, step and model-click trigger runs known actions on equipment, sub-devices, breakers and units that exist', status: 'pass', details: [] };
+  if (!deck) { u1.status = u2.status = 'skip'; u1.details.push('No deck.'); return [u1, u2]; }
+  const c = interactionCounts(deck);
+  const p1 = checkComponents(deck);
+  if (p1.length) { u1.status = 'fail'; u1.details.push(...p1.slice(0, 10)); if (p1.length > 10) u1.details.push(`… and ${p1.length - 10} more`); }
+  else u1.details.push(c.blocks ? `${c.blocks} blocks on ${deck.slides.filter((s) => s.blocks?.length).length} slides, all from the library` : 'No blocks: the slides use title, bullets and body only');
+  const p2 = checkInteractions(deck, layout);
+  if (p2.length) { u2.status = 'fail'; u2.details.push(...p2.slice(0, 12)); if (p2.length > 12) u2.details.push(`… and ${p2.length - 12} more`); }
+  else if (!c.total) { u2.status = 'skip'; u2.details.push('No links, buttons, steps or triggers: the text is not linked to the model (pgl_link_deck links it).'); }
+  else u2.details.push(`${c.links} links, ${c.buttons} buttons, ${c.steps} click steps, ${c.picks} model-click triggers, ${c.enters} slide-open triggers on ${c.slides} slides: all resolve`);
+  return [u1, u2];
 }
 
 function simulationTest(layout) {
@@ -138,9 +159,12 @@ function simulationTest(layout) {
   return t;
 }
 
-/** Runs the browser check in a child process (keeps this function synchronous). */
+const R2_TITLE = 'In the browser every link, button and click step runs without errors and changes the page';
+
+/** Runs the browser check in a child process (keeps this function synchronous). Returns R1 and R2. */
 export function renderCheck(file, o = {}) {
   const t = { id: 'R1', group: 'lecture', title: 'Every slide renders in a browser: no errors, the 3D model is drawn, text fits', status: 'skip', details: [] };
+  const t2 = { id: 'R2', group: 'ui', title: R2_TITLE, status: 'skip', details: [] };
   const args = [RENDER_SCRIPT, file, '--json'];
   if (o.screenshots != null) args.push('--screenshots', String(o.screenshots));
   if (o.shotDir) args.push('--out', o.shotDir);
@@ -149,9 +173,11 @@ export function renderCheck(file, o = {}) {
   try { res = JSON.parse((r.stdout || '').trim().split('\n').pop()); } catch { /* below */ }
   if (!res) {
     t.details.push(r.error?.code === 'ETIMEDOUT' ? 'The browser check took too long and was stopped.' : `The browser check did not run: ${(r.stderr || r.error?.message || 'no output').trim().split('\n').slice(-2).join(' ')}`);
-    return { test: t, screenshots: [] };
+    t2.details.push('Not run: the browser check did not run.');
+    return { test: t, test2: t2, screenshots: [] };
   }
-  return { test: { ...t, status: res.status, details: res.details || [] }, screenshots: res.screenshots || [] };
+  const i = res.interactions;
+  return { test: { ...t, status: res.status, details: res.details || [] }, test2: i ? { ...t2, status: i.status, details: i.details || [] } : { ...t2, details: [res.status === 'skip' ? 'Not run: no browser.' : 'Not run.'] }, screenshots: res.screenshots || [] };
 }
 
 /** Plain-text report, like a test runner. */
@@ -227,15 +253,20 @@ export function selfCheck(input = {}, o = {}) {
   tests.push(...rules.filter((t) => t.group !== 'library'));
   tests.push(simulationTest(layout));
   tests.push(...deckTests(deck, layout, !!html));
+  tests.push(...componentTests(deck, layout));
   let screenshots = [];
   const envOff = typeof process !== 'undefined' && ['0', 'false', 'off', 'no'].includes(String(process.env.PGL_RENDER_CHECK || '').toLowerCase());
   const want = o.render ?? 'auto';
+  const u = tests.findIndex((t) => t.group === 'ui');
   if (file && want !== false && !(want === 'auto' && envOff)) {
     const r = renderCheck(file, o);
-    tests.push(r.test);
+    tests.splice(u, 0, r.test);
+    tests.push(r.test2);
     screenshots = r.screenshots;
   } else {
-    tests.push({ id: 'R1', group: 'lecture', title: 'Every slide renders in a browser: no errors, the 3D model is drawn, text fits', status: 'skip', details: [file ? 'Turned off (render: false or PGL_RENDER_CHECK=0).' : 'Only for a lecture file.'] });
+    const why = [file ? 'Turned off (render: false or PGL_RENDER_CHECK=0).' : 'Only for a lecture file.'];
+    tests.splice(u, 0, { id: 'R1', group: 'lecture', title: 'Every slide renders in a browser: no errors, the 3D model is drawn, text fits', status: 'skip', details: why });
+    tests.push({ id: 'R2', group: 'ui', title: R2_TITLE, status: 'skip', details: why });
   }
   return finish({ ...base, title: layout.name || null, slides: deck?.slides?.length ?? null, equipment: model.equipment.size, bytes, tests, screenshots });
 }

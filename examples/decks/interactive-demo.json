@@ -1,0 +1,218 @@
+{
+  "spec": { "name": "Demo storage station", "powerMW": 10, "energyMWh": 20, "gridKV": 110 },
+  "deck": {
+    "format": "power-grid-library/deck@1",
+    "title": "A lecture page that answers back",
+    "subtitle": "Words, buttons and the 3D model, linked by the dispatching engine",
+    "lang": "en",
+    "theme": "dark",
+    "actions": {
+      "home": [{ "focus": "overview", "say": "" }]
+    },
+    "slides": [
+      {
+        "kind": "title",
+        "title": "A lecture page that answers back",
+        "subtitle": "Click words, buttons and the 3D model: they are linked",
+        "focus": "overview",
+        "autoRotate": true,
+        "labels": false,
+        "notes": "This demo shows the dispatching engine: every unit of the page (text, buttons, live values, step lists) comes from the component library, and the links between the units and the model are written as data."
+      },
+      {
+        "title": "The page is built from units",
+        "focus": "overview",
+        "mode": "discharge",
+        "live": "station",
+        "bullets": [
+          "The [model area](home) shows the live station: every number comes from the simulation",
+          "Words are links: show a [battery container](B1), a [PCS](P1) or the [step-up transformer](T1)",
+          "Buttons, text boxes, live values and step lists are units of the component library",
+          "Click equipment in the model: the words that name it light up in yellow"
+        ],
+        "blocks": [
+          { "type": "buttons", "title": "Operating mode", "items": [ { "label": "Charge", "do": "charge" }, { "label": "Idle", "do": "idle" }, { "label": "Discharge", "do": "discharge" } ] },
+          { "type": "value", "key": "P", "at": "stage" },
+          { "type": "value", "key": "soc", "at": "stage" },
+          { "type": "text", "id": "tip", "title": "Try it", "text": "Click a battery container or a PCS in the 3D view.", "tone": "key", "at": "stage" }
+        ],
+        "on": {
+          "pick": {
+            "B1": [{ "hide": "tip" }, { "say": "You clicked battery container B1: racks of LFP cells with their BMS. The [PCS](P1) next to it converts its DC power." }],
+            "P1": [{ "hide": "tip" }, { "say": "You clicked PCS P1: it turns the battery's DC into AC. Look [inside it](inside:P1)." }],
+            "T1": [{ "hide": "tip" }, { "say": "You clicked step-up transformer T1: it raises the PCS voltage to 35 kV." }]
+          }
+        },
+        "notes": "Click the links in the text, then click equipment in the 3D view: the caption explains it and the matching words light up."
+      },
+      {
+        "title": "Inside the PCS",
+        "focus": "P1",
+        "parts": "inside",
+        "mode": "discharge",
+        "live": "equipment",
+        "bullets": [
+          "Power enters through the [DC switch and fuses](P1:dc-switch)",
+          "[DC-link capacitors](P1:dc-link) hold the DC voltage steady",
+          "The [IGBT bridge](P1:igbt) switches it into AC",
+          "The [LCL filter](P1:lcl-filter) smooths it; the [AC breaker](P1:ac-breaker) connects it"
+        ],
+        "actions": {
+          "tour": [
+            { "focus": "P1:dc-switch", "parts": "exploded", "say": "1 · DC switch and fuses: connect and protect the battery input." },
+            { "wait": 2.4 },
+            { "focus": "P1:dc-link", "say": "2 · DC-link capacitors: a steady DC voltage for the bridge." },
+            { "wait": 2.4 },
+            { "focus": "P1:igbt", "say": "3 · IGBT bridge: switches thousands of times a second to make AC." },
+            { "wait": 2.4 },
+            { "focus": "P1:lcl-filter", "say": "4 · LCL filter: turns the switched voltage into a clean sine wave." },
+            { "wait": 2.4 },
+            { "focus": "P1:ac-breaker", "say": "5 · AC breaker: connects the PCS to the step-up transformer." },
+            { "wait": 2.6 },
+            { "reset": true }
+          ]
+        },
+        "blocks": [
+          { "type": "buttons", "title": "View", "items": [ { "label": "Whole", "do": "whole:P1" }, { "label": "Inside", "do": "inside:P1" }, { "label": "Exploded", "do": "explode:P1" } ] },
+          { "type": "buttons", "title": "Camera", "items": [ { "label": "3D", "do": "angle:iso" }, { "label": "Front", "do": "angle:front" }, { "label": "Side", "do": "angle:side" }, { "label": "Top", "do": "angle:top" } ] },
+          { "type": "buttons", "toggle": false, "items": [ { "label": "Follow the power path ▸", "do": "tour", "title": "An animated tour through the sub-devices" } ] },
+          { "type": "caption" }
+        ],
+        "notes": "Each sub-device name is a link. The tour button plays an animation: the camera visits each sub-device in the order the power flows, then returns."
+      },
+      {
+        "title": "IGBT bridge: charging and discharging",
+        "focus": "P1:igbt",
+        "mode": "discharge",
+        "live": "part",
+        "bullets": [
+          "When [discharging](discharge) the bridge works as an inverter: DC → AC",
+          "When [charging](charge) the same switches work as a rectifier: AC → DC",
+          "Change the power and watch the current and the losses in the card"
+        ],
+        "blocks": [
+          { "type": "buttons", "title": "Power", "items": [ { "label": "25 %", "do": "power:25" }, { "label": "50 %", "do": "power:50" }, { "label": "80 %", "do": "power:80" }, { "label": "100 %", "do": "power:100" } ] },
+          { "type": "value", "key": "P", "at": "stage" },
+          { "type": "value", "key": "losses", "at": "stage" }
+        ],
+        "notes": "Live values change with the buttons: the card on the right is the IGBT's own values, the tiles on the model are the whole station."
+      },
+      {
+        "title": "The transformer from every side",
+        "focus": "T1",
+        "parts": "inside",
+        "live": "equipment",
+        "bullets": [
+          "The [core](T1:core) carries the magnetic flux",
+          "[LV windings](T1:lv-winding) inside, [HV windings](T1:hv-winding) outside",
+          "The [tap changer](T1:tap-changer) adjusts the voltage ratio",
+          "The [radiators](pulse:T1:radiators) cool the oil"
+        ],
+        "blocks": [
+          { "type": "buttons", "title": "Camera", "items": [ { "label": "3D", "do": "angle:iso" }, { "label": "Front", "do": "angle:front" }, { "label": "Side", "do": "angle:side" }, { "label": "Top", "do": "angle:top" } ] },
+          { "type": "buttons", "title": "View", "items": [ { "label": "Whole", "do": "whole:T1" }, { "label": "Inside", "do": "inside:T1" }, { "label": "Exploded", "do": "explode:T1" } ] }
+        ],
+        "notes": "The camera buttons turn the view around the transformer; the radiator link makes the selection blink."
+      },
+      {
+        "kind": "full",
+        "title": "Step by step: from cell to grid",
+        "focus": "overview",
+        "mode": "discharge",
+        "flow": true,
+        "bullets": [
+          "Press → or Next: each press moves one step along the power path",
+          "Click a step in the list to jump to it"
+        ],
+        "steps": [
+          { "label": "Battery container", "do": { "focus": "B1", "say": "The batteries store the energy as DC." } },
+          { "label": "PCS", "do": { "focus": "P1", "say": "The PCS turns DC into low-voltage AC." } },
+          { "label": "Step-up transformer", "do": { "focus": "T1", "say": "The step-up transformer raises it to 35 kV." } },
+          { "label": "35 kV switchgear", "do": { "focus": "SWG", "say": "The switchgear collects the feeders on one busbar." } },
+          { "label": "Main transformer", "do": { "focus": "MT", "say": "The main transformer raises 35 kV to 110 kV." } },
+          { "label": "Switchyard bay and grid", "do": [ { "focus": "HVB", "say": "The switchyard bay breaker connects the station…" }, { "wait": 1.8 }, { "focus": "GRID", "say": "…to the 110 kV grid." } ] },
+          { "label": "The whole station", "do": "home" }
+        ],
+        "blocks": [
+          { "type": "steps", "title": "The power path" },
+          { "type": "caption" }
+        ],
+        "notes": "Like animations in PowerPoint: each press of → runs the next step before the slide changes; ← goes back one step."
+      },
+      {
+        "title": "Open a feeder",
+        "focus": "SWG",
+        "parts": "inside",
+        "mode": "discharge",
+        "live": ["P", "target"],
+        "bullets": [
+          "Each 35 kV feeder brings the power of two PCS to the busbar",
+          "[Open feeder 1](open:SWG.f1) and watch the power at the grid fall",
+          "[Close it again](close:SWG.f1) and the power comes back"
+        ],
+        "blocks": [
+          { "type": "buttons", "title": "Breakers", "toggle": false, "items": [ { "label": "Feeder 1", "do": "toggle:SWG.f1", "title": "Open or close feeder 1" }, { "label": "Feeder 2", "do": "toggle:SWG.f2", "title": "Open or close feeder 2" } ] },
+          { "type": "value", "key": "P", "at": "stage" }
+        ],
+        "notes": "The breaker buttons toggle: press once to open, again to close."
+      },
+      {
+        "title": "Earth fault on a 35 kV cable",
+        "focus": "GT",
+        "parts": "inside",
+        "mode": "discharge",
+        "live": "equipment",
+        "bullets": [
+          "The [grounding transformer](GT) gives the 35 kV network a neutral point",
+          "The [neutral resistor](GT:resistor) limits the earth-fault current",
+          "The [feeder relay](SWG:relay#1) trips the faulty feeder about 3 s later"
+        ],
+        "actions": {
+          "fault": [
+            { "event": "earth-fault", "pulse": "GT:resistor", "say": "Earth fault on feeder 1: the current flows back through the neutral resistor." },
+            { "wait": 3.6 },
+            { "focus": "SWG:relay#1", "say": "The feeder relay has tripped feeder 1. [Close it again](clear)." }
+          ],
+          "clear": [ { "close": "SWG.f1", "focus": "GT", "parts": "inside", "say": "Feeder 1 is closed again." } ]
+        },
+        "blocks": [
+          { "type": "buttons", "title": "Event", "toggle": false, "items": [ { "label": "Start an earth fault", "do": "fault" }, { "label": "Clear it", "do": "clear" } ] },
+          { "type": "caption" }
+        ],
+        "notes": "The fault starts on the first feeder cable. Watch the grounding transformer's card, then the relay."
+      },
+      {
+        "title": "State of charge",
+        "focus": "B1",
+        "parts": "inside",
+        "mode": "discharge",
+        "live": "equipment",
+        "bullets": [
+          "Set the state of charge and watch the [rack](B1:rack#1) voltage in the card",
+          "Near empty the BMS limits [discharging](discharge), near full it limits [charging](charge)"
+        ],
+        "blocks": [
+          { "type": "buttons", "title": "State of charge", "items": [ { "label": "6 %", "do": "soc:6" }, { "label": "50 %", "do": "soc:50" }, { "label": "94 %", "do": "soc:94" } ] },
+          { "type": "buttons", "title": "Mode", "items": [ { "label": "Charge", "do": "charge" }, { "label": "Discharge", "do": "discharge" } ] },
+          { "type": "value", "key": "soc", "at": "stage" },
+          { "type": "value", "key": "P", "at": "stage" }
+        ],
+        "notes": "At 6 % and discharging, the BMS cuts the power: the value tile drops. Switch to charging and it comes back."
+      },
+      {
+        "kind": "explore",
+        "title": "Your turn",
+        "focus": "overview",
+        "body": "Click equipment for its card, or a word: [PCS](P1), [transformer](T1), [switchgear](SWG), [EMS](EMS), [whole station](home).",
+        "blocks": [
+          { "type": "list", "title": "Try these", "ordered": true, "items": [
+            "[Charge](charge) and watch the batteries fill",
+            "Look [inside the main transformer](inside:MT)",
+            "[Trip feeder 1](toggle:SWG.f1) and see the power drop"
+          ] }
+        ],
+        "notes": "Free exploration."
+      }
+    ]
+  }
+}

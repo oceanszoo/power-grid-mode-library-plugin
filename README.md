@@ -10,7 +10,8 @@ Energy storage is the first module. Every piece of equipment is a parametric 3D 
 - **tests every lecture it builds** like a code test (20 written connection rules, the HTML, the slides, the simulation and a headless-browser run), then tells the agent to stop and ask the user before the next step,
 - runs a live power-flow simulation (charge, discharge, EMS strategies, frequency response, losses, state of charge),
 - stays fast on very large sites (level of detail, instancing, label and particle limits),
-- and exports **one HTML file**: a lecture deck where every slide drives the live 3D model, from the site overview down to one sub-device.
+- and exports **one HTML file**: a lecture deck where every slide drives the live 3D model, from the site overview down to one sub-device,
+- with **interactive pages**: slides are assembled from a second library of page components (text box, list, button row, caption, live value, step list), and a dispatching engine links them to the model: click a word, a button or a step and the model changes (explode the PCS, open a breaker, charge, show the IGBT bridge …); click the model and the matching words light up.
 
 ```bash
 git clone https://github.com/oceanszoo/power-grid-mode-library-plugin power-grid-library && cd power-grid-library
@@ -21,9 +22,9 @@ node bin/power-grid.js equipment pcs -o pcs-lecture.html    # one device and wha
 node bin/power-grid.js intro pcs -o pcs-intro.html          # how each PCS parameter shapes the grid, with diagrams
 ```
 
-**Live demos:** [oceanszoo.github.io/power-grid-mode-library-plugin/demos](https://oceanszoo.github.io/power-grid-mode-library-plugin/demos/): three full station lectures, one lecture for each of the 14 equipment types and [an intro page for each type](https://oceanszoo.github.io/power-grid-mode-library-plugin/demos/intro/) (how its parameters shape the grid), all built by this library (files in [`demos/`](demos/); [one-file sample](demos/sample-lecture-one-file.html) that also works offline).
+**Live demos:** [oceanszoo.github.io/power-grid-mode-library-plugin/demos](https://oceanszoo.github.io/power-grid-mode-library-plugin/demos/): an [interactive page](https://oceanszoo.github.io/power-grid-mode-library-plugin/demos/interactive-demo.html) where words, buttons and steps drive the model, three full station lectures, one lecture for each of the 14 equipment types and [an intro page for each type](https://oceanszoo.github.io/power-grid-mode-library-plugin/demos/intro/) (how its parameters shape the grid), all built by this library (files in [`demos/`](demos/); [one-file sample](demos/sample-lecture-one-file.html) that also works offline).
 
-> Status: 0.8.0 (check, then ask the user, enforced for every kind of agent: MCP, tool calling, Python, CLI agents, Claude Code, Codex, Cursor and Gemini CLI hooks, chat-only; equipment intro pages with interactive diagrams; rating plates and callouts on every sub-device). The API can still change.
+> Status: 0.9.0 (interactive pages: a second library of page components (text boxes, buttons, captions, live values, step lists) and a dispatching engine that links text, buttons and clicks to the 3D model, checked by U1, U2 and a browser click-through R2; check, then ask the user, enforced for every kind of agent: MCP, tool calling, Python, CLI agents, Claude Code, Codex, Cursor and Gemini CLI hooks, chat-only; equipment intro pages with interactive diagrams; rating plates and callouts on every sub-device). The API can still change.
 
 ---
 
@@ -31,7 +32,7 @@ node bin/power-grid.js intro pcs -o pcs-intro.html          # how each PCS param
 
 1. [AI plugin: plain text → lecture](#ai-plugin-plain-text--lecture)
 2. [Self-check after every build](#self-check-after-every-build), then [ask the user, for every agent](#then-ask-the-user-enforced-for-every-kind-of-agent)
-3. [The lecture deck](#the-lecture-deck)
+3. [The lecture deck](#the-lecture-deck), then [interactive pages: page components and the dispatching engine](#interactive-pages-page-components-and-the-dispatching-engine)
 4. [Equipment intro pages](#equipment-intro-pages-how-each-parameter-shapes-the-grid)
 5. [Deploy](#deploy)
 6. [Quick start (library)](#quick-start)
@@ -93,7 +94,9 @@ agent shows the report and STOPS: the user says what happens next
 | `pgl_design_storage_station` | spec (only `powerMW` required) → `layout_id`, summary, notes, check |
 | `pgl_parse_description` | rule-based reader for MW, MWh, hours, kV, containers, SVG, chemistry, architecture (English and Chinese) |
 | `pgl_default_deck` | full lecture outline for a station, as editable JSON |
-| `pgl_check_deck` | checks titles, focus ids and sub-device refs, `parts` modes, breakers, slide kinds |
+| `pgl_check_deck` | checks titles, focus ids and sub-device refs, `parts` modes, breakers, slide kinds, page components (U1) and every link, button, step and model click (U2) |
+| `pgl_components` | the page component library: slide layouts, components (text, list, buttons, caption, value, steps …) with fields and examples, link syntax, actions |
+| `pgl_link_deck` | links the slide text of a deck to the model by itself (equipment names, sub-devices, modes) and adds a "follow the power path" button row |
 | `pgl_export_html` | layout + deck → one html file (`format: "deck"` or `"viewer"`) |
 | `pgl_check_layout` | validation + short power-flow simulation; stores an edited layout |
 | `pgl_self_check` | test report for a built lecture.html (or a layout + deck): station rules, HTML, slides, simulation, browser run. The build tools run it by themselves |
@@ -122,7 +125,9 @@ power-grid equipment <type> [--params '{json}'] [-o pcs-lecture.html] [--max-par
 power-grid intro   <type>|all [--params '{json}'] [-o pcs-intro.html | -o folder] [--image pic.jpg] [--lecture pcs-lecture.html]
 power-grid design  "<description>" | --power 20 --energy 40 --grid-kv 110 --svg 5 [-o layout.json]
 power-grid check   layout.json
-power-grid deck    layout.json [-o deck.json]
+power-grid deck    layout.json [-o deck.json] [--no-links]
+power-grid link    layout.json --deck deck.json [-o deck.linked.json]   # or lecture.html: links its deck
+power-grid components [type] [--md]                                # the page component library
 power-grid export  layout.json [--deck deck.json] [-o lecture.html] [--viewer]
 power-grid plan    layout.json [-o plan.svg]
 power-grid self-check lecture.html [--json] [--no-render-check]   # or: layout.json --deck deck.json
@@ -273,6 +278,53 @@ A deck is JSON (`power-grid-library/deck@1`, full reference in [`skills/power-gr
 - **Empty file:** an exported deck with `null` data asks for JSON (layout, `{ layout, deck }` or a spec) or one line like "20 MW / 40 MWh at 110 kV", and builds the lecture in the browser.
 
 In your own page: `import { mountDeck } from 'power-grid-library/deck'; mountDeck(element, { layout, deck });`
+
+---
+
+## Interactive pages: page components and the dispatching engine
+
+A lecture page is built from **units**, the way a station is built from equipment. The units come from a second library, the **page component library** (`src/ui/`), and only the text in them changes from lecture to lecture. An agent picks units from the library and writes their text and their bindings; the runtime draws them and dispatches every click to the 3D model.
+
+| Component | Where | What it is |
+|---|---|---|
+| `model` | fixed | the 3D model area (every slide has one, except `text` slides) |
+| `title`, `live` | fixed | the slide title and the live values card |
+| `text` | block | a text box: title, paragraphs, links; `tone`: plain, note, key, warn |
+| `list` | block | a bullet or numbered list with links |
+| `buttons` | block | a row of buttons, each runs an action; `toggle` keeps the pressed one lit |
+| `caption` | block | a line that actions write into (`say`), for example during a tour |
+| `value` | block | one live number from the simulation: P, Q, pf, soc, energy, frequency, target, losses, clock |
+| `steps` | block | the click steps of the slide as a list; the current one is marked |
+
+Blocks go beside the model (`at: "panel"`, the default) or over it (`at: "stage"`). `power-grid components --md` (or the tool `pgl_components`, or [`reference/components.md`](skills/power-grid-library/reference/components.md)) lists every component, field and example.
+
+**The relation between text, buttons and the model** is written as data, never as code:
+
+```json
+{ "title": "Inside the PCS", "focus": "P1", "parts": "inside",
+  "bullets": ["DC power comes in through the [DC switch](P1:dc-switch)",
+              "The [IGBT bridge](P1:igbt) makes AC; [explode it](explode:P1)"],
+  "blocks": [
+    { "type": "buttons", "title": "View", "items": [
+        { "label": "Whole", "do": "whole:P1" }, { "label": "Inside", "do": "inside:P1" }, { "label": "Exploded", "do": "explode:P1" } ] },
+    { "type": "buttons", "items": [ { "label": "Follow the power ▸", "do": "tour" } ], "toggle": false },
+    { "type": "caption", "id": "cap" } ],
+  "actions": {
+    "tour": [ { "focus": "P1:dc-switch", "say": "1 · DC switch" }, { "wait": 2 },
+              { "focus": "P1:igbt", "say": "2 · IGBT bridge makes AC" }, { "wait": 2 }, { "reset": true } ] },
+  "on": { "pick": { "P1:igbt": { "say": "You clicked the IGBT bridge: [charge](mode:charge) and watch the losses" } } } }
+```
+
+- **Triggers:** `[words](action)` in bullets, body and text blocks; button rows; click steps (`steps`: → runs the next one, ← undoes); `on.enter` (when the slide opens); `on.pick` (a click on an equipment or sub-device in the model).
+- **Actions:** a named action (slide `actions`, then deck `actions`), a shorthand (`P1:igbt`, `explode:P1`, `inside:P1`, `whole`, `charge`, `idle`, `discharge`, `power:50`, `soc:20`, `speed:60`, `open:SWG.f1`, `close:SWG.f1`, `toggle:SWG.f1`, `event:earth-fault`, `event:frequency-drop`, `angle:top`, `labels:off`, `reset`, `go:5`, `next`; join several with `;`), a step object (any slide field such as `focus`, `parts`, `mode`, `powerPct`, `openBreakers`, plus `highlight`, `pulse`, `say`, `show`, `hide`, `wait`, `do`), or a list of them.
+- **Model to text:** a click on the model lights up (yellow) the words and buttons that point at the clicked equipment or sub-device.
+- **Auto links:** `lecture`, `equipment` and `deck` link the text to the model by themselves (equipment names, sub-device names, charge / discharge words) and add a "Follow the power path ▸" button on inside and exploded slides; `pgl_link_deck` / `power-grid link` does this for a deck you wrote. `--no-links` (or `links: false`) keeps the text plain.
+- **Checked like the station:** U1 (every block is a library component with valid fields), U2 (every binding resolves: real equipment, sub-devices, breakers, block ids, no loops between named actions), and R2 in the headless browser (every link, button, click step and model click runs without errors and changes the page). The hooks check a deck JSON file as soon as the agent writes it.
+- **From your own page:** `ctl = mountDeck(el, { layout, deck })`, then `ctl.dispatch("explode:P1")`, `ctl.next()`, `ctl.prev()`; any element with `data-pgl-do="P1:igbt"` on the host page runs that action when clicked.
+
+Demo: [`demos/interactive-demo.html`](demos/interactive-demo.html) (from [`examples/decks/interactive-demo.json`](examples/decks/interactive-demo.json)): 10 slides with every component and every kind of trigger.
+
+To add a component: one file in `src/ui/components/` with `defineComponent({ type, name, description, placement, fields, example, render, css, check })`; `render` returns an HTML string (no DOM), `check` returns problems for U1. Import it in `src/ui/index.js`, and `test/ui.test.js` checks its example.
 
 ---
 
@@ -721,6 +773,7 @@ src/equipment/storage/  storage module: battery container, PCS, MV power station
 src/equipment/subparts.js  shared sub-device models (racks, IGBT stacks, capacitors, breakers, windings …)
 src/three/           rendering: builder, materials, baking, LOD and instancing, sub-device views, cables, flow, labels, site, Station, Viewer
 src/agent/           AI plugin: catalog, check, parse, deck outline, deck runtime and styles, exporter, self-check and browser check, tools, MCP server
+src/ui/              page component library (second library): registry, components (text, list, buttons, caption, value, steps …), actions and links (dispatching engine data), catalogue, checks U1/U2
 src/agent/intro/     equipment intro pages: content per type, diagram kit, browser runtime, page builder and checker
 hooks/, .claude-plugin/  Claude Code plugin: self-check hooks, plugin and marketplace manifests
 plugin/hooks/        one hook script for Claude Code, Codex, Cursor and Gemini CLI (power-grid setup <agent>)

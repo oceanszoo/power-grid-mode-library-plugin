@@ -21,8 +21,9 @@ import { defaultDeck, checkDeck, DECK_FORMAT } from './deck.js';
 import { parseDescription } from './parse.js';
 import { DECK_CSS } from './deck-style.js';
 import { deckShell } from './shell.js';
+import { parseLinks, resolveAction, actionTargets, STATE_KEYS, checkInteractions, autoLink, stepItem, getComponent, componentCSS, listComponents } from '../ui/index.js';
 
-export { designStation, defaultDeck, checkDeck, parseDescription, deckShell, DECK_FORMAT };
+export { designStation, defaultDeck, checkDeck, parseDescription, deckShell, DECK_FORMAT, parseLinks, resolveAction, checkInteractions, autoLink, listComponents };
 
 /** Runs the station rules (see reference/rules.md) and counts the results. */
 export function stationCheck(model, rawLayout) {
@@ -35,7 +36,7 @@ export function stationCheck(model, rawLayout) {
   const short = failed.length ? `Self-check: ${failed.length} of ${tests.length} station rules failed (${failed.map((t) => t.id).join(', ')}).` : text;
   return { ok: !failed.length, ...c, tests, text, short };
 }
-export const VERSION = '0.8.0';
+export const VERSION = '0.9.0';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const KINDS = ['title', 'split', 'full', 'text', 'explore'];
@@ -54,8 +55,14 @@ function injectDeckStyles() {
   styled = true;
   const s = document.createElement('style');
   s.dataset.pglDeck = '';
-  s.textContent = DECK_CSS;
+  s.textContent = DECK_CSS + '\n' + componentCSS();
   document.head.appendChild(s);
+}
+
+/** The standard lecture, with its text linked to the model (as the agent tools do). */
+function linkedDeck(layout) {
+  const deck = defaultDeck(layout);
+  try { return autoLink(deck, layout).deck; } catch { return deck; }
 }
 
 /**
@@ -78,16 +85,16 @@ export function normalizeInput(input) {
   if (!v || typeof v !== 'object') throw new Error('Expected a JSON object.');
   if (v.layout) {
     const layout = v.layout.layout && v.layout.equipment === undefined ? v.layout.layout : v.layout;
-    return { layout, deck: v.deck || defaultDeck(layout) };
+    return { layout, deck: v.deck || linkedDeck(layout) };
   }
-  if (Array.isArray(v.equipment)) return { layout: v, deck: defaultDeck(v) };
+  if (Array.isArray(v.equipment)) return { layout: v, deck: linkedDeck(v) };
   if (v.spec && typeof v.spec === 'object') {
     const d = designStation(v.spec);
-    return { layout: d.layout, deck: v.deck || defaultDeck(d.layout) };
+    return { layout: d.layout, deck: v.deck || linkedDeck(d.layout) };
   }
   if (v.powerMW != null) {
     const d = designStation(v);
-    return { layout: d.layout, deck: defaultDeck(d.layout) };
+    return { layout: d.layout, deck: linkedDeck(d.layout) };
   }
   if (Array.isArray(v.slides)) throw new Error('This is a deck without a station. Paste { "layout": …, "deck": … }.');
   throw new Error('Not a station: expected "layout", "spec", "equipment" or "powerMW".');
@@ -115,6 +122,7 @@ export function mountDeck(host, data, o = {}) {
   <div class="pgl-stage" aria-label="3D model of the station">
     <div class="pgl-legend" hidden></div>
     <div class="pgl-hint">Drag to rotate · scroll to zoom · click equipment for details · ← → next slide</div>
+    <div class="pgl-boxes" hidden></div>
     <button class="pgl-side pgl-side-l" data-act="prev" aria-label="Previous slide" title="Previous slide (←)">${CHEV_L}</button>
     <button class="pgl-side pgl-side-r" data-act="next" aria-label="Next slide" title="Next slide (→)">${CHEV_R}</button>
   </div>
@@ -170,9 +178,10 @@ export function mountDeck(host, data, o = {}) {
     issues: [],
     check: null,
     go,
-    next: () => go(ctl.index + 1),
-    prev: () => go(ctl.index - 1),
+    next,
+    prev,
     load,
+    dispatch: (action, o) => run(action, o),
     dispose,
     toHTML,
   };
@@ -184,6 +193,15 @@ export function mountDeck(host, data, o = {}) {
   let ratedMW = 0;
   let dataDefault = false;
   let firstPaint = true;
+  // dispatching engine (text links, buttons, text boxes, steps, clicks on the model → actions)
+  let cur = {}; // the slide as it is now: the slide plus what actions changed
+  let stepAt = 0; // click steps of this slide already run
+  let runId = 0; // a new action or slide stops a running sequence
+  let busy = false;
+  let sayText = '';
+  let socSet = null;
+  let enterTimer = 0;
+  let pulseTimer = 0;
 
   /* ---------- station ---------- */
 
@@ -220,6 +238,7 @@ export function mountDeck(host, data, o = {}) {
         const h = e.detail;
         picked = h && (h.kind === 'equipment' || h.kind === 'part') ? h.id : null;
         renderLive(true);
+        relate();
       });
     } else ctl.viewer.setTheme(theme);
     if (ctl.station) {
@@ -231,10 +250,13 @@ export function mountDeck(host, data, o = {}) {
     // the same station rules as the agent's self-check: shown when a pasted layout breaks one
     try { ctl.check = stationCheck(st.model, ctl.layout); } catch (e) { ctl.check = null; }
     if (host === document.body) window.__pglCheck = ctl.check;
-    if (ctl.check && !ctl.check.ok) {
-      console.warn('[power-grid-library] ' + ctl.check.text);
-      showError(ctl.check.short + ' Open ⋯ for the details. (Click to hide.)');
+    // page units and their links to the model (U1, U2): shown too, so a pasted deck with a broken link is not silent
+    const pageBad = ctl.issues.length ? `Page check: ${ctl.issues.length} problem${ctl.issues.length > 1 ? 's' : ''} with slides, page units or links (${ctl.issues[0]}${ctl.issues.length > 1 ? ' …' : ''}).` : '';
+    if ((ctl.check && !ctl.check.ok) || pageBad) {
+      if (ctl.check && !ctl.check.ok) console.warn('[power-grid-library] ' + ctl.check.text);
+      showError([ctl.check && !ctl.check.ok ? ctl.check.short : '', pageBad].filter(Boolean).join(' ') + ' Open ⋯ for the details. (Click to hide.)');
       const e = root.querySelector('.pgl-err');
+      e.dataset.check = '';   // a check result, not a start error (the render check reads it from D1, C…, U2)
       e.style.cursor = 'pointer';
       e.addEventListener('click', hideError, { once: true });
     }
@@ -242,9 +264,11 @@ export function mountDeck(host, data, o = {}) {
     st.addEventListener('update', () => renderLive(false));
     // a click on a label selects equipment or a sub-device: show its card
     st.addEventListener('select', (e) => {
+      relate();
       if (applying || !e.detail.id) return;
       picked = e.detail.id;
       renderLive(true);
+      onPick(e.detail.id);
     });
     ratedMW = st.sim.rated || 0;
     dataDefault = st.cables.showData;
@@ -351,7 +375,7 @@ export function mountDeck(host, data, o = {}) {
    * Frames the focused equipment or sub-device in the free rectangle. When
    * sub-devices are shown, equipment that would block the view is hidden.
    */
-  function frameFocus(id, ref, rect, secs, kind) {
+  function frameFocus(id, ref, rect, secs, kind, angle) {
     const st = ctl.station;
     const e = st.model.get(id);
     let view = null;
@@ -363,7 +387,7 @@ export function mountDeck(host, data, o = {}) {
       if (b && vw) {
         const pad = Math.max(0.35, b.getSize(new Vector3()).length() * 0.3); // close enough to read the callouts, neighbours (dimmed) still in view
         box = b;
-        view = fitBox(b.clone().expandByScalar(pad), rect, secs, dirOf(vw));
+        view = fitBox(b.clone().expandByScalar(pad), rect, secs, turn(dirOf(vw), angle));
       }
     }
     if (!view) {
@@ -373,7 +397,11 @@ export function mountDeck(host, data, o = {}) {
         const eb = e.bounds();
         b.union(new Box3(new Vector3(...eb.min), new Vector3(...eb.max)));
         box = b;
-        view = fitBox(b.clone().expandByScalar(0.3), rect, secs, dirOf(vw));
+        view = fitBox(b.clone().expandByScalar(0.3), rect, secs, turn(dirOf(vw), angle));
+      } else if (angle && angle !== 'iso') {
+        const eb = e.bounds();
+        box = new Box3(new Vector3(...eb.min), new Vector3(...eb.max));
+        view = fitBox(box.clone().expandByScalar(0.4), rect, secs, turn(dirOf(vw), angle));
       } else {
         const k = kind === 'full' || kind === 'explore' ? 1.25 : 1;
         if (k !== 1) vw.position.sub(vw.target).multiplyScalar(k).add(vw.target);
@@ -407,21 +435,67 @@ export function mountDeck(host, data, o = {}) {
     root.dataset.kind = s.kind;
     ctl.viewer.resize();
     clearTimeout(timer);
+    clearTimeout(enterTimer);
+    stopPulse();
+    runId++;
+    busy = false;
     picked = null;
-    applyStation(s, instant);
+    cur = JSON.parse(JSON.stringify(s));
+    stepAt = 0;
+    sayText = '';
+    socSet = null;
+    applyStation(cur, instant);
     renderText(s, changed && !firstPaint);
     firstPaint = false;
     notesEl.querySelector('div').textContent = s.notes || 'No notes for this slide.';
-    $('.pgl-count').textContent = `${i + 1} / ${n}`;
     $('.pgl-prog i').style.width = `${((i + 1) / n) * 100}%`;
     root.querySelectorAll('.pgl-card').forEach((c, k) => c.setAttribute('aria-current', String(k === i)));
-    root.querySelectorAll('[data-act=prev]').forEach((b) => { b.disabled = i === 0; });
-    root.querySelectorAll('[data-act=next]').forEach((b) => { b.disabled = i === n - 1; });
-    root.querySelector('.pgl-next-t').textContent = i === n - 1 ? 'End' : 'Next';
+    markNav();
     if (opt.hash && typeof history !== 'undefined') {
       try { history.replaceState(null, '', `#slide-${i + 1}`); } catch { /* sandboxed */ }
     }
+    if (s.on?.enter != null) enterTimer = setTimeout(() => run(s.on.enter, { source: 'enter' }), instant ? 0 : 1200);
     root.dispatchEvent(new CustomEvent('slide', { detail: { index: i, slide: s } }));
+  }
+
+  /** Counter, step counter, and the enabled state of the next / previous buttons. */
+  function markNav() {
+    const i = ctl.index;
+    const n = ctl.slides.length;
+    const steps = ctl.slides[i]?.steps || [];
+    $('.pgl-count').textContent = `${i + 1} / ${n}` + (steps.length ? ` · ${stepAt}/${steps.length}` : '');
+    $('.pgl-count').title = steps.length ? `Slide ${i + 1} of ${n}, click step ${stepAt} of ${steps.length}` : '';
+    const more = stepAt < steps.length;
+    root.querySelectorAll('[data-act=prev]').forEach((b) => { b.disabled = i === 0 && stepAt === 0; });
+    root.querySelectorAll('[data-act=next]').forEach((b) => { b.disabled = i === n - 1 && !more; });
+    root.querySelector('.pgl-next-t').textContent = more ? 'Step' : i === n - 1 ? 'End' : 'Next';
+    renderSteps();
+  }
+
+  /** → : the next click step of the slide, or the next slide. */
+  function next() {
+    const steps = ctl.slides[ctl.index]?.steps || [];
+    if (ctl.station && stepAt < steps.length) {
+      const k = stepAt++;
+      markNav();
+      run(stepItem(steps[k], k).action, { source: 'step' });
+      return;
+    }
+    go(ctl.index + 1);
+  }
+
+  /** ← : undo the last click step (the slide again, then the steps before it at once), or the previous slide. */
+  function prev() {
+    if (ctl.station && stepAt > 0) {
+      const k = stepAt - 1;
+      const steps = ctl.slides[ctl.index].steps;
+      go(ctl.index, true);
+      for (let j = 0; j < k; j++) run(stepItem(steps[j], j).action, { instant: true, source: 'step' });
+      stepAt = k;
+      markNav();
+      return;
+    }
+    go(ctl.index - 1);
   }
 
   function applyStation(s, instant) {
@@ -446,10 +520,18 @@ export function mountDeck(host, data, o = {}) {
     else st.setDataVisible(dataDefault);
     st.setLevel(s.lod || 'auto');
     v.controls.autoRotate = !!s.autoRotate;
-    // sub-devices (whole / inside / exploded)
+    // sub-devices (whole / inside / exploded) and the camera
+    applyView(s, instant);
+    if (s.event === 'frequency-drop') timer = setTimeout(() => st.sim.triggerFrequencyEvent(0.25), 1500);
+    if (s.event === 'earth-fault') timer = setTimeout(() => st.sim.triggerEarthFault?.(), 1500);
+  }
+
+  /** Sub-devices and camera: frame the model in the part of the stage that text does not cover. */
+  function applyView(s, instant) {
+    const st = ctl.station;
+    const v = ctl.viewer;
     applying = true;
     applyParts(s, instant);
-    // camera: frame the model in the part of the stage that text does not cover
     const id = focusId(s.focus);
     const ref = focusPart(s.focus);
     const secs = instant ? 0 : 1.1;
@@ -458,36 +540,88 @@ export function mountDeck(host, data, o = {}) {
     if (s.view && s.view.position && s.view.target) {
       st.select(ref || id);
       v.flyTo({ position: s.view.position, target: s.view.target }, secs);
+      st.setOccluded([]);
     } else if (id) {
       st.select(ref || id);
-      frameFocus(id, ref, rect, secs, s.kind);
+      frameFocus(id, ref, rect, secs, s.kind, s.angle);
     } else {
       st.select(null);
       st.setOccluded([]);
-      fitBox(overviewBox(), rect, secs);
+      fitBox(overviewBox(), rect, secs, s.angle ? turn(new Vector3(0.55, 0.62, 0.95).normalize(), s.angle) : null);
     }
-    if (s.view && s.view.position && s.view.target) st.setOccluded([]);
     applying = false;
-    if (s.event === 'frequency-drop') timer = setTimeout(() => st.sim.triggerFrequencyEvent(0.25), 1500);
-    if (s.event === 'earth-fault') timer = setTimeout(() => st.sim.triggerEarthFault?.(), 1500);
+  }
+
+  /** Camera direction for an angle (front, side, back, top), from the default direction d. */
+  function turn(d, a) {
+    if (!a || a === 'iso') return d;
+    const h = new Vector3(d.x, 0, d.z);
+    if (h.lengthSq() < 1e-6) h.set(0, 0, 1);
+    h.normalize();
+    if (a === 'top') return new Vector3(h.x * 0.06, 1, h.z * 0.06).normalize();
+    if (a === 'front') return new Vector3(h.x, 0.2, h.z).normalize();
+    if (a === 'side') return new Vector3(h.z, 0.28, -h.x).normalize();
+    if (a === 'back') return new Vector3(-h.x, 0.3, -h.z).normalize();
+    return d;
+  }
+
+  /* ---------- page components (the component library, src/ui) ---------- */
+
+  let inline = []; // actions written inline in buttons, by their key "@k"
+
+  /** Text with links "[words](action)" as HTML. */
+  function rich(text) {
+    return parseLinks(text).map((g) => (g.act == null ? esc(g.text) : `<span class="pgl-link" role="button" tabindex="0" data-pgl-do="${esc(g.act)}">${esc(g.text)}</span>`)).join('');
+  }
+
+  /** A key for an action in a data attribute: names and shorthands as they are, inline steps as "@k". */
+  function actionKey(a) {
+    if (typeof a === 'string') return a;
+    inline.push(a);
+    return '@' + (inline.length - 1);
+  }
+
+  function unitCtx(s) {
+    return { rich, esc, ref: actionKey, slide: s, steps: (s.steps || []).map((x, k) => stepItem(x, k)), stepAt, summary: ctl.station?.sim.summary || null };
+  }
+
+  /** One placeable component as HTML (its wrapper carries type, id, hidden). */
+  function unitHTML(b, k, ctx) {
+    const c = getComponent(b?.type);
+    if (!c || c.placement !== 'block') return '';
+    let inner = '';
+    try { inner = c.render(b, ctx); } catch (e) { console.error(`[power-grid-library] component ${b.type}:`, e); return ''; }
+    return `<div class="pgl-unit pgl-u-${esc(b.type)}" data-unit="${esc(b.type)}" data-k="${k}"${b.id ? ` data-box="${esc(b.id)}"` : ''}${b.tone ? ` data-tone="${esc(b.tone)}"` : ''}${b.hidden ? ' hidden' : ''}>${inner}</div>`;
   }
 
   function renderText(s, fade) {
     const deck = ctl.deck;
     const kick = s.kind === 'title' ? [deck.author, deck.date].filter(Boolean).join(' · ') : deck.title || ctl.layout.name || '';
+    inline = [];
+    const ctx = unitCtx(s);
+    const blocks = Array.isArray(s.blocks) ? s.blocks : [];
+    const panel = blocks.map((b, k) => (b?.at === 'stage' ? '' : unitHTML(b, k, ctx))).join('');
+    const stage = blocks.map((b, k) => (b?.at === 'stage' ? unitHTML(b, k, ctx) : '')).join('');
     const html = `
       ${kick ? `<p class="pgl-kick">${esc(kick)}</p>` : ''}
       <h1 class="pgl-title">${esc(s.title)}</h1>
       ${s.subtitle ? `<p class="pgl-sub">${esc(s.subtitle)}</p>` : ''}
-      ${s.bullets?.length ? `<ul class="pgl-bullets">${s.bullets.map((b) => `<li>${esc(b)}</li>`).join('')}</ul>` : ''}
-      ${s.body ? `<p class="pgl-body">${esc(s.body)}</p>` : ''}
+      ${s.bullets?.length ? `<ul class="pgl-bullets">${s.bullets.map((b) => `<li>${rich(b)}</li>`).join('')}</ul>` : ''}
+      ${s.body ? `<p class="pgl-body">${rich(s.body)}</p>` : ''}
+      ${panel ? `<div class="pgl-units">${panel}</div>` : ''}
       ${s.kind === 'explore' ? controlsHTML() : ''}
       ${s.kind === 'title' && ctl.index < ctl.slides.length - 1 ? `<button class="pgl-btn pgl-next pgl-start" data-act="next" title="Next slide (→)">${ctl.index === 0 ? 'Start the lecture' : 'Next'}${CHEV_R}</button>` : ''}
+      <div class="pgl-say" aria-live="polite" hidden></div>
       <div class="pgl-live"></div>`;
+    const boxesEl = $('.pgl-boxes');
+    boxesEl.innerHTML = stage;
+    boxesEl.hidden = !stage;
     const put = () => {
       inEl.innerHTML = html;
       if (s.kind === 'explore') bindControls();
+      targetsOf();
       renderLive(true);
+      relate();
       inEl.parentElement.scrollTop = 0;
     };
     if (!fade || matchMedia('(prefers-reduced-motion: reduce)').matches) return put();
@@ -591,8 +725,9 @@ export function mountDeck(host, data, o = {}) {
   function renderLive(force) {
     const box = inEl.querySelector('.pgl-live');
     if (!box || !ctl.station) return;
-    const s = ctl.slides[ctl.index];
+    const s = cur;
     const sum = ctl.station.sim.summary;
+    updateValues(sum);
     let html = '';
     if (picked && s.kind !== 'title' && s.kind !== 'text') html = ctl.station.model.get(picked) ? equipmentHTML(picked, true) : partHTML(picked, true, true);
     else {
@@ -635,6 +770,350 @@ export function mountDeck(host, data, o = {}) {
     }));
   }
 
+  /* ---------- dispatching engine: text, buttons, steps, model clicks → actions ---------- */
+
+  /** An action key (name, shorthand, "@k" inline) or action → { steps, problems }. */
+  function resolveKey(a) {
+    if (typeof a === 'string' && /^@\d+$/.test(a)) a = inline[+a.slice(1)];
+    return resolveAction(a, ctl.slides[ctl.index], ctl.deck);
+  }
+
+  /** Canonical id of equipment ("P1") or a sub-device ("P1:igbt"), or null. */
+  function canon(ref) {
+    if (!ref || ref === 'overview' || !ctl.station) return null;
+    const m = ctl.station.model;
+    if (m.get(ref)) return String(ref);
+    if (String(ref).includes(':')) return m.resolvePart(ref)?.ref || null;
+    for (const e of m.equipment.values()) if (e.type === ref) return e.id;
+    return null;
+  }
+
+  /** Remembers on every link and button what it points at, for relate(). */
+  function targetsOf() {
+    root.querySelectorAll('[data-pgl-do]').forEach((el) => {
+      el._pglT = actionTargets(resolveKey(el.dataset.pglDo).steps).map(canon).filter(Boolean);
+    });
+  }
+
+  /** The model and the text are related: words and buttons that point at the selected equipment or sub-device light up. */
+  function relate() {
+    const st = ctl.station;
+    if (!st) return;
+    const sel = st.selectedPart || st.selected || null;
+    const base = sel ? sel.replace(/#\d+$/, '') : null;
+    root.querySelectorAll('[data-pgl-do]').forEach((el) => {
+      // only links and buttons about one thing (a tour that visits many is not "about" each of them)
+      const t = [...new Set(el._pglT || [])];
+      el.classList.toggle('is-hit', !!sel && t.length === 1 && (t[0] === sel || t[0] === base));
+    });
+  }
+
+  /** Marks what ran: the pressed button in its row, the clicked link. */
+  function markSource(src, action) {
+    let els = [];
+    if (src && src.nodeType === 1) els = [src];
+    else if (typeof action === 'string') els = [...root.querySelectorAll('[data-pgl-do]')].filter((el) => el.dataset.pglDo === action);
+    for (const el of els) {
+      if (el.classList.contains('pgl-link')) {
+        root.querySelectorAll('.pgl-link.is-on').forEach((x) => x.classList.remove('is-on'));
+        el.classList.add('is-on');
+      } else if (el.matches('[aria-pressed]')) {
+        const row = el.closest('[data-toggle]');
+        if (row && row.dataset.toggle === 'no') continue;
+        (row || el.parentElement).querySelectorAll('[aria-pressed]').forEach((x) => x.setAttribute('aria-pressed', String(x === el)));
+      }
+    }
+  }
+
+  /**
+   * Runs an action: a name from "actions", a shorthand ("explode:P1"), a step
+   * object or a list of them. A new action (or slide) stops a running one.
+   * @param {object} [o] { source: element | 'step' | 'enter' | 'pick' | 'api', instant: no waits, no camera flights }
+   * @returns {Promise<boolean>} false when the action is unknown or was stopped
+   */
+  function run(action, o = {}) {
+    if (!ctl.station) return Promise.resolve(false);
+    const r = resolveKey(action);
+    if (r.problems.length) console.warn('[power-grid-library] action ' + JSON.stringify(action) + ': ' + r.problems.join('; '));
+    if (!r.steps.length) return Promise.resolve(false);
+    const my = ++runId;
+    markSource(o.source, action);
+    const after = () => { renderLive(true); relate(); };
+    if (o.instant) {
+      for (const st of r.steps) if (st.wait == null && my === runId) applyStep(st, true);
+      after();
+      return Promise.resolve(my === runId);
+    }
+    busy = true;
+    return (async () => {
+      for (const st of r.steps) {
+        if (my !== runId) return false;
+        if (st.wait != null) {
+          await new Promise((res) => setTimeout(res, Math.min(30, Math.max(0, Number(st.wait) || 0)) * 1000));
+          continue;
+        }
+        applyStep(st, false);
+        if (my === runId) after();
+      }
+      if (my === runId) busy = false;
+      return my === runId;
+    })();
+  }
+
+  /** One action step: the slide fields it has change the model; the verbs do the rest. */
+  function applyStep(st, instant) {
+    const sim = ctl.station.sim;
+    if (st.reset) resetSlide();
+    const patch = {};
+    for (const k of STATE_KEYS) if (k in st) patch[k] = st[k];
+    if (Object.keys(patch).length) applyPatch(patch, instant);
+    for (const how of ['open', 'close', 'toggle']) if (st[how] != null) for (const b of [st[how]].flat()) breaker(String(b), how);
+    if (st.soc != null) { sim.setSOC(Math.max(0, Math.min(100, Number(st.soc))) / 100); socSet = st.soc; }
+    if (st.highlight) highlight(st.highlight, instant);
+    if (st.pulse) { highlight(st.pulse, instant); pulse(); }
+    if (st.card) { const c = canon(st.card); if (c) picked = c; }
+    if (st.say != null) sayCaption(st.say, st.box);
+    if (st.show != null) for (const id of [st.show].flat()) showBlock(id, true);
+    if (st.hide != null) for (const id of [st.hide].flat()) showBlock(id, false);
+    root.dispatchEvent(new CustomEvent('pgl-action', { detail: { step: st, slide: ctl.index } }));
+    if (st.go != null) {
+      const g = st.go;
+      go(g === 'next' ? ctl.index + 1 : g === 'prev' ? ctl.index - 1 : Number(g) - 1);
+    }
+  }
+
+  /** Changes part of the slide state (the same fields as a slide) without touching the rest. */
+  function applyPatch(p, instant) {
+    const st = ctl.station;
+    const v = ctl.viewer;
+    const next = { ...cur, ...p };
+    if ('focus' in p) {
+      if (!('view' in p)) delete next.view;
+      // a new piece of equipment starts whole unless the step says otherwise
+      if (focusId(p.focus) !== focusId(cur.focus)) {
+        if (!('parts' in p)) delete next.parts;
+        if (!('onlyParts' in p)) delete next.onlyParts;
+      }
+      // the live card follows the new focus (station, equipment or sub-device)
+      if (!('live' in p) && !Array.isArray(cur.live)) next.live = 'auto';
+    }
+    cur = next;
+    picked = null;
+    const c = {};
+    if ('mode' in p) { c.mode = p.mode; if (!('strategy' in p)) c.strategy = 'manual'; }
+    if ('strategy' in p) c.strategy = p.strategy;
+    if ('powerPct' in p) c.powerMW = (ratedMW * Number(p.powerPct)) / 100;
+    if ('speed' in p) c.speed = Number(p.speed);
+    if (Object.keys(c).length) { st.setControl(c); markMode(); }
+    if ('openBreakers' in p) setOpened(new Set((p.openBreakers || []).filter((b) => String(b).includes('.'))));
+    if ('labels' in p) st.setLabelsVisible(!!p.labels);
+    if ('flow' in p) st.setFlowVisible(!!p.flow);
+    else if ('focus' in p && cur.flow == null) st.setFlowVisible(!focusPart(cur.focus));
+    if ('data' in p) st.setDataVisible(!!p.data);
+    if ('autoRotate' in p) v.controls.autoRotate = !!p.autoRotate;
+    if ('lod' in p) st.setLevel(p.lod || 'auto');
+    if (['focus', 'parts', 'onlyParts', 'view', 'angle'].some((k) => k in p)) applyView(cur, instant);
+    if ('event' in p) {
+      if (p.event === 'frequency-drop') {
+        if (!('strategy' in p)) { st.setControl({ strategy: 'frequency' }); markMode(); }
+        st.sim.triggerFrequencyEvent(0.25);
+      } else if (p.event === 'earth-fault') st.sim.triggerEarthFault?.();
+    }
+  }
+
+  function setOpened(want) {
+    const st = ctl.station;
+    for (const b of opened) if (!want.has(b)) { const [id, port] = b.split('.'); st.setBreaker(id, port, true); }
+    for (const b of want) if (!opened.has(b)) { const [id, port] = b.split('.'); if (st.model.get(id)?.breakers.has(port)) st.setBreaker(id, port, false); }
+    opened = want;
+    cur.openBreakers = [...want];
+  }
+
+  /** open / close / toggle one breaker "ID.port". */
+  function breaker(b, how) {
+    const st = ctl.station;
+    const [id, port] = b.split('.');
+    if (!st.model.get(id)?.breakers.has(port)) return;
+    const isOpen = !st.sim.isBreakerClosed(id, port);
+    const open = how === 'open' || (how === 'toggle' && !isOpen);
+    const want = new Set(opened);
+    if (open) want.add(b);
+    else {
+      want.delete(b);
+      // opened by a relay (earth fault trip), not by the slide: close it and end the fault
+      if (isOpen && !opened.has(b)) {
+        const ef = st.sim.earthFault;
+        if (ef && ef.id === id && ef.port === port) st.sim.clearEarthFault();
+        else st.setBreaker(id, port, true);
+      }
+    }
+    setOpened(want);
+  }
+
+  /** Marks equipment or a sub-device without moving the camera; its card shows its values. */
+  function highlight(ref, instant) {
+    const st = ctl.station;
+    const r = st.model.resolvePart(ref);
+    applying = true;
+    if (r) {
+      const id = r.equipment.id;
+      if (st.partsMode(id) === 'whole') st.showParts(id, 'inside', { highlight: r.ref, animate: !instant });
+      else st.parts.setHighlight(id, r.ref);
+      st.select(r.ref);
+      picked = r.ref;
+    } else {
+      const id = focusId(ref);
+      if (id) { st.select(id); picked = id; }
+    }
+    applying = false;
+  }
+
+  /** The yellow selection box blinks for about 2 s. */
+  function pulse() {
+    stopPulse();
+    const st = ctl.station;
+    let n = 0;
+    pulseTimer = setInterval(() => {
+      st.selBox.visible = !st.selBox.visible;
+      if (++n >= 10) { stopPulse(); st.selBox.visible = !!(st.selected || st.selectedPart); }
+    }, 200);
+  }
+
+  function stopPulse() {
+    if (pulseTimer) clearInterval(pulseTimer);
+    pulseTimer = 0;
+  }
+
+  /** Writes text (links allowed) into the caption, or into a text / caption block by id. */
+  function sayCaption(text, boxId) {
+    sayText = String(text ?? '');
+    const sel = boxId ? `[data-box="${String(boxId).replace(/["\\]/g, '\\$&')}"]` : '.pgl-unit.pgl-u-caption';
+    const el = root.querySelector(sel);
+    if (el) {
+      const t = el.querySelector('.pgl-ucap, .pgl-utext-t') || el;
+      t.innerHTML = t.classList.contains('pgl-utext-t') ? `<p>${rich(sayText)}</p>` : rich(sayText);
+      el.hidden = false;
+    } else {
+      const d = inEl.querySelector('.pgl-say');
+      if (d) { d.innerHTML = rich(sayText); d.hidden = !sayText; }
+    }
+    syncStage();
+    targetsOf();
+  }
+
+  function showBlock(id, on) {
+    root.querySelectorAll(`[data-box="${String(id).replace(/["\\]/g, '\\$&')}"]`).forEach((el) => { el.hidden = !on; });
+    syncStage();
+  }
+
+  /** The stage card area is shown only when it holds a visible block. */
+  function syncStage() {
+    const b = $('.pgl-boxes');
+    b.hidden = ![...b.children].some((x) => !x.hidden && (x.textContent.trim() || x.querySelector('button')));
+  }
+
+  /** Back to the slide as it opened (the click steps already run stay counted). */
+  function resetSlide() {
+    const s = ctl.slides[ctl.index];
+    clearTimeout(timer);
+    stopPulse();
+    cur = JSON.parse(JSON.stringify(s));
+    picked = null;
+    sayText = '';
+    applyStation(cur, false);
+    renderText(s, false);
+  }
+
+  /** A click on equipment or a sub-device in the model area runs the slide's on.pick action for it. */
+  function onPick(id) {
+    const map = ctl.slides[ctl.index]?.on?.pick;
+    const c = canon(id);
+    if (!map || !c) return;
+    const entries = Object.entries(map).map(([k, a]) => [canon(k), a]).filter(([k]) => k);
+    const hit = entries.find(([k]) => k === c || k === c.replace(/#\d+$/, '')) || entries.find(([k]) => !k.includes(':') && c.startsWith(k + ':'));
+    if (hit) run(hit[1], { source: 'pick' });
+  }
+
+  /** Jumps to click step k (0-based): the slide again, the steps before it at once, then step k. */
+  function jumpStep(k) {
+    const steps = ctl.slides[ctl.index]?.steps || [];
+    if (k < 0 || k >= steps.length) return;
+    if (k === stepAt) return next();
+    go(ctl.index, true);
+    for (let j = 0; j < k; j++) run(stepItem(steps[j], j).action, { instant: true, source: 'step' });
+    stepAt = k + 1;
+    markNav();
+    run(stepItem(steps[k], k).action, { source: 'step' });
+  }
+
+  /** Live values in value blocks. */
+  function updateValues(sum) {
+    const s = ctl.slides[ctl.index];
+    if (!s || !Array.isArray(s.blocks)) return;
+    root.querySelectorAll('.pgl-u-value').forEach((el) => {
+      const b = s.blocks[+el.dataset.k];
+      const c = getComponent('value');
+      const out = el.querySelector('[data-val]');
+      if (b && c && out) out.textContent = c.value(b, { summary: sum });
+    });
+  }
+
+  /** The step list blocks follow the step counter. */
+  function renderSteps() {
+    const s = ctl.slides[ctl.index];
+    const c = getComponent('steps');
+    if (!s || !c) return;
+    root.querySelectorAll('.pgl-u-steps').forEach((el) => {
+      const b = s.blocks?.[+el.dataset.k];
+      if (b) el.innerHTML = c.render(b, unitCtx(s));
+    });
+  }
+
+  /** What the page shows now, as text (the browser self-check compares it before and after each click). */
+  function signature() {
+    const st = ctl.station;
+    const v = ctl.viewer;
+    if (!st) return '';
+    const c = st.sim.control;
+    const g = v._tween ? v._tween.p1 : v.camera.position;
+    const t = v._tween ? v._tween.t1 : v.controls.target;
+    const r = (x) => Math.round(x * 4) / 4;
+    return JSON.stringify({
+      slide: ctl.index,
+      step: stepAt,
+      focus: cur.focus || null,
+      angle: cur.angle || null,
+      parts: st.parts.shown.map((id) => `${id}:${st.partsMode(id)}:${JSON.stringify(st.parts.views.get(id)?.highlight || null)}`),
+      selected: st.selectedPart || st.selected || null,
+      picked,
+      mode: c.mode,
+      strategy: c.strategy,
+      power: Math.round(c.powerMW * 100) / 100,
+      speed: c.speed,
+      soc: socSet,
+      open: [...st.sim.openPorts].sort(),
+      labels: st.labels ? st.labels.visible : null,
+      flow: st.flow.enabled,
+      data: st.flow.showData,
+      rotate: v.controls.autoRotate,
+      camera: [g.x, g.y, g.z, t.x, t.y, t.z].map(r),
+      say: sayText,
+      hidden: [...root.querySelectorAll('[data-box]')].filter((x) => x.hidden).map((x) => x.dataset.box),
+      live: cur.live || null,
+      earthFault: !!st.sim.earthFault,
+      frequencyEvent: (st.sim._fEvent ?? -1) >= 0,
+      pulse: !!pulseTimer,
+    });
+  }
+
+  ctl.interactions = {
+    state: signature,
+    busy: () => busy,
+    step: () => stepAt,
+    jump: jumpStep,
+    triggers: () => [...root.querySelectorAll('[data-pgl-do],[data-pgl-step]')],
+  };
+
   function markMode() {
     const m = ctl.station?.sim.control.mode;
     root.querySelectorAll('.pgl-seg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === m)));
@@ -653,10 +1132,17 @@ export function mountDeck(host, data, o = {}) {
     return !el.hidden;
   }
 
+  /** Station rules and page check as one line for the ⋯ dialog. */
+  function checkReport() {
+    const n = ctl.issues?.length || 0;
+    const page = n ? ` Page check: ${n} problem${n > 1 ? 's' : ''}: ${ctl.issues.slice(0, 4).join(' ')}${n > 4 ? ' …' : ''}` : ctl.check ? ' Page check: slides, page units and links OK.' : '';
+    return { ok: (!ctl.check || ctl.check.ok) && !n, text: ((ctl.check?.text || '') + page).trim() };
+  }
+
   function openData() {
     ta.value = JSON.stringify({ layout: ctl.layout, deck: ctl.deck }, null, 2);
-    if (ctl.check) say(ctl.check.text, ctl.check.ok ? 'good' : 'err');
-    else say('', '');
+    const r = checkReport();
+    say(r.text, r.text ? (r.ok ? 'good' : 'err') : '');
     toggle(dlgEl, true);
   }
 
@@ -728,6 +1214,13 @@ export function mountDeck(host, data, o = {}) {
   /* ---------- input ---------- */
 
   root.addEventListener('click', (e) => {
+    const d = e.target.closest('[data-pgl-do],[data-pgl-step]');
+    if (d && root.contains(d)) {
+      e.preventDefault();
+      if (d.dataset.pglStep != null) return jumpStep(+d.dataset.pglStep);
+      run(d.dataset.pglDo, { source: d });
+      return;
+    }
     const b = e.target.closest('[data-act],[data-mode],[data-go]');
     if (!b || !root.contains(b)) return;
     if (b.dataset.go != null) { toggle(overEl, false); return go(+b.dataset.go); }
@@ -747,7 +1240,8 @@ export function mountDeck(host, data, o = {}) {
       case 'apply':
         try {
           load(normalizeInput(ta.value), ctl.index);
-          say('Applied. ' + (ctl.check?.text || ''), ctl.check && !ctl.check.ok ? 'err' : 'good');
+          const r = checkReport();
+          say('Applied. ' + r.text, r.ok ? 'good' : 'err');
           ta.value = JSON.stringify({ layout: ctl.layout, deck: ctl.deck }, null, 2);
         } catch (err) { say(err.message, 'err'); }
         return;
@@ -784,6 +1278,7 @@ export function mountDeck(host, data, o = {}) {
   const onKey = (e) => {
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
     const t = e.target;
+    if ((e.key === 'Enter' || e.key === ' ') && t?.closest?.('[data-pgl-do],[data-pgl-step]')) { e.preventDefault(); t.click(); return; }
     if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.isContentEditable)) return;
     if (!ctl.station) return;
     const k = e.key;
@@ -798,6 +1293,15 @@ export function mountDeck(host, data, o = {}) {
     else if (k === 'f' || k === 'F') fullscreen();
   };
   if (opt.keyboard) window.addEventListener('keydown', onKey);
+
+  // elements of the host page outside the deck can run actions too: <button data-pgl-do="explode:P1">
+  const onDocClick = (e) => {
+    const el = e.target?.closest?.('[data-pgl-do]');
+    if (!el || root.contains(el)) return;
+    e.preventDefault();
+    run(el.dataset.pglDo, { source: el });
+  };
+  if (typeof document !== 'undefined') document.addEventListener('click', onDocClick);
 
   let touch = null;
   const textEl = $('.pgl-text');
@@ -818,6 +1322,10 @@ export function mountDeck(host, data, o = {}) {
 
   function dispose() {
     clearTimeout(timer);
+    clearTimeout(enterTimer);
+    stopPulse();
+    runId++;
+    document.removeEventListener('click', onDocClick);
     window.removeEventListener('keydown', onKey);
     window.removeEventListener('hashchange', onHash);
     ctl.station?.dispose();

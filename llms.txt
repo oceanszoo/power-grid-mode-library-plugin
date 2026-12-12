@@ -2,7 +2,9 @@
 
 > Open-source three.js equipment library for power grids (first module: battery energy storage stations). Every equipment type has its whole model and its sub-device models (racks, IGBTs, windings, breakers …), each with live values, a rating plate and named callouts. An AI plugin turns a plain-text station description into a valid 3D station and a one-file HTML lecture deck with live electrical values on every slide, from the site overview down to single sub-devices.
 
-Fast path: `node bin/power-grid.js lecture "20 MW / 40 MWh, 110 kV, with SVG" -o lecture.html` (after `npm install && npm run build`). MCP server: `node bin/power-grid-mcp.js`. One device in depth: `node bin/power-grid.js equipment pcs -o pcs-lecture.html`. How its parameters shape the grid (intro page with interactive diagrams, no 3D): `node bin/power-grid.js intro pcs -o pcs-intro.html`. Tools: pgl_build_lecture, pgl_equipment_lecture, pgl_equipment_intro, pgl_design_storage_station, pgl_default_deck, pgl_check_deck, pgl_export_html, pgl_self_check, pgl_check_layout, pgl_catalog, pgl_schema, pgl_plan_svg.
+Fast path: `node bin/power-grid.js lecture "20 MW / 40 MWh, 110 kV, with SVG" -o lecture.html` (after `npm install && npm run build`). MCP server: `node bin/power-grid-mcp.js`. One device in depth: `node bin/power-grid.js equipment pcs -o pcs-lecture.html`. How its parameters shape the grid (intro page with interactive diagrams, no 3D): `node bin/power-grid.js intro pcs -o pcs-intro.html`. Tools: pgl_build_lecture, pgl_equipment_lecture, pgl_equipment_intro, pgl_design_storage_station, pgl_default_deck, pgl_check_deck, pgl_link_deck, pgl_components, pgl_export_html, pgl_self_check, pgl_check_layout, pgl_catalog, pgl_schema, pgl_plan_svg, pgl_user_reply.
+
+Interactive pages: slides are assembled from a second library, the page component library (text box, list, button row, caption, live value, step list beside or over the 3D model area); a dispatching engine runs the actions bound to `[words](action)` links, buttons, click steps and clicks on the model (`"explode:P1"`, `"P1:igbt"`, `"open:SWG.f1"`, `"charge"` …), and lights up the words that match a clicked unit. Checked by U1 (units from the library), U2 (bindings resolve) and R2 (a browser clicks every one).
 
 After a lecture HTML is built, a test-like self-check runs (equipment only from the library, connection rules, power path battery → PCS → transformer → switchgear → grid, simulation, slides, rendering; pass / fail per rule). The agent must then show the report to the user and ask for permission before any next step; a permission gate enforces it (write tools answer "blocked", CLI exit code 3) until the user's words come back through an MCP form, the host program, a hook, or pgl_user_reply / `power-grid reply "<their words>"`. Hooks for Claude Code, Codex, Cursor and Gemini CLI: `node bin/power-grid.js setup <agent>`. `node bin/power-grid.js self-check lecture.html` runs the check again.
 
@@ -10,6 +12,7 @@ After a lecture HTML is built, a test-like self-check runs (equipment only from 
 
 - [Skill: workflow and rules](skills/power-grid-library/SKILL.md): plain text → spec → station → deck → html
 - [Deck format](skills/power-grid-library/reference/deck.md): slide fields that drive the 3D model
+- [Page components](skills/power-grid-library/reference/components.md): the units of a page and the actions that link them to the model
 - [Equipment catalogue](skills/power-grid-library/reference/catalog.md): types, ports, parameters, breakers, sub-devices
 - [Station rules](skills/power-grid-library/reference/rules.md): the library and connection rules the self-check tests
 - [README](README.md): library API, layout format, simulation, deployment

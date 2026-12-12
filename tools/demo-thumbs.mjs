@@ -1,14 +1,14 @@
 // Pictures for the demo gallery (headless Chrome, like tools/deck-shot.mjs).
-// Usage: node tools/demo-thumbs.mjs --all      (--intro: only demos/intro.jpg)
+// Usage: node tools/demo-thumbs.mjs --all      (--intro: only demos/intro.jpg, --interactive: only demos/interactive-demo.jpg)
 //    or: node tools/demo-thumbs.mjs <page> <slide[@zoom]> <out.jpg> [...]   (paths in the repository)
 import { chromium } from '/opt/node22/lib/node_modules/playwright/index.mjs';
 import path from 'node:path';
 import fs from 'node:fs';
 const root = path.resolve(new URL('..', import.meta.url).pathname);
-let rest = process.argv[2] === '--intro' ? [] : process.argv.slice(2);
+let rest = ['--intro', '--interactive'].includes(process.argv[2]) ? [] : process.argv.slice(2);
 if (rest[0] === '--all') {
   rest = [];
-  for (const f of fs.readdirSync(path.join(root, 'demos'))) if (f.endsWith('.html') && f !== 'index.html' && !f.includes('one-file')) rest.push(`demos/${f}`, '1@0.7', `demos/${f.replace('.html', '.jpg')}`);
+  for (const f of fs.readdirSync(path.join(root, 'demos'))) if (f.endsWith('.html') && f !== 'index.html' && f !== 'interactive-demo.html' && !f.includes('one-file')) rest.push(`demos/${f}`, '1@0.7', `demos/${f.replace('.html', '.jpg')}`);
   for (const f of fs.readdirSync(path.join(root, 'demos/equipment'))) if (f.endsWith('.html')) rest.push(`demos/equipment/${f}`, '1', `demos/equipment/${f.replace('.html', '.jpg')}`);
 }
 const jobs = [];
@@ -32,7 +32,7 @@ for (const j of jobs) {
   await page.goto('http://bess.local/' + j.page + '#slide-' + j.slide);
   await page.waitForFunction(() => window.__pglOk === true, null, { timeout: 90000 });
   await page.evaluate((i) => window.__pglDeck.go(i - 1), j.slide);
-  await page.addStyleTag({ content: '.pgl-text,.pgl-bar,.pgl-legend,.pgl-hint,.pgl-side,.pgl-cards,.pgl-msg{display:none!important} .pgl-stage{inset:0!important;width:100%!important;height:100%!important}' });
+  await page.addStyleTag({ content: '.pgl-text,.pgl-bar,.pgl-legend,.pgl-hint,.pgl-side,.pgl-cards,.pgl-msg,.pgl-boxes{display:none!important} .pgl-stage{inset:0!important;width:100%!important;height:100%!important}' });
   await page.evaluate(() => window.dispatchEvent(new Event('resize')));
   await page.waitForTimeout(2500);
   if (j.zoom) await page.evaluate((z) => {
@@ -59,6 +59,20 @@ if (['--all', '--intro'].includes(process.argv[2]) && fs.existsSync(path.join(ro
   await page.waitForTimeout(400);
   await page.screenshot({ path: path.join(root, 'demos/intro.jpg'), type: 'jpeg', quality: 76 });
   console.log('demos/intro/ems.html → demos/intro.jpg');
+  await page.close();
+}
+// the card of the interactive page: the whole page (text, buttons, model) after a button was pressed
+if (['--all', '--interactive'].includes(process.argv[2]) && fs.existsSync(path.join(root, 'demos/interactive-demo.html'))) {
+  const page = await ctx.newPage();
+  await page.setViewportSize({ width: 1100, height: 619 });
+  await page.goto('http://bess.local/demos/interactive-demo.html#slide-3');
+  await page.waitForFunction(() => window.__pglOk === true, null, { timeout: 90000 });
+  await page.evaluate(() => window.__pglDeck.go(2, true));
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => [...document.querySelectorAll('.pgl-ubtn')].find((b) => b.textContent.trim() === 'Exploded')?.click());
+  await page.waitForTimeout(3000);
+  await page.screenshot({ path: path.join(root, 'demos/interactive-demo.jpg'), type: 'jpeg', quality: 76 });
+  console.log('demos/interactive-demo.html → demos/interactive-demo.jpg');
   await page.close();
 }
 await browser.close();

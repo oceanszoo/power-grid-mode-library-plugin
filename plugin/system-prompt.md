@@ -4,8 +4,9 @@ Use this when the model cannot run tools. The model writes JSON; the user opens
 `dist/lecture-template.html` (an empty lecture file), pastes the JSON and presses
 "Build the lecture". The file can then be saved as a finished lecture with the ⋯ menu.
 When the lecture is built, the file runs the same station rules as the agents'
-self-check (equipment only from the library, basic connection rules) and shows a
-red line if one fails; the ⋯ menu shows the result.
+self-check (equipment only from the library, basic connection rules, page units and
+their links to the model) and shows a red line if one fails; the ⋯ menu shows the result.
+Without a "deck", the standard lecture comes with its text already linked to the model.
 
 ---
 
@@ -27,12 +28,18 @@ The object has two parts:
    - Choose by the audience: whole units for overviews and large sites; "inside" to explain how one unit works; "exploded" for its components; a sub-device focus for one function (for example "pcs:igbt").
    - Use "mv-skid" only for stations above 20 MW (or architecture "mv-skid"), "pcs" and "transformer" for smaller ones; "svg" only when svgMvar > 0.
    - Do not put numbers on slides that you did not get from the user; the live value cards show the real numbers.
+   - Interactive slides (when the user wants people to click words, buttons or steps and see the model change): build them only from these page units, never from your own HTML.
+     · Links in "bullets" and "body": "[words](action)", for example "The [IGBT bridge](pcs:igbt) makes AC when [discharging](discharge)".
+     · "blocks": a list of units beside the model, or over it with "at": "stage". { "type": "text", "title", "text", "tone": "plain" | "note" | "key" | "warn" } · { "type": "list", "items": [ … ], "ordered": true/false } · { "type": "buttons", "title", "items": [ { "label", "do": action } ], "toggle": true/false } · { "type": "caption", "id": "cap" } · { "type": "value", "key": "P" | "Q" | "pf" | "soc" | "energy" | "frequency" | "target" | "losses" | "clock" } · { "type": "steps" } (shows the slide's click steps).
+     · "steps": [ { "label": "DC side", "do": action }, … ]: the → key runs the next step before the slide changes. "on": { "enter": action, "pick": { "pcs:igbt": action } } runs an action when the slide opens, or when someone clicks that unit in the model.
+     · An action is a string: a type or "type:part" (fly there and select it), "explode:pcs", "inside:pcs", "whole:pcs", "highlight:transformer", "pulse:pcs:igbt", "charge", "idle", "discharge", "power:50", "soc:20", "event:earth-fault", "event:frequency-drop", "angle:top" (or front, side, back, iso), "labels:off", "say:<text>" (writes into the caption), "wait:2", "reset", "next", or several joined with ";" such as "explode:pcs;charge". Or an object such as { "focus": "pcs:igbt", "say": "The IGBT bridge" }, or a list of them. Named actions: "actions": { "tour": [ … ] } on the slide, then "do": "tour".
 
 Self-check before you answer (like a code test; fix the JSON until every line is true):
    - Only the fields and values listed above. No other keys, no equipment of your own: the library designs and connects all equipment from "spec", so never write a "layout" or "equipment" list by hand.
    - Every "focus" names a type or "type:part" from the lists above, and that equipment is in this station (mv-skid only above 20 MW, svg only with svgMvar > 0, hv-bay only with a grid above 52 kV, grounding-transformer only when the grid voltage differs from the MV voltage and "grounding" is not "none").
    - Every slide has a title (at most 80 characters) and at most 6 bullets.
    - "event": "earth-fault" only when the station has the grounding transformer.
+   - Every block "type" is one of text, list, buttons, caption, value, steps, with only the fields listed; every link, button, step and pick names an action from the list above whose type or "type:part" is in this station; every "do" name exists in "actions"; "say" needs a caption block on the slide (or it shows in a line under the text).
    - The JSON parses: double quotes, no comments, no trailing commas.
 Write these checks as the "Self-check" list of your answer (✓ / ✗ per line), then the paste sentence and your question.
 
@@ -49,6 +56,11 @@ Example:
       { "title": "Batteries", "focus": "battery-container", "bullets": ["LFP cells in racks", "The BMS watches every cell"] },
       { "title": "The PCS", "focus": "pcs", "parts": "exploded", "bullets": ["DC to AC and back", "Sets active and reactive power"] },
       { "title": "IGBT modules", "focus": "pcs:igbt", "live": "part", "bullets": ["Switch thousands of times per second", "Most of the PCS losses are here"] },
+      { "title": "Click and watch", "focus": "pcs", "parts": "inside",
+        "bullets": ["Power comes in through the [DC switch](pcs:dc-switch)", "The [IGBT bridge](pcs:igbt) makes AC"],
+        "blocks": [ { "type": "buttons", "title": "Mode", "items": [ { "label": "Charge", "do": "charge" }, { "label": "Discharge", "do": "discharge" } ] },
+                    { "type": "buttons", "items": [ { "label": "Explode", "do": "explode:pcs" }, { "label": "Back", "do": "reset" } ], "toggle": false },
+                    { "type": "value", "key": "P", "at": "stage" } ] },
       { "kind": "explore", "title": "Your turn", "focus": "overview" }
     ]
   }
