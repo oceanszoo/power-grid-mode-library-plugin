@@ -128,7 +128,19 @@
               },
               "hvBay": {
                 "type": "boolean",
-                "description": "Add an outdoor HV switchyard bay (SF6 breaker, disconnectors, CTs, CVTs, arresters) between the main transformer and the grid line. Default true when the grid voltage is above 52 kV."
+                "description": "Add HV switchgear (an outdoor switchyard bay, or GIS with hvSwitchgear \"gis\") between the main transformer and the grid line. Default true when the grid voltage is above 52 kV."
+              },
+              "hvSwitchgear": {
+                "type": "string",
+                "enum": [
+                  "ais",
+                  "gis"
+                ],
+                "description": "Kind of HV switchgear. ais (default): an outdoor air-insulated switchyard bay (SF6 breaker, disconnectors, CTs, CVTs, arresters on steel supports). gis: gas-insulated switchgear (busbar, breakers, three-position switches, CTs, VTs, arresters in SF6-filled tubes) in a GIS hall, with SF6/air bushings outside. Use gis for cities, small sites, salty or dusty air, or when the user asks for GIS."
+              },
+              "buildings": {
+                "type": "boolean",
+                "description": "Draw see-through buildings around the indoor equipment: the GIS hall, the MV switch room and the control room (EMS, protection panels, DC system). Default true."
               },
               "grounding": {
                 "type": "string",
@@ -337,7 +349,19 @@
           },
           "hvBay": {
             "type": "boolean",
-            "description": "Add an outdoor HV switchyard bay (SF6 breaker, disconnectors, CTs, CVTs, arresters) between the main transformer and the grid line. Default true when the grid voltage is above 52 kV."
+            "description": "Add HV switchgear (an outdoor switchyard bay, or GIS with hvSwitchgear \"gis\") between the main transformer and the grid line. Default true when the grid voltage is above 52 kV."
+          },
+          "hvSwitchgear": {
+            "type": "string",
+            "enum": [
+              "ais",
+              "gis"
+            ],
+            "description": "Kind of HV switchgear. ais (default): an outdoor air-insulated switchyard bay (SF6 breaker, disconnectors, CTs, CVTs, arresters on steel supports). gis: gas-insulated switchgear (busbar, breakers, three-position switches, CTs, VTs, arresters in SF6-filled tubes) in a GIS hall, with SF6/air bushings outside. Use gis for cities, small sites, salty or dusty air, or when the user asks for GIS."
+          },
+          "buildings": {
+            "type": "boolean",
+            "description": "Draw see-through buildings around the indoor equipment: the GIS hall, the MV switch room and the control room (EMS, protection panels, DC system). Default true."
           },
           "grounding": {
             "type": "string",
@@ -883,7 +907,7 @@
         "properties": {
           "type": {
             "type": "string",
-            "description": "Equipment type id: battery-container, pcs, mv-skid, dc-combiner, transformer, switchgear, aux-transformer, svg, ems, grid, hv-bay, grounding-transformer, protection-panels or dc-system."
+            "description": "Equipment type id: battery-container, pcs, mv-skid, dc-combiner, transformer, switchgear, aux-transformer, svg, ems, grid, hv-bay, gis, grounding-transformer, protection-panels, dc-system or building."
           },
           "params": {
             "type": "object",
@@ -1006,7 +1030,19 @@
               },
               "hvBay": {
                 "type": "boolean",
-                "description": "Add an outdoor HV switchyard bay (SF6 breaker, disconnectors, CTs, CVTs, arresters) between the main transformer and the grid line. Default true when the grid voltage is above 52 kV."
+                "description": "Add HV switchgear (an outdoor switchyard bay, or GIS with hvSwitchgear \"gis\") between the main transformer and the grid line. Default true when the grid voltage is above 52 kV."
+              },
+              "hvSwitchgear": {
+                "type": "string",
+                "enum": [
+                  "ais",
+                  "gis"
+                ],
+                "description": "Kind of HV switchgear. ais (default): an outdoor air-insulated switchyard bay (SF6 breaker, disconnectors, CTs, CVTs, arresters on steel supports). gis: gas-insulated switchgear (busbar, breakers, three-position switches, CTs, VTs, arresters in SF6-filled tubes) in a GIS hall, with SF6/air bushings outside. Use gis for cities, small sites, salty or dusty air, or when the user asks for GIS."
+              },
+              "buildings": {
+                "type": "boolean",
+                "description": "Draw see-through buildings around the indoor equipment: the GIS hall, the MV switch room and the control room (EMS, protection panels, DC system). Default true."
               },
               "grounding": {
                 "type": "string",
@@ -1106,13 +1142,13 @@
     "type": "function",
     "function": {
       "name": "pgl_equipment_intro",
-      "description": "An illustrated introduction page (HTML, no 3D, works offline) about ONE equipment type, or \"all\" for a folder with all 14 pages and an index: how its main parameters, and the key parameter of each sub-device, shape the power grid. Each parameter has its value, what it does to the grid, a rule of thumb, the rating plate and an interactive diagram with a slider and live numbers (loss curves, fault current against uk, P-Q circle, frequency dip with and without storage, protection curves, time budgets). Numbers follow the params you pass. Use it as a handout or a lecture companion; use pgl_equipment_lecture for the 3D lecture. The page is checked after writing (every formula gives a number across the slider range).",
+      "description": "An illustrated introduction page (HTML, no 3D, works offline) about ONE equipment type, or \"all\" for a folder with all 16 pages and an index: how its main parameters, and the key parameter of each sub-device, shape the power grid. Each parameter has its value, what it does to the grid, a rule of thumb, the rating plate and an interactive diagram with a slider and live numbers (loss curves, fault current against uk, P-Q circle, frequency dip with and without storage, protection curves, time budgets). Numbers follow the params you pass. Use it as a handout or a lecture companion; use pgl_equipment_lecture for the 3D lecture. The page is checked after writing (every formula gives a number across the slider range).",
       "parameters": {
         "type": "object",
         "properties": {
           "type": {
             "type": "string",
-            "description": "Equipment type id (battery-container, dc-combiner, pcs, mv-skid, transformer, switchgear, hv-bay, grid, svg, aux-transformer, grounding-transformer, protection-panels, dc-system, ems) or \"all\"."
+            "description": "Equipment type id (battery-container, dc-combiner, pcs, mv-skid, transformer, switchgear, hv-bay, gis, grid, svg, aux-transformer, grounding-transformer, protection-panels, dc-system, ems, building) or \"all\"."
           },
           "params": {
             "type": "object",

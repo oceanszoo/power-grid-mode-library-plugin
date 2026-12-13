@@ -1157,6 +1157,128 @@ function doorFrame(ctx, w, h, d) {
   for (const y of [h * 0.05, h * 0.95]) ctx.box(w * 0.93, 0.03, 0.02, 'cabinet', 0, y, z);
 }
 
+/* ---------- gas-insulated switchgear (GIS) ---------- */
+
+const vsub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const vadd = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const vmul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+const vlen = (a) => Math.hypot(a[0], a[1], a[2]);
+const vcross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const vnorm = (a) => vmul(a, 1 / (vlen(a) || 1));
+
+/** Two unit vectors at right angles to the direction d (and to each other). */
+function across(d) {
+  const u = vnorm(vcross(d, Math.abs(d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]));
+  return [u, vcross(d, u)];
+}
+
+/** Closed cylinder from a to b (radius r at a, o.r2 at b). */
+export function cylAB(ctx, a, b, r, mat, o = {}) {
+  const THREE = T(ctx);
+  const d = vsub(b, a);
+  const L = vlen(d);
+  if (L < 1e-6) return null;
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...vnorm(d)));
+  return ctx.mesh(new THREE.CylinderGeometry(o.r2 ?? r, r, L, ctx.seg(o.seg || 24), 1, !!o.open), mat, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, { ...o, quaternion: q });
+}
+
+/**
+ * One GIS module: an earthed metal tube from a to b, filled with SF6, with
+ * flanges at both ends. o.see draws the tube see-through with what is inside
+ * (o.phases 3: three conductors of a three-phase enclosure, else one), cone
+ * spacers at the ends; o.barrier [atA, atB] marks gas-tight barrier insulators
+ * (a green band between the flanges).
+ */
+export function gisModule(ctx, a, b, r, o = {}) {
+  const d = vsub(b, a);
+  const L = vlen(d);
+  if (L < 1e-6) return;
+  const n = vmul(d, 1 / L);
+  const see = !!o.see;
+  cylAB(ctx, a, b, r, see ? 'gisGhost' : 'gisEnclosure', { open: see, shadow: !see, seg: o.seg || 28 });
+  const fl = Math.min(0.05, L * 0.12);
+  const bar = o.barrier || [];
+  if (!ctx.low && o.flanges !== false) {
+    [[a, 1, bar[0]], [b, -1, bar[1]]].forEach(([p, s, barrier]) => {
+      cylAB(ctx, p, vadd(p, vmul(n, s * fl)), r * 1.13, see ? 'gisGhost' : 'gisFlange', { seg: o.seg || 28, open: see });
+      if (barrier) cylAB(ctx, vadd(p, vmul(n, -s * 0.012)), vadd(p, vmul(n, s * 0.012)), r * 1.1, 'resinGreen', { seg: o.seg || 28 });
+    });
+  }
+  if (!see) return;
+  const ph = o.phases || 1;
+  const rc = o.conductor || (ph === 3 ? r * 0.1 : r * 0.24);
+  const ends = o.inset ? [vadd(a, vmul(n, o.inset[0] || 0)), vsub(b, vmul(n, o.inset[1] || 0))] : [a, b];
+  if (ph === 3) {
+    const [u, w] = across(n);
+    for (let k = 0; k < 3; k++) {
+      const ang = (k / 3) * TAU + Math.PI / 2;
+      const off = vadd(vmul(u, Math.cos(ang) * r * 0.42), vmul(w, Math.sin(ang) * r * 0.42));
+      cylAB(ctx, vadd(ends[0], off), vadd(ends[1], off), rc, PHASE_MATS[k], { seg: 12 });
+    }
+  } else cylAB(ctx, ends[0], ends[1], rc, 'aluminium', { seg: 16 });
+  if (o.spacers !== false && !ctx.low) {
+    [[a, 1], [b, -1]].forEach(([p, s], k) => {
+      if (o.spacers && o.spacers[k] === false) return;
+      cylAB(ctx, vadd(p, vmul(n, s * 0.03)), vadd(p, vmul(n, s * (0.03 + r * 0.45))), r * 0.97, (bar[k] ? 'resinGreen' : 'resin'), { r2: r * 0.42, seg: 24 });
+    });
+  }
+}
+
+/** A run of GIS modules through points, with round junction housings at the bends. */
+export function gisRun(ctx, pts, r, o = {}) {
+  for (let i = 1; i < pts.length; i++) gisModule(ctx, pts[i - 1], pts[i], r, { ...o, barrier: [i === 1 && o.barrier?.[0], i === pts.length - 1 && o.barrier?.[1]], spacers: [i === 1, i === pts.length - 1] });
+  for (let i = 1; i < pts.length - 1; i++) gisJoint(ctx, pts[i], r, o);
+}
+
+/** Round junction housing (elbow or T) of a GIS run. */
+export function gisJoint(ctx, p, r, o = {}) {
+  ctx.sphere(r * 1.04, o.see ? 'gisGhost' : 'gisEnclosure', p[0], p[1], p[2], { seg: 24, shadow: !o.see });
+  if (o.see) ctx.sphere(o.phases === 3 ? r * 0.2 : r * 0.3, 'aluminium', p[0], p[1], p[2], { seg: 12 });
+}
+
+/** Flat end cover of a GIS tube at p, facing along dir. */
+export function gisCover(ctx, p, dir, r, o = {}) {
+  const n = vnorm(dir);
+  cylAB(ctx, p, vadd(p, vmul(n, 0.06)), r * 1.13, o.see ? 'gisGhost' : 'gisFlange', { seg: 28 });
+  if (ctx.high && !o.see) cylAB(ctx, vadd(p, vmul(n, 0.06)), vadd(p, vmul(n, 0.08)), r * 0.35, 'gisEnclosure', { seg: 16 });
+}
+
+/** SF6 density monitor (dial gauge on a short pipe) at p, the dial facing along dir (x or z axis). */
+export function densityMonitor(ctx, p, dir = [0, 0, 1]) {
+  if (ctx.low) return;
+  const n = vnorm(dir);
+  const q = vadd(p, vmul(n, 0.09));
+  cylAB(ctx, p, q, 0.012, 'steel', { seg: 8 });
+  cylAB(ctx, q, vadd(q, vmul(n, 0.035)), 0.055, 'darkSteel', { seg: 18 });
+  cylAB(ctx, vadd(q, vmul(n, 0.035)), vadd(q, vmul(n, 0.04)), 0.047, 'dial', { seg: 18 });
+  if (ctx.high) cylAB(ctx, vadd(q, vmul(n, 0.04)), vadd(q, vmul(n, 0.044)), 0.03, 'screenGreen', { seg: 12, r2: 0.003 });
+}
+
+/** Position indicator and motor drive box of a GIS switch, on the face at p (facing dir). */
+export function gisDrive(ctx, p, dir, w = 0.22, h = 0.28) {
+  const n = vnorm(dir);
+  const c = vadd(p, vmul(n, 0.1));
+  const ry = Math.atan2(n[0], n[2]);
+  ctx.rbox(w, h, 0.2, 'cabinet', c[0], c[1], c[2], { r: 0.015, ry });
+  if (ctx.low) return c;
+  const f = vadd(p, vmul(n, 0.205));
+  ctx.box(w * 0.5, w * 0.3, 0.01, 'dial', f[0], f[1] + h * 0.15, f[2], { ry });
+  ctx.box(w * 0.36, 0.02, 0.012, 'black', f[0], f[1] + h * 0.15, f[2] + n[2] * 0.004 + n[0] * 0.004, { ry, rz: Math.PI / 5 });
+  ctx.cyl(0.02, 0.02, 0.03, 'black', f[0], f[1] - h * 0.22, f[2], { rx: Math.abs(n[2]) > 0.5 ? Math.PI / 2 : 0, rz: Math.abs(n[0]) > 0.5 ? Math.PI / 2 : 0, seg: 10 });
+  return c;
+}
+
+/** Outdoor SF6-to-air bushing (composite) standing on a GIS end flange at the origin; returns the terminal height. */
+export function sf6AirBushing(ctx, h, r) {
+  const rs = r * 1.75;
+  ctx.cyl(r * 1.25, r * 1.25, 0.08, 'gisFlange', 0, 0.04, 0, { seg: 24 });
+  ctx.bushing(h, r, rs, Math.max(6, Math.round(h * 7)), 'insulatorGrey', 0, 0.08, 0);
+  ctx.cyl(r * 0.8, r * 0.8, 0.12, 'aluminium', 0, h + 0.14, 0, { seg: 16 });
+  ctx.box(r * 2.2, 0.03, r * 0.9, 'aluminium', r * 0.9, h + 0.21, 0);
+  if (!ctx.low && h > 2) torus(ctx, rs * 1.25, 0.025, 'aluminium', 0, h - 0.05, 0, { rx: Math.PI / 2, ts: 28 });
+  return h + 0.22;
+}
+
 /**
  * Draws every copy of every sub-device at its place: the whole model of
  * open-air equipment (a switchyard bay) is just its sub-devices.

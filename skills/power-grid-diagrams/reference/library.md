@@ -211,3 +211,33 @@ Each one resolves to a diagram of one of the kinds (`reference/diagrams.md`), so
 | `dc-system:battery` | curve | Battery room temperature | Lead-acid batteries age faster when warm. A battery that is older than expected may not last through a blackout, and nobody notices until the day it is needed. Battery rooms are kept cool and the battery is tested regula |
 | `dc-system:dc-feeders` | curve | Selectivity | A short circuit in one DC circuit must open only that circuit's breaker, not the battery fuse, or every relay and trip coil in the station loses its supply at once. At very high currents the fuse can be faster than the b |
 | `dc-system:insulation-monitor` | curve | Alarm setting | The DC system is not earthed, so a single earth fault does no harm. But a second one can connect a trip coil to the supply through earth and open a breaker by itself. The insulation monitor finds the first fault while it |
+
+## Gas-insulated switchgear (GIS) (`gis`)
+
+| Name | Kind | Parameter | What it does to the grid |
+|---|---|---|---|
+| `gis/footprint` | bars | Space against an outdoor bay | In SF6 the insulation distances shrink from metres to centimetres, so a whole bay fits in a row of tubes a little more than one metre wide. This is why GIS is chosen in cities, on small sites, near the coast or in pollut |
+| `gis/breaking-current` | curve | Breaking current | Every breaker of the GIS must interrupt the largest fault current the grid can push into this node. The fault level rises when new lines and plants are added; a GIS is hard to upgrade later, so it is bought with a margin |
+| `gis/gas-density` | curve | SF6 gas density | The gas is the insulation and, in the breaker, the arc-quenching medium. If it leaks, the insulation gets weaker; the density monitors give an alarm first and then block the breaker before it could fail to break a fault. |
+| `gis:busbar` | curve | Conductor temperature | Current heats the aluminium conductor and its plug-in contacts. Inside a closed tube the heat can only leave through the gas and the enclosure, so the temperature limits of the contacts (105 °C for silver-plated contacts |
+| `gis:bus-disconnector` | curve | Very fast transients (VFTO) | A disconnector moves slowly, so while it opens or closes small charges spark across the gap many times. In the short, low-loss tubes of a GIS each spark starts a voltage wave that rises in a few nanoseconds. These very f |
+| `gis:breaker` | bars | Fault clearing time | A fault must be cleared before nearby generators lose step and before the arc burns through an enclosure. The time is the sum of the relay, the opening of the breaker and the arcing until the current passes zero. The SF6 |
+| `gis:mechanism` | bars | Rated operating sequence | The spring mechanism stores the energy for one closing and one more opening, so after a trip the breaker can reclose and open again without waiting for the motor. Then the motor recharges the closing spring in about 15 s |
+| `gis:ct` | curve | Accuracy limit | The ring cores sit around the conductor outside the gas. Protection cores must stay accurate during a fault with a DC offset, when the current is many times the rating; above the accuracy limit the core saturates and the |
+| `gis:feeder-disconnector` | curve | Induced current in the earthing switch | When a line is earthed for work while its neighbour on the same towers stays in service, the live circuit induces a current in the earthed one. The earthing switch must make and break this current. The fast earthing swit |
+| `gis:vt` | curve | Accuracy class | The inductive voltage transformer gives the meter and the relays a copy of the busbar or line voltage (100/√3 V). Its error depends on the burden (the devices connected): too many meters and relays on one winding push it |
+| `gis:arrester` | bars | Protection level | Lightning surges come in from the overhead line. An arrester at the entry of the GIS (gas-insulated or outdoor) limits them; inside the GIS the surge impedance is low and the distances short, so one arrester protects a l |
+| `gis:outlet` | bars | Creepage distance | The SF6/air bushing is where the gas insulation ends and the outdoor air begins. Its silicone sheds get wet and dirty; enough creepage stops surface discharges from growing into a flashover. |
+| `gis:gas-monitoring` | curve | Temperature compensation | The pressure of a closed gas volume falls in the cold and rises in the sun, even though no gas is lost. A density monitor corrects the reading to 20 °C, so it gives an alarm only when gas has really leaked. A plain press |
+| `gis:lcc` | bars | Interlocking | The local control cubicle shows the bay on a mimic diagram and lets the operator switch it on site. Its interlocks allow only the safe order: a disconnector never opens under load, and an earthing switch never closes ont |
+
+## Equipment building (see-through) (`building`)
+
+| Name | Kind | Parameter | What it does to the grid |
+|---|---|---|---|
+| `building/temperature` | curve | Room temperature and current rating | The ratings of the MV switchgear assume at most 40 °C air around it. In a hotter room the same current makes the contacts and conductors hotter than allowed, so the equipment must carry less, or it ages faster. Heat from |
+| `building/earthing-conductor` | curve | Earthing conductor size | The earthing ring must carry the earth-fault current until the protection clears it, without melting or loosening its joints. The heat has no time to leave, so the copper cross-section is set by the current and the time. |
+| `building:structure` | curve | Pressure from an internal arc | If an arc burns inside a switchgear panel or a GIS enclosure, it heats the gas and the hot gas is let out into the room through relief flaps or discs. The pressure in the room rises with the arc energy and falls with the |
+| `building:earthing` | curve | Touch voltage | During an earth fault part of the current flows into the soil and raises the whole earth grid against remote earth. The ring and the bonds keep every metal part in the room at almost the same voltage as the floor, so a p |
+| `building:cable-trench` | curve | Cables side by side | Cables lying next to each other on a tray or in a trench heat each other. Each one must carry less current than it could alone, or its insulation gets too hot and ages fast. |
+| `building:crane` | bars | Crane capacity | The heaviest piece to lift is a breaker or a busbar module filled with gas. The crane must lift it with a margin, and the hall must be high enough for the hook to lift a module over its neighbours. |

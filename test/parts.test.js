@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import * as THREE from 'three';
 import '../src/equipment/index.js';
-import { listEquipmentTypes, resolveParams, resolveParts, parsePartRef, StationModel, Simulator, designStation, PART_GROUPS } from '../src/core/index.js';
+import { listEquipmentTypes, getEquipmentType, resolveParams, resolveParts, parsePartRef, StationModel, Simulator, designStation, PART_GROUPS } from '../src/core/index.js';
 import { Builder } from '../src/three/Builder.js';
 import { buildPartModel } from '../src/three/parts.js';
 import { defaultDeck, checkDeck, equipmentDeck, partsOfType } from '../src/agent/deck.js';
@@ -24,7 +24,7 @@ const run = (sim, seconds, dt = 1 / 30) => { for (let t = 0; t < seconds; t += d
 const okRow = (row) => Array.isArray(row) && row.length === 2 && row.every((v) => typeof v === 'string' && !/NaN|undefined|Infinity/.test(v));
 
 test('every equipment type has sub-devices that build at all levels', () => {
-  const variants = { transformer: [{ lvWindings: 1 }, { ratedMVA: 100, hvVoltage: 110000, lvVoltage: 35000, cooling: 'ONAF' }], switchgear: [{ pt: false, aux: false, feeders: 1 }, { feeders: 12, incomers: 2 }], grid: [{ voltage: 220000 }], ems: [{ cabinets: 1 }, { cabinets: 5 }], 'battery-container': [{ racks: 4 }] };
+  const variants = { transformer: [{ lvWindings: 1 }, { ratedMVA: 100, hvVoltage: 110000, lvVoltage: 35000, cooling: 'ONAF' }], switchgear: [{ pt: false, aux: false, feeders: 1 }, { feeders: 12, incomers: 2 }], grid: [{ voltage: 220000 }], ems: [{ cabinets: 1 }, { cabinets: 5 }], 'battery-container': [{ racks: 4 }], gis: [{ outlet: 'cable' }, { busbars: 'double', transformerBays: 2, lineBays: 2 }, { voltage: 220000, busbars: 'double' }, { voltage: 500000, outlet: 'cable' }], building: [{ use: 'gis-hall' }, { use: 'control-room', crane: true }, { length: 3, width: 3, height: 2.8 }] };
   for (const def of listEquipmentTypes()) {
     for (const given of [{}, ...(variants[def.type] || [])]) {
       const p = resolveParams(def, given);
@@ -180,7 +180,7 @@ test('equipment lectures for every type', () => {
     const d = stationFor(def.type);
     const deck = equipmentDeck(d.layout, d.focus);
     assert.deepEqual(checkDeck(deck, d.layout), [], def.type);
-    const parts = partsOfType(def.type);
+    const parts = partsOfType(def.type, d.layout.equipment.find((x) => x.id === d.focus).params);
     assert.ok(deck.slides.filter((s) => s.live === 'part').length === Math.min(8, parts.length), def.type);
   }
   const hv = stationFor('transformer', { ratedMVA: 50, hvVoltage: 110000, lvVoltage: 35000 });
@@ -206,6 +206,59 @@ test('tool pgl_equipment_lecture', { skip: !fs.existsSync(RUNTIME_PATH) && 'run 
   assert.ok(tb.run('pgl_catalog', {}).every((t) => t.parts.length >= 3));
   const c = tb.run('pgl_check_deck', { layout_id: r.layout_id, deck: { slides: [{ title: 'x', focus: 'SWG:relay#2', live: 'part' }] } });
   assert.equal(c.ok, true);
+});
+
+test('GIS instead of an outdoor bay, and see-through buildings around indoor equipment', () => {
+  const { layout, summary } = designStation({ powerMW: 20, energyMWh: 40, gridKV: 110, hvSwitchgear: 'gis' });
+  const types = layout.equipment.map((e) => e.type);
+  assert.ok(types.includes('gis') && !types.includes('hv-bay'), 'GIS replaces the outdoor bay');
+  assert.equal(summary.hvSwitchgear, 'gis');
+  const gis = layout.equipment.find((e) => e.type === 'gis');
+  const rooms = layout.equipment.filter((e) => e.type === 'building');
+  const m = new StationModel(layout);
+  assert.deepEqual(rooms.map((r) => m.get(r.id).params.use).sort(), ['control-room', 'gis-hall', 'switch-room']);
+  // every building stands around the equipment it is made for
+  const inside = (room, id) => {
+    const r = m.get(room.id).bounds();
+    const b = m.get(id).bounds();
+    return [0, 2].every((k) => b.min[k] >= r.min[k] - 0.05 && b.max[k] <= r.max[k] + 0.05);
+  };
+  const hall = rooms.find((r) => m.get(r.id).params.use === 'gis-hall');
+  assert.ok(m.get(hall.id).bounds().max[1] > m.get(gis.id).bounds().max[1] - 0.05, 'the hall is higher than the GIS');
+  const gb = m.get(gis.id).bounds();
+  const hb = m.get(hall.id).bounds();
+  assert.ok(gb.min[2] >= hb.min[2] - 0.05, 'the GIS starts inside the hall');
+  const ctrl = rooms.find((r) => m.get(r.id).params.use === 'control-room');
+  for (const t of ['ems', 'protection-panels', 'dc-system']) assert.ok(inside(ctrl, layout.equipment.find((e) => e.type === t).id), `${t} in the control room`);
+  const sr = rooms.find((r) => m.get(r.id).params.use === 'switch-room');
+  assert.ok(inside(sr, layout.equipment.find((e) => e.type === 'switchgear').id), 'switchgear in the switch room');
+  // buildings have no ports and pass the station check; the GIS carries the power
+  assert.ok(rooms.every((r) => m.get(r.id).ports.size === 0 && m.get(r.id).def.enclosure));
+  const sim = new Simulator(m);
+  sim.Ptarget = 0.8;
+  const s = run(sim, 5);
+  assert.ok(Math.abs(s.P - 16) < 0.5, `grid ${s.P} MW through the GIS`);
+  assert.ok(sim.isBreakerClosed(gis.id, 'line'));
+  // the GIS line breaker opens and the power stops
+  sim.setBreaker(gis.id, 'line', false);
+  run(sim, 2);
+  assert.ok(Math.abs(sim.summary.P) < 0.2, `breaker open: ${sim.summary.P} MW`);
+  // buildings can be left out; 220 kV GIS has one tube per phase
+  const none = designStation({ powerMW: 20, energyMWh: 40, gridKV: 110, hvSwitchgear: 'gis', buildings: false }).layout;
+  assert.ok(!none.equipment.some((e) => e.type === 'building'));
+  const big = designStation({ powerMW: 100, energyMWh: 200, gridKV: 220, hvSwitchgear: 'gis' }).layout.equipment.find((e) => e.type === 'gis');
+  assert.equal(resolveParams(getEquipmentType('gis'), big.params).nPh, 3);
+  // ports and breakers follow the bays
+  const p2 = resolveParams(getEquipmentType('gis'), { transformerBays: 2, lineBays: 2, busbars: 'double' });
+  assert.deepEqual(p2.bays.map((b) => b.name), ['TX1', 'TX2', 'BC', 'PT1', 'PT2', 'LINE1', 'LINE2'].filter((n) => p2.bays.some((b) => b.name === n)));
+  const def = getEquipmentType('gis');
+  assert.deepEqual(def.breakers(p2), ['tx1', 'tx2', 'line1', 'line2']);
+  assert.deepEqual(def.ports(p2).filter((x) => !x.optional).map((x) => x.id), ['tx1', 'line1']);
+  // the deck of a GIS station shows the GIS and the inside of its breaker
+  const deck = defaultDeck(layout);
+  assert.ok(deck.slides.some((x) => x.focus === gis.id));
+  assert.ok(deck.slides.some((x) => x.focus === `${gis.id}:breaker#1` && x.live === 'part'));
+  assert.deepEqual(checkDeck(deck, layout), []);
 });
 
 test('switchyard bay, grounding, protection and DC system are designed and work', () => {

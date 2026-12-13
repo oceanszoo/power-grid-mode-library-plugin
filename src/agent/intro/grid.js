@@ -1,9 +1,11 @@
 /**
  * Intro page content for the grid module: transformers, switchgear, grid connection,
- * switchyard bay, grounding, protection, auxiliary and control systems.
+ * switchyard bay, GIS, grounding, protection, auxiliary and control systems, buildings.
  */
 import { fmt, stdAmps, umOf, bilOf } from '../../core/units.js';
 import { transformerRatings } from '../../equipment/grid/transformer.js';
+import { gasKg } from '../../equipment/grid/gis.js';
+import { craneT } from '../../equipment/grid/building.js';
 import {
   entry, curve, bars, nadir, wave, N, SQ3, lossCurve, faultCurve, withstandCurve, thermalCurve, insulationBars, creepageBars,
   ctCurve, backupCurve, timeline, lvrtCurve, stairs, tcc, idmt, fuseT,
@@ -974,6 +976,306 @@ export const GRID_INTRO = {
               { l: 'Stray current', f: `${p.voltage}/(x+2)`, d: 1, u: 'mA', warn: 't>10' },
               { l: 'State', f: "x<25?'ALARM':x<100?'pre-warning':'healthy'", warn: 'x<25' },
             ],
+          })),
+      },
+    };
+  },
+
+  gis: (p) => {
+    const kv = p.voltage / 1000;
+    const um = umOf(p.voltage);
+    const bil = bilOf(um);
+    const [x0, x1, z0, z1] = p.hall;
+    const depth = z1 - z0;
+    const nb = p.bays.length;
+    const ends = Math.max(1, x1 - x0 - nb * p.bw);
+    const hallArea = (x1 - x0) * depth;
+    const ais = `${N(2.2 + 0.06 * kv)}*${N(30 + 0.15 * kv)}`;
+    const gis = `${N(depth)}*(x*${N(p.bw)}+${N(ends)})`;
+    const kg = gasKg(p);
+    const vph = (um / SQ3) * Math.SQRT2 / 1000; // kV peak phase-to-earth
+    const icPerKm = ((p.voltage / SQ3) * 2 * Math.PI * 50 * 0.2e-6); // A per km, XLPE about 0.2 µF/km
+    return {
+      node: 'hv-bay',
+      role: `The ${fmtV(p.voltage)} switchyard packed into earthed metal tubes filled with SF6 gas, standing indoors in a GIS hall. It does the same job as an outdoor bay (busbar, disconnectors, circuit breakers, current and voltage transformers, surge arresters) between the main transformer and the grid line, in about a tenth of the space, safe from rain, dust and salt.`,
+      main: [
+        entry('Space against an outdoor bay', `${fmt(hallArea, 0)} m² hall for ${nb} bays`,
+          'In SF6 the insulation distances shrink from metres to centimetres, so a whole bay fits in a row of tubes a little more than one metre wide. This is why GIS is chosen in cities, on small sites, near the coast or in polluted areas, even though the equipment costs more than an outdoor switchyard.',
+          'A GIS needs about 5 to 15 % of the area of an outdoor switchyard of the same voltage.',
+          bars({
+            title: 'Area needed against the number of bays',
+            x: { label: 'Number of bays', unit: '', min: 1, max: 12, step: 1, value: nb, d: 0 },
+            unit: 'm²',
+            items: [
+              { label: 'Outdoor switchyard (AIS)', f: `x*${ais}`, color: 'hv' },
+              { label: 'GIS hall', f: gis, color: 'data' },
+            ],
+            readouts: [
+              { l: 'Outdoor switchyard', f: `x*${ais}`, d: 0, u: 'm²' },
+              { l: 'GIS hall', f: gis, d: 0, u: 'm²' },
+              { l: 'Space saved', f: `100*(1-(${gis})/(x*${ais}))`, d: 0, u: '%' },
+            ],
+          })),
+        entry('Breaking current', `${p.breakingKA} kA`,
+          'Every breaker of the GIS must interrupt the largest fault current the grid can push into this node. The fault level rises when new lines and plants are added; a GIS is hard to upgrade later, so it is bought with a margin.',
+          'Fault current = grid short-circuit power ÷ (√3 × voltage).',
+          curve({
+            title: 'Fault current against grid strength at the GIS',
+            x: { label: 'Grid short-circuit power', unit: 'MVA', min: 500, max: 40000, step: 10, log: true, value: Math.min(30000, 4000 * (kv / 110)), d: 0 },
+            y: { label: 'Fault current', unit: 'kA', min: 0 },
+            lines: [{ f: `t/${N(SQ3 * kv)}`, label: 'fault current', color: 'bad' }],
+            hmarks: [{ v: p.breakingKA, label: `breaker ${p.breakingKA} kA`, color: 'dis' }],
+            readouts: [
+              { l: 'Fault current', f: `x/${N(SQ3 * kv)}`, d: 1, u: 'kA', warn: `t>${p.breakingKA}` },
+              { l: 'Margin to the breaker rating', f: `100*(1-x/${N(SQ3 * kv)}/${p.breakingKA})`, d: 0, u: '%', warn: 't<0' },
+            ],
+          })),
+        entry('SF6 gas density', '0.60 MPa at 20 °C (alarm 0.55, lock-out 0.50)',
+          `The gas is the insulation and, in the breaker, the arc-quenching medium. If it leaks, the insulation gets weaker; the density monitors give an alarm first and then block the breaker before it could fail to break a fault. SF6 is also a very strong greenhouse gas: this GIS holds about ${fmt(kg, 0)} kg, so a leak matters for the climate too.`,
+          'Leak rate below 0.5 % per year (IEC); modern GIS reach 0.1 %.',
+          curve({
+            title: 'Breaker gas pressure (at 20 °C) over the years',
+            x: { label: 'Leak rate', unit: '% per year', min: 0.05, max: 3, step: 0.01, log: true, value: 0.5, d: 2 },
+            axis: { label: 'Years in service', unit: 'years', min: 0, max: 40 },
+            y: { label: 'Gauge pressure at 20 °C', unit: 'MPa', min: 0.3, max: 0.65 },
+            lines: [{ f: '0.7*(1-x/100)**t-0.1', label: 'gas pressure', color: 'data', dot: false }],
+            hmarks: [{ v: 0.55, label: 'alarm 0.55 MPa: refill', color: 'dis' }, { v: 0.5, label: 'lock-out 0.50 MPa: breaker blocked', color: 'bad' }],
+            readouts: [
+              { l: 'Years until the alarm', f: 'log(0.65/0.7)/log(1-x/100)', d: 1, u: 'years', warn: 't<10' },
+              { l: 'Years until lock-out', f: 'log(0.6/0.7)/log(1-x/100)', d: 1, u: 'years' },
+              { l: 'SF6 lost per year', f: `x/100*${N(kg)}`, d: 1, u: 'kg' },
+            ],
+          })),
+      ],
+      parts: {
+        busbar: entry('Conductor temperature', `${p.ratedCurrent} A, contacts ≤ 105 °C`,
+          'Current heats the aluminium conductor and its plug-in contacts. Inside a closed tube the heat can only leave through the gas and the enclosure, so the temperature limits of the contacts (105 °C for silver-plated contacts in SF6) and of the enclosure (touchable, 70 °C) set the rated current.',
+          'Temperature rise ∝ current²; the rating assumes 40 °C room air.',
+          thermalCurve({ title: 'Contact temperature against busbar current', In: p.ratedCurrent, rise: 50, amb: 40, limit: 105, limitLabel: 'contacts in SF6 105 °C' })),
+        'bus-disconnector': entry('Very fast transients (VFTO)', 'up to about 2.5 pu',
+          'A disconnector moves slowly, so while it opens or closes small charges spark across the gap many times. In the short, low-loss tubes of a GIS each spark starts a voltage wave that rises in a few nanoseconds. These very fast transients stress the insulation of the GIS, the bushings and the transformer windings next to it.',
+          'Peak ≈ 1 + (1 + trapped charge) × damping, in pu of the phase peak; it matters most above 300 kV.',
+          curve({
+            title: 'Voltage on the disconnected side when the gap sparks',
+            x: { label: 'Charge left on the disconnected side', unit: 'pu', min: 0, max: 1, step: 0.05, value: 0.5, d: 2 },
+            axis: { label: 'Time after the spark', unit: 'ns', min: 0, max: 300 },
+            y: { label: 'Voltage', unit: 'pu', min: -1.2, max: 3 },
+            lines: [{ f: '1-(1+x)*cos(2*PI*t/50)*exp(-t/100)', label: 'voltage', color: 'hv', dot: false }],
+            hmarks: [{ v: 1, label: 'normal peak', color: 'mute' }],
+            readouts: [
+              { l: 'Highest peak', f: '1+(1+x)*exp(-0.25)', d: 2, u: 'pu', warn: 't>2.5' },
+              { l: 'Highest peak', f: `(1+(1+x)*exp(-0.25))*${N(vph)}`, d: 0, u: 'kV' },
+              { l: 'Margin to the BIL', f: `100*(${N(bil)}/((1+(1+x)*exp(-0.25))*${N(vph)})-1)`, d: 0, u: '%' },
+            ],
+          })),
+        breaker: entry('Fault clearing time', '≈ 60 ms (three cycles)',
+          'A fault must be cleared before nearby generators lose step and before the arc burns through an enclosure. The time is the sum of the relay, the opening of the breaker and the arcing until the current passes zero. The SF6 breaker opens in about 30 ms.',
+          'Relay + breaker opening + arcing; the grid code usually asks for less than 100 ms.',
+          timeline({
+            title: 'From the fault to a dead circuit',
+            steps: [['protection relay', 20, 'data'], ['breaker opening', 30, 'dc'], ['arcing until current zero', 12, 'bad']],
+            adj: 1,
+            x: { label: 'Breaker opening time', unit: 'ms', min: 15, max: 80, step: 1, value: 30, d: 0 },
+            limit: 100,
+            limitLabel: 'grid code 100 ms',
+          })),
+        mechanism: entry('Rated operating sequence', 'O – 0.3 s – CO – 3 min – CO',
+          'The spring mechanism stores the energy for one closing and one more opening, so after a trip the breaker can reclose and open again without waiting for the motor. Then the motor recharges the closing spring in about 15 s.',
+          'A charged mechanism must manage open, wait 0.3 s, close-open without any outside energy.',
+          timeline({
+            title: 'Auto-reclosing onto a fault that has not gone',
+            steps: [['relay', 20, 'lv'], ['breaker opens', 30, 'dc'], ['dead time', 300, 'dis'], ['breaker closes', 60, 'data'], ['opens again', 30, 'dc']],
+            adj: 2,
+            x: { label: 'Dead time', unit: 'ms', min: 200, max: 1500, step: 10, value: 300, d: 0 },
+          })),
+        ct: entry('Accuracy limit', `${p.ctPrimary}/1 A, 5P30`,
+          'The ring cores sit around the conductor outside the gas. Protection cores must stay accurate during a fault with a DC offset, when the current is many times the rating; above the accuracy limit the core saturates and the relay sees too little current.',
+          '5P30: less than 5 % error up to 30 × rated current.',
+          ctCurve({ ratio: `${p.ctPrimary} A`, alf: 30, rated: p.ctPrimary })),
+        'feeder-disconnector': entry('Induced current in the earthing switch', 'class B: about 80 A',
+          'When a line is earthed for work while its neighbour on the same towers stays in service, the live circuit induces a current in the earthed one. The earthing switch must make and break this current. The fast earthing switch can also close onto a live conductor without damage.',
+          'Induced current ≈ 5 to 10 % of the current in the parallel line; class B is chosen for double-circuit lines.',
+          curve({
+            title: 'Current induced in the earthed line',
+            x: { label: 'Current in the parallel line', unit: 'A', min: 100, max: 4000, step: 10, value: 1000, d: 0 },
+            y: { label: 'Induced current', unit: 'A', min: 0 },
+            lines: [{ f: '0.06*t', label: 'induced current', color: 'hv' }],
+            hmarks: [{ v: 50, label: 'class A about 50 A', color: 'mute' }, { v: 80, label: 'class B about 80 A', color: 'dis' }],
+            readouts: [
+              { l: 'Induced current', f: '0.06*x', d: 0, u: 'A', warn: 't>80' },
+              { l: 'Earthing switch needed', f: "0.06*x<=50?'class A is enough':0.06*x<=80?'class B':'special design'", warn: '0.06*x>80' },
+            ],
+          })),
+        vt: entry('Accuracy class', '0.2 for metering, 3P for protection',
+          'The inductive voltage transformer gives the meter and the relays a copy of the busbar or line voltage (100/√3 V). Its error depends on the burden (the devices connected): too many meters and relays on one winding push it out of its class, and the bill becomes wrong.',
+          'Class 0.2 holds between 25 % and 100 % of the rated burden.',
+          curve({
+            title: 'Ratio error against the connected burden',
+            x: { label: 'Connected burden', unit: 'VA', min: 0, max: 60, step: 1, value: 20, d: 0 },
+            y: { label: 'Ratio error', unit: '%', min: -0.5, max: 0.3 },
+            lines: [{ f: '0.1-0.008*t', label: 'ratio error', color: 'hv' }],
+            hmarks: [{ v: 0.2, label: '+0.2 %', color: 'dis' }, { v: -0.2, label: '−0.2 % (class 0.2)', color: 'dis' }],
+            vmarks: [{ v: 30, label: 'rated 30 VA', color: 'mute' }],
+            readouts: [
+              { l: 'Ratio error', f: '0.1-0.008*x', d: 2, u: '%', warn: 'abs(t)>0.2' },
+              { l: 'Within class 0.2?', f: "abs(0.1-0.008*x)<=0.2?'yes':'no: meter reads wrong'", warn: 'abs(0.1-0.008*x)>0.2' },
+            ],
+          })),
+        arrester: entry('Protection level', `residual ${fmt(kv * 2.3, 0)} kV at 10 kA`,
+          'Lightning surges come in from the overhead line. An arrester at the entry of the GIS (gas-insulated or outdoor) limits them; inside the GIS the surge impedance is low and the distances short, so one arrester protects a long stretch of busbar.',
+          'BIL margin above the arrester residual voltage ≥ 20 %.',
+          insulationBars({ Um: um / 1000, bil, ures: kv * 2.3 })),
+        outlet: p.outlet === 'cable'
+          ? entry('Charging current of the cable', `${fmt(icPerKm, 1)} A per km`,
+            'A high-voltage cable is a long capacitor. Even with no load it draws a charging current that uses part of the cable rating and of the breaker, and it raises the voltage at the open end. Long cables need a shunt reactor.',
+            'Charging current = U ÷ √3 × 2π × 50 Hz × C × length; C ≈ 0.2 µF per km for XLPE.',
+            curve({
+              title: 'Charging current against cable length',
+              x: { label: 'Cable length', unit: 'km', min: 0.1, max: 30, step: 0.1, value: 1, d: 1 },
+              y: { label: 'Charging current', unit: 'A', min: 0 },
+              lines: [{ f: `${N(icPerKm)}*t`, label: 'charging current', color: 'hv' }],
+              hmarks: [{ v: p.ratedCurrent * 0.1, label: '10 % of the rated current', color: 'dis' }],
+              readouts: [
+                { l: 'Charging current', f: `${N(icPerKm)}*x`, d: 0, u: 'A', warn: `t>${N(p.ratedCurrent * 0.1)}` },
+                { l: 'Reactive power of the cable', f: `${N(SQ3 * kv * icPerKm / 1000)}*x`, d: 1, u: 'Mvar' },
+              ],
+            }))
+          : entry('Creepage distance', `${fmt((25 * um) / 1000, 0)} mm`,
+            'The SF6/air bushing is where the gas insulation ends and the outdoor air begins. Its silicone sheds get wet and dirty; enough creepage stops surface discharges from growing into a flashover.',
+            'Creepage = Um × specific creepage of the pollution class.',
+            creepageBars({ Um: um / 1000, have: (25 * um) / 1000 })),
+        'gas-monitoring': entry('Temperature compensation', 'density monitor set to 20 °C',
+          'The pressure of a closed gas volume falls in the cold and rises in the sun, even though no gas is lost. A density monitor corrects the reading to 20 °C, so it gives an alarm only when gas has really leaked. A plain pressure gauge would give false alarms every winter night.',
+          'At constant density the absolute pressure ∝ absolute temperature (273 + °C).',
+          curve({
+            title: 'Gauge pressure against gas temperature (no leak)',
+            x: { label: 'Gas temperature', unit: '°C', min: -30, max: 50, step: 1, value: -10, d: 0 },
+            y: { label: 'Gauge pressure', unit: 'MPa', min: 0.4, max: 0.7 },
+            lines: [
+              { f: '0.7*(t+273)/293-0.1', label: 'plain pressure gauge', color: 'dc' },
+              { f: '0.6+0*t', label: 'density monitor (at 20 °C)', color: 'data', dash: true },
+            ],
+            hmarks: [{ v: 0.55, label: 'alarm 0.55 MPa', color: 'dis' }],
+            readouts: [
+              { l: 'Plain gauge shows', f: '0.7*(x+273)/293-0.1', d: 3, u: 'MPa', warn: 't<0.55' },
+              { l: 'Density monitor shows', f: '0.6', d: 2, u: 'MPa' },
+              { l: 'A plain gauge would', f: "0.7*(x+273)/293-0.1<0.55?'give a false alarm':'stay quiet'", warn: '0.7*(x+273)/293-0.1<0.55' },
+            ],
+          })),
+        lcc: entry('Interlocking', 'breaker → disconnectors → earthing',
+          'The local control cubicle shows the bay on a mimic diagram and lets the operator switch it on site. Its interlocks allow only the safe order: a disconnector never opens under load, and an earthing switch never closes onto a live conductor. Three-position switches cannot be in "connected" and "earthed" at the same time.',
+          'Breaker first, disconnectors next, earthing last; back in the reverse order.',
+          timeline({
+            title: 'Taking a GIS bay out of service',
+            steps: [['open breaker', 0.05, 'dc'], ['open busbar disconnector', 4, 'hv'], ['open feeder disconnector', 4, 'hv'], ['check no voltage', 2, 'mute'], ['close earthing switches', 4, 'data']],
+            adj: 1,
+            unit: 's',
+            d: 1,
+            x: { label: 'Disconnector motor time', unit: 's', min: 2, max: 15, step: 0.5, value: 4, d: 1 },
+          })),
+      },
+    };
+  },
+
+  building: (p) => {
+    const crane = craneT(p);
+    const V = p.volume;
+    const Ie = 0.15 * p.faultKA * 1000; // part of the fault current that returns through the earth
+    const roomText = {
+      'gis-hall': 'the GIS',
+      'switch-room': 'the MV switchgear',
+      'control-room': 'the protection panels, the DC system and the EMS',
+    }[p.use];
+    const node = { 'gis-hall': 'hv-bay', 'switch-room': 'switchgear', 'control-room': ['ems', 'protection', 'dc'] }[p.use];
+    const dp = `0.24*${N(p.faultKA)}*t/${N(V)}`;
+    return {
+      node,
+      role: `A see-through ${p.u.name.toLowerCase()} around ${roomText}. Indoors the equipment is safe from rain, dust, salt and sun, and the room stays inside the temperature range of its ratings. The building is part of the electrical design: it has an earthing ring for every metal part, cable trenches and trays${p.crane ? ', and a crane to lift heavy modules' : ''}.`,
+      main: [
+        entry('Room temperature and current rating', 'kept between 5 and 40 °C',
+          `The ratings of ${roomText} assume at most 40 °C air around it. In a hotter room the same current makes the contacts and conductors hotter than allowed, so the equipment must carry less, or it ages faster. Heat from the losses inside must leave the room.`,
+          'Allowed current ≈ rated × √((105 − room) ÷ (105 − 40)).',
+          curve({
+            title: 'Current the equipment may carry against room temperature',
+            x: { label: 'Room temperature', unit: '°C', min: 0, max: 55, step: 1, value: 40, d: 0 },
+            y: { label: 'Allowed current', unit: '% of rated', min: 60, max: 140 },
+            lines: [{ f: '100*sqrt((105-t)/65)', label: 'allowed current', color: 'lv' }],
+            hmarks: [{ v: 100, label: 'rated current', color: 'mute' }],
+            vmarks: [{ v: 40, label: 'rating assumes 40 °C', color: 'dis' }],
+            readouts: [
+              { l: 'Allowed current', f: '100*sqrt((105-x)/65)', d: 0, u: '% of rated', warn: 't<100' },
+            ],
+          })),
+        entry('Earthing conductor size', `copper ${p.bar[0]} × ${p.bar[1]} mm (${p.barMM2} mm²)`,
+          'The earthing ring must carry the earth-fault current until the protection clears it, without melting or loosening its joints. The heat has no time to leave, so the copper cross-section is set by the current and the time.',
+          'Copper: cross-section = I × √t ÷ 143 (mm², A, s), for 250 °C at the end of the fault.',
+          curve({
+            title: 'Copper needed against the earth-fault current (1 s)',
+            x: { label: 'Earth-fault current', unit: 'kA', min: 5, max: 80, step: 0.5, value: p.faultKA, d: 1 },
+            y: { label: 'Copper cross-section', unit: 'mm²', min: 0 },
+            lines: [{ f: 't*1000/143', label: 'needed for 1 s', color: 'dc' }, { f: 't*1000*sqrt(3)/143', label: 'needed for 3 s', color: 'bad', dash: true }],
+            hmarks: [{ v: p.barMM2, label: `ring ${p.barMM2} mm²`, color: 'data' }],
+            readouts: [
+              { l: 'Needed for 1 s', f: 'x*1000/143', d: 0, u: 'mm²', warn: `t>${p.barMM2}` },
+              { l: 'Needed for 3 s', f: 'x*1000*sqrt(3)/143', d: 0, u: 'mm²', warn: `t>${p.barMM2}` },
+            ],
+          })),
+      ],
+      parts: {
+        structure: entry('Pressure from an internal arc', `${fmt(V, 0)} m³ of air`,
+          'If an arc burns inside a switchgear panel or a GIS enclosure, it heats the gas and the hot gas is let out into the room through relief flaps or discs. The pressure in the room rises with the arc energy and falls with the room volume; small rooms need pressure relief openings or ducts to the outside.',
+          'Pressure rise ≈ 0.2 × arc energy ÷ room volume (arc energy ≈ 3 × 400 V × I × t).',
+          curve({
+            title: `Room pressure rise from an arc of ${N(p.faultKA)} kA`,
+            x: { label: 'Arc duration', unit: 'ms', min: 20, max: 1000, step: 5, log: true, value: 100, d: 0 },
+            y: { label: 'Pressure rise', unit: 'kPa', min: 0 },
+            lines: [{ f: dp, label: 'pressure rise', color: 'bad' }],
+            hmarks: [{ v: 1, label: 'relief needed (example 1 kPa)', color: 'dis' }],
+            readouts: [
+              { l: 'Arc energy', f: `1.2*${N(p.faultKA)}*x/1000`, d: 1, u: 'MJ' },
+              { l: 'Pressure rise', f: dp.replace(/\bt\b/g, 'x'), d: 2, u: 'kPa', warn: 't>1' },
+            ],
+          })),
+        earthing: entry('Touch voltage', 'below 220 V for a 0.5 s fault',
+          'During an earth fault part of the current flows into the soil and raises the whole earth grid against remote earth. The ring and the bonds keep every metal part in the room at almost the same voltage as the floor, so a person touching an enclosure feels only a small part of that rise.',
+          'Touch voltage ≈ 10 % of the earth potential rise with a dense mesh; allowed about 220 V for 0.5 s (EN 50522).',
+          curve({
+            title: 'Touch voltage against the earth resistance of the station',
+            x: { label: 'Earth resistance of the station', unit: 'Ω', min: 0.05, max: 2, step: 0.01, log: true, value: 0.3, d: 2 },
+            y: { label: 'Touch voltage', unit: 'V', min: 0 },
+            lines: [{ f: `0.1*${N(Ie)}*t`, label: 'touch voltage', color: 'bad' }],
+            hmarks: [{ v: 220, label: 'allowed 220 V (0.5 s)', color: 'dis' }],
+            readouts: [
+              { l: 'Current into the earth', f: N(Ie), d: 0, u: 'A' },
+              { l: 'Earth potential rise', f: `${N(Ie)}*x`, d: 0, u: 'V' },
+              { l: 'Touch voltage', f: `0.1*${N(Ie)}*x`, d: 0, u: 'V', warn: 't>220' },
+            ],
+          })),
+        'cable-trench': entry('Cables side by side', 'grouping factor 0.76 for 6 cables',
+          'Cables lying next to each other on a tray or in a trench heat each other. Each one must carry less current than it could alone, or its insulation gets too hot and ages fast.',
+          'Grouping factor ≈ 0.7 + 0.3 ÷ n^0.9 for one layer of touching cables (IEC 60364-5-52).',
+          curve({
+            title: 'Current a cable may carry against the number of cables beside it',
+            x: { label: 'Cables side by side', unit: '', min: 1, max: 12, step: 1, value: 6, d: 0 },
+            y: { label: 'Allowed current', unit: '% of a single cable', min: 50, max: 105 },
+            lines: [{ f: '100*(0.7+0.3/t**0.9)', label: 'allowed current', color: 'mv' }],
+            readouts: [
+              { l: 'Grouping factor', f: '0.7+0.3/x**0.9', d: 2 },
+              { l: '240 mm² copper (430 A alone)', f: '430*(0.7+0.3/x**0.9)', d: 0, u: 'A' },
+            ],
+          })),
+        crane: entry('Crane capacity', `${crane} t`,
+          'The heaviest piece to lift is a breaker or a busbar module filled with gas. The crane must lift it with a margin, and the hall must be high enough for the hook to lift a module over its neighbours.',
+          'Heaviest module ≈ 0.8 t + 12 kg per kV (a rough guide; the maker gives the real mass).',
+          bars({
+            title: 'Heaviest GIS module against crane capacity',
+            x: { label: 'GIS voltage', unit: 'kV', min: 66, max: 550, step: 1, value: p.height > 9 ? 220 : 110, d: 0 },
+            unit: 't',
+            items: [
+              { label: 'Heaviest module', f: '0.8+0.012*x', color: 'hv' },
+              { label: 'Crane capacity', f: N(crane), color: 'data' },
+            ],
+            readouts: [{ l: 'Margin', f: `${N(crane)}-(0.8+0.012*x)`, d: 1, u: 't', warn: 't<0' }],
           })),
       },
     };

@@ -11,6 +11,7 @@ import { resolveUse } from './library.js';
 const LOOK = {
   grid: { symbol: 'grid', name: 'Grid' },
   'hv-bay': { symbol: 'disconnector', name: 'HV bay' },
+  gis: { symbol: 'bus', name: 'GIS' },
   transformer: { symbol: 'transformer', name: 'Transformer' },
   switchgear: { symbol: 'bus', name: 'MV switchgear' },
   pcs: { symbol: 'converter', name: 'PCS' },

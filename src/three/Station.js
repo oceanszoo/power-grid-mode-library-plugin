@@ -170,6 +170,7 @@ export class Station extends EventTarget {
   pick(raycaster) {
     const targets = [...this.parts.pickables(), ...this.equipment.pickables(), ...Object.values(this.cables.meshes).filter((m) => m.visible)];
     const hits = raycaster.intersectObjects(targets, false);
+    let around = null; // a see-through building: picked only when nothing inside it is hit
     for (const h of hits) {
       if (h.object.userData.partRef) {
         const r = this.model.resolvePart(h.object.userData.partRef);
@@ -182,9 +183,10 @@ export class Station extends EventTarget {
         continue;
       }
       const id = this.equipment.idFromHit(h);
+      if (id && this.model.get(id)?.def.enclosure) { around ||= id; continue; }
       if (id) return { kind: 'equipment', id };
     }
-    return null;
+    return around ? { kind: 'equipment', id: around } : null;
   }
 
   /** Selects equipment by id, or a sub-device by reference ("P1:igbt"); null clears. Fires a "select" event. */

@@ -18,16 +18,25 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pgl-'));
 const hasRuntime = fs.existsSync(RUNTIME_PATH);
 
+/** Equipment that overlaps; a building (enclosure) may only hold equipment that stands wholly inside its walls. */
 function overlaps(layout) {
   const m = new StationModel(layout);
-  const boxes = [...m.equipment.values()].map((e) => ({ id: e.id, b: e.bounds() }));
+  const boxes = [...m.equipment.values()].map((e) => ({ id: e.id, b: e.bounds(), room: !!e.def.enclosure, type: e.type, use: e.params.use }));
   const out = [];
   for (let i = 0; i < boxes.length; i++)
     for (let j = i + 1; j < boxes.length; j++) {
       const a = boxes[i].b;
       const b = boxes[j].b;
       const ov = (k) => Math.min(a.max[k], b.max[k]) - Math.max(a.min[k], b.min[k]);
-      if (ov(0) > 0.05 && ov(2) > 0.05 && ov(1) > 0.05) out.push(boxes[i].id + ' × ' + boxes[j].id);
+      if (!(ov(0) > 0.05 && ov(2) > 0.05 && ov(1) > 0.05)) continue;
+      if (boxes[i].room !== boxes[j].room) {
+        const [rb, eb] = boxes[i].room ? [boxes[i], boxes[j]] : [boxes[j], boxes[i]];
+        if (eb.type === 'gis' && rb.use === 'gis-hall') continue; // its bushings stand outside the hall
+        const [r, e] = [rb.b, eb.b];
+        // inside the walls (a mast may go through the roof)
+        if ([0, 2].every((k) => e.min[k] >= r.min[k] - 0.05 && e.max[k] <= r.max[k] + 0.05)) continue;
+      }
+      out.push(boxes[i].id + ' × ' + boxes[j].id);
     }
   return out;
 }
@@ -42,6 +51,9 @@ const SPECS = [
   { powerMW: 100, energyMWh: 400, gridKV: 110, svgMvar: 25 },
   { powerMW: 300, energyMWh: 600 },
   { powerMW: 15, energyMWh: 60, containers: 12 },
+  { powerMW: 20, energyMWh: 40, gridKV: 110, hvSwitchgear: 'gis' },
+  { powerMW: 100, energyMWh: 200, gridKV: 220, svgMvar: 20, hvSwitchgear: 'gis' },
+  { powerMW: 10, energyMWh: 20, buildings: false },
 ];
 
 test('designStation: valid, simulated, no overlaps, exact ratings', () => {
@@ -74,6 +86,10 @@ test('parseDescription: English and Chinese', () => {
   assert.equal(p.spec.mvKV, 35);
   assert.equal(p.spec.chemistry, 'LFP');
   assert.equal(p.spec.architecture, 'mv-skid');
+  p = parseDescription('20 MW / 40 MWh, 110 kV grid with GIS');
+  assert.equal(p.spec.hvSwitchgear, 'gis');
+  assert.equal(parseDescription('储能电站 100MW/200MWh 220kV 气体绝缘组合电器').spec.hvSwitchgear, 'gis');
+  assert.equal(parseDescription('10 MW 20 MWh without buildings').spec.buildings, false);
   p = parseDescription("5MW 4 hour dc-coupled 10 kV named 'Campus BESS'");
   assert.equal(p.spec.durationH, 4);
   assert.equal(p.spec.architecture, 'dc-coupled');

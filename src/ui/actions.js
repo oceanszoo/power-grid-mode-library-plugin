@@ -463,6 +463,7 @@ const TYPE_WORDS = {
   ems: ['EMS'],
   grid: ['grid connection'],
   'hv-bay': ['switchyard bay', 'switchyard'],
+  gis: ['gas-insulated switchgear', 'GIS'],
   'grounding-transformer': ['grounding transformer'],
   'protection-panels': ['protection panels'],
   'dc-system': ['station DC system', 'DC system'],

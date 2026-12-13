@@ -26,7 +26,7 @@ const report = [];
 // whole stations
 const stations = [
   { file: 'sample-lecture.html', title: 'Inside a 20 MW / 40 MWh storage station', spec: { powerMW: 20, energyMWh: 40, gridKV: 110, svgMvar: 5, architecture: 'pcs-string' }, text: 'The full lecture: batteries, PCS, transformers, 35 kV switchgear, grounding transformer with an earth fault, 110 kV switchyard bay, SVG, protection, DC system, EMS and grid services.' },
-  { file: 'large-station.html', title: 'A 100 MW / 200 MWh storage station at 220 kV', spec: { powerMW: 100, energyMWh: 200, gridKV: 220, svgMvar: 20 }, text: 'A large site: 20 medium-voltage skids and 40 battery containers, one 35 kV switchgear, a 220 kV switchyard bay and a 20 Mvar SVG.' },
+  { file: 'large-station.html', title: 'A 100 MW / 200 MWh storage station at 220 kV with GIS', spec: { powerMW: 100, energyMWh: 200, gridKV: 220, svgMvar: 20, hvSwitchgear: 'gis' }, text: 'A large site: 20 medium-voltage skids and 40 battery containers, one 35 kV switchgear in its switch room, a 220 kV gas-insulated switchgear (GIS) in a see-through hall and a 20 Mvar SVG.' },
   { file: 'dc-coupled-station.html', title: 'A DC-coupled 10 MW / 20 MWh station', spec: { powerMW: 10, energyMWh: 20, gridKV: 110, architecture: 'dc-coupled' }, text: 'Battery containers feed DC combiner cabinets, two PCS units convert to AC, then the same 35 kV and 110 kV grid side.' },
 ];
 const stationCards = [];
@@ -53,7 +53,7 @@ for (const def of listEquipmentTypes()) {
   const file = `equipment/${def.type}.html`;
   const r = exportDeck(d.layout, deck, { file: path.join(out, file), title: def.name, ...linked(2) });
   if (r.issues.length) throw new Error(`${file}: ${r.issues.join('; ')}`);
-  const parts = resolveParts(def, resolveParams(def, {}));
+  const parts = resolveParts(def, resolveParams(def, d.layout.equipment.find((x) => x.id === d.focus)?.params || {}));
   report.push(`${file}: ${r.slides} slides, ${parts.length} sub-devices`);
   const cat = def.category || 'other';
   if (!groups.has(cat)) groups.set(cat, []);

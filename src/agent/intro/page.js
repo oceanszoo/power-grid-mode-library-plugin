@@ -16,7 +16,7 @@ const K = diagramKit();
 
 export const INTRO = { ...STORAGE_INTRO, ...GRID_INTRO };
 /** Types with an intro page, in station order: along the power path from the battery to the grid, then the helpers. */
-export const INTRO_TYPES = ['battery-container', 'dc-combiner', 'pcs', 'mv-skid', 'transformer', 'switchgear', 'hv-bay', 'grid', 'svg', 'aux-transformer', 'grounding-transformer', 'protection-panels', 'dc-system', 'ems'].filter((t) => INTRO[t]).concat(Object.keys(INTRO).filter((t) => !['battery-container', 'dc-combiner', 'pcs', 'mv-skid', 'transformer', 'switchgear', 'hv-bay', 'grid', 'svg', 'aux-transformer', 'grounding-transformer', 'protection-panels', 'dc-system', 'ems'].includes(t)));
+export const INTRO_TYPES = ['battery-container', 'dc-combiner', 'pcs', 'mv-skid', 'transformer', 'switchgear', 'hv-bay', 'gis', 'grid', 'svg', 'aux-transformer', 'grounding-transformer', 'protection-panels', 'dc-system', 'ems', 'building'].filter((t) => INTRO[t]).concat(Object.keys(INTRO).filter((t) => !['battery-container', 'dc-combiner', 'pcs', 'mv-skid', 'transformer', 'switchgear', 'hv-bay', 'gis', 'grid', 'svg', 'aux-transformer', 'grounding-transformer', 'protection-panels', 'dc-system', 'ems', 'building'].includes(t)));
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 /**
@@ -68,7 +68,7 @@ const NODES = {
   transformer: [430, 150, 'Step-up', 'transformer'],
   switchgear: [555, 150, 'MV switchgear', 'busbar'],
   'main-tx': [680, 150, 'Main', 'transformer'],
-  'hv-bay': [800, 150, 'HV bay', 'breaker'],
+  'hv-bay': [800, 150, 'HV bay / GIS', 'breaker'],
   grid: [925, 150, 'Grid', 'connection'],
   svg: [470, 262, 'SVG', 'reactive power'],
   aux: [590, 262, 'Auxiliary', 'transformer'],
