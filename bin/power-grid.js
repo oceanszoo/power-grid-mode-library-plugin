@@ -49,6 +49,7 @@ Design options
   --power MW  --energy MWh  --hours h  --grid-kv kV  --mv-kv kV  --arch auto|mv-skid|pcs-string|dc-coupled
   --pcs MW  --containers n  --chemistry LFP|NMC|NaIon  --svg Mvar  --hz 50|60  --name "Name"  --spec '{json}'
   --no-hv-bay  --gis (gas-insulated HV switchgear in a hall instead of an outdoor bay)  --no-buildings
+  --split-main (main transformer with a split MV winding: two MV busbar sections)
   --grounding auto|resistor|none  --no-grounding  --no-protection  --no-dc
 
 Interactive pages (dispatching engine)
@@ -100,7 +101,7 @@ function parseArgs(argv) {
     else if (a.startsWith('--')) {
       const [k, v] = a.slice(2).split('=');
       if (v !== undefined) opt[k] = v;
-      else if (i + 1 < argv.length && !argv[i + 1].startsWith('--') && !['viewer', 'cdn', 'md', 'json', 'no-hv-bay', 'gis', 'no-buildings', 'no-grounding', 'no-protection', 'no-dc', 'no-render-check', 'no-links', 'all'].includes(k)) opt[k] = argv[++i];
+      else if (i + 1 < argv.length && !argv[i + 1].startsWith('--') && !['viewer', 'cdn', 'md', 'json', 'no-hv-bay', 'gis', 'no-buildings', 'split-main', 'no-grounding', 'no-protection', 'no-dc', 'no-render-check', 'no-links', 'all'].includes(k)) opt[k] = argv[++i];
       else opt[k] = true;
     } else pos.push(a);
   }
@@ -116,6 +117,7 @@ function specFrom(opt) {
   if (opt['no-hv-bay']) spec.hvBay = false;
   if (opt.gis) spec.hvSwitchgear = 'gis';
   if (opt['no-buildings']) spec.buildings = false;
+  if (opt['split-main']) spec.mainSplit = true;
   if (opt.grounding !== undefined) spec.grounding = opt.grounding === true ? 'resistor' : opt.grounding;
   if (opt['no-grounding']) spec.grounding = 'none';
   if (opt['no-protection']) spec.protection = false;

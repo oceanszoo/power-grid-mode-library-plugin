@@ -261,6 +261,7 @@ export function defaultDeck(layout, o = {}) {
       ],
       notes: 'Higher voltage means lower current for the same power, and so smaller cables and lower losses.',
     });
+    if (stepUp.params.lvWindings === 2) slides.push(splitSlide(stepUp, 'PCS', f));
   }
   if (swg) {
     slides.push({
@@ -347,13 +348,14 @@ export function defaultDeck(layout, o = {}) {
       parts: 'exploded',
       live: 'equipment',
       bullets: [
-        `${f(mainTx.params.ratedMVA, 1)} MVA, ${kv(mainTx.params.hvVoltage)} / ${kv(mainTx.params.lvVoltage)}`,
+        `${f(mainTx.params.ratedMVA, 1)} MVA, ${kv(mainTx.params.hvVoltage)} / ${kv(mainTx.params.lvVoltage)}${mainTx.params.lvWindings === 2 ? ` / ${kv(mainTx.params.lvVoltage)}: a split MV winding for two busbar sections` : ''}`,
         `Impedance ${f(mainTx.params.uk * 100, 1)} %, cooling ${mainTx.params.cooling}`,
         mainTx.params.hvVoltage > 52000 || mainTx.params.ratedMVA >= 20 ? 'On-load tap changer: adjusts the ratio under load to hold the MV voltage' : 'Off-circuit tap changer: the ratio is set once for the local grid',
         /^yn/i.test(mainTx.params.vectorGroup) ? `${mainTx.params.vectorGroup}: the HV neutral is earthed through the neutral grounding device beside the tank` : 'Connects the collection system to the grid voltage',
       ],
       notes: 'The exploded view lifts the HV windings off the core and the bushings off the tank. The largest single piece of equipment and often the critical path in a project.',
     });
+    if (mainTx.params.lvWindings === 2) slides.push(splitSlide(mainTx, 'busbar section', f));
   }
   if (hvb) {
     slides.push({
@@ -748,6 +750,26 @@ export function equipmentDeck(layout, focus, o = {}) {
 }
 
 /** Sub-devices of a type (for agents and docs): [{ id, name, group, description, count, path, breaker }]. */
+/** A slide on the double-split LV winding of a transformer (step-up: one PCS per half; main: one busbar section per half). */
+function splitSlide(t, what, f) {
+  const p = resolveParams(getEquipmentType('transformer'), t.params || {});
+  // the same relations as splitImpedances() of the transformer type (equivalent star on the full rating)
+  const z = { kf: p.splitFactor, through: p.uk, half: p.uk * (1 + p.splitFactor / 4), healthy: p.splitFactor / 2 / (1 + p.splitFactor / 4) };
+  const main = what !== 'PCS';
+  return {
+    title: main ? 'Split MV winding: two busbar sections' : 'Double-split LV winding: two PCS, one transformer',
+    focus: `${t.id}:lv-winding`,
+    live: 'part',
+    bullets: [
+      `The ${main ? 'MV' : 'LV'} winding is split into two halves, one above the other: each half has its own ${main ? 'MV switchgear (section A and B)' : 'PCS'}`,
+      `Both halves face the same HV winding, but they are only loosely coupled: split factor Kf ${f(z.kf, 1)}`,
+      `A short circuit on one half draws only about ${f(100 / (1 + z.kf / 4), 0)} % of the current of a common winding (impedance ${f(z.half * 100, 1)} % instead of ${f(z.through * 100, 1)} %)`,
+      `The other half keeps about ${f(z.healthy * 100, 0)} % of its voltage, so its ${main ? 'feeders keep' : 'PCS keeps'} running`,
+    ],
+    notes: `Each half is rated for half the transformer. The live values show the current of each half: if one ${what} carries more than its half, that half overloads even though the transformer as a whole is not full.`,
+  };
+}
+
 export function partsOfType(type, params = {}) {
   const def = getEquipmentType(type);
   if (!def) return [];

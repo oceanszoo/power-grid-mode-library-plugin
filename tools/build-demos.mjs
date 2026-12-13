@@ -25,8 +25,8 @@ const report = [];
 
 // whole stations
 const stations = [
-  { file: 'sample-lecture.html', title: 'Inside a 20 MW / 40 MWh storage station', spec: { powerMW: 20, energyMWh: 40, gridKV: 110, svgMvar: 5, architecture: 'pcs-string' }, text: 'The full lecture: batteries, PCS, transformers, 35 kV switchgear, grounding transformer with an earth fault, 110 kV switchyard bay, SVG, protection, DC system, EMS and grid services.' },
-  { file: 'large-station.html', title: 'A 100 MW / 200 MWh storage station at 220 kV with GIS', spec: { powerMW: 100, energyMWh: 200, gridKV: 220, svgMvar: 20, hvSwitchgear: 'gis' }, text: 'A large site: 20 medium-voltage skids and 40 battery containers, one 35 kV switchgear in its switch room, a 220 kV gas-insulated switchgear (GIS) in a see-through hall and a 20 Mvar SVG.' },
+  { file: 'sample-lecture.html', title: 'Inside a 20 MW / 40 MWh storage station', spec: { powerMW: 20, energyMWh: 40, gridKV: 110, svgMvar: 5, architecture: 'pcs-string' }, text: 'The full lecture: batteries, PCS, double-split step-up transformers, 35 kV switchgear, grounding transformer with an earth fault, 110 kV switchyard bay, SVG, protection, DC system, EMS and grid services.' },
+  { file: 'large-station.html', title: 'A 100 MW / 200 MWh storage station at 220 kV with GIS', spec: { powerMW: 100, energyMWh: 200, gridKV: 220, svgMvar: 20, hvSwitchgear: 'gis', mainSplit: true }, text: 'A large site: 20 medium-voltage skids and 40 battery containers, a split-winding main transformer feeding two 35 kV busbar sections in their switch rooms, a 220 kV gas-insulated switchgear (GIS) in a see-through hall and a 20 Mvar SVG.' },
   { file: 'dc-coupled-station.html', title: 'A DC-coupled 10 MW / 20 MWh station', spec: { powerMW: 10, energyMWh: 20, gridKV: 110, architecture: 'dc-coupled' }, text: 'Battery containers feed DC combiner cabinets, two PCS units convert to AC, then the same 35 kV and 110 kV grid side.' },
 ];
 const stationCards = [];

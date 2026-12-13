@@ -70,6 +70,10 @@ export function parseDescription(text = '') {
     spec.hvSwitchgear = 'gis';
     found.push('GIS (gas-insulated HV switchgear in a hall)');
   }
+  if (/split[- ]?winding|double[- ]?split|分裂/.test(low)) {
+    spec.mainSplit = true;
+    found.push('split-winding main transformer (two MV busbar sections)');
+  }
   if (/no buildings?|without buildings?|no (?:switch|control) rooms?|全户外|无建筑/.test(low)) {
     spec.buildings = false;
     found.push('no buildings');

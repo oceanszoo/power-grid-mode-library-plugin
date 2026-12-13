@@ -429,10 +429,26 @@ export class Simulator {
         case 'transformer': {
           const Sn = el.ratedMVA || 1;
           const S = Math.hypot(P, Q);
-          const loss = ((el.noLoadKW ?? 0.00076 * Sn * 1000) + (el.loadLossKW ?? 0.0075 * Sn * 1000) * (S / Sn) ** 2) / 1000;
+          // copper losses and reactive power in the leakage reactance, in pu of the rating
+          let cu = (S / Sn) ** 2;
+          let qx = ((el.uk ?? 0.07) * S * S) / Sn;
+          let halves = null;
+          if (el.split) {
+            // double split: the HV winding carries the sum, each LV half (rated Sn / 2) its own side;
+            // half the load losses in the HV winding, a quarter in each half; star equivalent x1, x2
+            halves = ['lv1', 'lv2'].map((k) => {
+              const f = st.ports[k];
+              const s = f ? Math.hypot(f.P, f.Q) : 0;
+              return { S: s, loading: s / (Sn / 2) };
+            });
+            cu = 0.5 * (S / Sn) ** 2 + 0.25 * (halves[0].loading ** 2 + halves[1].loading ** 2);
+            qx = (el.split.x1 * S * S + el.split.x2 * (halves[0].S ** 2 + halves[1].S ** 2)) / Sn;
+          }
+          const loss = ((el.noLoadKW ?? 0.00076 * Sn * 1000) + (el.loadLossKW ?? 0.0075 * Sn * 1000) * cu) / 1000;
           Pu = P - loss;
-          Qu = Q - ((el.i0 ?? 0.005) * Sn + ((el.uk ?? 0.07) * S * S) / Sn);
-          Object.assign(st, { P: Pu, Q: Qu, S: Math.hypot(Pu, Qu), loss: loss * 1000, loading: S / Sn });
+          Qu = Q - ((el.i0 ?? 0.005) * Sn + qx);
+          const loading = Math.max(S / Sn, ...(halves ? halves.map((h) => h.loading) : []));
+          Object.assign(st, { P: Pu, Q: Qu, S: Math.hypot(Pu, Qu), loss: loss * 1000, loading, halves });
           st.status = st.loading > 1.0 ? 'fault' : st.loading > 0.9 ? 'limit' : 'ok';
           break;
         }
@@ -495,7 +511,10 @@ export class Simulator {
     const alarms = [];
     for (const c of this.model.connections) if (c.flow?.loading > 1) alarms.push({ level: 'alarm', ids: [c.from.id, c.to.id], message: `Cable ${c.id} overloaded: ${Math.round(c.flow.loading * 100)} %` });
     for (const e of this.model.equipment.values()) {
-      if (e.role === 'transformer' && e.state.loading > 1) alarms.push({ level: 'alarm', ids: [e.id], message: `${e.id} overloaded: ${Math.round(e.state.loading * 100)} %` });
+      if (e.role === 'transformer' && e.state.loading > 1) {
+        const h = e.state.halves ? e.state.halves.findIndex((x) => x.loading >= e.state.loading - 1e-9) : -1;
+        alarms.push({ level: 'alarm', ids: [e.id], message: `${e.id} overloaded: ${Math.round(e.state.loading * 100)} %${h >= 0 ? ` (LV half ${h + 1})` : ''}` });
+      }
       if (e.role === 'storage' && e.state.energized) {
         if (e.state.soc <= (e.electrical.socMin ?? 0.05) + 0.002) alarms.push({ level: 'note', ids: [e.id], message: `${e.id} is empty (SOC at the lower limit)` });
         if (e.state.soc >= (e.electrical.socMax ?? 0.95) - 0.002) alarms.push({ level: 'note', ids: [e.id], message: `${e.id} is full (SOC at the upper limit)` });

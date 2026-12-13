@@ -7,11 +7,11 @@ Generated from the registry. Port ids marked "(optional)" may stay free. Port co
 Role: `transformer`. Changes the AC voltage: the PCS output (for example 690 V) goes up to the collection voltage (for example 35 kV). Losses: no-load (iron) losses all the time, load (copper) losses that grow with the square of the load.
 
 - Ports (with default parameters): `lv1` AC 690 V, `lv2` AC 690 V, `hv` AC 35 kV
-- Parameters: `ratedMVA`=5.5 MVA (0.05–1000), `hvVoltage`=35000 V (1000–765000), `lvVoltage`=690 V (200–400000), `lvWindings`=2 (1/2), `uk`=0.07 (0.03–0.2), `vectorGroup`="Dyn11", `cooling`="ONAN" (ONAN/ONAF/OFAF), `noLoadKW`=0 kW (0–500), `loadLossKW`=0 kW (0–5000)
+- Parameters: `ratedMVA`=5.5 MVA (0.05–1000), `hvVoltage`=35000 V (1000–765000), `lvVoltage`=690 V (200–400000), `lvWindings`=2 (1/2), `uk`=0.07 (0.03–0.2), `splitFactor`=3.5 (1–4), `vectorGroup`="Dyn11", `cooling`="ONAN" (ONAN/ONAF/OFAF), `noLoadKW`=0 kW (0–500), `loadLossKW`=0 kW (0–5000)
 - Sub-devices (focus `ID:part`, `ID:part#2` for one copy): `core` Magnetic core, `lv-winding` ×3 LV windings (double split) (power path 1), `hv-winding` ×3 HV winding (power path 2), `tap-changer` Off-circuit tap changer, `hv-bushing` ×3 HV bushings (power path 3), `lv-bushing` ×6 LV bushings, `radiators` ×2 Radiators, `conservator` Conservator and Buchholz relay
 - Rating plates (default parameters):
   - `core`: Construction: three-limb core, step-lap mitred joints; Steel: grain-oriented silicon steel, 0.27 mm sheets; Flux density at rated voltage: 1.7 T; No-load losses: 4.4 kW; Core mass (model): 3.4 t
-  - `lv-winding`: Voltage: 690 V (star, 398 V per phase); Rated current: 2,301 A per half; Turns per phase (model): 12 at 33 V per turn; Conductor: copper foil, paper insulated; Insulation level: Um 1.0 kV
+  - `lv-winding`: Voltage: 690 V (star, 398 V per phase); Rated current: 2,301 A per half; Split factor: Kf 3.5 (impedance between the halves ÷ uk); Impedance HV to one half: 13.1 % (on the full rating); Turns per phase (model): 12 at 33 V per turn; Conductor: copper foil, paper insulated; Insulation level: Um 1.0 kV
   - `hv-winding`: Voltage: 35 kV (delta); Rated current: 90.7 A; Turns per phase (model): 1049; Taps: ±2 × 2.5 % (5 positions); Insulation level: Um 40.5 kV, BIL 185 kV; Load losses (all three phases): 41.3 kW at rated current
   - `tap-changer`: Type: off-circuit tap changer (de-energised); Positions: 5 (±2 × 2.5 %); Rated through current: 90.7 A; Step voltage: 875 V; Drive: hand wheel with padlock
   - `hv-bushing`: Type: solid porcelain bushing; Rated voltage: Um 40.5 kV; Rated current: 125 A; Lightning impulse (BIL): 185 kV; Creepage distance: 1,013 mm (25 mm per kV)
