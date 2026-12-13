@@ -6,8 +6,11 @@ import { core3, winding, tapChanger, radiatorBank, conservator, fanUnit, surgeAr
 /**
  * Oil-immersed power transformer. Used as the step-up transformer of a power
  * block (0.69/35 kV) or as the main transformer (35/110 kV, 35/220 kV).
- * With lvWindings = 2 it has a double-split LV winding for two PCS
- * (ports lv1 and lv2); with 1 winding the LV port is "lv".
+ * With lvWindings = 2 it has a double-split LV winding (ports lv1 and lv2):
+ * two PCS on one step-up transformer, or two MV busbar sections on one main
+ * transformer. The halves are loosely coupled (split factor Kf): a fault on
+ * one half draws limited current and leaves the other half's voltage almost
+ * unchanged. With 1 winding the LV port is "lv".
  */
 export default defineEquipment({
   type: 'transformer',
@@ -20,7 +23,8 @@ export default defineEquipment({
     hvVoltage: { default: 35000, min: 1000, max: 765000, unit: 'V', label: 'HV voltage' },
     lvVoltage: { default: 690, min: 200, max: 400000, unit: 'V', label: 'LV voltage' },
     lvWindings: { default: 2, options: [1, 2], label: 'LV windings (2 = double split)' },
-    uk: { default: 0.07, min: 0.03, max: 0.2, label: 'Short-circuit impedance uk' },
+    uk: { default: 0.07, min: 0.03, max: 0.2, label: 'Short-circuit impedance uk (HV to both LV halves together)' },
+    splitFactor: { default: 3.5, min: 1, max: 4, label: 'Split factor Kf (double split: impedance between the LV halves ÷ uk; 3.5 for halves one above the other)' },
     vectorGroup: { default: 'Dyn11', label: 'Vector group' },
     cooling: { default: 'ONAN', options: ['ONAN', 'ONAF', 'OFAF'], label: 'Cooling' },
     noLoadKW: { default: 0, min: 0, max: 500, unit: 'kW', label: 'No-load loss (0 = typical)' },
@@ -55,6 +59,7 @@ export default defineEquipment({
     ['HV side P / Q', fmt(s.P, 3) + ' MW / ' + fmt(s.Q, 3) + ' Mvar'],
     ['HV current', fmt((s.S * 1e6) / (SQRT3 * p.hvVoltage), 1) + ' A'],
     ['LV current (total)', fmt((s.S * 1e6) / (SQRT3 * p.lvVoltage), 0) + ' A'],
+    ...(p.lvWindings === 2 ? [['LV half 1 / half 2', halvesText(s, p)]] : []),
     ['Losses', fmt(s.loss, 1) + ' kW'],
   ],
   rated: (p) => [
@@ -62,6 +67,7 @@ export default defineEquipment({
     ['Voltages', fmtVoltage(p.hvVoltage) + ' / ' + fmtVoltage(p.lvVoltage) + (p.lvWindings === 2 ? ' (double split)' : '')],
     ['Vector group', p.vectorGroup],
     ['uk', fmt(p.uk * 100, 1) + ' %'],
+    ...(p.lvWindings === 2 ? [['Split windings', splitText(p)]] : []),
   ],
   parts: (p) => partsOf(p),
   build: {
@@ -78,7 +84,32 @@ function elecOf(p) {
     loadLossKW: p.loadLossKW || p.ratedMVA * 1000 * 0.0075 * Math.pow(p.ratedMVA / 5.5, -0.15),
     uk: p.uk,
     i0: 0.005,
+    split: p.lvWindings === 2 ? splitImpedances(p) : null,
   };
+}
+
+/**
+ * Impedances of a double-split transformer, in pu of the full rating (IEC 60076-8 equivalent star):
+ * through (HV to both halves together) uk; half-crossing (HV to one half) uk·(1 + Kf/4);
+ * between the two halves Kf·uk; star branches x1 (HV) = uk·(1 − Kf/4), x2 (each half) = uk·Kf/2.
+ * healthy: voltage left on one half during a bolted fault on the other (strong grid) = x2 ÷ (x1 + x2).
+ */
+export function splitImpedances(p) {
+  const kf = p.lvWindings === 2 ? (p.splitFactor ?? 3.5) : 0;
+  const x1 = p.uk * (1 - kf / 4);
+  const x2 = (p.uk * kf) / 2;
+  return { kf, through: p.uk, half: x1 + x2, between: 2 * x2, x1, x2, healthy: kf ? x2 / (x1 + x2) : 0 };
+}
+
+const splitText = (p) => {
+  const z = splitImpedances(p);
+  return `Kf ${fmt(z.kf, 1)}: HV to one half ${fmt(z.half * 100, 1)} %, between the halves ${fmt(z.between * 100, 1)} %`;
+};
+
+/** Load of each LV half (rated half the transformer) from the simulator state. */
+function halvesText(s, p) {
+  const h = s.halves || [{ S: (s.S || 0) / 2 }, { S: (s.S || 0) / 2 }];
+  return h.map((x) => fmt(x.S, 2)).join(' / ') + ' MVA (' + h.map((x) => fmt((x.S / (p.ratedMVA / 2)) * 100, 0)).join(' / ') + ' %)';
 }
 
 function lvGroups(p) {
@@ -232,7 +263,7 @@ function partsOf(p) {
     {
       id: 'lv-winding', view: [1, 0.6, 0.35], name: split ? 'LV windings (double split)' : 'LV winding', group: 'magnetic', path: 1,
       description: split
-        ? 'Inner copper windings on each limb, split in two halves (top and bottom). Each half connects one PCS, so two PCS share one transformer without disturbing each other. Low voltage, high current.'
+        ? `Inner copper windings on each limb, split in two halves (one above the other), each with its own leads and its own ${p.hvVoltage > 52000 ? 'busbar section' : 'PCS'}. Both halves face the same HV winding, but they are only loosely coupled to each other (split factor Kf ${fmt(splitImpedances(p).kf, 1)}): a short circuit on one half draws limited current and leaves about ${fmt(splitImpedances(p).healthy * 100, 0)} % voltage on the other half, so its ${p.hvVoltage > 52000 ? 'feeders keep' : 'PCS keeps'} running. Low voltage, high current.`
         : 'Inner copper winding on each limb, on the low-voltage side. Few turns of thick conductor: low voltage, high current.',
       at: limbs.map((z) => [0, wY, z]), labels: PHASES, size: [0.38 * s, wH, 0.38 * s],
       explode: limbs.map(() => [0, 0, 0]),
@@ -240,11 +271,15 @@ function partsOf(p) {
         const name = R.Ilv > 1500 ? 'Copper foil winding' : 'Copper conductor (disc coils)';
         if (!split) return winding(ctx, 0.13 * s, 0.19 * s, wH, 'winding', { name });
         const h = wH * 0.47;
-        winding(ctx, 0.13 * s, 0.19 * s, h, 'winding', { name: name + ' (lower half: PCS 1)' });
-        ctx.within(ctx.group(0, wH - h, 0), () => winding(ctx, 0.13 * s, 0.19 * s, h, 'winding', { name: 'Upper half (PCS 2)' }));
+        const [a, b] = p.hvVoltage > 52000 ? ['busbar section A', 'busbar section B'] : ['PCS 1', 'PCS 2'];
+        winding(ctx, 0.13 * s, 0.19 * s, h, 'winding', { name: `${name} (lower half: ${a})` });
+        ctx.within(ctx.group(0, wH - h, 0), () => winding(ctx, 0.13 * s, 0.19 * s, h, 'winding', { name: `Upper half (${b})` }));
       },
       live: (st, q, inst, station, i) => [
-        [PHASES[i] + ' current' + (split ? ' (each half)' : ''), fmt(lvAmps(st, q) / (split ? 2 : 1), 0) + ' A'],
+        ...(split
+          ? [[PHASES[i] + ' current, half 1 / half 2', (st.halves || [{ S: (st.S || 0) / 2 }, { S: (st.S || 0) / 2 }]).map((h) => fmt((h.S * 1e6) / (SQRT3 * q.lvVoltage), 0)).join(' / ') + ' A'],
+            ['If one half has a short circuit', 'the other keeps ' + fmt(splitImpedances(q).healthy * 100, 0) + ' % voltage']]
+          : [[PHASES[i] + ' current', fmt(lvAmps(st, q), 0) + ' A']]),
         ['Voltage (line to line)', fmtVoltage(q.lvVoltage)],
         ['Current density (model)', fmt(3.0 * k(st), 2) + ' A/mm²'],
         ['Copper losses, this phase', fmt((e.loadLossKW * k(st) * k(st)) / 6, 1) + ' kW'],
@@ -253,6 +288,7 @@ function partsOf(p) {
       specs: () => [
         ['Voltage', fmtVoltage(p.lvVoltage) + (R.lvStar ? ' (star, ' + fmt(p.lvVoltage / SQRT3, 0) + ' V per phase)' : ' (delta)')],
         ['Rated current', fmt(R.Ilv / (split ? 2 : 1), 0) + ' A' + (split ? ' per half' : '')],
+        ...(split ? [['Split factor', `Kf ${fmt(splitImpedances(p).kf, 1)} (impedance between the halves ÷ uk)`], ['Impedance HV to one half', fmt(splitImpedances(p).half * 100, 1) + ' % (on the full rating)']] : []),
         ['Turns per phase (model)', String(R.nLV) + ' at ' + fmt(R.voltsPerTurn, 0) + ' V per turn'],
         ['Conductor', R.Ilv > 1500 ? 'copper foil, paper insulated' : 'paper-insulated copper strip'],
         ['Insulation level', 'Um ' + fmt(R.umLV / 1000, 1) + ' kV' + (R.bilLV ? ', BIL ' + R.bilLV + ' kV' : '')],
@@ -330,8 +366,8 @@ function partsOf(p) {
       at: lvZ.map((z) => [-0.3 * s, top, z]), labels: lvLabels, size: [0.2 * rk, lvH, 0.2 * rk],
       explode: lvZ.map(() => [0, 1.6 * s, 0]),
       build: (ctx) => transformerBushing(ctx, lvH, 0.06 * rk, 0.1 * rk, 2, 'porcelainWhite'),
-      live: (st, q) => [
-        ['Current', fmt(lvAmps(st, q) / (split ? 2 : 1), 0) + ' A'],
+      live: (st, q, inst, station, i) => [
+        ['Current', fmt(split && st.halves ? (st.halves[i < 3 ? 0 : 1].S * 1e6) / (SQRT3 * q.lvVoltage) : lvAmps(st, q) / (split ? 2 : 1), 0) + ' A' + (split ? ` (half ${i < 3 ? 1 : 2})` : '')],
         ['Voltage to earth', fmtVoltage(q.lvVoltage / SQRT3)],
         ['Terminal temperature (model)', fmt(35 + 35 * k(st) * k(st), 0) + ' °C'],
       ],
@@ -339,7 +375,7 @@ function partsOf(p) {
         ['Type', 'porcelain bushing with copper stem'],
         ['Rated voltage', 'Um ' + fmt(R.umLV / 1000, 1) + ' kV'],
         ['Rated current', stdAmps((R.Ilv / (split ? 2 : 1)) * 1.2) + ' A'],
-        ['Connection', 'cable lugs or flexible busbar from the PCS'],
+        ['Connection', p.hvVoltage > 52000 ? 'cable or busbar to the MV switchgear' : 'cable lugs or flexible busbar from the PCS'],
       ],
     },
     {

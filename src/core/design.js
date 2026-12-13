@@ -42,6 +42,7 @@ export const DESIGN_SPEC_SCHEMA = Object.freeze({
     ems: { type: 'boolean', description: 'Add an EMS / SCADA cabinet. Default true.' },
     hvBay: { type: 'boolean', description: 'Add HV switchgear (an outdoor switchyard bay, or GIS with hvSwitchgear "gis") between the main transformer and the grid line. Default true when the grid voltage is above 52 kV.' },
     hvSwitchgear: { type: 'string', enum: ['ais', 'gis'], description: 'Kind of HV switchgear. ais (default): an outdoor air-insulated switchyard bay (SF6 breaker, disconnectors, CTs, CVTs, arresters on steel supports). gis: gas-insulated switchgear (busbar, breakers, three-position switches, CTs, VTs, arresters in SF6-filled tubes) in a GIS hall, with SF6/air bushings outside. Use gis for cities, small sites, salty or dusty air, or when the user asks for GIS.' },
+    mainSplit: { type: 'boolean', description: 'Main transformer with a double-split MV winding (for example 220/35/35 kV): each half feeds its own MV switchgear (busbar section A and B) with its own grounding transformer. The halves are loosely coupled, so the MV fault current is lower and a fault on one section hardly disturbs the other. For stations with power blocks (mv-skid, above 20 MW). Default false.' },
     buildings: { type: 'boolean', description: 'Draw see-through buildings around the indoor equipment: the GIS hall, the MV switch room and the control room (EMS, protection panels, DC system). Default true.' },
     grounding: { type: 'string', enum: ['auto', 'resistor', 'none'], description: 'MV system grounding. resistor: a grounding (zig-zag) transformer with a neutral resistor on its own switchgear panel, needed because the main transformer MV winding is delta. auto (default): resistor when there is a main transformer.' },
     protection: { type: 'boolean', description: 'Add the protection, metering and dispatch panels. Default true.' },
@@ -120,6 +121,7 @@ export function normalizeSpec(input = {}) {
   s.hvSwitchgear = s.hvBay && (s.hvSwitchgear === 'gis' || s.gis === true) ? 'gis' : 'ais';
   delete s.gis;
   s.buildings = s.buildings !== false;
+  s.mainSplit = hasMT && s.mainSplit === true;
   s.grounding = hasMT && s.mvKV >= 6 ? (s.grounding === 'none' ? 'none' : 'resistor') : 'none';
   s.protection = s.protection !== false;
   s.dcSystem = s.dcSystem !== false;
@@ -199,14 +201,14 @@ function gridParams(s) {
   return only('grid', { voltage: s.gridKV * 1000, frequency: s.frequencyHz, span: s.gridKV > 150 ? 30 : s.gridKV > 52 ? 26 : 19 });
 }
 
-function mainTx(s, mva) {
+function mainTx(s, mva, split = false) {
   const ratedMVA = up(NICE_MVA, mva);
   return only('transformer', {
     ratedMVA,
     hvVoltage: s.gridKV * 1000,
     lvVoltage: s.mvKV * 1000,
-    lvWindings: 1,
-    vectorGroup: s.gridKV > 52 ? 'YNd11' : 'Dyn11',
+    lvWindings: split ? 2 : 1,
+    vectorGroup: (s.gridKV > 52 ? 'YNd11' : 'Dyn11') + (split ? 'd11' : ''),
     uk: ratedMVA <= 20 ? 0.08 : ratedMVA <= 63 ? 0.105 : ratedMVA <= 180 ? 0.12 : 0.14,
     cooling: ratedMVA <= 40 ? 'ONAN' : 'ONAF',
   });
@@ -231,7 +233,7 @@ function lengthOf(type, params, axis = 0) {
  * starting at x0 (the transformer side). Returns the x after the grid.
  */
 function hvChain(s, equipment, connections, o) {
-  const mt = mainTx(s, o.mva);
+  const mt = mainTx(s, o.mva, o.split);
   const mtSize = Math.cbrt(mt.ratedMVA || 5.5) * 1.75 + 2;
   const mtX = o.x0 + mtSize / 2;
   equipment.push({ id: o.mtId, type: 'transformer', label: 'Main transformer' + (o.sfx ? ' ' + o.sfx : ''), at: [r2(mtX), 0, r2(o.z)], params: mt });
@@ -326,18 +328,23 @@ function designSkid(s, notes) {
   const swgX = (bpf - 1) * step + Math.max(14, skLen / 2 + 10);
   let blk = 0;
   const secInfo = [];
+  let splitUsed = false;
   for (let sec = 0; sec < nSec; sec++) {
     const rows = Math.min(rowsPerSec, nFeeders - sec * rowsPerSec);
     if (rows <= 0) break;
     const z0 = sec * (rowsPerSec * rowStep + 18);
     const sfx = nSec > 1 ? String(sec + 1) : '';
-    const swgId = 'SWG' + sfx;
-    let feeder = 0;
-    let secMVA = 0;
+    // a split-winding main transformer feeds two busbar sections: the first rows on A, the rest on B
+    const split = s.mainSplit && s.gridKV !== s.mvKV && rows >= 2;
+    if (s.mainSplit && !split && sec === 0) notes.push('A split-winding main transformer needs at least two MV feeders: this section keeps one MV winding.');
+    splitUsed ||= split;
+    const rowsA = split ? Math.ceil(rows / 2) : rows;
+    const halves = (split ? [[0, rowsA], [rowsA, rows]] : [[0, rows]]).map(([r0, r1], h) => ({ r0, r1, id: 'SWG' + sfx + (split ? 'AB'[h] : ''), feeder: 0, mva: 0 }));
     for (let r = 0; r < rows; r++) {
       const inRow = Math.min(bpf, nSk - blk);
       if (inRow <= 0) break;
-      feeder++;
+      const hf = halves[split && r >= rowsA ? 1 : 0];
+      hf.feeder++;
       const z = z0 + r * rowStep;
       const ids = [];
       for (let c = 0; c < inRow; c++) {
@@ -363,47 +370,58 @@ function designSkid(s, notes) {
             connections.push({ from: `${id}/CB${i + 1}.out`, to: `${id}/SK.dc${i + 1}` });
           }
         }
-        secMVA += blockMVA;
+        hf.mva += blockMVA;
       }
       for (let c = 0; c < ids.length - 1; c++) connections.push({ from: `${ids[c]}/SK.mvOut`, to: `${ids[c + 1]}/SK.mvIn` });
-      connections.push({ from: `${ids[ids.length - 1]}/SK.mvOut`, to: `${swgId}.f${feeder}` });
+      connections.push({ from: `${ids[ids.length - 1]}/SK.mvOut`, to: `${hf.id}.f${hf.feeder}` });
     }
-    const hasSvg = sec === 0 && s.svgMvar > 0;
-    const hasAux = sec === 0;
-    const feeders = feeder + (hasSvg ? 1 : 0);
-    const busA = up(BUSBAR_A, (((secMVA + (hasSvg ? s.svgMvar : 0)) * 1e6) / (SQRT3 * V)) * 1.15);
     const gnd = s.grounding === 'resistor';
-    const swgLen0 = switchgearLength(feeders, hasAux, true, 1);
-    const swgLen = switchgearLength(feeders, hasAux, true, 1, gnd);
-    const zc = z0 + ((rows - 1) * rowStep) / 2;
-    equipment.push({ id: swgId, type: 'switchgear', at: [r2(swgX), 0, r2(zc)], params: only('switchgear', { feeders, aux: hasAux, gnd, voltage: V, busbarCurrent: busA }) });
-    if (gnd) {
-      const gtId = 'GT' + sfx;
-      equipment.push({ id: gtId, type: 'grounding-transformer', at: [r2(swgX + 5.5), 0, r2(zc - swgLen / 2 - 5)], params: only('grounding-transformer', { voltage: V }) });
-      connections.push({ from: `${swgId}.gnd`, to: `${gtId}.hv` });
-    }
-    if (hasSvg) {
-      equipment.push({ id: 'SVG', type: 'svg', at: [r2(swgX - 2), 0, r2(zc + swgLen0 / 2 + 6)], params: only('svg', { ratedMvar: s.svgMvar, voltage: V }) });
-      connections.push({ from: 'SVG.ac', to: `${swgId}.f${feeders}` });
-    }
-    if (hasAux) {
-      const a = auxSize(s, bat.count);
-      equipment.push({ id: 'AUX', type: 'aux-transformer', at: [r2(swgX), 0, r2(zc - swgLen / 2 - 5)], params: only('aux-transformer', { ratedKVA: a.ratedKVA, loadKW: a.loadKW, hvVoltage: V }) });
-      connections.push({ from: `${swgId}.aux`, to: 'AUX.hv' });
-    }
+    let top = -Infinity; // the far end of the last switchgear (the EMS stands beyond it)
+    let topSvg = false;
+    halves.forEach((hf, h) => {
+      const hasSvg = sec === 0 && h === 0 && s.svgMvar > 0;
+      const hasAux = sec === 0 && h === 0;
+      const feeders = hf.feeder + (hasSvg ? 1 : 0);
+      hf.mva += hasSvg ? s.svgMvar : 0;
+      const busA = up(BUSBAR_A, ((hf.mva * 1e6) / (SQRT3 * V)) * 1.15);
+      const swgLen0 = switchgearLength(feeders, hasAux, true, 1);
+      const swgLen = switchgearLength(feeders, hasAux, true, 1, gnd);
+      const zc = z0 + ((hf.r0 + hf.r1 - 1) * rowStep) / 2;
+      hf.zc = zc;
+      equipment.push({ id: hf.id, type: 'switchgear', ...(split ? { label: `${fmtN(s.mvKV)} kV switchgear, section ${'AB'[h]}` } : {}), at: [r2(swgX), 0, r2(zc)], params: only('switchgear', { feeders, aux: hasAux, gnd, voltage: V, busbarCurrent: busA }) });
+      if (gnd) {
+        // every half of a split winding is a separate MV system with its own neutral point
+        const gtId = 'GT' + sfx + (split ? 'AB'[h] : '');
+        equipment.push({ id: gtId, type: 'grounding-transformer', at: [r2(swgX + 5.5), 0, r2(zc - swgLen / 2 - 5)], params: only('grounding-transformer', { voltage: V }) });
+        connections.push({ from: `${hf.id}.gnd`, to: `${gtId}.hv` });
+      }
+      if (hasSvg) {
+        equipment.push({ id: 'SVG', type: 'svg', at: [r2(swgX - 2), 0, r2(zc + swgLen0 / 2 + 6)], params: only('svg', { ratedMvar: s.svgMvar, voltage: V }) });
+        connections.push({ from: 'SVG.ac', to: `${hf.id}.f${feeders}` });
+      }
+      if (hasAux) {
+        const a = auxSize(s, bat.count);
+        equipment.push({ id: 'AUX', type: 'aux-transformer', at: [r2(swgX), 0, r2(zc - swgLen / 2 - 5)], params: only('aux-transformer', { ratedKVA: a.ratedKVA, loadKW: a.loadKW, hvVoltage: V }) });
+        connections.push({ from: `${hf.id}.aux`, to: 'AUX.hv' });
+      }
+      if (zc + swgLen0 / 2 > top) { top = zc + swgLen0 / 2; topSvg = hasSvg; }
+    });
     const gridId = 'GRID' + sfx;
+    const zc = z0 + ((rows - 1) * rowStep) / 2;
     if (s.gridKV !== s.mvKV) {
       const mtId = 'MT' + sfx;
-      const hv = hvChain(s, equipment, connections, { mva: secMVA + (hasSvg ? s.svgMvar : 0), x0: swgX + 8, z: zc, mtId, gridId, sfx });
-      connections.push({ from: `${swgId}.line`, to: `${mtId}.lv` });
+      // a split winding: each half is rated half the transformer, so the larger half sets the rating
+      const mva = split ? 2 * Math.max(...halves.map((hf) => hf.mva)) : halves[0].mva;
+      const hv = hvChain(s, equipment, connections, { mva, x0: swgX + 8, z: zc, mtId, gridId, sfx, split });
+      halves.forEach((hf, h) => connections.push({ from: `${hf.id}.line`, to: split ? `${mtId}.lv${h + 1}` : `${mtId}.lv` }));
       secInfo.push({ mva: hv.mva });
     } else {
       equipment.push({ id: gridId, type: 'grid', at: [r2(swgX + 11), 0, r2(zc)], params: gridParams(s) });
-      connections.push({ from: `${swgId}.line`, to: `${gridId}.line` });
+      connections.push({ from: `${halves[0].id}.line`, to: `${gridId}.line` });
       secInfo.push({ mva: 0 });
     }
     if (sec === 0) {
-      const ez = zc + swgLen0 / 2 + (hasSvg ? 11 : 6);
+      const ez = top + (topSvg ? 11 : 6);
       if (s.ems) equipment.push({ id: 'EMS', type: 'ems', at: [r2(swgX + 7), 0, r2(ez)], rot: 90 });
       secondaryRow(s, equipment, swgX + 7 + (s.ems ? 1.7 : -1), ez, 90, nFeeders);
     }
@@ -422,6 +440,7 @@ function designSkid(s, notes) {
     feeders: nFeeders,
     blocksPerFeeder: bpf,
     sections: nSec,
+    mainSplit: splitUsed,
     mvKV: s.mvKV,
     gridKV: s.gridKV,
     mainTransformersMVA: secInfo.map((x) => x.mva).filter(Boolean),
@@ -432,7 +451,7 @@ function designSkid(s, notes) {
     dcSystem: s.dcSystem,
   };
   const description = `${nSk} power blocks, each with ${nC} battery containers (${fmtN(bat.eC, 2)} MWh ${s.chemistry}) and one MV power station (${per} × ${fmtN(pcsMW, 2)} MW PCS, transformer, RMU), on ${nFeeders} ${s.mvKV} kV feeders` +
-    (s.gridKV !== s.mvKV ? `, ${nSec > 1 ? nSec + ' main transformers' : 'a main transformer'} ${s.mvKV}/${s.gridKV} kV` : '') + (s.svgMvar ? `, an SVG of ${fmtN(s.svgMvar)} Mvar` : '') + extrasText(s) + `${s.ems ? ', the EMS' : ''} and a ${s.gridKV} kV grid connection${hvText(s)}.`;
+    (s.gridKV !== s.mvKV ? (splitUsed ? `, ${nSec > 1 ? nSec + ' split-winding main transformers' : 'a split-winding main transformer'} ${s.mvKV}/${s.mvKV}/${s.gridKV} kV, each feeding two ${s.mvKV} kV busbar sections` : `, ${nSec > 1 ? nSec + ' main transformers' : 'a main transformer'} ${s.mvKV}/${s.gridKV} kV`) : '') + (s.svgMvar ? `, an SVG of ${fmtN(s.svgMvar)} Mvar` : '') + extrasText(s) + `${s.ems ? ', the EMS' : ''} and a ${s.gridKV} kV grid connection${hvText(s)}.`;
   return { equipment, connections, summary, description };
 }
 
@@ -502,6 +521,7 @@ function extrasText(s) {
 /* ------------- separate PCS and step-up transformers (small sites) ------------- */
 
 function designString(s, notes) {
+  if (s.mainSplit) notes.push('A split-winding main transformer needs power blocks with several MV feeders (architecture "mv-skid"): this small station keeps one MV winding.');
   const dc = s.architecture === 'dc-coupled';
   const pcsWant = clamp(s.pcsMW > 0 ? s.pcsMW : dc ? 5 : 2.5, 0.5, 8);
   const nPCS = Math.max(1, Math.ceil(s.powerMW / pcsWant - 1e-9));

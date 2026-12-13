@@ -1505,7 +1505,8 @@ var transformer_default = defineEquipment({
     hvVoltage: { default: 35e3, min: 1e3, max: 765e3, unit: "V", label: "HV voltage" },
     lvVoltage: { default: 690, min: 200, max: 4e5, unit: "V", label: "LV voltage" },
     lvWindings: { default: 2, options: [1, 2], label: "LV windings (2 = double split)" },
-    uk: { default: 0.07, min: 0.03, max: 0.2, label: "Short-circuit impedance uk" },
+    uk: { default: 0.07, min: 0.03, max: 0.2, label: "Short-circuit impedance uk (HV to both LV halves together)" },
+    splitFactor: { default: 3.5, min: 1, max: 4, label: "Split factor Kf (double split: impedance between the LV halves \xF7 uk; 3.5 for halves one above the other)" },
     vectorGroup: { default: "Dyn11", label: "Vector group" },
     cooling: { default: "ONAN", options: ["ONAN", "ONAF", "OFAF"], label: "Cooling" },
     noLoadKW: { default: 0, min: 0, max: 500, unit: "kW", label: "No-load loss (0 = typical)" },
@@ -1547,13 +1548,15 @@ var transformer_default = defineEquipment({
     ["HV side P / Q", fmt(s.P, 3) + " MW / " + fmt(s.Q, 3) + " Mvar"],
     ["HV current", fmt(s.S * 1e6 / (SQRT3 * p.hvVoltage), 1) + " A"],
     ["LV current (total)", fmt(s.S * 1e6 / (SQRT3 * p.lvVoltage), 0) + " A"],
+    ...p.lvWindings === 2 ? [["LV half 1 / half 2", halvesText(s, p)]] : [],
     ["Losses", fmt(s.loss, 1) + " kW"]
   ],
   rated: (p) => [
     ["Rating", fmt(p.ratedMVA, 2) + " MVA, " + p.cooling],
     ["Voltages", fmtVoltage(p.hvVoltage) + " / " + fmtVoltage(p.lvVoltage) + (p.lvWindings === 2 ? " (double split)" : "")],
     ["Vector group", p.vectorGroup],
-    ["uk", fmt(p.uk * 100, 1) + " %"]
+    ["uk", fmt(p.uk * 100, 1) + " %"],
+    ...p.lvWindings === 2 ? [["Split windings", splitText(p)]] : []
   ],
   parts: (p) => partsOf(p),
   build: {
@@ -1574,8 +1577,23 @@ function elecOf(p) {
     noLoadKW: p.noLoadKW || p.ratedMVA * 1e3 * 8e-4 * Math.pow(p.ratedMVA / 5.5, -0.15),
     loadLossKW: p.loadLossKW || p.ratedMVA * 1e3 * 75e-4 * Math.pow(p.ratedMVA / 5.5, -0.15),
     uk: p.uk,
-    i0: 5e-3
+    i0: 5e-3,
+    split: p.lvWindings === 2 ? splitImpedances(p) : null
   };
+}
+function splitImpedances(p) {
+  const kf = p.lvWindings === 2 ? p.splitFactor ?? 3.5 : 0;
+  const x1 = p.uk * (1 - kf / 4);
+  const x2 = p.uk * kf / 2;
+  return { kf, through: p.uk, half: x1 + x2, between: 2 * x2, x1, x2, healthy: kf ? x2 / (x1 + x2) : 0 };
+}
+var splitText = (p) => {
+  const z = splitImpedances(p);
+  return `Kf ${fmt(z.kf, 1)}: HV to one half ${fmt(z.half * 100, 1)} %, between the halves ${fmt(z.between * 100, 1)} %`;
+};
+function halvesText(s, p) {
+  const h = s.halves || [{ S: (s.S || 0) / 2 }, { S: (s.S || 0) / 2 }];
+  return h.map((x) => fmt(x.S, 2)).join(" / ") + " MVA (" + h.map((x) => fmt(x.S / (p.ratedMVA / 2) * 100, 0)).join(" / ") + " %)";
 }
 function lvGroups(p) {
   return p.lvWindings === 2 ? [-0.62 * p.s, 0.62 * p.s] : [0];
@@ -1724,7 +1742,7 @@ function partsOf(p) {
       name: split ? "LV windings (double split)" : "LV winding",
       group: "magnetic",
       path: 1,
-      description: split ? "Inner copper windings on each limb, split in two halves (top and bottom). Each half connects one PCS, so two PCS share one transformer without disturbing each other. Low voltage, high current." : "Inner copper winding on each limb, on the low-voltage side. Few turns of thick conductor: low voltage, high current.",
+      description: split ? `Inner copper windings on each limb, split in two halves (one above the other), each with its own leads and its own ${p.hvVoltage > 52e3 ? "busbar section" : "PCS"}. Both halves face the same HV winding, but they are only loosely coupled to each other (split factor Kf ${fmt(splitImpedances(p).kf, 1)}): a short circuit on one half draws limited current and leaves about ${fmt(splitImpedances(p).healthy * 100, 0)} % voltage on the other half, so its ${p.hvVoltage > 52e3 ? "feeders keep" : "PCS keeps"} running. Low voltage, high current.` : "Inner copper winding on each limb, on the low-voltage side. Few turns of thick conductor: low voltage, high current.",
       at: limbs.map((z) => [0, wY, z]),
       labels: PHASES,
       size: [0.38 * s, wH, 0.38 * s],
@@ -1733,11 +1751,15 @@ function partsOf(p) {
         const name = R.Ilv > 1500 ? "Copper foil winding" : "Copper conductor (disc coils)";
         if (!split) return winding(ctx, 0.13 * s, 0.19 * s, wH, "winding", { name });
         const h = wH * 0.47;
-        winding(ctx, 0.13 * s, 0.19 * s, h, "winding", { name: name + " (lower half: PCS 1)" });
-        ctx.within(ctx.group(0, wH - h, 0), () => winding(ctx, 0.13 * s, 0.19 * s, h, "winding", { name: "Upper half (PCS 2)" }));
+        const [a, b] = p.hvVoltage > 52e3 ? ["busbar section A", "busbar section B"] : ["PCS 1", "PCS 2"];
+        winding(ctx, 0.13 * s, 0.19 * s, h, "winding", { name: `${name} (lower half: ${a})` });
+        ctx.within(ctx.group(0, wH - h, 0), () => winding(ctx, 0.13 * s, 0.19 * s, h, "winding", { name: `Upper half (${b})` }));
       },
       live: (st, q, inst, station, i) => [
-        [PHASES[i] + " current" + (split ? " (each half)" : ""), fmt(lvAmps(st, q) / (split ? 2 : 1), 0) + " A"],
+        ...split ? [
+          [PHASES[i] + " current, half 1 / half 2", (st.halves || [{ S: (st.S || 0) / 2 }, { S: (st.S || 0) / 2 }]).map((h) => fmt(h.S * 1e6 / (SQRT3 * q.lvVoltage), 0)).join(" / ") + " A"],
+          ["If one half has a short circuit", "the other keeps " + fmt(splitImpedances(q).healthy * 100, 0) + " % voltage"]
+        ] : [[PHASES[i] + " current", fmt(lvAmps(st, q), 0) + " A"]],
         ["Voltage (line to line)", fmtVoltage(q.lvVoltage)],
         ["Current density (model)", fmt(3 * k(st), 2) + " A/mm\xB2"],
         ["Copper losses, this phase", fmt(e.loadLossKW * k(st) * k(st) / 6, 1) + " kW"],
@@ -1746,6 +1768,7 @@ function partsOf(p) {
       specs: () => [
         ["Voltage", fmtVoltage(p.lvVoltage) + (R.lvStar ? " (star, " + fmt(p.lvVoltage / SQRT3, 0) + " V per phase)" : " (delta)")],
         ["Rated current", fmt(R.Ilv / (split ? 2 : 1), 0) + " A" + (split ? " per half" : "")],
+        ...split ? [["Split factor", `Kf ${fmt(splitImpedances(p).kf, 1)} (impedance between the halves \xF7 uk)`], ["Impedance HV to one half", fmt(splitImpedances(p).half * 100, 1) + " % (on the full rating)"]] : [],
         ["Turns per phase (model)", String(R.nLV) + " at " + fmt(R.voltsPerTurn, 0) + " V per turn"],
         ["Conductor", R.Ilv > 1500 ? "copper foil, paper insulated" : "paper-insulated copper strip"],
         ["Insulation level", "Um " + fmt(R.umLV / 1e3, 1) + " kV" + (R.bilLV ? ", BIL " + R.bilLV + " kV" : "")]
@@ -1842,8 +1865,8 @@ function partsOf(p) {
       size: [0.2 * rk, lvH, 0.2 * rk],
       explode: lvZ.map(() => [0, 1.6 * s, 0]),
       build: (ctx) => transformerBushing(ctx, lvH, 0.06 * rk, 0.1 * rk, 2, "porcelainWhite"),
-      live: (st, q) => [
-        ["Current", fmt(lvAmps(st, q) / (split ? 2 : 1), 0) + " A"],
+      live: (st, q, inst, station, i) => [
+        ["Current", fmt(split && st.halves ? st.halves[i < 3 ? 0 : 1].S * 1e6 / (SQRT3 * q.lvVoltage) : lvAmps(st, q) / (split ? 2 : 1), 0) + " A" + (split ? ` (half ${i < 3 ? 1 : 2})` : "")],
         ["Voltage to earth", fmtVoltage(q.lvVoltage / SQRT3)],
         ["Terminal temperature (model)", fmt(35 + 35 * k(st) * k(st), 0) + " \xB0C"]
       ],
@@ -1851,7 +1874,7 @@ function partsOf(p) {
         ["Type", "porcelain bushing with copper stem"],
         ["Rated voltage", "Um " + fmt(R.umLV / 1e3, 1) + " kV"],
         ["Rated current", stdAmps(R.Ilv / (split ? 2 : 1) * 1.2) + " A"],
-        ["Connection", "cable lugs or flexible busbar from the PCS"]
+        ["Connection", p.hvVoltage > 52e3 ? "cable or busbar to the MV switchgear" : "cable lugs or flexible busbar from the PCS"]
       ]
     },
     {
@@ -7324,6 +7347,7 @@ var DESIGN_SPEC_SCHEMA = Object.freeze({
     ems: { type: "boolean", description: "Add an EMS / SCADA cabinet. Default true." },
     hvBay: { type: "boolean", description: 'Add HV switchgear (an outdoor switchyard bay, or GIS with hvSwitchgear "gis") between the main transformer and the grid line. Default true when the grid voltage is above 52 kV.' },
     hvSwitchgear: { type: "string", enum: ["ais", "gis"], description: "Kind of HV switchgear. ais (default): an outdoor air-insulated switchyard bay (SF6 breaker, disconnectors, CTs, CVTs, arresters on steel supports). gis: gas-insulated switchgear (busbar, breakers, three-position switches, CTs, VTs, arresters in SF6-filled tubes) in a GIS hall, with SF6/air bushings outside. Use gis for cities, small sites, salty or dusty air, or when the user asks for GIS." },
+    mainSplit: { type: "boolean", description: "Main transformer with a double-split MV winding (for example 220/35/35 kV): each half feeds its own MV switchgear (busbar section A and B) with its own grounding transformer. The halves are loosely coupled, so the MV fault current is lower and a fault on one section hardly disturbs the other. For stations with power blocks (mv-skid, above 20 MW). Default false." },
     buildings: { type: "boolean", description: "Draw see-through buildings around the indoor equipment: the GIS hall, the MV switch room and the control room (EMS, protection panels, DC system). Default true." },
     grounding: { type: "string", enum: ["auto", "resistor", "none"], description: "MV system grounding. resistor: a grounding (zig-zag) transformer with a neutral resistor on its own switchgear panel, needed because the main transformer MV winding is delta. auto (default): resistor when there is a main transformer." },
     protection: { type: "boolean", description: "Add the protection, metering and dispatch panels. Default true." },
@@ -7396,6 +7420,7 @@ function normalizeSpec(input = {}) {
   s.hvSwitchgear = s.hvBay && (s.hvSwitchgear === "gis" || s.gis === true) ? "gis" : "ais";
   delete s.gis;
   s.buildings = s.buildings !== false;
+  s.mainSplit = hasMT && s.mainSplit === true;
   s.grounding = hasMT && s.mvKV >= 6 ? s.grounding === "none" ? "none" : "resistor" : "none";
   s.protection = s.protection !== false;
   s.dcSystem = s.dcSystem !== false;
@@ -7462,14 +7487,14 @@ function auxSize(s, containers) {
 function gridParams(s) {
   return only("grid", { voltage: s.gridKV * 1e3, frequency: s.frequencyHz, span: s.gridKV > 150 ? 30 : s.gridKV > 52 ? 26 : 19 });
 }
-function mainTx(s, mva) {
+function mainTx(s, mva, split = false) {
   const ratedMVA = up(NICE_MVA, mva);
   return only("transformer", {
     ratedMVA,
     hvVoltage: s.gridKV * 1e3,
     lvVoltage: s.mvKV * 1e3,
-    lvWindings: 1,
-    vectorGroup: s.gridKV > 52 ? "YNd11" : "Dyn11",
+    lvWindings: split ? 2 : 1,
+    vectorGroup: (s.gridKV > 52 ? "YNd11" : "Dyn11") + (split ? "d11" : ""),
     uk: ratedMVA <= 20 ? 0.08 : ratedMVA <= 63 ? 0.105 : ratedMVA <= 180 ? 0.12 : 0.14,
     cooling: ratedMVA <= 40 ? "ONAN" : "ONAF"
   });
@@ -7487,7 +7512,7 @@ function lengthOf(type, params, axis = 0) {
   return size[axis];
 }
 function hvChain(s, equipment, connections, o) {
-  const mt = mainTx(s, o.mva);
+  const mt = mainTx(s, o.mva, o.split);
   const mtSize = Math.cbrt(mt.ratedMVA || 5.5) * 1.75 + 2;
   const mtX = o.x0 + mtSize / 2;
   equipment.push({ id: o.mtId, type: "transformer", label: "Main transformer" + (o.sfx ? " " + o.sfx : ""), at: [r2(mtX), 0, r2(o.z)], params: mt });
@@ -7573,18 +7598,22 @@ function designSkid(s, notes) {
   const swgX = (bpf - 1) * step + Math.max(14, skLen / 2 + 10);
   let blk = 0;
   const secInfo = [];
+  let splitUsed = false;
   for (let sec = 0; sec < nSec; sec++) {
     const rows = Math.min(rowsPerSec, nFeeders - sec * rowsPerSec);
     if (rows <= 0) break;
     const z0 = sec * (rowsPerSec * rowStep + 18);
     const sfx = nSec > 1 ? String(sec + 1) : "";
-    const swgId = "SWG" + sfx;
-    let feeder = 0;
-    let secMVA = 0;
+    const split = s.mainSplit && s.gridKV !== s.mvKV && rows >= 2;
+    if (s.mainSplit && !split && sec === 0) notes.push("A split-winding main transformer needs at least two MV feeders: this section keeps one MV winding.");
+    splitUsed || (splitUsed = split);
+    const rowsA = split ? Math.ceil(rows / 2) : rows;
+    const halves = (split ? [[0, rowsA], [rowsA, rows]] : [[0, rows]]).map(([r0, r1], h) => ({ r0, r1, id: "SWG" + sfx + (split ? "AB"[h] : ""), feeder: 0, mva: 0 }));
     for (let r = 0; r < rows; r++) {
       const inRow = Math.min(bpf, nSk - blk);
       if (inRow <= 0) break;
-      feeder++;
+      const hf = halves[split && r >= rowsA ? 1 : 0];
+      hf.feeder++;
       const z = z0 + r * rowStep;
       const ids = [];
       for (let c = 0; c < inRow; c++) {
@@ -7608,47 +7637,59 @@ function designSkid(s, notes) {
             connections.push({ from: `${id}/CB${i + 1}.out`, to: `${id}/SK.dc${i + 1}` });
           }
         }
-        secMVA += blockMVA;
+        hf.mva += blockMVA;
       }
       for (let c = 0; c < ids.length - 1; c++) connections.push({ from: `${ids[c]}/SK.mvOut`, to: `${ids[c + 1]}/SK.mvIn` });
-      connections.push({ from: `${ids[ids.length - 1]}/SK.mvOut`, to: `${swgId}.f${feeder}` });
+      connections.push({ from: `${ids[ids.length - 1]}/SK.mvOut`, to: `${hf.id}.f${hf.feeder}` });
     }
-    const hasSvg = sec === 0 && s.svgMvar > 0;
-    const hasAux = sec === 0;
-    const feeders = feeder + (hasSvg ? 1 : 0);
-    const busA = up(BUSBAR_A, (secMVA + (hasSvg ? s.svgMvar : 0)) * 1e6 / (SQRT3 * V) * 1.15);
     const gnd = s.grounding === "resistor";
-    const swgLen0 = switchgearLength(feeders, hasAux, true, 1);
-    const swgLen = switchgearLength(feeders, hasAux, true, 1, gnd);
-    const zc = z0 + (rows - 1) * rowStep / 2;
-    equipment.push({ id: swgId, type: "switchgear", at: [r2(swgX), 0, r2(zc)], params: only("switchgear", { feeders, aux: hasAux, gnd, voltage: V, busbarCurrent: busA }) });
-    if (gnd) {
-      const gtId = "GT" + sfx;
-      equipment.push({ id: gtId, type: "grounding-transformer", at: [r2(swgX + 5.5), 0, r2(zc - swgLen / 2 - 5)], params: only("grounding-transformer", { voltage: V }) });
-      connections.push({ from: `${swgId}.gnd`, to: `${gtId}.hv` });
-    }
-    if (hasSvg) {
-      equipment.push({ id: "SVG", type: "svg", at: [r2(swgX - 2), 0, r2(zc + swgLen0 / 2 + 6)], params: only("svg", { ratedMvar: s.svgMvar, voltage: V }) });
-      connections.push({ from: "SVG.ac", to: `${swgId}.f${feeders}` });
-    }
-    if (hasAux) {
-      const a = auxSize(s, bat.count);
-      equipment.push({ id: "AUX", type: "aux-transformer", at: [r2(swgX), 0, r2(zc - swgLen / 2 - 5)], params: only("aux-transformer", { ratedKVA: a.ratedKVA, loadKW: a.loadKW, hvVoltage: V }) });
-      connections.push({ from: `${swgId}.aux`, to: "AUX.hv" });
-    }
+    let top = -Infinity;
+    let topSvg = false;
+    halves.forEach((hf, h) => {
+      const hasSvg = sec === 0 && h === 0 && s.svgMvar > 0;
+      const hasAux = sec === 0 && h === 0;
+      const feeders = hf.feeder + (hasSvg ? 1 : 0);
+      hf.mva += hasSvg ? s.svgMvar : 0;
+      const busA = up(BUSBAR_A, hf.mva * 1e6 / (SQRT3 * V) * 1.15);
+      const swgLen0 = switchgearLength(feeders, hasAux, true, 1);
+      const swgLen = switchgearLength(feeders, hasAux, true, 1, gnd);
+      const zc2 = z0 + (hf.r0 + hf.r1 - 1) * rowStep / 2;
+      hf.zc = zc2;
+      equipment.push({ id: hf.id, type: "switchgear", ...split ? { label: `${fmtN(s.mvKV)} kV switchgear, section ${"AB"[h]}` } : {}, at: [r2(swgX), 0, r2(zc2)], params: only("switchgear", { feeders, aux: hasAux, gnd, voltage: V, busbarCurrent: busA }) });
+      if (gnd) {
+        const gtId = "GT" + sfx + (split ? "AB"[h] : "");
+        equipment.push({ id: gtId, type: "grounding-transformer", at: [r2(swgX + 5.5), 0, r2(zc2 - swgLen / 2 - 5)], params: only("grounding-transformer", { voltage: V }) });
+        connections.push({ from: `${hf.id}.gnd`, to: `${gtId}.hv` });
+      }
+      if (hasSvg) {
+        equipment.push({ id: "SVG", type: "svg", at: [r2(swgX - 2), 0, r2(zc2 + swgLen0 / 2 + 6)], params: only("svg", { ratedMvar: s.svgMvar, voltage: V }) });
+        connections.push({ from: "SVG.ac", to: `${hf.id}.f${feeders}` });
+      }
+      if (hasAux) {
+        const a = auxSize(s, bat.count);
+        equipment.push({ id: "AUX", type: "aux-transformer", at: [r2(swgX), 0, r2(zc2 - swgLen / 2 - 5)], params: only("aux-transformer", { ratedKVA: a.ratedKVA, loadKW: a.loadKW, hvVoltage: V }) });
+        connections.push({ from: `${hf.id}.aux`, to: "AUX.hv" });
+      }
+      if (zc2 + swgLen0 / 2 > top) {
+        top = zc2 + swgLen0 / 2;
+        topSvg = hasSvg;
+      }
+    });
     const gridId = "GRID" + sfx;
+    const zc = z0 + (rows - 1) * rowStep / 2;
     if (s.gridKV !== s.mvKV) {
       const mtId = "MT" + sfx;
-      const hv = hvChain(s, equipment, connections, { mva: secMVA + (hasSvg ? s.svgMvar : 0), x0: swgX + 8, z: zc, mtId, gridId, sfx });
-      connections.push({ from: `${swgId}.line`, to: `${mtId}.lv` });
+      const mva = split ? 2 * Math.max(...halves.map((hf) => hf.mva)) : halves[0].mva;
+      const hv = hvChain(s, equipment, connections, { mva, x0: swgX + 8, z: zc, mtId, gridId, sfx, split });
+      halves.forEach((hf, h) => connections.push({ from: `${hf.id}.line`, to: split ? `${mtId}.lv${h + 1}` : `${mtId}.lv` }));
       secInfo.push({ mva: hv.mva });
     } else {
       equipment.push({ id: gridId, type: "grid", at: [r2(swgX + 11), 0, r2(zc)], params: gridParams(s) });
-      connections.push({ from: `${swgId}.line`, to: `${gridId}.line` });
+      connections.push({ from: `${halves[0].id}.line`, to: `${gridId}.line` });
       secInfo.push({ mva: 0 });
     }
     if (sec === 0) {
-      const ez = zc + swgLen0 / 2 + (hasSvg ? 11 : 6);
+      const ez = top + (topSvg ? 11 : 6);
       if (s.ems) equipment.push({ id: "EMS", type: "ems", at: [r2(swgX + 7), 0, r2(ez)], rot: 90 });
       secondaryRow(s, equipment, swgX + 7 + (s.ems ? 1.7 : -1), ez, 90, nFeeders);
     }
@@ -7667,6 +7708,7 @@ function designSkid(s, notes) {
     feeders: nFeeders,
     blocksPerFeeder: bpf,
     sections: nSec,
+    mainSplit: splitUsed,
     mvKV: s.mvKV,
     gridKV: s.gridKV,
     mainTransformersMVA: secInfo.map((x) => x.mva).filter(Boolean),
@@ -7676,7 +7718,7 @@ function designSkid(s, notes) {
     protection: s.protection,
     dcSystem: s.dcSystem
   };
-  const description = `${nSk} power blocks, each with ${nC} battery containers (${fmtN(bat.eC, 2)} MWh ${s.chemistry}) and one MV power station (${per} \xD7 ${fmtN(pcsMW, 2)} MW PCS, transformer, RMU), on ${nFeeders} ${s.mvKV} kV feeders` + (s.gridKV !== s.mvKV ? `, ${nSec > 1 ? nSec + " main transformers" : "a main transformer"} ${s.mvKV}/${s.gridKV} kV` : "") + (s.svgMvar ? `, an SVG of ${fmtN(s.svgMvar)} Mvar` : "") + extrasText(s) + `${s.ems ? ", the EMS" : ""} and a ${s.gridKV} kV grid connection${hvText(s)}.`;
+  const description = `${nSk} power blocks, each with ${nC} battery containers (${fmtN(bat.eC, 2)} MWh ${s.chemistry}) and one MV power station (${per} \xD7 ${fmtN(pcsMW, 2)} MW PCS, transformer, RMU), on ${nFeeders} ${s.mvKV} kV feeders` + (s.gridKV !== s.mvKV ? splitUsed ? `, ${nSec > 1 ? nSec + " split-winding main transformers" : "a split-winding main transformer"} ${s.mvKV}/${s.mvKV}/${s.gridKV} kV, each feeding two ${s.mvKV} kV busbar sections` : `, ${nSec > 1 ? nSec + " main transformers" : "a main transformer"} ${s.mvKV}/${s.gridKV} kV` : "") + (s.svgMvar ? `, an SVG of ${fmtN(s.svgMvar)} Mvar` : "") + extrasText(s) + `${s.ems ? ", the EMS" : ""} and a ${s.gridKV} kV grid connection${hvText(s)}.`;
   return { equipment, connections, summary, description };
 }
 function hvText(s) {
@@ -7732,6 +7774,7 @@ function extrasText(s) {
   return x.length ? ", " + x.join(", ") : "";
 }
 function designString(s, notes) {
+  if (s.mainSplit) notes.push('A split-winding main transformer needs power blocks with several MV feeders (architecture "mv-skid"): this small station keeps one MV winding.');
   const dc = s.architecture === "dc-coupled";
   const pcsWant = clamp(s.pcsMW > 0 ? s.pcsMW : dc ? 5 : 2.5, 0.5, 8);
   const nPCS = Math.max(1, Math.ceil(s.powerMW / pcsWant - 1e-9));
@@ -8499,10 +8542,23 @@ var Simulator = class {
         case "transformer": {
           const Sn = el.ratedMVA || 1;
           const S = Math.hypot(P, Q);
-          const loss = ((el.noLoadKW ?? 76e-5 * Sn * 1e3) + (el.loadLossKW ?? 75e-4 * Sn * 1e3) * (S / Sn) ** 2) / 1e3;
+          let cu = (S / Sn) ** 2;
+          let qx = (el.uk ?? 0.07) * S * S / Sn;
+          let halves = null;
+          if (el.split) {
+            halves = ["lv1", "lv2"].map((k3) => {
+              const f = st.ports[k3];
+              const s = f ? Math.hypot(f.P, f.Q) : 0;
+              return { S: s, loading: s / (Sn / 2) };
+            });
+            cu = 0.5 * (S / Sn) ** 2 + 0.25 * (halves[0].loading ** 2 + halves[1].loading ** 2);
+            qx = (el.split.x1 * S * S + el.split.x2 * (halves[0].S ** 2 + halves[1].S ** 2)) / Sn;
+          }
+          const loss = ((el.noLoadKW ?? 76e-5 * Sn * 1e3) + (el.loadLossKW ?? 75e-4 * Sn * 1e3) * cu) / 1e3;
           Pu = P - loss;
-          Qu = Q - ((el.i0 ?? 5e-3) * Sn + (el.uk ?? 0.07) * S * S / Sn);
-          Object.assign(st, { P: Pu, Q: Qu, S: Math.hypot(Pu, Qu), loss: loss * 1e3, loading: S / Sn });
+          Qu = Q - ((el.i0 ?? 5e-3) * Sn + qx);
+          const loading = Math.max(S / Sn, ...halves ? halves.map((h) => h.loading) : []);
+          Object.assign(st, { P: Pu, Q: Qu, S: Math.hypot(Pu, Qu), loss: loss * 1e3, loading, halves });
           st.status = st.loading > 1 ? "fault" : st.loading > 0.9 ? "limit" : "ok";
           break;
         }
@@ -8568,7 +8624,10 @@ var Simulator = class {
     const alarms = [];
     for (const c of this.model.connections) if (c.flow?.loading > 1) alarms.push({ level: "alarm", ids: [c.from.id, c.to.id], message: `Cable ${c.id} overloaded: ${Math.round(c.flow.loading * 100)} %` });
     for (const e of this.model.equipment.values()) {
-      if (e.role === "transformer" && e.state.loading > 1) alarms.push({ level: "alarm", ids: [e.id], message: `${e.id} overloaded: ${Math.round(e.state.loading * 100)} %` });
+      if (e.role === "transformer" && e.state.loading > 1) {
+        const h = e.state.halves ? e.state.halves.findIndex((x) => x.loading >= e.state.loading - 1e-9) : -1;
+        alarms.push({ level: "alarm", ids: [e.id], message: `${e.id} overloaded: ${Math.round(e.state.loading * 100)} %${h >= 0 ? ` (LV half ${h + 1})` : ""}` });
+      }
       if (e.role === "storage" && e.state.energized) {
         if (e.state.soc <= (e.electrical.socMin ?? 0.05) + 2e-3) alarms.push({ level: "note", ids: [e.id], message: `${e.id} is empty (SOC at the lower limit)` });
         if (e.state.soc >= (e.electrical.socMax ?? 0.95) - 2e-3) alarms.push({ level: "note", ids: [e.id], message: `${e.id} is full (SOC at the upper limit)` });
@@ -14132,6 +14191,11 @@ var GRID_INTRO = {
     const big = p.hvVoltage > 52e3;
     const tapOn = big || p.ratedMVA >= 20;
     const n2 = /^ON/.test(p.cooling) ? 0.8 : 0.9;
+    const split = p.lvWindings === 2;
+    const Z = splitImpedances(p);
+    const ukF = split ? Z.half : p.uk;
+    const ikLV = p.ratedMVA / (SQ3 * lvKV * ukF);
+    const halfWhat = big ? "busbar section" : "PCS";
     return {
       node: big ? "main-tx" : "transformer",
       role: `Steps the voltage from ${fmtV(p.lvVoltage)} to ${fmtV(p.hvVoltage)} (${fmt(p.ratedMVA, 1)} MVA). Higher voltage means less current for the same power, so the cables and the network carry the station's power with small losses. Its impedance also sets how much fault current flows and how much the voltage drops.`,
@@ -14160,8 +14224,8 @@ var GRID_INTRO = {
           "Short-circuit impedance uk",
           `${fmt(p.uk * 100, 1)} %`,
           "uk is the voltage, in % of rated, that drives rated current through the transformer when its other side is shorted. It limits the fault current that the breakers must interrupt, but it also causes voltage drop and reactive power demand at full load.",
-          `Fault current \u2248 rated current \xF7 uk: ${fmt(T2.Ilv / (p.lvWindings || 1), 0)} A \xF7 ${fmt(p.uk, 2)} \u2248 ${fmt(T2.Ilv / (p.lvWindings || 1) / p.uk / 1e3, 1)} kA on the ${fmtV(p.lvVoltage)} side${p.lvWindings === 2 ? " of one LV half" : ""}.`,
-          faultCurve({ S: p.ratedMVA / (p.lvWindings || 1), U: lvKV, uk: p.uk * 100, limit: lvKV < 1 ? 65 : lvKV <= 40.5 ? 31.5 : 40, limitLabel: lvKV < 1 ? "LV breaker 65 kA" : `switchgear ${lvKV <= 40.5 ? 31.5 : 40} kA`, side: fmtV(p.lvVoltage) + (p.lvWindings === 2 ? " (one LV half)" : "") })
+          split ? `Fault on one LV half: current \u2248 full-rating current \xF7 (uk \xD7 (1 + Kf/4)) = ${fmt(T2.Ilv, 0)} A \xF7 ${fmt(Z.half, 3)} \u2248 ${fmt(ikLV, 1)} kA on the ${fmtV(p.lvVoltage)} side.` : `Fault current \u2248 rated current \xF7 uk: ${fmt(T2.Ilv, 0)} A \xF7 ${fmt(p.uk, 2)} \u2248 ${fmt(T2.Ilv / p.uk / 1e3, 1)} kA on the ${fmtV(p.lvVoltage)} side.`,
+          faultCurve({ S: split ? p.ratedMVA / 2 : p.ratedMVA, U: lvKV, uk: split ? Z.half / 2 * 100 : p.uk * 100, limit: lvKV < 1 ? 65 : lvKV <= 40.5 ? 31.5 : 40, limitLabel: lvKV < 1 ? "LV breaker 65 kA" : `switchgear ${lvKV <= 40.5 ? 31.5 : 40} kA`, side: fmtV(p.lvVoltage) + (split ? " (one LV half)" : "") })
         ),
         entry(
           "Losses",
@@ -14190,10 +14254,32 @@ var GRID_INTRO = {
             ]
           })
         ),
-        "lv-winding": entry(
+        "lv-winding": split ? entry(
+          "Split factor Kf",
+          `Kf ${fmt(Z.kf, 1)}: ${fmt(Z.half * 100, 1)} % to one half, ${fmt(Z.between * 100, 1)} % between the halves`,
+          `The LV winding is split into two halves, one above the other, each with its own ${halfWhat}. Both halves face the same HV winding, so each one sees the grid through a normal impedance, but they are only loosely coupled to each other. A short circuit on one half draws less current than on a common winding, and the voltage of the other half hardly drops, so its ${halfWhat} keeps running. The split factor Kf (impedance between the halves \xF7 uk) measures this: 0 would be one common winding, 4 two fully separate transformers.`,
+          "HV to one half: uk \xD7 (1 + Kf/4); between the halves: Kf \xD7 uk; voltage left on the healthy half: (Kf/2) \xF7 (1 + Kf/4).",
+          curve({
+            title: "A short circuit on one LV half: what the other half sees",
+            x: { label: "Split factor Kf", unit: "", min: 1, max: 4, step: 0.1, value: Z.kf, d: 1 },
+            y: { label: "Per cent", unit: "%", min: 0, max: 105 },
+            lines: [
+              { f: "100*(t/2)/(1+t/4)", label: "voltage left on the healthy half", color: "lv" },
+              { f: "100/(1+t/4)", label: "fault current, % of a common winding", color: "bad" }
+            ],
+            hmarks: [{ v: 90, label: `the ${halfWhat} keeps running above 90 %`, color: "dis" }],
+            vmarks: [{ v: Z.kf, label: "this transformer", color: "mute" }],
+            readouts: [
+              { l: "Voltage left on the healthy half", f: "100*(x/2)/(1+x/4)", d: 0, u: "%", warn: "t<90" },
+              { l: "Fault current at one half", f: `${N(p.ratedMVA / (SQ3 * lvKV * p.uk))}/(1+x/4)`, d: 1, u: "kA" },
+              { l: "Impedance HV to one half", f: `${N(p.uk * 100)}*(1+x/4)`, d: 1, u: "%" },
+              { l: "Impedance between the halves", f: `${N(p.uk * 100)}*x`, d: 1, u: "%" }
+            ]
+          })
+        ) : entry(
           "Rated current",
-          `${fmt(T2.Ilv / (p.lvWindings || 1), 0)} A${p.lvWindings === 2 ? " per half" : ""}`,
-          `The LV winding carries the PCS current. Its temperature sets how long the transformer can carry an overload.${p.lvWindings === 2 ? " Split into two halves, it lets two PCS units share one transformer while their AC sides stay apart: a fault in one PCS is fed by the other only through the high impedance between the halves." : ""}`,
+          `${fmt(T2.Ilv, 0)} A`,
+          "The LV winding carries the PCS current. Its temperature sets how long the transformer can carry an overload.",
           "Copper losses \u221D current\xB2: 20 % more current means 44 % more heat.",
           curve({
             title: "Winding hot spot against current",

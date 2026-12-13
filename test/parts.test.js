@@ -8,6 +8,7 @@ import '../src/equipment/index.js';
 import { listEquipmentTypes, getEquipmentType, resolveParams, resolveParts, parsePartRef, StationModel, Simulator, designStation, PART_GROUPS } from '../src/core/index.js';
 import { Builder } from '../src/three/Builder.js';
 import { buildPartModel } from '../src/three/parts.js';
+import { splitImpedances } from '../src/equipment/grid/transformer.js';
 import { defaultDeck, checkDeck, equipmentDeck, partsOfType } from '../src/agent/deck.js';
 import { catalog, catalogMarkdown } from '../src/agent/catalog.js';
 import { createToolbox, stationFor } from '../src/agent/tools.js';
@@ -24,7 +25,7 @@ const run = (sim, seconds, dt = 1 / 30) => { for (let t = 0; t < seconds; t += d
 const okRow = (row) => Array.isArray(row) && row.length === 2 && row.every((v) => typeof v === 'string' && !/NaN|undefined|Infinity/.test(v));
 
 test('every equipment type has sub-devices that build at all levels', () => {
-  const variants = { transformer: [{ lvWindings: 1 }, { ratedMVA: 100, hvVoltage: 110000, lvVoltage: 35000, cooling: 'ONAF' }], switchgear: [{ pt: false, aux: false, feeders: 1 }, { feeders: 12, incomers: 2 }], grid: [{ voltage: 220000 }], ems: [{ cabinets: 1 }, { cabinets: 5 }], 'battery-container': [{ racks: 4 }], gis: [{ outlet: 'cable' }, { busbars: 'double', transformerBays: 2, lineBays: 2 }, { voltage: 220000, busbars: 'double' }, { voltage: 500000, outlet: 'cable' }], building: [{ use: 'gis-hall' }, { use: 'control-room', crane: true }, { length: 3, width: 3, height: 2.8 }] };
+  const variants = { transformer: [{ lvWindings: 1 }, { ratedMVA: 100, hvVoltage: 110000, lvVoltage: 35000, cooling: 'ONAF' }, { ratedMVA: 150, hvVoltage: 220000, lvVoltage: 35000, lvWindings: 2, vectorGroup: 'YNd11d11', uk: 0.12, splitFactor: 4 }, { splitFactor: 1 }], switchgear: [{ pt: false, aux: false, feeders: 1 }, { feeders: 12, incomers: 2 }], grid: [{ voltage: 220000 }], ems: [{ cabinets: 1 }, { cabinets: 5 }], 'battery-container': [{ racks: 4 }], gis: [{ outlet: 'cable' }, { busbars: 'double', transformerBays: 2, lineBays: 2 }, { voltage: 220000, busbars: 'double' }, { voltage: 500000, outlet: 'cable' }], building: [{ use: 'gis-hall' }, { use: 'control-room', crane: true }, { length: 3, width: 3, height: 2.8 }] };
   for (const def of listEquipmentTypes()) {
     for (const given of [{}, ...(variants[def.type] || [])]) {
       const p = resolveParams(def, given);
@@ -206,6 +207,51 @@ test('tool pgl_equipment_lecture', { skip: !fs.existsSync(RUNTIME_PATH) && 'run 
   assert.ok(tb.run('pgl_catalog', {}).every((t) => t.parts.length >= 3));
   const c = tb.run('pgl_check_deck', { layout_id: r.layout_id, deck: { slides: [{ title: 'x', focus: 'SWG:relay#2', live: 'part' }] } });
   assert.equal(c.ok, true);
+});
+
+test('split-winding transformers: impedances, each half loaded on its own, split main transformer', () => {
+  const def = getEquipmentType('transformer');
+  // equivalent star on the full rating: HV to one half uk(1 + Kf/4), between the halves Kf·uk
+  const z = splitImpedances(resolveParams(def, { uk: 0.08, splitFactor: 3.5 }));
+  assert.ok(Math.abs(z.half - 0.08 * 1.875) < 1e-12 && Math.abs(z.between - 0.28) < 1e-12 && Math.abs(z.x1 + z.x2 - z.half) < 1e-12);
+  assert.ok(Math.abs(z.healthy - 1.75 / 1.875) < 1e-12, 'a fault on one half leaves 93 % on the other');
+  assert.equal(splitImpedances(resolveParams(def, { lvWindings: 1 })).kf, 0);
+  assert.ok(def.rated(resolveParams(def, {})).some(([k, v]) => k === 'Split windings' && /Kf 3.5/.test(v)));
+  // a small station: two PCS on each double-split step-up transformer
+  const small = designStation({ powerMW: 10, energyMWh: 20, gridKV: 110 }).layout;
+  const m = new StationModel(small);
+  const sim = new Simulator(m);
+  sim.Ptarget = 0.8;
+  run(sim, 5);
+  const t1 = m.get('T1');
+  assert.equal(t1.params.lvWindings, 2);
+  const [h1, h2] = t1.state.halves;
+  assert.ok(Math.abs(h1.loading - h2.loading) < 0.02 && Math.abs(t1.state.loading - h1.loading) < 0.02, 'balanced halves: same loading as the whole');
+  const pcs = small.connections.find((c) => c.to === 'T1.lv2').from.split('.')[0];
+  sim.setBreaker(pcs, 'ac', false);
+  run(sim, 5);
+  const [g1, g2] = t1.state.halves;
+  assert.ok(g2.loading < 0.01 && g1.loading > 0.5, `one half carries the load: ${g1.loading} / ${g2.loading}`);
+  assert.ok(Math.abs(t1.state.loading - g1.loading) < 1e-9, 'the loading of the transformer is the loading of its fuller half');
+  assert.ok(okRow(def.live(t1.state, t1.params).find(([k]) => k === 'LV half 1 / half 2')));
+  // a large station: the main transformer has a split MV winding, one switchgear and grounding transformer per half
+  const big = designStation({ powerMW: 100, energyMWh: 200, gridKV: 220, svgMvar: 20, mainSplit: true });
+  assert.equal(big.summary.mainSplit, true);
+  const L = big.layout;
+  const bm = new StationModel(L);
+  assert.equal(bm.get('MT').params.lvWindings, 2);
+  assert.equal(bm.get('MT').params.vectorGroup, 'YNd11d11');
+  for (const [h, sw] of [['lv1', 'SWGA'], ['lv2', 'SWGB']]) assert.ok(L.connections.some((c) => c.from === `${sw}.line` && c.to === `MT.${h}`), `${sw} → MT.${h}`);
+  for (const id of ['GTA', 'GTB', 'SRA', 'SRB']) assert.ok(L.equipment.some((e) => e.id === id), id);
+  const bs = new Simulator(bm);
+  bs.Ptarget = 0.8;
+  run(bs, 5);
+  assert.ok(Math.abs(bs.summary.P - 80) < 1, `${bs.summary.P} MW`);
+  assert.ok(bm.get('MT').state.halves.every((x) => x.loading > 0.3 && x.loading < 1));
+  const deck = defaultDeck(L);
+  assert.ok(deck.slides.some((x) => x.focus === 'MT:lv-winding' && x.live === 'part'));
+  assert.deepEqual(checkDeck(deck, L), []);
+  assert.ok(designStation({ powerMW: 10, energyMWh: 20, gridKV: 110, mainSplit: true }).notes.some((n) => /split-winding/.test(n)));
 });
 
 test('GIS instead of an outdoor bay, and see-through buildings around indoor equipment', () => {

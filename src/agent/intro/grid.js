@@ -3,7 +3,7 @@
  * switchyard bay, GIS, grounding, protection, auxiliary and control systems, buildings.
  */
 import { fmt, stdAmps, umOf, bilOf } from '../../core/units.js';
-import { transformerRatings } from '../../equipment/grid/transformer.js';
+import { transformerRatings, splitImpedances } from '../../equipment/grid/transformer.js';
 import { gasKg } from '../../equipment/grid/gis.js';
 import { craneT } from '../../equipment/grid/building.js';
 import {
@@ -25,6 +25,11 @@ export const GRID_INTRO = {
     const big = p.hvVoltage > 52000;
     const tapOn = big || p.ratedMVA >= 20;
     const n = /^ON/.test(p.cooling) ? 0.8 : 0.9;
+    const split = p.lvWindings === 2;
+    const Z = splitImpedances(p);
+    const ukF = split ? Z.half : p.uk; // impedance to a fault on one LV terminal, on the full rating
+    const ikLV = (p.ratedMVA / (SQ3 * lvKV * ukF)); // kA at the LV terminals (strong grid)
+    const halfWhat = big ? 'busbar section' : 'PCS';
     return {
       node: big ? 'main-tx' : 'transformer',
       role: `Steps the voltage from ${fmtV(p.lvVoltage)} to ${fmtV(p.hvVoltage)} (${fmt(p.ratedMVA, 1)} MVA). Higher voltage means less current for the same power, so the cables and the network carry the station's power with small losses. Its impedance also sets how much fault current flows and how much the voltage drops.`,
@@ -48,8 +53,10 @@ export const GRID_INTRO = {
           })),
         entry('Short-circuit impedance uk', `${fmt(p.uk * 100, 1)} %`,
           'uk is the voltage, in % of rated, that drives rated current through the transformer when its other side is shorted. It limits the fault current that the breakers must interrupt, but it also causes voltage drop and reactive power demand at full load.',
-          `Fault current ≈ rated current ÷ uk: ${fmt(T.Ilv / (p.lvWindings || 1), 0)} A ÷ ${fmt(p.uk, 2)} ≈ ${fmt(T.Ilv / (p.lvWindings || 1) / p.uk / 1000, 1)} kA on the ${fmtV(p.lvVoltage)} side${p.lvWindings === 2 ? ' of one LV half' : ''}.`,
-          faultCurve({ S: p.ratedMVA / (p.lvWindings || 1), U: lvKV, uk: p.uk * 100, limit: lvKV < 1 ? 65 : lvKV <= 40.5 ? 31.5 : 40, limitLabel: lvKV < 1 ? 'LV breaker 65 kA' : `switchgear ${lvKV <= 40.5 ? 31.5 : 40} kA`, side: fmtV(p.lvVoltage) + (p.lvWindings === 2 ? ' (one LV half)' : '') })),
+          split
+            ? `Fault on one LV half: current ≈ full-rating current ÷ (uk × (1 + Kf/4)) = ${fmt(T.Ilv, 0)} A ÷ ${fmt(Z.half, 3)} ≈ ${fmt(ikLV, 1)} kA on the ${fmtV(p.lvVoltage)} side.`
+            : `Fault current ≈ rated current ÷ uk: ${fmt(T.Ilv, 0)} A ÷ ${fmt(p.uk, 2)} ≈ ${fmt(T.Ilv / p.uk / 1000, 1)} kA on the ${fmtV(p.lvVoltage)} side.`,
+          faultCurve({ S: split ? p.ratedMVA / 2 : p.ratedMVA, U: lvKV, uk: split ? (Z.half / 2) * 100 : p.uk * 100, limit: lvKV < 1 ? 65 : lvKV <= 40.5 ? 31.5 : 40, limitLabel: lvKV < 1 ? 'LV breaker 65 kA' : `switchgear ${lvKV <= 40.5 ? 31.5 : 40} kA`, side: fmtV(p.lvVoltage) + (split ? ' (one LV half)' : '') })),
         entry('Losses', `no-load ${fmt(e.noLoadKW, 1)} kW, load ${fmt(e.loadLossKW, 1)} kW`,
           'Iron losses are there all day, even when the battery idles; copper losses grow with the square of the load. For a storage station that idles many hours, low no-load losses save more energy than low load losses.',
           `No-load losses over a year: ${fmt((e.noLoadKW * 8760) / 1000, 0)} MWh, paid even if the station never runs.`,
@@ -71,8 +78,27 @@ export const GRID_INTRO = {
               { l: 'No-load losses', f: `${N(e.noLoadKW)}*x*x`, d: 1, u: 'kW' },
             ],
           })),
-        'lv-winding': entry('Rated current', `${fmt(T.Ilv / (p.lvWindings || 1), 0)} A${p.lvWindings === 2 ? ' per half' : ''}`,
-          `The LV winding carries the PCS current. Its temperature sets how long the transformer can carry an overload.${p.lvWindings === 2 ? ' Split into two halves, it lets two PCS units share one transformer while their AC sides stay apart: a fault in one PCS is fed by the other only through the high impedance between the halves.' : ''}`,
+        'lv-winding': split ? entry('Split factor Kf', `Kf ${fmt(Z.kf, 1)}: ${fmt(Z.half * 100, 1)} % to one half, ${fmt(Z.between * 100, 1)} % between the halves`,
+          `The LV winding is split into two halves, one above the other, each with its own ${halfWhat}. Both halves face the same HV winding, so each one sees the grid through a normal impedance, but they are only loosely coupled to each other. A short circuit on one half draws less current than on a common winding, and the voltage of the other half hardly drops, so its ${halfWhat} keeps running. The split factor Kf (impedance between the halves ÷ uk) measures this: 0 would be one common winding, 4 two fully separate transformers.`,
+          'HV to one half: uk × (1 + Kf/4); between the halves: Kf × uk; voltage left on the healthy half: (Kf/2) ÷ (1 + Kf/4).',
+          curve({
+            title: 'A short circuit on one LV half: what the other half sees',
+            x: { label: 'Split factor Kf', unit: '', min: 1, max: 4, step: 0.1, value: Z.kf, d: 1 },
+            y: { label: 'Per cent', unit: '%', min: 0, max: 105 },
+            lines: [
+              { f: '100*(t/2)/(1+t/4)', label: 'voltage left on the healthy half', color: 'lv' },
+              { f: '100/(1+t/4)', label: 'fault current, % of a common winding', color: 'bad' },
+            ],
+            hmarks: [{ v: 90, label: `the ${halfWhat} keeps running above 90 %`, color: 'dis' }],
+            vmarks: [{ v: Z.kf, label: 'this transformer', color: 'mute' }],
+            readouts: [
+              { l: 'Voltage left on the healthy half', f: '100*(x/2)/(1+x/4)', d: 0, u: '%', warn: 't<90' },
+              { l: 'Fault current at one half', f: `${N(p.ratedMVA / (SQ3 * lvKV * p.uk))}/(1+x/4)`, d: 1, u: 'kA' },
+              { l: 'Impedance HV to one half', f: `${N(p.uk * 100)}*(1+x/4)`, d: 1, u: '%' },
+              { l: 'Impedance between the halves', f: `${N(p.uk * 100)}*x`, d: 1, u: '%' },
+            ],
+          })) : entry('Rated current', `${fmt(T.Ilv, 0)} A`,
+          'The LV winding carries the PCS current. Its temperature sets how long the transformer can carry an overload.',
           'Copper losses ∝ current²: 20 % more current means 44 % more heat.',
           curve({
             title: 'Winding hot spot against current',

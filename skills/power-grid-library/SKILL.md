@@ -84,6 +84,7 @@ The tool result says the same in `ask_user` (`next_step_needs_permission: true`)
    | `svgMvar` | SVG / STATCOM size | 0 (none) |
    | `hvBay` | 110/220 kV switchyard bay (breaker, disconnectors, CTs, CVT, arrester) between the main transformer and the grid | on when the grid is above 52 kV |
    | `hvSwitchgear` | `ais` (outdoor bay) or `gis` (gas-insulated switchgear in a GIS hall, SF6/air bushings outside); the text "GIS" or "气体绝缘" sets it | ais |
+   | `mainSplit` | main transformer with a split MV winding (e.g. 220/35/35 kV): two MV switchgears (sections A and B), one grounding transformer each; stations with power blocks (mv-skid); the text "split winding" or "分裂" sets it | false |
    | `buildings` | see-through buildings around indoor equipment: GIS hall, MV switch room, control room (EMS, protection, DC system) | true |
    | `grounding` | `resistor` (35 kV grounding transformer + neutral resistor, for the `earth-fault` event), `none`, `auto` | auto: resistor when there is a main transformer |
    | `protection` | protection, metering and dispatch panels | true |

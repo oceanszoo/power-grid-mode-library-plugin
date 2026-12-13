@@ -54,6 +54,8 @@ const SPECS = [
   { powerMW: 20, energyMWh: 40, gridKV: 110, hvSwitchgear: 'gis' },
   { powerMW: 100, energyMWh: 200, gridKV: 220, svgMvar: 20, hvSwitchgear: 'gis' },
   { powerMW: 10, energyMWh: 20, buildings: false },
+  { powerMW: 100, energyMWh: 200, gridKV: 220, svgMvar: 20, mainSplit: true },
+  { powerMW: 30, energyMWh: 60, gridKV: 110, mainSplit: true, hvSwitchgear: 'gis' },
 ];
 
 test('designStation: valid, simulated, no overlaps, exact ratings', () => {
@@ -90,6 +92,8 @@ test('parseDescription: English and Chinese', () => {
   assert.equal(p.spec.hvSwitchgear, 'gis');
   assert.equal(parseDescription('储能电站 100MW/200MWh 220kV 气体绝缘组合电器').spec.hvSwitchgear, 'gis');
   assert.equal(parseDescription('10 MW 20 MWh without buildings').spec.buildings, false);
+  assert.equal(parseDescription('100 MW / 200 MWh, 220 kV, split-winding main transformer').spec.mainSplit, true);
+  assert.equal(parseDescription('储能电站 100MW/200MWh 220kV 分裂变压器').spec.mainSplit, true);
   p = parseDescription("5MW 4 hour dc-coupled 10 kV named 'Campus BESS'");
   assert.equal(p.spec.durationH, 4);
   assert.equal(p.spec.architecture, 'dc-coupled');
