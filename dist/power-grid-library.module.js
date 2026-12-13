@@ -1,4 +1,4 @@
-/*! power-grid-library 0.11.0 | MIT License */
+/*! power-grid-library 0.12.0 | MIT License */
 var __defProp = Object.defineProperty;
 var __export = (target, all) => {
   for (var name in all)
@@ -335,12 +335,19 @@ __export(subparts_exports, {
   ctHead: () => ctHead,
   ctSet: () => ctSet,
   cvtColumn: () => cvtColumn,
+  cylAB: () => cylAB,
   dcSwitch: () => dcSwitch,
+  densityMonitor: () => densityMonitor,
   disconnector: () => disconnector,
   drawParts: () => drawParts,
   electronicsCabinet: () => electronicsCabinet,
   fanUnit: () => fanUnit,
   fuseRow: () => fuseRow,
+  gisCover: () => gisCover,
+  gisDrive: () => gisDrive,
+  gisJoint: () => gisJoint,
+  gisModule: () => gisModule,
+  gisRun: () => gisRun,
   gpsAntenna: () => gpsAntenna,
   hvDisconnector: () => hvDisconnector,
   igbtStack: () => igbtStack,
@@ -354,6 +361,7 @@ __export(subparts_exports, {
   relayPanel: () => relayPanel,
   relayUnit: () => relayUnit,
   resistorCage: () => resistorCage,
+  sf6AirBushing: () => sf6AirBushing,
   sf6Pole: () => sf6Pole,
   support: () => support,
   surgeArrester: () => surgeArrester,
@@ -1380,6 +1388,101 @@ function doorFrame(ctx, w, h, d) {
   for (const x of [-w * 0.45, w * 0.45]) ctx.box(0.03, h * 0.9, 0.02, "cabinet", x, h * 0.5, z);
   for (const y of [h * 0.05, h * 0.95]) ctx.box(w * 0.93, 0.03, 0.02, "cabinet", 0, y, z);
 }
+var vsub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+var vadd = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+var vmul = (a, k2) => [a[0] * k2, a[1] * k2, a[2] * k2];
+var vlen = (a) => Math.hypot(a[0], a[1], a[2]);
+var vcross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+var vnorm = (a) => vmul(a, 1 / (vlen(a) || 1));
+function across(d) {
+  const u = vnorm(vcross(d, Math.abs(d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]));
+  return [u, vcross(d, u)];
+}
+function cylAB(ctx, a, b, r, mat, o = {}) {
+  const THREE13 = T(ctx);
+  const d = vsub(b, a);
+  const L = vlen(d);
+  if (L < 1e-6) return null;
+  const q = new THREE13.Quaternion().setFromUnitVectors(new THREE13.Vector3(0, 1, 0), new THREE13.Vector3(...vnorm(d)));
+  return ctx.mesh(new THREE13.CylinderGeometry(o.r2 ?? r, r, L, ctx.seg(o.seg || 24), 1, !!o.open), mat, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, { ...o, quaternion: q });
+}
+function gisModule(ctx, a, b, r, o = {}) {
+  const d = vsub(b, a);
+  const L = vlen(d);
+  if (L < 1e-6) return;
+  const n2 = vmul(d, 1 / L);
+  const see = !!o.see;
+  cylAB(ctx, a, b, r, see ? "gisGhost" : "gisEnclosure", { open: see, shadow: !see, seg: o.seg || 28 });
+  const fl = Math.min(0.05, L * 0.12);
+  const bar = o.barrier || [];
+  if (!ctx.low && o.flanges !== false) {
+    [[a, 1, bar[0]], [b, -1, bar[1]]].forEach(([p, s, barrier]) => {
+      cylAB(ctx, p, vadd(p, vmul(n2, s * fl)), r * 1.13, see ? "gisGhost" : "gisFlange", { seg: o.seg || 28, open: see });
+      if (barrier) cylAB(ctx, vadd(p, vmul(n2, -s * 0.012)), vadd(p, vmul(n2, s * 0.012)), r * 1.1, "resinGreen", { seg: o.seg || 28 });
+    });
+  }
+  if (!see) return;
+  const ph = o.phases || 1;
+  const rc = o.conductor || (ph === 3 ? r * 0.1 : r * 0.24);
+  const ends = o.inset ? [vadd(a, vmul(n2, o.inset[0] || 0)), vsub(b, vmul(n2, o.inset[1] || 0))] : [a, b];
+  if (ph === 3) {
+    const [u, w] = across(n2);
+    for (let k2 = 0; k2 < 3; k2++) {
+      const ang = k2 / 3 * TAU + Math.PI / 2;
+      const off = vadd(vmul(u, Math.cos(ang) * r * 0.42), vmul(w, Math.sin(ang) * r * 0.42));
+      cylAB(ctx, vadd(ends[0], off), vadd(ends[1], off), rc, PHASE_MATS[k2], { seg: 12 });
+    }
+  } else cylAB(ctx, ends[0], ends[1], rc, "aluminium", { seg: 16 });
+  if (o.spacers !== false && !ctx.low) {
+    [[a, 1], [b, -1]].forEach(([p, s], k2) => {
+      if (o.spacers && o.spacers[k2] === false) return;
+      cylAB(ctx, vadd(p, vmul(n2, s * 0.03)), vadd(p, vmul(n2, s * (0.03 + r * 0.45))), r * 0.97, bar[k2] ? "resinGreen" : "resin", { r2: r * 0.42, seg: 24 });
+    });
+  }
+}
+function gisRun(ctx, pts, r, o = {}) {
+  for (let i = 1; i < pts.length; i++) gisModule(ctx, pts[i - 1], pts[i], r, { ...o, barrier: [i === 1 && o.barrier?.[0], i === pts.length - 1 && o.barrier?.[1]], spacers: [i === 1, i === pts.length - 1] });
+  for (let i = 1; i < pts.length - 1; i++) gisJoint(ctx, pts[i], r, o);
+}
+function gisJoint(ctx, p, r, o = {}) {
+  ctx.sphere(r * 1.04, o.see ? "gisGhost" : "gisEnclosure", p[0], p[1], p[2], { seg: 24, shadow: !o.see });
+  if (o.see) ctx.sphere(o.phases === 3 ? r * 0.2 : r * 0.3, "aluminium", p[0], p[1], p[2], { seg: 12 });
+}
+function gisCover(ctx, p, dir, r, o = {}) {
+  const n2 = vnorm(dir);
+  cylAB(ctx, p, vadd(p, vmul(n2, 0.06)), r * 1.13, o.see ? "gisGhost" : "gisFlange", { seg: 28 });
+  if (ctx.high && !o.see) cylAB(ctx, vadd(p, vmul(n2, 0.06)), vadd(p, vmul(n2, 0.08)), r * 0.35, "gisEnclosure", { seg: 16 });
+}
+function densityMonitor(ctx, p, dir = [0, 0, 1]) {
+  if (ctx.low) return;
+  const n2 = vnorm(dir);
+  const q = vadd(p, vmul(n2, 0.09));
+  cylAB(ctx, p, q, 0.012, "steel", { seg: 8 });
+  cylAB(ctx, q, vadd(q, vmul(n2, 0.035)), 0.055, "darkSteel", { seg: 18 });
+  cylAB(ctx, vadd(q, vmul(n2, 0.035)), vadd(q, vmul(n2, 0.04)), 0.047, "dial", { seg: 18 });
+  if (ctx.high) cylAB(ctx, vadd(q, vmul(n2, 0.04)), vadd(q, vmul(n2, 0.044)), 0.03, "screenGreen", { seg: 12, r2: 3e-3 });
+}
+function gisDrive(ctx, p, dir, w = 0.22, h = 0.28) {
+  const n2 = vnorm(dir);
+  const c = vadd(p, vmul(n2, 0.1));
+  const ry = Math.atan2(n2[0], n2[2]);
+  ctx.rbox(w, h, 0.2, "cabinet", c[0], c[1], c[2], { r: 0.015, ry });
+  if (ctx.low) return c;
+  const f = vadd(p, vmul(n2, 0.205));
+  ctx.box(w * 0.5, w * 0.3, 0.01, "dial", f[0], f[1] + h * 0.15, f[2], { ry });
+  ctx.box(w * 0.36, 0.02, 0.012, "black", f[0], f[1] + h * 0.15, f[2] + n2[2] * 4e-3 + n2[0] * 4e-3, { ry, rz: Math.PI / 5 });
+  ctx.cyl(0.02, 0.02, 0.03, "black", f[0], f[1] - h * 0.22, f[2], { rx: Math.abs(n2[2]) > 0.5 ? Math.PI / 2 : 0, rz: Math.abs(n2[0]) > 0.5 ? Math.PI / 2 : 0, seg: 10 });
+  return c;
+}
+function sf6AirBushing(ctx, h, r) {
+  const rs = r * 1.75;
+  ctx.cyl(r * 1.25, r * 1.25, 0.08, "gisFlange", 0, 0.04, 0, { seg: 24 });
+  ctx.bushing(h, r, rs, Math.max(6, Math.round(h * 7)), "insulatorGrey", 0, 0.08, 0);
+  ctx.cyl(r * 0.8, r * 0.8, 0.12, "aluminium", 0, h + 0.14, 0, { seg: 16 });
+  ctx.box(r * 2.2, 0.03, r * 0.9, "aluminium", r * 0.9, h + 0.21, 0);
+  if (!ctx.low && h > 2) torus(ctx, rs * 1.25, 0.025, "aluminium", 0, h - 0.05, 0, { rx: Math.PI / 2, ts: 28 });
+  return h + 0.22;
+}
 function drawParts(ctx, p, list) {
   for (const part of list) {
     const ats = Array.isArray(part.at?.[0]) ? part.at : [part.at || [0, 0, 0]];
@@ -1935,7 +2038,7 @@ function partsOf2(p) {
   };
   const closed2 = (inst, station, x) => station && inst ? station.sim.isBreakerClosed(inst.id, x.id) : true;
   const amps2 = (s, x) => Math.abs(s.ports?.[x.id]?.I || 0);
-  const busAmps = (s) => Math.hypot(s.P || 0, s.Q || 0) * 1e6 / (SQRT3 * p.voltage);
+  const busAmps2 = (s) => Math.hypot(s.P || 0, s.Q || 0) * 1e6 / (SQRT3 * p.voltage);
   const um = umOf(p.voltage);
   const kv2 = fmt(um / 1e3, 1);
   const bil = bilOf(um);
@@ -1953,7 +2056,7 @@ function partsOf2(p) {
       explode: [0.9, 0.9, 0],
       build: (ctx) => busbar3(ctx, 0.6, 0.4, p.length - 0.1),
       live: (s) => {
-        const I = busAmps(s);
+        const I = busAmps2(s);
         return [
           ["Voltage", s.energized === false ? "0 kV" : fmtVoltage(p.voltage)],
           ["Busbar current", fmt(I, 1) + " A of " + p.busbarCurrent + " A"],
@@ -3577,7 +3680,7 @@ function find(station) {
   return {
     grid: all.find((e) => e.role === "grid"),
     mt: trs.find((t) => t.params.lvVoltage >= 1e3) || null,
-    bay: all.find((e) => e.type === "hv-bay") || null,
+    bay: all.find((e) => e.type === "hv-bay" || e.type === "gis") || null,
     swg: all.find((e) => e.type === "switchgear") || null
   };
 }
@@ -3602,7 +3705,8 @@ function partsOf9(p) {
       live: (s, q, inst, station) => {
         const { grid, bay } = find(station);
         const I = grid?.state.I || 0;
-        const cb = bay && station ? station.sim.isBreakerClosed(bay.id, "tx") ? "closed" : "open" : "\u2014";
+        const port = bay ? [...bay.breakers].find((b) => /^line/.test(b)) || [...bay.breakers][0] : null;
+        const cb = bay && station && port ? station.sim.isBreakerClosed(bay.id, port) ? "closed" : "open" : "\u2014";
         return [["Line current", fmt(I, 1) + " A"], ["P / Q at the grid", fmt(grid?.state.P || 0, 2) + " MW / " + fmt(grid?.state.Q || 0, 2) + " Mvar"], ["Distance zones 1/2/3", "no pick-up"], ["Line differential (87L)", fmt(I * 4e-3, 1) + " A (trip at " + fmt(Math.max(80, I * 0.3), 0) + " A)"], ["HV breaker", cb]];
       }
     },
@@ -3886,8 +3990,1037 @@ function partsOf10(p) {
   ];
 }
 
+// src/equipment/grid/gis.js
+var gis_default = defineEquipment({
+  type: "gis",
+  name: "Gas-insulated switchgear (GIS)",
+  category: "switching",
+  role: "bus",
+  description: "The high-voltage switchyard packed into earthed metal tubes filled with SF6 gas: busbar, circuit breakers, three-position disconnector and earthing switches, current and voltage transformers and surge arresters sit in sealed gas compartments, in about a tenth of the space of an outdoor bay. It stands indoors in a GIS hall; SF6-to-air bushings or cables connect it to the main transformer and the grid line.",
+  params: {
+    voltage: { default: 11e4, min: 6e4, max: 55e4, unit: "V", label: "Rated voltage" },
+    busbars: { default: "single", options: ["single", "double"], label: "Busbars (double adds a bus coupler bay)" },
+    transformerBays: { default: 1, options: [1, 2], label: "Transformer bays" },
+    lineBays: { default: 1, options: [1, 2], label: "Line bays" },
+    ratedCurrent: { default: 2e3, options: [1250, 2e3, 3150, 4e3], unit: "A", label: "Rated current" },
+    breakingKA: { default: 40, options: [31.5, 40, 50, 63], unit: "kA", label: "Breaking current" },
+    ctPrimary: { default: 600, min: 50, max: 5e3, unit: "A", label: "CT primary current" },
+    outlet: { default: "bushing", options: ["bushing", "cable"], label: "Connection to the transformer and the line" }
+  },
+  derive: (p) => geometry(p),
+  size: (p) => p.box.size,
+  center: (p) => p.box.center,
+  ports: (p) => p.bays.filter((b) => b.port).map((b) => ({
+    id: b.port,
+    kind: "ac",
+    label: (b.kind === "tx" ? "Transformer bay " : "Line bay ") + b.name,
+    voltage: p.voltage,
+    ratedCurrent: p.ratedCurrent,
+    position: b.portAt,
+    normal: p.outlet === "cable" ? [0, -1, 0] : [b.side, 0, 0],
+    optional: !["tx", "tx1", "line", "line1"].includes(b.port)
+  })),
+  breakers: (p) => p.bays.filter((b) => b.port).map((b) => b.port),
+  view: [0.45, 0.55, 1],
+  statusLamp: (p) => [p.bays[p.bays.length - 1].x, 2.25, p.zl - 0.27],
+  labelHeight: (p) => p.box.size[1] + 0.8,
+  summary: (s, p) => `${fmt(busAmps(s, p), 0)} A`,
+  live: (s, p, inst, station) => [
+    ...p.bays.filter((b) => b.port).map((b) => [`Bay ${b.name}`, `${state(inst, station, b.port)} \xB7 ${fmt(bayAmps(s, p, b.port), 1)} A`]),
+    ["Active power P", fmt(s.P || 0, 3) + " MW"],
+    ["Reactive power Q", fmt(s.Q || 0, 3) + " Mvar"],
+    ["Busbar voltage", s.energized === false ? "0 kV" : fmtVoltage(p.voltage)],
+    ["SF6 (breakers)", "0.60 MPa at 20 \xB0C, healthy"]
+  ],
+  rated: (p) => [
+    ["Voltage", fmtVoltage(p.voltage) + ` (Um ${fmt(umOf(p.voltage) / 1e3, 1)} kV)`],
+    ["Breakers", `${p.ratedCurrent} A, ${p.breakingKA} kA, SF6`],
+    ["Bays", p.bays.map((b) => b.name).join(", ")],
+    ["Busbar", (p.busbars === "double" ? "double busbar" : "single busbar") + (p.single ? ", one tube per phase" : ", three phases in one tube")]
+  ],
+  parts: (p) => partsOf11(p, true),
+  build: {
+    high(ctx, p) {
+      drawParts(ctx, p, partsOf11(p, false));
+    },
+    medium(ctx, p) {
+      drawParts(ctx, p, partsOf11(p, false));
+    },
+    low(ctx, p) {
+      drawParts(ctx, p, partsOf11(p, false));
+    }
+  }
+});
+function geometry(p) {
+  const kv2 = p.voltage / 1e3;
+  const single = kv2 > 170;
+  const nPh = single ? 3 : 1;
+  const bw = single ? 1 + kv2 * 9e-3 : Math.max(1.25, 0.55 + kv2 * 85e-4);
+  const dp = single ? bw / 3 : 0;
+  const dxs = single ? [-dp, 0, dp] : [0];
+  const rb = single ? 0.1 + kv2 * 6e-4 : 0.16 + kv2 * 13e-4;
+  const rc = single ? Math.min(dp * 0.42, 0.16 + kv2 * 7e-4) : 0.22 + kv2 * 19e-4;
+  const rd = single ? Math.min(dp * 0.36, 0.08 + kv2 * 5e-4) : 0.13 + kv2 * 11e-4;
+  const rv = single ? Math.min(dp * 0.4, 0.1 + kv2 * 5e-4) : 0.17 + kv2 * 9e-4;
+  const ra = single ? Math.min(dp * 0.36, 0.09 + kv2 * 4e-4) : 0.15 + kv2 * 7e-4;
+  const hc = 1.2 + kv2 * 85e-4;
+  const hv = 0.9 + kv2 * 45e-4;
+  const ha = 1 + kv2 * 6e-3;
+  const y0 = 0.9 + kv2 * 1e-3;
+  const yLo = y0 + 0.25 + rd;
+  const yT = y0 + hc;
+  const yUp = yT - rd - 0.12;
+  const yBus = yUp + rd + 0.35 + rb;
+  const Lm = 0.45 + kv2 * 2e-3;
+  const Lct = 0.3 + kv2 * 12e-4;
+  const nBus = p.busbars === "double" ? 2 : 1;
+  const sb = 2 * rb + 0.25;
+  const sysStep = single ? 3 * sb + 0.1 : 2 * rb + 0.35;
+  const zb1 = -(rc + 0.3 + rd);
+  const zBus = [0, 1].map((k2) => [0, 1, 2].map((j) => zb1 - k2 * sysStep - (single ? j * sb : 0)));
+  const zf = rc + Lct + Lm + rd;
+  const bays = [];
+  for (let i = 1; i <= p.transformerBays; i++) bays.push({ kind: "tx", port: p.transformerBays > 1 ? "tx" + i : "tx", name: p.transformerBays > 1 ? "TX" + i : "TX", idx: i - 1 });
+  if (nBus === 2) bays.push({ kind: "coupler", name: "BC" });
+  for (let k2 = 0; k2 < nBus; k2++) bays.push({ kind: "pt", bus: k2, name: nBus > 1 ? "PT" + (k2 + 1) : "PT" });
+  for (let i = 1; i <= p.lineBays; i++) bays.push({ kind: "line", port: p.lineBays > 1 ? "line" + i : "line", name: p.lineBays > 1 ? "LINE" + i : "LINE", idx: i - 1 });
+  const W = bays.length * bw;
+  bays.forEach((b, i) => {
+    b.i = i;
+    b.x = -W / 2 + bw * (i + 0.5);
+  });
+  let zFront = zf + rd;
+  for (const b of bays) {
+    if (b.kind !== "tx" && b.kind !== "line") continue;
+    b.front = [];
+    let z = zf + rd + 0.25;
+    if (b.kind === "line") {
+      b.front.push({ kind: "vt", z: z + rv, r: rv });
+      z += 2 * rv + 0.2;
+    }
+    b.front.push({ kind: "arrester", z: z + ra, r: ra });
+    z += 2 * ra;
+    zFront = Math.max(zFront, z);
+  }
+  const zl = zFront + 1.2 + 0.25;
+  const zBack = zBus[nBus - 1][nPh - 1] - rb - 0.3;
+  const rg = rd;
+  const yG = Math.max(yT, yBus + rb) + 0.3 + rg;
+  const dG = 2 * rg + 0.25;
+  const ph = Math.max(1.5, 0.5 + kv2 * 0.0155);
+  const hb = 1.2 + kv2 * 0.012;
+  const rbu = 0.1 + kv2 * 4e-4;
+  const outX = 2.2 + kv2 * 0.012;
+  const setPitch = single ? 2 * ph + 1.6 : 2 + kv2 * 0.01;
+  let yRunMax = yG;
+  for (const b of bays) {
+    if (!b.port) continue;
+    const side = b.kind === "tx" ? -1 : 1;
+    const nSame = b.kind === "tx" ? p.transformerBays : p.lineBays;
+    const rank = b.kind === "tx" ? b.idx : nSame - 1 - b.idx;
+    b.side = side;
+    b.rank = rank;
+    b.xb = side * (W / 2 + outX + (nSame - 1 - rank) * setPitch);
+    b.runs = dxs.map((dx, j) => {
+      const pr = side < 0 ? j : nPh - 1 - j;
+      const y = yG + (rank * nPh + pr) * dG;
+      yRunMax = Math.max(yRunMax, y);
+      return { dx, j, pr, y };
+    });
+  }
+  const yBase = yRunMax + 0.55;
+  const top = p.outlet === "cable" ? Math.max(yBus + rb, yT + 0.1) : yBase + hb + 0.3;
+  for (const b of bays) {
+    if (!b.port) continue;
+    if (p.outlet === "cable") b.portAt = [b.x, 0.3, zf];
+    else {
+      b.bushings = single ? b.runs.map((r) => ({ x: b.xb + b.side * (nPh - 1 - r.pr) * ph, z: zf, run: r })) : [-1, 0, 1].map((k2) => ({ x: b.xb, z: zf + k2 * ph }));
+      const mid = single ? b.bushings[1] : b.bushings[1];
+      b.portAt = [mid.x, yBase + hb + 0.3, mid.z];
+    }
+  }
+  let x0 = -W / 2 - 0.4;
+  let x1 = W / 2 + 0.4;
+  let z0 = zBack;
+  let z1 = zl + 0.3;
+  for (const b of bays) for (const u of b.bushings || []) {
+    x0 = Math.min(x0, u.x - 0.6);
+    x1 = Math.max(x1, u.x + 0.6);
+    z0 = Math.min(z0, u.z - 0.6);
+    z1 = Math.max(z1, u.z + 0.6);
+  }
+  const box = { size: [x1 - x0, top, z1 - z0], center: [(x0 + x1) / 2, top / 2, (z0 + z1) / 2] };
+  const hallTop = (p.outlet === "cable" ? top : yRunMax + rg) + 2.8;
+  const hall = [-W / 2 - 1.6, W / 2 + 1.6, zBack - 0.8, zl + 0.3 + 0.9, Math.ceil(hallTop * 2) / 2];
+  return { kv: kv2, single, nPh, bw, dp, dxs, rb, rc, rd, rv, ra, rg, hc, hv, ha, y0, yLo, yT, yUp, yBus, Lm, Lct, nBus, zBus, zf, zl, zBack, yG, dG, ph, hb, rbu, yBase, W, bays, box, hall };
+}
+var bayAmps = (s, p, port) => Math.abs(s.ports?.[port]?.I || 0);
+var busAmps = (s, p) => Math.hypot(s.P || 0, s.Q || 0) * 1e6 / (SQRT3 * p.voltage);
+var closedAt = (inst, station, port) => !station || !inst || !port || station.sim.isBreakerClosed(inst.id, port);
+var state = (inst, station, port) => closedAt(inst, station, port) ? "closed" : "OPEN";
+function partsOf11(p, see) {
+  const o = { see, phases: p.single ? 1 : 3 };
+  const um = umOf(p.voltage);
+  const umk = fmt(um / 1e3, 1);
+  const bil = bilOf(um);
+  const ue = fmtVoltage(p.voltage / SQRT3);
+  const kvs = (s) => s.energized === false ? "0 kV" : fmtVoltage(p.voltage);
+  const power = p.bays.filter((b) => b.port);
+  const breakerBays = p.bays.filter((b) => b.port || b.kind === "coupler");
+  const at = (list) => list.map((b) => [b.x, 0, 0]);
+  const fill = (s, b) => Math.min(1.3, (b.port ? bayAmps(s, p, b.port) : 0) / p.ratedCurrent);
+  const sf6 = (breaker) => breaker ? "0.60 MPa abs. at 20 \xB0C (alarm 0.55, lock-out 0.50)" : "0.45 MPa abs. at 20 \xB0C (alarm 0.40)";
+  const poles = (fn) => p.dxs.forEach((dx, j) => fn(dx, j));
+  const enclosure = p.single ? "one tube per phase" : "three phases in one tube";
+  const dsCopies = [];
+  for (const b of p.bays) {
+    if (b.kind === "pt") dsCopies.push({ b, k: b.bus });
+    else for (let k2 = 0; k2 < p.nBus; k2++) dsCopies.push({ b, k: k2 });
+  }
+  const frontOf = (kind) => power.filter((b) => b.front.some((f) => f.kind === kind)).map((b) => ({ b, f: b.front.find((f) => f.kind === kind) }));
+  const vts = [...p.bays.filter((b) => b.kind === "pt").map((b) => ({ b, bus: b.bus })), ...frontOf("vt")];
+  const arresters = frontOf("arrester");
+  const swSpecs = (fes) => [
+    ["Rated voltage", "Um " + umk + " kV, BIL " + bil + " kV"],
+    ["Rated current", p.ratedCurrent + " A"],
+    ["Short-time current", p.breakingKA + " kA for 3 s"],
+    ["Type", "three-position switch: closed / open / earthed"],
+    ...fes ? [["Fast earthing switch", "make-proof, closes onto " + p.breakingKA + " kA peak-rated"]] : [],
+    ["Drive", "motor 220 V DC, interlocked with the breaker"]
+  ];
+  return [
+    {
+      id: "busbar",
+      name: p.nBus > 1 ? "Busbars" : "Busbar",
+      group: "conductor",
+      path: 6,
+      description: `The main busbar runs along all bays at the back of the GIS (${enclosure}). Aluminium conductors sit on cast-resin cone spacers in the middle of an earthed aluminium tube filled with SF6, so the live parts cannot be touched and dirt or rain never reach them. Gas-tight barrier insulators split the busbar into one gas compartment per bay.` + (p.nBus > 1 ? " With two busbars every bay can be switched to either one, and the bus coupler joins them." : ""),
+      at: Array.from({ length: p.nBus }, () => [0, 0, 0]),
+      labels: p.nBus > 1 ? ["Busbar 1", "Busbar 2"] : ["Busbar"],
+      size: [p.W, 2 * p.rb, 2 * p.rb],
+      view: [0.3, 0.6, -1],
+      explode: Array.from({ length: p.nBus }, (_, k2) => [0, 1.3 + 0.5 * k2, -0.6 - 0.5 * k2]),
+      build: (ctx, q, k2) => {
+        poles((dx, j) => {
+          const z2 = p.zBus[k2][j];
+          const xs = p.bays.map((b) => b.x - p.bw / 2).concat([p.W / 2]);
+          xs[0] += 0.05;
+          xs[xs.length - 1] -= 0.05;
+          for (let i = 1; i < xs.length; i++) gisModule(ctx, [xs[i - 1], p.yBus, z2], [xs[i], p.yBus, z2], p.rb, { ...o, barrier: [i > 1, false], spacers: [true, i === xs.length - 1] });
+          gisCover(ctx, [xs[0], p.yBus, z2], [-1, 0, 0], p.rb, o);
+          gisCover(ctx, [xs[xs.length - 1], p.yBus, z2], [1, 0, 0], p.rb, o);
+          for (const x of [xs[0] + 0.25, xs[xs.length - 1] - 0.25]) ctx.box(0.12, p.yBus - p.rb, 0.12, "galvanized", x, (p.yBus - p.rb) / 2, z2);
+        });
+        const z = p.zBus[k2][0];
+        const xm = p.bays.length > 1 ? p.bays[0].x + p.bw / 2 : 0;
+        ctx.mark(p.single ? "Busbar tube (one phase)" : "Busbar enclosure (earthed aluminium)", p.bays[0].x, p.yBus + p.rb, z);
+        ctx.mark(see ? p.single ? "Conductor on cone spacers" : "Three conductors in one tube" : "Flanged joint", p.bays[0].x, p.yBus, z + p.rb * 0.4);
+        ctx.mark("Barrier insulator between bays", xm, p.yBus + p.rb * 1.05, z);
+        ctx.mark("End cover", -p.W / 2 + 0.05, p.yBus, z);
+      },
+      live: (s) => [["Voltage", kvs(s)], ["Current (through the busbar)", fmt(busAmps(s, p), 1) + " A"], ["Loading", fmt(busAmps(s, p) / p.ratedCurrent * 100, 0) + " % of " + p.ratedCurrent + " A"], ["SF6", sf6(false)], ["Enclosure temperature (model)", fmt(25 + 15 * (busAmps(s, p) / p.ratedCurrent) ** 2, 0) + " \xB0C"]],
+      specs: () => [
+        ["Rated voltage", "Um " + umk + " kV, BIL " + bil + " kV"],
+        ["Rated current", p.ratedCurrent + " A"],
+        ["Short-time current", p.breakingKA + " kA for 3 s"],
+        ["Enclosure", enclosure + ", aluminium, earthed"],
+        ["Insulation", "SF6 at 0.45 MPa abs., cast-resin spacers"]
+      ]
+    },
+    {
+      id: "bus-disconnector",
+      name: "Busbar disconnector and earthing switch",
+      group: "switching",
+      path: 5,
+      description: "A three-position switch in its own gas compartment between the busbar and the bay: one moving contact is either closed onto the busbar, open (a safe isolating gap in SF6), or closed onto the earthed housing. One contact for both jobs means the disconnector and the earthing switch can never be closed at the same time. It moves only when the bay breaker is open.",
+      at: dsCopies.map(({ b }) => [b.x, 0, 0]),
+      labels: dsCopies.map(({ b, k: k2 }) => `${b.name} \xB7 busbar ${k2 + 1}`),
+      size: [2 * p.rd, p.yBus - p.yUp, 2 * p.rd],
+      explode: dsCopies.map(({ k: k2 }) => [0, 0.7, -0.4 - 0.3 * k2]),
+      view: [1, 0.35, -0.7],
+      build: (ctx, q, i) => {
+        const { b, k: k2 } = dsCopies[i];
+        const low = b.kind === "coupler" && k2 === 1;
+        const y = low ? p.yLo : p.yUp;
+        poles((dx, j) => {
+          const zStart = b.kind === "pt" ? 0 : low ? -(p.rc + 0.04 + p.Lct) : k2 === 0 ? -p.rc - 0.04 : p.zBus[0][j];
+          const zb = p.zBus[k2][j];
+          gisModule(ctx, [dx, y, zStart], [dx, y, zb], p.rd, { ...o, spacers: [b.kind === "pt", false] });
+          gisJoint(ctx, [dx, y, zb], p.rd, o);
+          const top = p.yBus - p.rb * 0.92;
+          gisModule(ctx, [dx, y + p.rd * 0.9, zb], [dx, top, zb], p.rd, { ...o, barrier: [true, true] });
+          if (see && !ctx.low) {
+            const ym = (y + top) / 2;
+            cylAB(ctx, [dx, top - 0.06, zb], [dx, top - 0.16, zb], p.rd * 0.38, "copper", { seg: 14 });
+            cylAB(ctx, [dx, y + p.rd, zb], [dx, ym + 0.05, zb], p.rd * 0.16, "copper", { seg: 12 });
+            cylAB(ctx, [dx + p.rd * 0.55, ym, zb], [dx + p.rd * 0.95, ym, zb], p.rd * 0.12, "copper", { seg: 10 });
+          }
+          const drv = gisDrive(ctx, [dx + p.rd, (y + top) / 2, zb], [1, 0, 0], Math.min(0.22, p.rd * 1.1), 0.26);
+          if (j === 0) {
+            ctx.mark("Three-position switch (closed / open / earthed)", dx, (y + top) / 2, zb + p.rd);
+            ctx.mark("Motor drive and position indicator", drv[0] + 0.1, drv[1], drv[2]);
+            ctx.mark(see ? "Moving contact (SF6 gap when open)" : "Gas compartment of the switch", dx, y + p.rd + 0.1, zb - p.rd * 0.5);
+            ctx.mark(b.kind === "pt" ? "Duct to the voltage transformer" : "Duct from the breaker", dx, y + p.rd, (zStart + zb) / 2);
+          }
+        });
+      },
+      live: (s, q, inst, station, i) => {
+        const { b, k: k2 } = dsCopies[i];
+        const on2 = b.kind === "pt" || k2 === 0;
+        return [
+          ["Disconnector", on2 ? "closed" : "open (bay on busbar 1)"],
+          ["Earthing switch", "open"],
+          ["Interlock", b.port ? closedAt(inst, station, b.port) ? "locked: the bay breaker is closed" : "free: the bay breaker is open" : "free"],
+          ["Current", on2 && b.port ? fmt(bayAmps(s, p, b.port), 1) + " A" : "0 A"],
+          ["SF6", sf6(false)]
+        ];
+      },
+      specs: () => swSpecs(false)
+    },
+    {
+      id: "breaker",
+      name: "SF6 circuit breaker",
+      group: "switching",
+      path: 4,
+      breaker: breakerBays.map((b) => b.port || null),
+      description: `The only device of the bay that can switch load and clear a short circuit (${p.breakingKA} kA). The interrupter stands in a vertical tank of SF6 at 0.6 MPa: when the contacts part, the arc heats gas in a closed volume and the pressure blows it through the PTFE nozzle, so the arc dies at the next current zero. The spring mechanism below opens it in about 30 ms after the protection trips.` + (p.single ? " Above 170 kV every phase has its own tank and mechanism, so one pole can open alone for single-phase auto-reclosing." : ""),
+      at: at(breakerBays),
+      labels: breakerBays.map((b) => b.kind === "coupler" ? "Bus coupler" : "Bay " + b.name),
+      size: [p.single ? p.bw : 2 * p.rc, p.hc, 2 * p.rc + 0.3],
+      explode: breakerBays.map(() => [0, 0.5, 0]),
+      view: [0.4, 0.35, 1],
+      build: (ctx, q, i) => {
+        const b = breakerBays[i];
+        poles((dx, j) => {
+          const y0 = p.y0;
+          const y1 = p.yT;
+          cylAB(ctx, [dx, y0, 0], [dx, y1 - p.rc * 0.25, 0], p.rc, see ? "gisGhost" : "gisEnclosure", { seg: 32, open: see, shadow: !see });
+          ctx.sphere(p.rc, see ? "gisGhost" : "gisEnclosure", dx, y1 - p.rc * 0.25, 0, { seg: 28, thetaLength: Math.PI / 2, shadow: !see });
+          if (!ctx.low) for (const y of [y0, y0 + p.hc * 0.42]) cylAB(ctx, [dx, y, 0], [dx, y + 0.06, 0], p.rc * 1.1, see ? "gisGhost" : "gisFlange", { seg: 32, open: see });
+          const fwd = b.kind === "coupler" ? -1 : 1;
+          gisModule(ctx, [dx, p.yUp, -p.rc * 0.7], [dx, p.yUp, -p.rc - 0.04], p.rd, { ...o, spacers: false });
+          gisModule(ctx, [dx, p.yLo, fwd * p.rc * 0.7], [dx, p.yLo, fwd * (p.rc + 0.04)], p.rd, { ...o, spacers: false });
+          if (see && !ctx.low) {
+            const yi = y0 + p.hc * 0.42;
+            const hi = p.hc * 0.42;
+            cylAB(ctx, [dx, y0 + 0.08, 0], [dx, yi, 0], p.rc * 0.22, "resin", { seg: 16 });
+            cylAB(ctx, [dx, yi, 0], [dx, yi + hi * 0.45, 0], p.rc * 0.32, "steel", { seg: 18 });
+            cylAB(ctx, [dx, yi + hi * 0.45, 0], [dx, yi + hi * 0.62, 0], p.rc * 0.3, "porcelainWhite", { r2: p.rc * 0.12, seg: 18 });
+            cylAB(ctx, [dx, yi + hi * 0.66, 0], [dx, yi + hi * 0.9, 0], p.rc * 0.2, "copper", { seg: 16 });
+            cylAB(ctx, [dx, yi + hi * 0.9, 0], [dx, p.yUp, 0], p.rc * 0.26, "aluminium", { seg: 16 });
+            cylAB(ctx, [dx, p.yUp, 0], [dx, p.yUp, -p.rc], p.rd * 0.24, "aluminium", { seg: 12 });
+            cylAB(ctx, [dx, p.yLo, 0], [dx, p.yLo, fwd * p.rc], p.rd * 0.24, "aluminium", { seg: 12 });
+          }
+          if (!ctx.low) cylAB(ctx, [dx, y1 + p.rc * 0.7, 0], [dx, y1 + p.rc * 0.78, 0], p.rc * 0.3, see ? "gisGhost" : "gisFlange", { seg: 18 });
+          if (j === p.dxs.length - 1 || p.single === false) {
+            ctx.mark(see ? "Interrupter: arcing contacts in a PTFE nozzle" : "Breaker tank (SF6 at 0.6 MPa)", dx, y0 + p.hc * 0.66, p.rc);
+            ctx.mark(see ? "Self-blast heating volume" : "Tank flange", dx, y0 + p.hc * 0.52, -p.rc);
+            ctx.mark(see ? "Insulating operating rod (to the mechanism)" : "Lower flange", dx, y0 + p.hc * 0.2, p.rc);
+            ctx.mark("Outlet to the busbar side", dx, p.yUp, -p.rc - 0.05);
+            ctx.mark(b.kind === "coupler" ? "Outlet to busbar 2" : "Outlet to the feeder (CT side)", dx, p.yLo, fwd * (p.rc + 0.05));
+            ctx.mark("Rupture disc (pressure relief)", dx, y1 + p.rc * 0.76, 0);
+          }
+        });
+      },
+      live: (s, q, inst, station, i) => {
+        const b = breakerBays[i];
+        if (!b.port) return [["State", "closed (couples the busbars)"], ["Current (model)", fmt(busAmps(s, p) * 0.1, 1) + " A"], ["SF6", sf6(true)], ["Opening time", "\u2248 30 ms"]];
+        return [["State", state(inst, station, b.port)], ["Current", fmt(bayAmps(s, p, b.port), 1) + " A"], ["Loading", fmt(fill(s, b) * 100, 0) + " % of " + p.ratedCurrent + " A"], ["SF6", sf6(true)], ["Contact wear (model)", "2 % of life"], ["Opening time", "\u2248 30 ms"]];
+      },
+      specs: () => [
+        ["Rated voltage", "Um " + umk + " kV, BIL " + bil + " kV"],
+        ["Rated current", p.ratedCurrent + " A"],
+        ["Breaking current", p.breakingKA + " kA (short circuit)"],
+        ["Interrupter", "self-blast SF6, one break per pole" + (p.single ? ", one tank per phase" : ", three poles in one tank")],
+        ["Operating sequence", "O \u2013 0.3 s \u2013 CO \u2013 3 min \u2013 CO"],
+        ["Break time", "\u2264 3 cycles (60 ms at 50 Hz)"]
+      ]
+    },
+    {
+      id: "mechanism",
+      name: "Breaker operating mechanism",
+      group: "control",
+      description: "The spring mechanism under the breaker tank stores the energy for a fast open \u2013 close \u2013 open sequence; a motor recharges the spring in about 15 s. Two separate trip coils open the breaker; the position indicator and the operations counter are on the front." + (p.single ? " Every pole has its own mechanism." : " One mechanism drives all three poles through the operating rod."),
+      at: at(breakerBays),
+      labels: breakerBays.map((b) => b.kind === "coupler" ? "Bus coupler" : "Bay " + b.name),
+      size: [p.single ? p.bw : 2 * p.rc, p.y0, 2 * p.rc],
+      explode: breakerBays.map(() => [0, 0, 1.1]),
+      build: (ctx, q, i) => {
+        const w = Math.min(p.rc * 1.7, p.single ? p.dp * 0.85 : 2);
+        const h = p.y0 - 0.12;
+        const d = p.rc * 1.6;
+        ctx.box(p.single ? p.bw - 0.2 : w + 0.2, 0.08, d + 0.3, "galvanized", 0, 0.04, 0);
+        poles((dx, j) => {
+          ctx.rbox(w, h, d, "cabinet", dx, 0.08 + h / 2, 0, { r: 0.02 });
+          const fz = d / 2 + 5e-3;
+          if (!ctx.low) {
+            ctx.box(w * 0.32, 0.07, 0.01, "red", dx - w * 0.2, 0.08 + h * 0.78, fz);
+            ctx.box(w * 0.32, 0.07, 0.01, "screenGreen", dx + w * 0.2, 0.08 + h * 0.78, fz);
+            ctx.box(w * 0.22, 0.05, 0.01, "yellow", dx - w * 0.2, 0.08 + h * 0.6, fz);
+            ctx.box(w * 0.2, 0.04, 0.01, "dial", dx + w * 0.2, 0.08 + h * 0.6, fz);
+            ctx.cyl(0.025, 0.025, 0.02, "black", dx, 0.08 + h * 0.4, fz, { rx: Math.PI / 2, seg: 12 });
+            ctx.handle(dx + w * 0.38, 0.08 + h * 0.5, fz);
+            ctx.box(w * 0.6, h * 0.14, 6e-3, "vent", dx, 0.08 + h * 0.16, fz, { uv: [2, 1] });
+            ctx.cyl(p.rc * 0.15, p.rc * 0.15, 0.12, "steel", dx, p.y0 - 0.02, 0, { seg: 12 });
+          }
+          if (j === 0) {
+            ctx.mark("Spring operating mechanism", dx, 0.08 + h * 0.5, fz);
+            ctx.mark("Open / closed indicator", dx, 0.08 + h * 0.78, fz + 0.01);
+            ctx.mark("Spring charged indicator", dx - w * 0.2, 0.08 + h * 0.6, fz + 0.01);
+            ctx.mark("Operations counter", dx + w * 0.2, 0.08 + h * 0.6, fz + 0.01);
+            ctx.mark("Drive shaft into the tank", dx, p.y0 - 0.02, p.rc * 0.15);
+          }
+        });
+      },
+      live: (s, q, inst, station, i) => {
+        const b = breakerBays[i];
+        return [["Spring", "charged"], ["Position", b.port ? state(inst, station, b.port) : "closed"], ["Control", "remote (protection and SCADA)"], ["Trip circuits", "2 healthy (supervised)"], ["Operations counted (model)", "186"]];
+      },
+      specs: () => [
+        ["Type", "spring mechanism, motor charged"],
+        ["Spring charging time", "< 15 s"],
+        ["Supply", "220 V DC motor and coils"],
+        ["Coils", "1 closing, 2 trip coils (separate circuits)"],
+        ["Mechanical life", "10 000 operations (class M2)"]
+      ]
+    },
+    {
+      id: "ct",
+      name: "Current transformers",
+      group: "measurement",
+      description: `Ring-core current transformers around the conductor next to the breaker: the conductor is the one-turn primary, each ring core has its own secondary winding. They give ${p.ctPrimary}/1 A copies of the bay current to the protection relays (5P30 cores) and to the meter (0.2S core). The cores sit outside the gas, so they never need SF6 work.`,
+      at: at(breakerBays),
+      labels: breakerBays.map((b) => b.kind === "coupler" ? "Bus coupler" : "Bay " + b.name),
+      size: [2 * p.rd * 1.3, 2 * p.rd * 1.3, p.Lct],
+      view: [1, 0.4, 0.45],
+      explode: breakerBays.map((b) => [0, 0.5, b.kind === "coupler" ? -0.8 : 0.9]),
+      build: (ctx, q, i) => {
+        const b = breakerBays[i];
+        const fwd = b.kind === "coupler" ? -1 : 1;
+        const z0 = fwd * (p.rc + 0.04);
+        const z1 = fwd * (p.rc + 0.04 + p.Lct);
+        const r = p.rd * 1.28;
+        poles((dx, j) => {
+          gisModule(ctx, [dx, p.yLo, z0], [dx, p.yLo, z1], r, { ...o, phases: o.phases, conductor: p.single ? r * 0.18 : r * 0.08 });
+          if (see && !ctx.low) {
+            for (let k2 = 0; k2 < 3; k2++) {
+              const z = z0 + fwd * p.Lct * (0.25 + k2 * 0.25);
+              cylAB(ctx, [dx, p.yLo, z - fwd * 0.04], [dx, p.yLo, z + fwd * 0.04], r * 0.88, k2 === 2 ? "winding" : "laminate", { seg: 24 });
+            }
+          }
+          if (!ctx.low) ctx.box(0.16, 0.14, 0.12, "dark", dx + r + 0.06, p.yLo, (z0 + z1) / 2);
+          if (j === 0) {
+            ctx.mark(see ? "Ring cores (one per protection or metering circuit)" : "CT housing", dx, p.yLo + r, (z0 + z1) / 2);
+            ctx.mark("Secondary terminal box", dx + r + 0.12, p.yLo, (z0 + z1) / 2);
+            ctx.mark(see ? "Primary conductor (one turn)" : "Flange to the breaker", dx, p.yLo, z0);
+          }
+        });
+      },
+      live: (s, q, inst, station, i) => {
+        const b = breakerBays[i];
+        const I = b.port ? bayAmps(s, p, b.port) : 0;
+        return [["Primary current", fmt(I, 1) + " A"], ["Ratio", `${p.ctPrimary}/1 A`], ["Secondary current", fmt(I / p.ctPrimary, 3) + " A"], ["Loading", fmt(I / p.ctPrimary * 100, 0) + " % of the rated primary"], ["Cores", "3 \xD7 5P30 (protection), 1 \xD7 0.2S (metering)"]];
+      },
+      specs: () => [
+        ["Ratio", `${p.ctPrimary}/1 A, ring cores outside the gas`],
+        ["Protection cores", "3 \xD7 5P30, 15 VA"],
+        ["Metering core", "0.2S, 10 VA (revenue meter)"],
+        ["Short-time current", p.breakingKA + " kA for 3 s"]
+      ]
+    },
+    {
+      id: "feeder-disconnector",
+      name: "Feeder disconnector and earthing switches",
+      group: "switching",
+      path: 2,
+      description: "A second three-position switch isolates the bay from the line or the transformer, and a make-proof fast earthing switch on the outgoing side can be closed even if the line is still live (for example by mistake): it survives the short circuit it makes. The line is earthed this way before anyone works on it.",
+      at: at(power),
+      labels: power.map((b) => "Bay " + b.name),
+      size: [2 * p.rd, 2 * p.rd + 0.4, p.Lm + p.rd],
+      explode: power.map(() => [0, 0.6, 1.5]),
+      view: [1, 0.45, 0.35],
+      build: (ctx, q, i) => {
+        const z0 = p.rc + 0.04 + p.Lct;
+        poles((dx, j) => {
+          gisModule(ctx, [dx, p.yLo, z0], [dx, p.yLo, p.zf], p.rd, { ...o, barrier: [true, false] });
+          gisJoint(ctx, [dx, p.yLo, p.zf], p.rd, o);
+          const ye = p.yLo + p.rd * 0.9;
+          cylAB(ctx, [dx, ye, p.zf], [dx, ye + 0.22, p.zf], p.rd * 0.45, see ? "gisGhost" : "gisEnclosure", { seg: 18, open: see });
+          gisDrive(ctx, [dx, ye + 0.11, p.zf + p.rd * 0.45], [0, 0, 1], 0.16, 0.18);
+          const drv = gisDrive(ctx, [dx + p.rd, p.yLo, (z0 + p.zf) / 2], [1, 0, 0], Math.min(0.22, p.rd * 1.1), 0.26);
+          if (see && !ctx.low) {
+            const zm = (z0 + p.zf) / 2;
+            cylAB(ctx, [dx, p.yLo, zm + 0.06], [dx, p.yLo, zm + 0.18], p.rd * 0.38, "copper", { seg: 14 });
+            cylAB(ctx, [dx, p.yLo, z0 + 0.05], [dx, p.yLo, zm + 0.02], p.rd * 0.16, "copper", { seg: 12 });
+            cylAB(ctx, [dx, ye + 0.2, p.zf], [dx, p.yLo + 0.04, p.zf], p.rd * 0.12, "copper", { seg: 10 });
+          }
+          ctx.box(0.1, p.yLo - p.rd, 0.1, "galvanized", dx, (p.yLo - p.rd) / 2, p.zf);
+          if (j === 0) {
+            ctx.mark("Three-position switch (closed / open / earthed)", dx, p.yLo + p.rd, (z0 + p.zf) / 2);
+            ctx.mark("Fast earthing switch (make-proof)", dx, ye + 0.22, p.zf);
+            ctx.mark("Motor drive and position indicator", drv[0] + 0.1, drv[1], drv[2]);
+            ctx.mark("Outgoing junction", dx, p.yLo - p.rd, p.zf + p.rd * 0.5);
+          }
+        });
+      },
+      live: (s, q, inst, station, i) => {
+        const b = power[i];
+        return [["Disconnector", "closed"], ["Earthing switches", "open"], ["Interlock", closedAt(inst, station, b.port) ? "locked: the bay breaker is closed" : "free: the bay breaker is open"], ["Current", fmt(bayAmps(s, p, b.port), 1) + " A"], ["Outgoing side", b.kind === "line" ? "line live: earthing blocked" : "transformer side"]];
+      },
+      specs: () => swSpecs(true)
+    },
+    {
+      id: "vt",
+      name: "Voltage transformers",
+      group: "measurement",
+      description: `Inductive voltage transformers in their own SF6 canisters, on the line side of every line bay and on ${p.nBus > 1 ? "each busbar" : "the busbar"}: they turn ${ue} into ${fmt(100 / SQRT3, 1)} V for the distance protection, the synchronising check before the breaker closes and the revenue meter. A disconnecting link lets the high-voltage test of the GIS skip the VT.`,
+      at: vts.map(({ b }) => [b.x, 0, 0]),
+      labels: vts.map(({ b }) => b.kind === "pt" ? "Busbar " + (b.bus + 1) : "Line bay " + b.name),
+      size: [2 * p.rv, p.hv, 2 * p.rv],
+      explode: vts.map(({ b }) => b.kind === "pt" ? [0, -0, 1.4] : [0, 0, 2.2]),
+      build: (ctx, q, i) => {
+        const v = vts[i];
+        poles((dx, j) => {
+          let y0 = 0.3;
+          let z = 0;
+          if (v.b.kind === "pt") {
+            y0 = p.yUp - p.rd - 0.08 - p.hv;
+            ctx.box(Math.min(0.5, p.rv * 1.6), y0, 0.12, "galvanized", dx, y0 / 2, 0);
+            gisModule(ctx, [dx, y0 + p.hv, 0], [dx, p.yUp, 0], p.rd * 0.8, { ...o, barrier: [true, false], spacers: [false, false] });
+            gisJoint(ctx, [dx, p.yUp, 0], p.rd, o);
+          } else {
+            z = v.f.z;
+            gisModule(ctx, [dx, p.yLo, p.zf + p.rd * 0.85], [dx, p.yLo, z - p.rv * 0.9], p.rd * 0.7, { ...o, barrier: [false, true] });
+          }
+          const y1 = y0 + p.hv;
+          cylAB(ctx, [dx, y0, z], [dx, y1, z], p.rv, see ? "gisGhost" : "gisEnclosure", { seg: 28, open: see, shadow: !see });
+          gisCover(ctx, [dx, y1, z], [0, 1, 0], p.rv, o);
+          gisCover(ctx, [dx, y0, z], [0, -1, 0], p.rv, o);
+          if (see && !ctx.low) {
+            ctx.box(p.rv * 0.9, p.hv * 0.5, p.rv * 0.5, "laminate", dx, y0 + p.hv * 0.35, z);
+            cylAB(ctx, [dx, y0 + p.hv * 0.15, z], [dx, y0 + p.hv * 0.62, z], p.rv * 0.55, "winding", { seg: 20 });
+            cylAB(ctx, [dx, y0 + p.hv * 0.62, z], [dx, y1, z], p.rv * 0.1, "aluminium", { seg: 10 });
+          }
+          if (!ctx.low) ctx.box(0.2, 0.18, 0.1, "dark", dx, y0 + 0.2, z + p.rv + 0.05);
+          if (j === 0) {
+            ctx.mark(see ? "Primary and secondary windings on the core" : "VT canister (own gas compartment)", dx, y0 + p.hv * 0.45, z + p.rv);
+            ctx.mark("Secondary terminal box", dx, y0 + 0.2, z + p.rv + 0.1);
+            ctx.mark(v.b.kind === "pt" ? "Connection to the busbar duct" : "Connection to the line side", dx, v.b.kind === "pt" ? p.yUp - p.rd : p.yLo, v.b.kind === "pt" ? 0 : z - p.rv);
+          }
+        });
+      },
+      live: (s, q, inst, station, i) => {
+        const v = vts[i];
+        const on2 = s.energized !== false;
+        return [["Primary (phase to earth)", on2 ? ue : "0 kV"], ["Secondary", fmt(on2 ? 100 / SQRT3 : 0, 1) + " V"], ["Frequency", station ? fmt(station.sim.f, 3) + " Hz" : "\u2014"], ["Used by", v.b.kind === "pt" ? "busbar protection, synchronising" : "distance protection, meter"], ["Accuracy", "0.2 / 3P"]];
+      },
+      specs: () => [
+        ["Ratio", `${fmt(p.voltage / 1e3, 0)}/\u221A3 / 0.1/\u221A3 / 0.1 kV`],
+        ["Accuracy", "0.2 (metering), 3P (protection)"],
+        ["Rated burden", "30 VA per winding"],
+        ["Insulation", "SF6, own gas compartment"]
+      ]
+    },
+    {
+      id: "arrester",
+      name: "Surge arresters",
+      group: "protection",
+      description: `Metal-oxide surge arresters in SF6 canisters at the outgoing side of the transformer and line bays. Lightning on the line or switching surges travel into the GIS; the arresters clip them to about ${fmt(p.voltage / 1e3 * 2.3, 0)} kV, well below the ${bil} kV the gas insulation withstands. A surge counter outside records every operation.`,
+      at: arresters.map(({ b }) => [b.x, 0, 0]),
+      labels: arresters.map(({ b }) => "Bay " + b.name),
+      size: [2 * p.ra, p.ha, 2 * p.ra],
+      explode: arresters.map(() => [0, 0, 2.8]),
+      build: (ctx, q, i) => {
+        const { b, f } = arresters[i];
+        const prev = b.front.indexOf(f) > 0 ? b.front[b.front.indexOf(f) - 1] : null;
+        poles((dx, j) => {
+          const za = prev ? prev.z + prev.r * 0.9 : p.zf + p.rd * 0.85;
+          gisModule(ctx, [dx, p.yLo, za], [dx, p.yLo, f.z - p.ra * 0.9], p.rd * 0.6, { ...o, barrier: [false, true] });
+          const y0 = 0.3;
+          const y1 = y0 + p.ha;
+          cylAB(ctx, [dx, y0, f.z], [dx, y1, f.z], p.ra, see ? "gisGhost" : "gisEnclosure", { seg: 28, open: see, shadow: !see });
+          gisCover(ctx, [dx, y1, f.z], [0, 1, 0], p.ra, o);
+          gisCover(ctx, [dx, y0, f.z], [0, -1, 0], p.ra, o);
+          ctx.box(Math.min(0.4, p.ra * 1.6), y0, 0.1, "galvanized", dx, y0 / 2, f.z);
+          if (see && !ctx.low) {
+            const n2 = 7;
+            for (let k2 = 0; k2 < n2; k2++) cylAB(ctx, [dx, y0 + 0.12 + k2 * (p.ha * 0.7 / n2), f.z], [dx, y0 + 0.12 + (k2 + 0.85) * (p.ha * 0.7 / n2), f.z], p.ra * 0.32, "dark", { seg: 16 });
+            cylAB(ctx, [dx, y0 + 0.12 + p.ha * 0.7, f.z], [dx, p.yLo, f.z], p.ra * 0.1, "aluminium", { seg: 10 });
+          }
+          if (!ctx.low) {
+            ctx.box(0.12, 0.16, 0.06, "dark", dx, y0 + 0.25, f.z + p.ra + 0.03);
+            ctx.cyl(0.04, 0.04, 0.01, "dial", dx, y0 + 0.28, f.z + p.ra + 0.065, { rx: Math.PI / 2, seg: 14 });
+          }
+          if (j === 0) {
+            ctx.mark(see ? "Metal-oxide varistor blocks" : "Arrester canister (SF6)", dx, y0 + p.ha * 0.45, f.z + p.ra);
+            ctx.mark("Surge counter and leakage meter", dx, y0 + 0.28, f.z + p.ra + 0.07);
+            ctx.mark("Connection to the outgoing side", dx, p.yLo, (za + f.z) / 2);
+          }
+        });
+      },
+      live: (s) => [["Voltage across (phase to earth)", s.energized === false ? "0 kV" : ue], ["Leakage current (model)", "0.3 mA (resistive 0.06 mA)"], ["Operations counted", "0"]],
+      specs: () => [
+        ["Rated voltage Ur", fmt(p.voltage / 1e3 * 0.93, 0) + " kV"],
+        ["Continuous voltage Uc", fmt(p.voltage / 1e3 * 0.73, 0) + " kV"],
+        ["Nominal discharge current", "10 kA (8/20 \xB5s)"],
+        ["Residual voltage at 10 kA (model)", fmt(p.voltage / 1e3 * 2.3, 0) + " kV, below the BIL " + bil + " kV"],
+        ["Housing", "metal-enclosed, SF6-insulated"]
+      ]
+    },
+    p.outlet === "cable" ? {
+      id: "outlet",
+      name: "Cable sealing ends",
+      group: "conductor",
+      path: 1,
+      description: "The transformer and line cables enter the GIS from below through plug-in cable sealing ends: a cast-resin socket in the gas compartment takes the cable plug, so the cable can be pulled and tested without opening the gas. The cable screens are earthed to the enclosure.",
+      at: at(power),
+      labels: power.map((b) => "Bay " + b.name),
+      size: [2 * p.rd, p.yLo, 2 * p.rd],
+      explode: power.map(() => [0, -0.2, 1.4]),
+      build: (ctx, q, i) => {
+        poles((dx, j) => {
+          const yb = 0.55;
+          gisModule(ctx, [dx, p.yLo - p.rd * 0.9, p.zf], [dx, yb, p.zf], p.rd * 1.05, { ...o, barrier: [true, false] });
+          gisCover(ctx, [dx, yb, p.zf], [0, -1, 0], p.rd * 1.05, o);
+          const nc = p.single ? 1 : 3;
+          for (let k2 = 0; k2 < nc; k2++) {
+            const ox = nc > 1 ? (k2 - 1) * p.rd * 0.55 : 0;
+            cylAB(ctx, [dx + ox, yb - 0.06, p.zf], [dx + ox, -0.4, p.zf], 0.045 + p.kv * 1e-4, "cableMV", { seg: 12 });
+            if (see && !ctx.low) cylAB(ctx, [dx + ox, yb + 0.05, p.zf], [dx + ox, yb + (p.yLo - yb) * 0.6, p.zf], p.rd * (nc > 1 ? 0.22 : 0.45), "resin", { r2: 0.04, seg: 16 });
+          }
+          if (!ctx.low) ctx.box(0.25, 0.03, 0.05, "copper", dx, yb - 0.1, p.zf + p.rd * 0.9);
+          if (j === 0) {
+            ctx.mark(see ? "Plug-in cable termination (cast-resin socket)" : "Cable connection compartment", dx, (p.yLo + yb) / 2, p.zf + p.rd);
+            ctx.mark("High-voltage cable (to the transformer or line)", dx, 0.1, p.zf + 0.05);
+            ctx.mark("Earthing of the cable screen", dx, yb - 0.1, p.zf + p.rd);
+          }
+        });
+      },
+      live: (s, q, inst, station, i) => [["Current", fmt(bayAmps(s, p, power[i].port), 1) + " A"], ["Cable", power[i].kind === "tx" ? "to the main transformer" : "to the grid line"], ["Partial discharge (model)", "< 5 pC"], ["Cable temperature (model)", fmt(30 + 30 * (bayAmps(s, p, power[i].port) / p.ratedCurrent) ** 2, 0) + " \xB0C"]],
+      specs: () => [
+        ["Type", "plug-in (dry) cable termination, IEC 62271-209"],
+        ["Rated voltage", "Um " + umk + " kV"],
+        ["Cable", "XLPE, " + (p.ratedCurrent >= 2e3 ? "1200" : "800") + " mm\xB2 copper"],
+        ["Screen", "earthed to the GIS enclosure"]
+      ]
+    } : {
+      id: "outlet",
+      name: "SF6/air bushings and gas ducts",
+      group: "conductor",
+      path: 1,
+      description: "Gas-insulated bus ducts (GIB) carry each outgoing bay through the wall of the GIS hall to SF6-to-air bushings outside. There the conductor leaves the gas: the composite bushing is long enough that rain and dirt cannot cause a flashover, and the overhead conductor to the transformer or the line is clamped to its top.",
+      at: at(power),
+      labels: power.map((b) => "Bay " + b.name),
+      size: [Math.abs(power[0].xb - power[0].x), p.yBase + p.hb, 2 * p.ph],
+      explode: power.map((b) => [b.side * 1.2, 1.2, 0.4]),
+      view: [0.2, 0.45, 1],
+      build: (ctx, q, i) => {
+        const b = power[i];
+        const X = (x) => x - b.x;
+        const steel = (x, z, h) => ctx.box(0.16, h, 0.16, "galvanized", x, h / 2, z);
+        if (p.single) {
+          for (const r of b.runs) {
+            const u2 = b.bushings.find((w) => w.run === r);
+            const pts = [[r.dx, p.yLo + p.rd * 0.9, p.zf], [r.dx, r.y, p.zf], [X(u2.x), r.y, p.zf], [X(u2.x), p.yBase, p.zf]];
+            for (let k2 = 1; k2 < pts.length; k2++) gisModule(ctx, pts[k2 - 1], pts[k2], p.rg, { ...o, barrier: [k2 === 1, false], spacers: [k2 === 1, k2 === pts.length - 1] });
+            gisJoint(ctx, pts[1], p.rg, o);
+            gisJoint(ctx, pts[2], p.rg, o);
+            ctx.within(ctx.group(X(u2.x), p.yBase, p.zf), () => sf6AirBushing(ctx, p.hb, p.rbu));
+            steel(X(u2.x), p.zf + p.rg + 0.22, p.yBase);
+          }
+        } else {
+          const r = b.runs[0];
+          const xe = X(b.xb);
+          gisModule(ctx, [0, p.yLo + p.rd * 0.9, p.zf], [0, r.y, p.zf], p.rg, { ...o, barrier: [true, false], spacers: [true, false] });
+          gisJoint(ctx, [0, r.y, p.zf], p.rg, o);
+          gisModule(ctx, [0, r.y, p.zf], [xe, r.y, p.zf], p.rg, { ...o, spacers: [false, true] });
+          gisJoint(ctx, [xe, r.y, p.zf], p.rg * 1.2, o);
+          for (const u2 of b.bushings) {
+            const rr = p.rg * 0.62;
+            if (Math.abs(u2.z - p.zf) > 0.01) {
+              gisModule(ctx, [xe, r.y, p.zf], [xe, r.y, u2.z], rr, { ...o, phases: 1, spacers: [false, false] });
+              gisJoint(ctx, [xe, r.y, u2.z], rr, { ...o, phases: 1 });
+            }
+            gisModule(ctx, [xe, r.y, u2.z], [xe, p.yBase, u2.z], rr, { ...o, phases: 1, spacers: [false, true] });
+            ctx.within(ctx.group(xe, p.yBase, u2.z), () => sf6AirBushing(ctx, p.hb, p.rbu));
+            steel(xe, u2.z + p.rg + 0.22, p.yBase);
+          }
+          steel(X(b.side * (p.W / 2 + 0.9)), p.zf + p.rg + 0.12, r.y - p.rg);
+        }
+        const u = b.bushings[1];
+        ctx.mark("SF6-to-air bushing (composite sheds)", X(u.x), p.yBase + p.hb * 0.5, u.z + p.rbu * 1.7);
+        ctx.mark("Line terminal (to the overhead conductor)", X(u.x), p.yBase + p.hb + 0.22, u.z);
+        ctx.mark(p.single ? "Gas-insulated bus duct (one per phase)" : "Gas-insulated bus duct (GIB)", X(b.side * (p.W / 2 + 1)), b.runs[0].y + p.rg, p.zf);
+        ctx.mark("Riser from the bay", 0, (p.yLo + b.runs[0].y) / 2, p.zf + p.rg);
+        ctx.mark("Steel support", X(u.x), p.yBase * 0.4, u.z + 0.1);
+      },
+      live: (s, q, inst, station, i) => [["Current", fmt(bayAmps(s, p, power[i].port), 1) + " A"], ["Connected to", power[i].kind === "tx" ? "the main transformer" : "the grid line"], ["Voltage", kvs(s)], ["SF6 in the duct", sf6(false)]],
+      specs: () => [
+        ["Bushing", "composite (silicone sheds), SF6 inside"],
+        ["Creepage distance", fmt(25 * um / 1e3, 0) + " mm (25 mm/kV, pollution class III)"],
+        ["Rated current", p.ratedCurrent + " A"],
+        ["Rated voltage", "Um " + umk + " kV, BIL " + bil + " kV"]
+      ]
+    },
+    {
+      id: "gas-monitoring",
+      name: "Gas compartments and density monitors",
+      group: "measurement",
+      description: "Barrier insulators split the GIS into sealed gas compartments (the green bands): a fault or a repair in one compartment never empties the others. Each compartment has a temperature-compensated SF6 density monitor: a slow leak gives an alarm long before the insulation is weakened, and a low breaker density blocks the breaker. Rupture discs let the gas out safely if an internal arc raises the pressure.",
+      at: [0, 0, 0],
+      size: [p.W, p.yBus, p.zf - p.zBack],
+      explode: [0, 0.4, 0.6],
+      build: (ctx) => {
+        for (const b of p.bays) {
+          const dx = p.dxs[0];
+          const x = b.x + dx;
+          if (b.port || b.kind === "coupler") {
+            densityMonitor(ctx, [x, p.y0 + p.hc * 0.3, p.rc], [0, 0, 1]);
+            densityMonitor(ctx, [x + p.rd, p.yLo + p.rd * 0.6, p.zf - p.rd * 1.6], [1, 0, 0]);
+          }
+          if (b.port) for (const f of b.front) densityMonitor(ctx, [x, 0.5, f.z + f.r], [0, 0, 1]);
+          if (b.kind === "pt") densityMonitor(ctx, [x, p.yUp - p.rd - 0.3, p.rv], [0, 0, 1]);
+          densityMonitor(ctx, [x - p.rd, p.yUp + p.rd + 0.15, p.zBus[0][0]], [-1, 0, 0]);
+          if (!ctx.low) {
+            ctx.cyl(0.02, 0.02, 0.06, "steel", x, p.y0 + 0.05, p.rc + 0.02, { rx: Math.PI / 2, seg: 8 });
+            cylAB(ctx, [x, p.y0 + 0.05, p.rc], [x, p.y0 + p.hc * 0.3, p.rc + 0.02], 8e-3, "copper", { seg: 6 });
+          }
+          if (see) for (const zb of [p.zf - p.Lm + 0]) cylAB(ctx, [x, p.yLo, zb - 0.015], [x, p.yLo, zb + 0.015], p.rd * 1.12, "resinGreen", { seg: 24 });
+        }
+        if (!ctx.low) ctx.plate(["SF6 gas compartments", "green band = barrier insulator", "breaker 0.60 MPa \xB7 others 0.45 MPa"], Math.min(0.7, p.bw * 0.8), 0.24, p.bays[0].x, 0.75, p.zl - 0.262, Math.PI, { bg: "#e9ebe8", fg: "#1d2329" });
+        const b0 = p.bays.find((b) => b.port) || p.bays[0];
+        ctx.mark("SF6 density monitor (temperature compensated)", b0.x, p.y0 + p.hc * 0.3, p.rc + 0.14);
+        ctx.mark("Barrier insulator (gas-tight)", b0.x, p.yLo + p.rd, p.zf - p.Lm);
+        ctx.mark("Gas filling valve", b0.x, p.y0 + 0.05, p.rc + 0.06);
+        ctx.mark("Gas compartment diagram", p.bays[0].x, 0.75, p.zl - 0.27);
+      },
+      live: () => [["Breaker compartments", "0.60 MPa (alarm 0.55, lock-out 0.50)"], ["Other compartments", "0.45 MPa (alarm 0.40)"], ["Leak rate (model)", "< 0.1 % per year"], ["Moisture (model)", "< 150 ppmv"], ["Compartments", String(p.bays.length * 4 + p.nBus * p.bays.length)]],
+      specs: () => [
+        ["Gas", "SF6, " + fmt(gasKg(p), 0) + " kg in the whole GIS (model)"],
+        ["Leakage rate", "< 0.1 % per year per compartment (IEC 62271-203)"],
+        ["Monitors", "temperature-compensated density, 2 alarm stages"],
+        ["Pressure relief", "rupture disc in every compartment"]
+      ]
+    },
+    {
+      id: "lcc",
+      name: "Local control cubicles",
+      group: "control",
+      description: "One local control cubicle per bay, across the operating aisle: the mimic diagram with position lamps of the breaker and switches, the local / remote selector, the bay controller with the interlocking logic, the gas alarms, and the terminals where the CT and VT wires go to the protection panels.",
+      at: p.bays.map((b) => [b.x, 0, p.zl]),
+      rot: p.bays.map(() => 180),
+      labels: p.bays.map((b) => "Bay " + b.name),
+      size: [Math.min(0.8, p.bw * 0.85), 2.1, 0.5],
+      explode: p.bays.map(() => [0, 0, 1.6]),
+      build: (ctx, q, i) => {
+        const w = Math.min(0.8, p.bw * 0.85);
+        const h = 1.95;
+        const d = 0.5;
+        const fz = d / 2;
+        ctx.rbox(w, h, d, "cabinet", 0, 0.08 + h / 2, 0, { r: 0.02 });
+        ctx.box(w + 0.04, 0.08, d + 0.04, "dark", 0, 0.04, 0);
+        if (!ctx.low) {
+          ctx.box(w * 0.82, h * 0.34, 8e-3, "dial", 0, 0.08 + h * 0.72, fz + 4e-3);
+          ctx.box(0.012, h * 0.26, 4e-3, "black", 0, 0.08 + h * 0.72, fz + 0.01);
+          ctx.box(w * 0.6, 0.012, 4e-3, "black", 0, 0.08 + h * 0.8, fz + 0.01);
+          ctx.row(4, 0.04, 0.04, 0.012, "screenGreen", -w * 0.25, 0.08 + h * 0.66, fz + 0.01, [w * 0.17, 0, 0]);
+          ctx.box(w * 0.36, h * 0.09, 0.01, "screen", -w * 0.18, 0.08 + h * 0.47, fz + 6e-3);
+          ctx.cyl(0.028, 0.028, 0.02, "black", w * 0.22, 0.08 + h * 0.47, fz + 0.01, { rx: Math.PI / 2, seg: 12 });
+          ctx.row(3, 0.03, 0.03, 0.012, "ledAmber", -w * 0.25, 0.08 + h * 0.38, fz + 6e-3, [w * 0.25, 0, 0]);
+          ctx.handle(w * 0.4, 0.08 + h * 0.45, fz);
+          ctx.plate(["BAY " + p.bays[i].name], w * 0.5, 0.08, 0, 0.08 + h * 0.93, fz + 6e-3, 0, { bg: "#1d2329", fg: "#fff", center: true, border: false });
+        }
+        ctx.mark("Mimic diagram with position lamps", 0, 0.08 + h * 0.72, fz + 0.01);
+        ctx.mark("Bay controller and interlocking", -w * 0.18, 0.08 + h * 0.47, fz + 0.01);
+        ctx.mark("Local / remote selector", w * 0.22, 0.08 + h * 0.47, fz + 0.02);
+        ctx.mark("Gas alarm lamps", 0, 0.08 + h * 0.38, fz + 0.01);
+      },
+      live: (s, q, inst, station, i) => {
+        const b = p.bays[i];
+        return [["Control", "remote"], ["Breaker", b.port ? state(inst, station, b.port) : b.kind === "coupler" ? "closed" : "none (VT bay)"], ["Disconnectors", "closed, earthing switches open"], ["Gas alarms", "none"], ["Interlocks", "healthy"]];
+      },
+      specs: () => [
+        ["Functions", "local control, interlocking, position indication, gas alarms"],
+        ["Supply", "220 V DC control, 230 V AC heaters and lights"],
+        ["Wiring", "CT and VT terminals with test links, fibre to the protection"],
+        ["Enclosure", "steel, IP42, indoor"]
+      ]
+    }
+  ];
+}
+function gasKg(p) {
+  const vol = (r, L) => Math.PI * r * r * L;
+  const nB = p.bays.filter((b) => b.port || b.kind === "coupler").length;
+  const v = p.nBus * p.nPh * vol(p.rb, p.W) + nB * p.nPh * (vol(p.rc, p.hc) * 1 + vol(p.rd, p.Lm + p.Lct + 1.5)) + p.bays.length * p.nPh * vol(p.rd, 1.2);
+  return v * 37;
+}
+
+// src/equipment/grid/building.js
+var USES = {
+  "gis-hall": { name: "GIS hall", crane: true, text: "GIS HALL" },
+  "switch-room": { name: "MV switch room", crane: false, text: "SWITCH ROOM" },
+  "control-room": { name: "Control room", crane: false, text: "CONTROL ROOM" }
+};
+var building_default = defineEquipment({
+  type: "building",
+  name: "Equipment building (see-through)",
+  category: "structure",
+  role: "passive",
+  open: true,
+  enclosure: true,
+  description: "A transparent house around indoor equipment: the GIS hall, the MV switch room or the control room with the protection panels, the DC system and the EMS. Indoors the equipment is safe from rain, dust, salt and sun; the building has an earthing ring for every metal part, cable trenches and trays, and in a GIS hall a crane to lift the gas compartments. The glass walls are a drawing aid: the equipment inside stays visible.",
+  params: {
+    use: { default: "switch-room", options: ["gis-hall", "switch-room", "control-room"], label: "Use" },
+    length: { default: 12, min: 3, max: 150, unit: "m", label: "Length (x)" },
+    width: { default: 8, min: 3, max: 80, unit: "m", label: "Width (z)" },
+    height: { default: 5, min: 2.8, max: 25, unit: "m", label: "Height" },
+    crane: { default: "auto", options: ["auto", true, false], label: "Overhead crane (auto: in a GIS hall)" },
+    faultKA: { default: 31.5, min: 5, max: 80, unit: "kA", label: "Earth-fault current of the equipment inside" }
+  },
+  derive: (p) => {
+    const u = USES[p.use];
+    const nx = Math.max(1, Math.ceil(p.length / 6));
+    const nz = Math.max(1, Math.ceil(p.width / 7.5));
+    const crane = p.crane === "auto" ? u.crane : !!p.crane;
+    const S = p.faultKA * 1e3 / 143;
+    const bar = [[25, 4], [30, 4], [40, 4], [40, 5], [50, 5], [60, 6], [80, 6], [100, 8], [2 * 80, 8]].find(([w, t]) => w * t >= S) || [2 * 100, 10];
+    return { u, nx, nz, crane, bar, barMM2: bar[0] * bar[1], volume: p.length * p.width * p.height };
+  },
+  size: (p) => [p.length, p.height, p.width],
+  center: (p) => [0, p.height / 2, 0],
+  view: [0.55, 0.6, 1],
+  labelHeight: (p) => p.height + 0.7,
+  nameplate: (p) => ({ position: [0, p.height - 0.45, p.width / 2 + 0.03], rotationY: 0, size: [Math.min(4, p.length * 0.4), 0.45] }),
+  lodDistances: (p) => ({ medium: 30 + 3 * Math.max(p.length, p.width), low: 90 + 8 * Math.max(p.length, p.width) }),
+  live: (s, p, inst, station) => [
+    ["Use", p.u.name],
+    ["Equipment inside", insideOf(inst, station).join(", ") || "\u2014"],
+    ["Floor area", fmt(p.length * p.width, 0) + " m\xB2"],
+    ["Room temperature (model)", "24 \xB0C (equipment rated for 40 \xB0C)"],
+    ["Earthing ring", `copper ${p.bar[0]} \xD7 ${p.bar[1]} mm, bonded to the earth grid`]
+  ],
+  rated: (p) => [["Use", p.u.name], ["Size", `${fmt(p.length, 1)} \xD7 ${fmt(p.width, 1)} m, ${fmt(p.height, 1)} m high`], ["Crane", p.crane ? `${craneT(p)} t overhead crane` : "none"]],
+  parts: (p) => partsOf12(p),
+  build: {
+    high(ctx, p) {
+      drawParts(ctx, p, partsOf12(p));
+    },
+    medium(ctx, p) {
+      drawParts(ctx, p, partsOf12(p));
+    },
+    low(ctx, p) {
+      shell(ctx, p);
+    }
+  }
+});
+function insideOf(inst, station) {
+  if (!inst || !station) return [];
+  const b = inst.bounds();
+  const out = [];
+  for (const e of station.model.equipment.values()) {
+    if (e === inst || e.def.enclosure) continue;
+    const c = e.toWorld(e.center);
+    if (c[0] > b.min[0] && c[0] < b.max[0] && c[2] > b.min[2] && c[2] < b.max[2]) out.push(e.id);
+  }
+  return out;
+}
+var craneT = (p) => p.u === USES["gis-hall"] ? p.height > 9 ? 10 : 5 : 3.2;
+function shell(ctx, p) {
+  const L = p.length;
+  const W = p.width;
+  const H = p.height;
+  const c = ctx.low ? 0.2 : 0.24;
+  ctx.box(L, 0.04, W, ctx.low ? "lowConcrete" : "epoxyFloor", 0, 0, 0, { shadow: false });
+  const xs = Array.from({ length: p.nx + 1 }, (_, i) => -L / 2 + L * i / p.nx);
+  const zs = Array.from({ length: p.nz + 1 }, (_, i) => -W / 2 + W * i / p.nz);
+  for (const x of xs) for (const z of [-W / 2, W / 2]) ctx.box(c, H, c, "steelFrame", x, H / 2, z);
+  for (const z of zs.slice(1, -1)) for (const x of [-L / 2, L / 2]) ctx.box(c, H, c, "steelFrame", x, H / 2, z);
+  for (const z of [-W / 2, W / 2]) ctx.box(L + c, 0.3, c, "steelFrame", 0, H - 0.15, z);
+  for (const x of xs) ctx.box(c, 0.36, W + c, "steelFrame", x, H - 0.18, 0);
+  if (!ctx.low) {
+    for (const z of [-W / 2, W / 2]) ctx.box(L, 0.12, 0.08, "steelFrame", 0, 0.06, z);
+    for (const x of [-L / 2, L / 2]) ctx.box(0.08, 0.12, W, "steelFrame", x, 0.06, 0);
+    for (const z of zs.slice(1, -1)) ctx.box(L, 0.16, 0.1, "steelFrame", 0, H - 0.08, z);
+    for (let i = 0; i < p.nx; i++) {
+      const xm = (xs[i] + xs[i + 1]) / 2;
+      for (const z of [-W / 2, W / 2]) ctx.box(0.06, H - 0.3, 0.06, "steelFrame", xm, (H - 0.3) / 2, z);
+    }
+    const dw = Math.min(1.6, L * 0.2);
+    const dx = xs.length > 2 ? (xs[0] + xs[1]) / 2 : 0;
+    ctx.box(dw + 0.12, 0.1, 0.12, "steelFrame", dx, 2.3, W / 2);
+    for (const s of [-1, 1]) ctx.box(0.1, 2.3, 0.12, "steelFrame", dx + s * dw / 2, 1.15, W / 2);
+    const ew = Math.min(W * 0.4, p.u === USES["gis-hall"] ? 4 : 2.4);
+    const eh = Math.min(H - 0.6, p.u === USES["gis-hall"] ? 4.5 : 2.6);
+    ctx.box(0.12, 0.12, ew + 0.12, "steelFrame", -L / 2, eh, 0);
+    for (const s of [-1, 1]) ctx.box(0.12, eh, 0.1, "steelFrame", -L / 2, eh / 2, s * ew / 2);
+  }
+  for (const z of [-W / 2, W / 2]) ctx.box(L, H, 0.02, "glassWall", 0, H / 2, z, { shadow: false });
+  for (const x of [-L / 2, L / 2]) ctx.box(0.02, H, W, "glassWall", x, H / 2, 0, { shadow: false });
+  ctx.box(L, 0.02, W, "glassRoof", 0, H + 0.01, 0, { shadow: false });
+  return { xs, zs };
+}
+function partsOf12(p) {
+  const L = p.length;
+  const W = p.width;
+  const H = p.height;
+  const zt = W / 2 - Math.min(1.8, W * 0.22);
+  const ring = (y) => [[-L / 2 + 0.2, y, -W / 2 + 0.2], [L / 2 - 0.2, y, -W / 2 + 0.2], [L / 2 - 0.2, y, W / 2 - 0.2], [-L / 2 + 0.2, y, W / 2 - 0.2], [-L / 2 + 0.2, y, -W / 2 + 0.2]];
+  const list = [
+    {
+      id: "structure",
+      name: "Steel frame, glass walls and roof",
+      group: "structure",
+      description: `The ${p.u.name.toLowerCase()} is a steel frame with walls and a roof, here drawn as glass so the equipment inside can be seen. A real building keeps out rain, dust and salt, holds the room between about 5 and 40 \xB0C (the equipment ratings assume at most 40 \xB0C), and has a wide door at one end to bring the equipment in.`,
+      at: [0, 0, 0],
+      size: [L, H, W],
+      explode: [0, 0, 0],
+      build: (ctx) => {
+        shell(ctx, p);
+        ctx.mark("Steel column", -L / 2, H * 0.5, W / 2 + 0.12);
+        ctx.mark("Roof beam", 0, H - 0.18, W / 2);
+        ctx.mark("Wall (drawn as glass)", L * 0.25, H * 0.6, W / 2);
+        ctx.mark("Door to the operating aisle", -L / 2 + Math.min(3, L / 4), 1.4, W / 2);
+        ctx.mark("Equipment door (end wall)", -L / 2, H * 0.35, 0);
+      },
+      live: () => [["Room temperature (model)", "24 \xB0C"], ["Humidity (model)", "45 %"], ["Doors", "closed"], ["Lighting", "on"]],
+      specs: () => [
+        ["Size", `${fmt(L, 1)} \xD7 ${fmt(W, 1)} m, ${fmt(H, 1)} m high`],
+        ["Frame", `steel, ${p.nx} bays of ${fmt(L / p.nx, 1)} m`],
+        ["Volume", fmt(p.volume, 0) + " m\xB3"],
+        ["Room temperature", "5 \u2026 40 \xB0C (equipment rating)"]
+      ]
+    },
+    {
+      id: "earthing",
+      name: "Earthing ring and bonding",
+      group: "protection",
+      description: `A copper flat bar (${p.bar[0]} \xD7 ${p.bar[1]} mm) runs around the room just above the floor and goes down to the station earth grid at every corner. Every enclosure, cabinet, cable screen and the steel frame is bonded to it, so a fault inside a device cannot raise any metal part to a dangerous touch voltage, and the ${fmt(p.faultKA, 1)} kA fault current has a short way back to its source.`,
+      at: [0, 0, 0],
+      size: [L - 0.3, 0.5, W - 0.3],
+      explode: [0, 0.8, 0],
+      build: (ctx) => {
+        const y = 0.3;
+        const pts = ring(y);
+        const t = p.bar[1] / 1e3;
+        const w = p.bar[0] / 1e3;
+        for (let i = 1; i < pts.length; i++) {
+          const [a, b] = [pts[i - 1], pts[i]];
+          const along = Math.abs(b[0] - a[0]) > 0.01;
+          ctx.box(along ? Math.abs(b[0] - a[0]) : t * 3, w * 2, along ? t * 3 : Math.abs(b[2] - a[2]), "copper", (a[0] + b[0]) / 2, y, (a[2] + b[2]) / 2);
+        }
+        for (const [x, , z] of pts.slice(0, 4)) {
+          ctx.box(0.03, y + 0.4, 0.03, "copper", x, (y - 0.4) / 2, z);
+          if (!ctx.low) ctx.box(0.12, 0.08, 0.06, "earthGreen", x, y + 0.1, z);
+        }
+        if (!ctx.low) {
+          for (let x = -L / 2 + 1; x < L / 2 - 0.5; x += 1.5) for (const z of [-W / 2 + 0.12, W / 2 - 0.12]) ctx.box(0.04, 0.12, 0.1, "steel", x, y, z);
+          for (let x = -L / 2 + 2; x < L / 2 - 1; x += 3) ctx.box(0.03, 0.12, 0.25, "copper", x, 0.08, -W / 2 + 0.32);
+        }
+        ctx.mark("Earthing ring (copper flat bar)", 0, y + 0.05, -W / 2 + 0.2);
+        ctx.mark("Test link at the corner", -L / 2 + 0.2, y + 0.1, -W / 2 + 0.2);
+        ctx.mark("Down conductor to the station earth grid", L / 2 - 0.2, 0.05, W / 2 - 0.2);
+        ctx.mark("Bonding tail to the equipment", -L / 2 + 2, 0.12, -W / 2 + 0.4);
+      },
+      live: () => [["Ring", `copper ${p.bar[0]} \xD7 ${p.bar[1]} mm (${p.barMM2} mm\xB2)`], ["Connections to the earth grid", "4 (one per corner)"], ["Earth resistance (model)", "0.3 \u03A9"], ["Touch voltage at a fault (model)", "< 100 V"]],
+      specs: () => [
+        ["Conductor", `copper flat bar ${p.bar[0]} \xD7 ${p.bar[1]} mm = ${p.barMM2} mm\xB2`],
+        ["Fault current", `${fmt(p.faultKA, 1)} kA for 1 s`],
+        ["Needed (adiabatic, copper)", fmt(p.faultKA * 1e3 / 143, 0) + " mm\xB2"],
+        ["Bonding", "every enclosure, frame, cable screen and door"]
+      ]
+    },
+    {
+      id: "cable-trench",
+      name: "Cable trench and cable trays",
+      group: "conductor",
+      description: "Power and control cables reach the equipment through a covered trench in the floor and along trays on the wall: the high-voltage cables, the CT and VT circuits to the protection panels, trip and close circuits from the DC system, and fibres to the EMS. Fire stops seal every wall passage.",
+      at: [0, 0, 0],
+      size: [L - 0.4, H * 0.6, 1.2],
+      explode: [0, 0.6, 0.8],
+      build: (ctx) => {
+        const tw = 0.8;
+        const n2 = Math.max(2, Math.floor((L - 0.6) / 1));
+        const cw = (L - 0.6) / n2;
+        for (let k2 = 0; k2 < n2; k2++) {
+          const x = -L / 2 + 0.3 + cw * (k2 + 0.5);
+          if (k2 === 1 && !ctx.low) {
+            ctx.box(cw - 0.04, 0.01, tw, "galvanized", x, 0.35, zt + tw / 2 + 0.2, { rx: -1.1 });
+            ctx.box(cw - 0.04, 0.04, tw, "dark", x, 0, zt);
+            for (const y of [-0.02]) for (let j = 0; j < 5; j++) ctx.cyl(0.025, 0.025, cw - 0.06, j < 2 ? "cableMV" : "cableAC", x, y + 0.03, zt - 0.25 + j * 0.12, { rz: Math.PI / 2, seg: 8 });
+          } else ctx.box(cw - 0.04, 0.03, tw, "galvanized", x, 0.03, zt);
+        }
+        const yl = Math.min(H - 0.8, 2.6);
+        const zl = -W / 2 + 0.35;
+        for (const dz of [-0.2, 0.2]) ctx.box(L - 0.6, 0.06, 0.03, "galvanized", 0, yl, zl + dz);
+        if (!ctx.low) {
+          for (let x = -L / 2 + 0.5; x < L / 2 - 0.3; x += 0.6) ctx.box(0.03, 0.02, 0.4, "galvanized", x, yl - 0.02, zl);
+          for (let j = 0; j < 4; j++) ctx.cyl(0.018, 0.018, L - 0.7, j % 2 ? "cableAC" : "fiber", 0, yl + 0.03, zl - 0.12 + j * 0.08, { rz: Math.PI / 2, seg: 8 });
+          for (let x = -L / 2 + 1.5; x < L / 2 - 0.3; x += 3) ctx.box(0.05, 0.3, 0.3, "steel", x, yl - 0.15, -W / 2 + 0.15);
+          ctx.box(0.08, 0.5, 0.6, "red", -L / 2 + 0.04, yl, zl);
+        }
+        ctx.mark("Cable trench (chequer-plate covers)", -L / 2 + 0.3 + cw * 2.5, 0.05, zt);
+        ctx.mark("Cables in the trench", -L / 2 + 0.3 + cw * 1.5, 0.04, zt);
+        ctx.mark("Cable ladder on the wall", 0, yl + 0.05, zl);
+        ctx.mark("Fire stop at the wall passage", -L / 2 + 0.05, yl, zl);
+      },
+      live: () => [["Cables", "power, CT / VT, trip circuits, fibres"], ["Trench", "covered, dry"], ["Fire stops", "intact"]],
+      specs: () => [
+        ["Trench", "0.8 m wide, chequer-plate covers"],
+        ["Trays", "hot-dip galvanized ladder, 400 mm"],
+        ["Separation", "power and control cables on separate trays"],
+        ["Fire stops", "every wall and floor passage"]
+      ]
+    }
+  ];
+  if (p.crane) {
+    list.push({
+      id: "crane",
+      name: "Overhead travelling crane",
+      group: "structure",
+      description: `A ${craneT(p)} t crane runs on rails along the hall. GIS modules are delivered filled with gas and bolted together in the hall; the crane lifts a breaker or a busbar module out for repair without touching the neighbouring bays. The hall height is set by the hook height the crane needs above the GIS.`,
+      at: [0, 0, 0],
+      size: [L, 1.2, W],
+      explode: [0, 1.2, 0],
+      build: (ctx) => {
+        const yr = H - 1;
+        const xb = -L / 2 + 1;
+        for (const z of [-W / 2 + 0.4, W / 2 - 0.4]) {
+          ctx.box(L - 0.2, 0.3, 0.2, "steelFrame", 0, yr, z);
+          ctx.box(L - 0.2, 0.05, 0.06, "steel", 0, yr + 0.17, z);
+        }
+        ctx.box(0.45, 0.55, W - 0.7, "yellow", xb, yr + 0.45, 0);
+        for (const z of [-W / 2 + 0.4, W / 2 - 0.4]) ctx.box(1.4, 0.35, 0.3, "yellow", xb, yr + 0.3, z);
+        const zh = W * 0.15;
+        ctx.box(0.8, 0.4, 0.7, "dark", xb, yr + 0.85, zh);
+        const yh = Math.max(1, yr - 1.2);
+        if (!ctx.low) {
+          for (const dz of [-0.06, 0.06]) ctx.box(0.015, yr + 0.6 - yh, 0.015, "steel", xb, (yr + 0.6 + yh) / 2, zh + dz);
+          ctx.box(0.22, 0.3, 0.16, "yellow", xb, yh, zh);
+          ctx.box(0.05, 0.18, 0.05, "steel", xb, yh - 0.25, zh);
+          ctx.box(0.12, 0.04, 0.05, "steel", xb + 0.04, yh - 0.34, zh);
+          ctx.box(0.12, 0.2, 0.08, "yellow", xb + 0.3, 1.3, W / 2 - 1.2);
+          ctx.box(8e-3, yr - 1.4, 8e-3, "black", xb + 0.3, (yr + 1.4) / 2, W / 2 - 1.2);
+        }
+        ctx.mark("Bridge girder", xb, yr + 0.72, -W * 0.25);
+        ctx.mark("Hoist trolley", xb, yr + 1.05, zh);
+        ctx.mark("Hook block", xb, yh, zh + 0.08);
+        ctx.mark("Runway rail", L * 0.3, yr + 0.2, -W / 2 + 0.4);
+        ctx.mark("Pendant control", xb + 0.3, 1.3, W / 2 - 1.14);
+      },
+      live: () => [["Crane", "parked, power off"], ["Hook height", fmt(H - 1 - 0.7, 1) + " m"], ["Last inspection (model)", "6 months ago"]],
+      specs: () => [
+        ["Capacity", `${craneT(p)} t`],
+        ["Span", fmt(W - 0.8, 1) + " m"],
+        ["Hook height", fmt(H - 1.7, 1) + " m"],
+        ["Drive", "electric hoist, pendant or radio control"]
+      ]
+    });
+  }
+  return list;
+}
+
 // src/equipment/grid/index.js
-var gridEquipment = [transformer_default, svg_default, switchgear_default, aux_transformer_default, ems_default, grid_default, hv_bay_default, grounding_transformer_default, protection_panels_default, dc_system_default];
+var gridEquipment = [transformer_default, svg_default, switchgear_default, aux_transformer_default, ems_default, grid_default, hv_bay_default, gis_default, grounding_transformer_default, protection_panels_default, dc_system_default, building_default];
 
 // src/sim/battery.js
 var CURVES = {
@@ -3973,7 +5106,7 @@ var battery_container_default = defineEquipment({
     ["DC voltage", fmtVoltage(p.dcVoltage) + " (" + Math.round(p.dcMin) + "\u2013" + Math.round(p.dcMax) + " V)"],
     ["Max power", fmt(p.pMaxMW, 2) + " MW (" + p.cRate + "C)"]
   ],
-  parts: (p) => partsOf11(p),
+  parts: (p) => partsOf13(p),
   build: {
     high(ctx, p) {
       body(ctx, p, true);
@@ -4053,7 +5186,7 @@ function rackLayout(p) {
   }
   return { at, rot, w };
 }
-function partsOf11(p) {
+function partsOf13(p) {
   const r = rackLayout(p);
   const modules = Math.max(4, Math.min(10, Math.round(p.cellsSeries / 52)));
   const xe = p.length / 2 - 0.42;
@@ -4218,7 +5351,7 @@ var pcs_default = defineEquipment({
     ["DC window", Math.round(p.dcMin) + "\u2013" + Math.round(p.dcMax) + " V"],
     ["Efficiency", fmt(p.eta * 100, 1) + " %"]
   ],
-  parts: (p) => partsOf12(p),
+  parts: (p) => partsOf14(p),
   build: {
     high(ctx, p) {
       cabinet(ctx, p, true);
@@ -4306,7 +5439,7 @@ function pcsRatings(p) {
     fans: Math.max(2, Math.round(p.depth / 0.8))
   };
 }
-function partsOf12(p) {
+function partsOf14(p) {
   const S = sections(p);
   const y = 0.32;
   const x = 0.02;
@@ -4549,7 +5682,7 @@ var mv_skid_default = defineEquipment({
     ["State", !s.energized ? "No grid voltage" : s.limited ? "Limited by battery" : s.running ? "Running" : "Standby"]
   ],
   rated: (p) => [["Rating", `${p.pcsCount} \xD7 ${fmt(p.pcsMW, 2)} MW = ${fmt(p.pMaxMW, 2)} MW`], ["MV side", fmtVoltage(p.mvVoltage)], ["DC window", `${p.dcMin}\u2013${p.dcMax} V`]],
-  parts: (p) => partsOf13(p),
+  parts: (p) => partsOf15(p),
   build: {
     high(ctx, p) {
       draw9(ctx, p, true);
@@ -4624,7 +5757,7 @@ function skidRatings(p) {
     oilT: 0.9 * Math.pow(p.ratedMVA, 0.75) + 0.3
   };
 }
-function partsOf13(p) {
+function partsOf15(p) {
   const s = p.s;
   const rx = p.length / 2 - 0.75;
   const pitch = 0.45 * s;
@@ -4854,7 +5987,7 @@ var dc_combiner_default = defineEquipment({
   summary: (s) => `${fmt(Math.abs(s.P), 2)} MW`,
   live: (s) => [["DC power (to PCS)", fmt(s.P, 3) + " MW"]],
   rated: (p) => [["Inputs", String(p.inputs)], ["Busbar", p.ratedCurrent + " A, " + p.vMin + "\u2013" + p.vMax + " V"]],
-  parts: (p) => partsOf14(p),
+  parts: (p) => partsOf16(p),
   build: {
     medium(ctx, p) {
       const W = p.width;
@@ -4876,7 +6009,7 @@ var dc_combiner_default = defineEquipment({
     }
   }
 });
-function partsOf14(p) {
+function partsOf16(p) {
   const W = p.width;
   const zs = Array.from({ length: p.inputs }, (_, i) => -W / 2 + 0.2 + (i + 0.5) * (W - 0.4) / p.inputs);
   const fw = Math.min(0.3, (W - 0.4) / p.inputs - 0.04);
@@ -6189,7 +7322,9 @@ var DESIGN_SPEC_SCHEMA = Object.freeze({
     auxKVA: { type: "number", minimum: 0, maximum: 1e4, description: "Auxiliary (station service) transformer in kVA. Default from the number of containers." },
     frequencyHz: { type: "number", enum: [50, 60], description: "Grid frequency. Default 50." },
     ems: { type: "boolean", description: "Add an EMS / SCADA cabinet. Default true." },
-    hvBay: { type: "boolean", description: "Add an outdoor HV switchyard bay (SF6 breaker, disconnectors, CTs, CVTs, arresters) between the main transformer and the grid line. Default true when the grid voltage is above 52 kV." },
+    hvBay: { type: "boolean", description: 'Add HV switchgear (an outdoor switchyard bay, or GIS with hvSwitchgear "gis") between the main transformer and the grid line. Default true when the grid voltage is above 52 kV.' },
+    hvSwitchgear: { type: "string", enum: ["ais", "gis"], description: "Kind of HV switchgear. ais (default): an outdoor air-insulated switchyard bay (SF6 breaker, disconnectors, CTs, CVTs, arresters on steel supports). gis: gas-insulated switchgear (busbar, breakers, three-position switches, CTs, VTs, arresters in SF6-filled tubes) in a GIS hall, with SF6/air bushings outside. Use gis for cities, small sites, salty or dusty air, or when the user asks for GIS." },
+    buildings: { type: "boolean", description: "Draw see-through buildings around the indoor equipment: the GIS hall, the MV switch room and the control room (EMS, protection panels, DC system). Default true." },
     grounding: { type: "string", enum: ["auto", "resistor", "none"], description: "MV system grounding. resistor: a grounding (zig-zag) transformer with a neutral resistor on its own switchgear panel, needed because the main transformer MV winding is delta. auto (default): resistor when there is a main transformer." },
     protection: { type: "boolean", description: "Add the protection, metering and dispatch panels. Default true." },
     dcSystem: { type: "boolean", description: "Add the station DC power system (chargers, battery, DC feeders) for relays and breaker coils. Default true." },
@@ -6258,6 +7393,9 @@ function normalizeSpec(input = {}) {
   s.svgMvar = s.svgMvar > 0 ? r2(Number(s.svgMvar)) : 0;
   const hasMT = s.gridKV !== s.mvKV;
   s.hvBay = hasMT && s.gridKV > 52 ? s.hvBay !== false : false;
+  s.hvSwitchgear = s.hvBay && (s.hvSwitchgear === "gis" || s.gis === true) ? "gis" : "ais";
+  delete s.gis;
+  s.buildings = s.buildings !== false;
   s.grounding = hasMT && s.mvKV >= 6 ? s.grounding === "none" ? "none" : "resistor" : "none";
   s.protection = s.protection !== false;
   s.dcSystem = s.dcSystem !== false;
@@ -6274,6 +7412,9 @@ function designStation(input) {
     }
   }
   const out = s.architecture === "mv-skid" ? designSkid(s, notes) : designString(s, notes);
+  if (s.buildings) addBuildings(s, out.equipment);
+  out.summary.hvSwitchgear = s.hvBay ? s.hvSwitchgear : "none";
+  out.summary.buildings = out.equipment.filter((e) => e.type === "building").length;
   const layout = {
     format: LAYOUT_FORMAT,
     name: s.name || `${fmtN(s.powerMW)} MW / ${fmtN(s.energyMWh)} MWh storage station`,
@@ -6352,8 +7493,21 @@ function hvChain(s, equipment, connections, o) {
   equipment.push({ id: o.mtId, type: "transformer", label: "Main transformer" + (o.sfx ? " " + o.sfx : ""), at: [r2(mtX), 0, r2(o.z)], params: mt });
   let from = `${o.mtId}.hv`;
   let x = mtX + mtSize / 2;
-  if (s.hvBay) {
-    const bp = only("hv-bay", { voltage: s.gridKV * 1e3, ctPrimary: up([200, 300, 400, 600, 800, 1e3, 1250, 1500, 2e3, 3e3], mt.ratedMVA * 1e6 / (SQRT3 * s.gridKV * 1e3) * 1.2) });
+  const ctPrimary = up([200, 300, 400, 600, 800, 1e3, 1250, 1500, 2e3, 3e3], mt.ratedMVA * 1e6 / (SQRT3 * s.gridKV * 1e3) * 1.2);
+  if (s.hvBay && s.hvSwitchgear === "gis") {
+    const gp = only("gis", { voltage: clamp(s.gridKV * 1e3, 6e4, 55e4), ctPrimary });
+    const def = getEquipmentType("gis");
+    const g = resolveParams(def, gp);
+    const [L] = g.box.size;
+    const cx = g.box.center[0];
+    const gx2 = x + 2.5 + L / 2 - cx;
+    const id = "GIS" + (o.sfx || "");
+    equipment.push({ id, type: "gis", at: [r2(gx2), 0, r2(o.z - g.zf)], ...Object.keys(gp).length ? { params: gp } : {} });
+    connections.push({ from, to: `${id}.tx`, type: "overhead" });
+    from = `${id}.line`;
+    x = gx2 + cx + L / 2;
+  } else if (s.hvBay) {
+    const bp = only("hv-bay", { voltage: s.gridKV * 1e3, ctPrimary });
     const L = lengthOf("hv-bay", bp);
     const bx = x + 2.5 + L / 2;
     const id = "HVB" + (o.sfx || "");
@@ -6522,8 +7676,53 @@ function designSkid(s, notes) {
     protection: s.protection,
     dcSystem: s.dcSystem
   };
-  const description = `${nSk} power blocks, each with ${nC} battery containers (${fmtN(bat.eC, 2)} MWh ${s.chemistry}) and one MV power station (${per} \xD7 ${fmtN(pcsMW, 2)} MW PCS, transformer, RMU), on ${nFeeders} ${s.mvKV} kV feeders` + (s.gridKV !== s.mvKV ? `, ${nSec > 1 ? nSec + " main transformers" : "a main transformer"} ${s.mvKV}/${s.gridKV} kV` : "") + (s.svgMvar ? `, an SVG of ${fmtN(s.svgMvar)} Mvar` : "") + extrasText(s) + `${s.ems ? ", the EMS" : ""} and a ${s.gridKV} kV grid connection${s.hvBay ? " through an HV switchyard bay" : ""}.`;
+  const description = `${nSk} power blocks, each with ${nC} battery containers (${fmtN(bat.eC, 2)} MWh ${s.chemistry}) and one MV power station (${per} \xD7 ${fmtN(pcsMW, 2)} MW PCS, transformer, RMU), on ${nFeeders} ${s.mvKV} kV feeders` + (s.gridKV !== s.mvKV ? `, ${nSec > 1 ? nSec + " main transformers" : "a main transformer"} ${s.mvKV}/${s.gridKV} kV` : "") + (s.svgMvar ? `, an SVG of ${fmtN(s.svgMvar)} Mvar` : "") + extrasText(s) + `${s.ems ? ", the EMS" : ""} and a ${s.gridKV} kV grid connection${hvText(s)}.`;
   return { equipment, connections, summary, description };
+}
+function hvText(s) {
+  if (!s.hvBay) return "";
+  return s.hvSwitchgear === "gis" ? " through gas-insulated switchgear (GIS)" + (s.buildings ? " in a GIS hall" : "") : " through an HV switchyard bay";
+}
+function footprint(e) {
+  const def = getEquipmentType(e.type);
+  const p = resolveParams(def, e.params || {});
+  const size = typeof def.size === "function" ? def.size(p) : def.size;
+  const c = !def.center ? [0, size[1] / 2, 0] : typeof def.center === "function" ? def.center(p) : def.center;
+  const a = (e.rot || 0) * Math.PI / 180;
+  const xs = [];
+  const zs = [];
+  for (const dx of [-0.5, 0.5]) for (const dz of [-0.5, 0.5]) {
+    const lx = c[0] + dx * size[0];
+    const lz = c[2] + dz * size[2];
+    xs.push(e.at[0] + lx * Math.cos(a) + lz * Math.sin(a));
+    zs.push(e.at[2] - lx * Math.sin(a) + lz * Math.cos(a));
+  }
+  return [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+}
+function addBuildings(s, equipment) {
+  const room = (id, label, members, margin, params) => {
+    if (!members.length) return;
+    const f = members.map(footprint);
+    const x0 = Math.min(...f.map((q) => q[0])) - margin[0];
+    const x1 = Math.max(...f.map((q) => q[1])) + margin[1];
+    const z0 = Math.min(...f.map((q) => q[2])) - margin[2];
+    const z1 = Math.max(...f.map((q) => q[3])) + margin[3];
+    equipment.push({ id, type: "building", label, at: [r2((x0 + x1) / 2), 0, r2((z0 + z1) / 2)], params: only("building", { length: r2(x1 - x0), width: r2(z1 - z0), ...params }) });
+  };
+  for (const g of equipment.filter((e) => e.type === "gis")) {
+    const def = getEquipmentType("gis");
+    const p = resolveParams(def, g.params || {});
+    const [x0, x1, z0, z1, h] = p.hall;
+    const sfx = g.id.slice(3);
+    equipment.push({ id: "GH" + sfx, type: "building", label: "GIS hall" + (sfx ? " " + sfx : ""), at: [r2(g.at[0] + (x0 + x1) / 2), 0, r2(g.at[2] + (z0 + z1) / 2)], params: only("building", { use: "gis-hall", length: r2(x1 - x0), width: r2(z1 - z0), height: h, faultKA: p.breakingKA }) });
+  }
+  for (const w of equipment.filter((e) => e.type === "switchgear")) {
+    const sfx = w.id.slice(3);
+    const v = w.params?.voltage ?? getEquipmentType("switchgear").params.voltage.default;
+    room("SR" + sfx, `${fmtN(v / 1e3)} kV switch room${sfx ? " " + sfx : ""}`, [w], [2, 1, 1, 1], { use: "switch-room", height: 4.5, faultKA: 31.5 });
+  }
+  const sec = equipment.filter((e) => ["ems", "protection-panels", "dc-system"].includes(e.type));
+  room("CR", "Control room", sec, [1.3, 1.3, 1.3, 1.3], { use: "control-room", height: 3.6, faultKA: 10 });
 }
 function extrasText(s) {
   const x = [];
@@ -6631,7 +7830,7 @@ function designString(s, notes) {
     protection: s.protection,
     dcSystem: s.dcSystem
   };
-  const description = `${bat.count} battery containers (${fmtN(bat.eC, 2)} MWh ${s.chemistry})${combine ? ` on ${nPCS} DC combiners` : ""}, ${nPCS} PCS of ${fmtN(pcsMW, 2)} MW, ${nTx} step-up transformer${nTx > 1 ? "s" : ""} 0.69/${s.mvKV} kV, a ${s.mvKV} kV switchgear` + (s.gridKV !== s.mvKV ? `, a main transformer ${s.mvKV}/${s.gridKV} kV` : "") + (hasSvg ? `, an SVG of ${fmtN(s.svgMvar)} Mvar` : "") + `, the auxiliary supply` + extrasText(s) + `${s.ems ? ", the EMS" : ""} and a ${s.gridKV} kV grid connection${s.hvBay ? " through an HV switchyard bay" : ""}.`;
+  const description = `${bat.count} battery containers (${fmtN(bat.eC, 2)} MWh ${s.chemistry})${combine ? ` on ${nPCS} DC combiners` : ""}, ${nPCS} PCS of ${fmtN(pcsMW, 2)} MW, ${nTx} step-up transformer${nTx > 1 ? "s" : ""} 0.69/${s.mvKV} kV, a ${s.mvKV} kV switchgear` + (s.gridKV !== s.mvKV ? `, a main transformer ${s.mvKV}/${s.gridKV} kV` : "") + (hasSvg ? `, an SVG of ${fmtN(s.svgMvar)} Mvar` : "") + `, the auxiliary supply` + extrasText(s) + `${s.ems ? ", the EMS" : ""} and a ${s.gridKV} kV grid connection${hvText(s)}.`;
   return { equipment, connections, summary, description };
 }
 
@@ -7565,7 +8764,19 @@ var RECIPES = {
   silica: () => ({ color: 15237418, roughness: 0.8, metalness: 0 }),
   rubber: () => ({ color: 1382170, roughness: 0.9, metalness: 0 }),
   aluminium: (L) => ({ color: 13159888, roughness: 0.35, metalness: 0.8, normalMap: L.normal("brush") }),
-  dial: () => ({ color: 15921902, roughness: 0.4, metalness: 0.05 })
+  dial: () => ({ color: 15921902, roughness: 0.4, metalness: 0.05 }),
+  // gas-insulated switchgear: cast aluminium enclosures, cast-resin spacers (barrier insulators)
+  gisEnclosure: (L) => ({ color: 12042694, roughness: 0.38, metalness: 0.6, normalMap: L.normal("paint") }),
+  gisFlange: () => ({ color: 9345439, roughness: 0.35, metalness: 0.7 }),
+  resin: () => ({ color: 14205838, roughness: 0.45, metalness: 0.05 }),
+  resinGreen: () => ({ color: 6270570, roughness: 0.45, metalness: 0.05 }),
+  // see-through shell of a sub-device: shows the conductor and the contacts inside the enclosure
+  gisGhost: () => ({ color: 13229030, roughness: 0.25, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false, side: THREE2.DoubleSide }),
+  // transparent buildings around indoor equipment
+  glassWall: () => ({ color: 12575733, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.13, depthWrite: false, side: THREE2.DoubleSide }),
+  glassRoof: () => ({ color: 14085367, roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.08, depthWrite: false, side: THREE2.DoubleSide }),
+  steelFrame: () => ({ color: 7306630, roughness: 0.45, metalness: 0.6 }),
+  epoxyFloor: () => ({ color: 9411222, roughness: 0.7, metalness: 0.05 })
 };
 var MaterialLibrary = class {
   constructor() {
@@ -7951,10 +9162,10 @@ function bakeObject(root) {
   });
   const out = [];
   for (const b of buckets.values()) {
-    const geometry = b.geos.length === 1 ? b.geos[0] : mergeGeometries(b.geos, false);
-    for (const g of b.geos) if (g !== geometry) g.dispose();
-    geometry.computeBoundingSphere();
-    out.push({ geometry, material: b.material, castShadow: b.castShadow, triangles: geometry.index.count / 3 });
+    const geometry2 = b.geos.length === 1 ? b.geos[0] : mergeGeometries(b.geos, false);
+    for (const g of b.geos) if (g !== geometry2) g.dispose();
+    geometry2.computeBoundingSphere();
+    out.push({ geometry: geometry2, material: b.material, castShadow: b.castShadow, triangles: geometry2.index.count / 3 });
   }
   return out;
 }
@@ -8892,14 +10103,14 @@ var PartsView = class {
     group.name = "parts:" + e.id;
     group.position.set(...e.at);
     group.rotation.y = e.rot * DEG3;
-    const shell = this._shell(e);
+    const shell2 = this._shell(e);
     const shellGhost = new THREE10.Group();
-    for (const x of shell.baked) {
+    for (const x of shell2.baked) {
       const m = new THREE10.Mesh(x.geometry, this.ghostMaterial);
       m.renderOrder = 2;
       shellGhost.add(m);
     }
-    for (const g of shell.edges) {
+    for (const g of shell2.edges) {
       const l = new THREE10.LineSegments(g, this.edgeMaterial);
       l.renderOrder = 2;
       shellGhost.add(l);
@@ -9190,6 +10401,7 @@ var Station = class _Station extends EventTarget {
   pick(raycaster) {
     const targets = [...this.parts.pickables(), ...this.equipment.pickables(), ...Object.values(this.cables.meshes).filter((m) => m.visible)];
     const hits = raycaster.intersectObjects(targets, false);
+    let around = null;
     for (const h of hits) {
       if (h.object.userData.partRef) {
         const r = this.model.resolvePart(h.object.userData.partRef);
@@ -9202,9 +10414,13 @@ var Station = class _Station extends EventTarget {
         continue;
       }
       const id = this.equipment.idFromHit(h);
+      if (id && this.model.get(id)?.def.enclosure) {
+        around || (around = id);
+        continue;
+      }
       if (id) return { kind: "equipment", id };
     }
-    return null;
+    return around ? { kind: "equipment", id: around } : null;
   }
   /** Selects equipment by id, or a sub-device by reference ("P1:igbt"); null clears. Fires a "select" event. */
   select(id) {
@@ -10882,20 +12098,20 @@ function diagramKit() {
       out.get(a).push([b, i]);
       inc.get(b).push([a, i]);
     });
-    const state = /* @__PURE__ */ new Map();
+    const state2 = /* @__PURE__ */ new Map();
     const order = [];
     const visit = (u) => {
-      state.set(u, 1);
+      state2.set(u, 1);
       order.push(u);
       for (const [v, i] of out.get(u)) {
-        if (state.get(v) === 1) back.add(i);
-        else if (!state.get(v)) visit(v);
+        if (state2.get(v) === 1) back.add(i);
+        else if (!state2.get(v)) visit(v);
       }
-      state.set(u, 2);
+      state2.set(u, 2);
     };
     const roots = ids.filter((id) => !inc.get(id).length);
-    for (const r of roots.length ? roots : [ids[0]]) if (r != null && !state.get(r)) visit(r);
-    for (const id of ids) if (!state.get(id)) visit(id);
+    for (const r of roots.length ? roots : [ids[0]]) if (r != null && !state2.get(r)) visit(r);
+    for (const id of ids) if (!state2.get(id)) visit(id);
     const pos = /* @__PURE__ */ new Map();
     const given = nodes.filter((n2) => Array.isArray(n2.at));
     if (given.length === nodes.length && nodes.length) {
@@ -14092,6 +15308,365 @@ var GRID_INTRO = {
         )
       }
     };
+  },
+  gis: (p) => {
+    const kv2 = p.voltage / 1e3;
+    const um = umOf(p.voltage);
+    const bil = bilOf(um);
+    const [x0, x1, z0, z1] = p.hall;
+    const depth = z1 - z0;
+    const nb = p.bays.length;
+    const ends = Math.max(1, x1 - x0 - nb * p.bw);
+    const hallArea = (x1 - x0) * depth;
+    const ais = `${N(2.2 + 0.06 * kv2)}*${N(30 + 0.15 * kv2)}`;
+    const gis = `${N(depth)}*(x*${N(p.bw)}+${N(ends)})`;
+    const kg = gasKg(p);
+    const vph = um / SQ3 * Math.SQRT2 / 1e3;
+    const icPerKm = p.voltage / SQ3 * 2 * Math.PI * 50 * 2e-7;
+    return {
+      node: "hv-bay",
+      role: `The ${fmtV(p.voltage)} switchyard packed into earthed metal tubes filled with SF6 gas, standing indoors in a GIS hall. It does the same job as an outdoor bay (busbar, disconnectors, circuit breakers, current and voltage transformers, surge arresters) between the main transformer and the grid line, in about a tenth of the space, safe from rain, dust and salt.`,
+      main: [
+        entry(
+          "Space against an outdoor bay",
+          `${fmt(hallArea, 0)} m\xB2 hall for ${nb} bays`,
+          "In SF6 the insulation distances shrink from metres to centimetres, so a whole bay fits in a row of tubes a little more than one metre wide. This is why GIS is chosen in cities, on small sites, near the coast or in polluted areas, even though the equipment costs more than an outdoor switchyard.",
+          "A GIS needs about 5 to 15 % of the area of an outdoor switchyard of the same voltage.",
+          bars({
+            title: "Area needed against the number of bays",
+            x: { label: "Number of bays", unit: "", min: 1, max: 12, step: 1, value: nb, d: 0 },
+            unit: "m\xB2",
+            items: [
+              { label: "Outdoor switchyard (AIS)", f: `x*${ais}`, color: "hv" },
+              { label: "GIS hall", f: gis, color: "data" }
+            ],
+            readouts: [
+              { l: "Outdoor switchyard", f: `x*${ais}`, d: 0, u: "m\xB2" },
+              { l: "GIS hall", f: gis, d: 0, u: "m\xB2" },
+              { l: "Space saved", f: `100*(1-(${gis})/(x*${ais}))`, d: 0, u: "%" }
+            ]
+          })
+        ),
+        entry(
+          "Breaking current",
+          `${p.breakingKA} kA`,
+          "Every breaker of the GIS must interrupt the largest fault current the grid can push into this node. The fault level rises when new lines and plants are added; a GIS is hard to upgrade later, so it is bought with a margin.",
+          "Fault current = grid short-circuit power \xF7 (\u221A3 \xD7 voltage).",
+          curve({
+            title: "Fault current against grid strength at the GIS",
+            x: { label: "Grid short-circuit power", unit: "MVA", min: 500, max: 4e4, step: 10, log: true, value: Math.min(3e4, 4e3 * (kv2 / 110)), d: 0 },
+            y: { label: "Fault current", unit: "kA", min: 0 },
+            lines: [{ f: `t/${N(SQ3 * kv2)}`, label: "fault current", color: "bad" }],
+            hmarks: [{ v: p.breakingKA, label: `breaker ${p.breakingKA} kA`, color: "dis" }],
+            readouts: [
+              { l: "Fault current", f: `x/${N(SQ3 * kv2)}`, d: 1, u: "kA", warn: `t>${p.breakingKA}` },
+              { l: "Margin to the breaker rating", f: `100*(1-x/${N(SQ3 * kv2)}/${p.breakingKA})`, d: 0, u: "%", warn: "t<0" }
+            ]
+          })
+        ),
+        entry(
+          "SF6 gas density",
+          "0.60 MPa at 20 \xB0C (alarm 0.55, lock-out 0.50)",
+          `The gas is the insulation and, in the breaker, the arc-quenching medium. If it leaks, the insulation gets weaker; the density monitors give an alarm first and then block the breaker before it could fail to break a fault. SF6 is also a very strong greenhouse gas: this GIS holds about ${fmt(kg, 0)} kg, so a leak matters for the climate too.`,
+          "Leak rate below 0.5 % per year (IEC); modern GIS reach 0.1 %.",
+          curve({
+            title: "Breaker gas pressure (at 20 \xB0C) over the years",
+            x: { label: "Leak rate", unit: "% per year", min: 0.05, max: 3, step: 0.01, log: true, value: 0.5, d: 2 },
+            axis: { label: "Years in service", unit: "years", min: 0, max: 40 },
+            y: { label: "Gauge pressure at 20 \xB0C", unit: "MPa", min: 0.3, max: 0.65 },
+            lines: [{ f: "0.7*(1-x/100)**t-0.1", label: "gas pressure", color: "data", dot: false }],
+            hmarks: [{ v: 0.55, label: "alarm 0.55 MPa: refill", color: "dis" }, { v: 0.5, label: "lock-out 0.50 MPa: breaker blocked", color: "bad" }],
+            readouts: [
+              { l: "Years until the alarm", f: "log(0.65/0.7)/log(1-x/100)", d: 1, u: "years", warn: "t<10" },
+              { l: "Years until lock-out", f: "log(0.6/0.7)/log(1-x/100)", d: 1, u: "years" },
+              { l: "SF6 lost per year", f: `x/100*${N(kg)}`, d: 1, u: "kg" }
+            ]
+          })
+        )
+      ],
+      parts: {
+        busbar: entry(
+          "Conductor temperature",
+          `${p.ratedCurrent} A, contacts \u2264 105 \xB0C`,
+          "Current heats the aluminium conductor and its plug-in contacts. Inside a closed tube the heat can only leave through the gas and the enclosure, so the temperature limits of the contacts (105 \xB0C for silver-plated contacts in SF6) and of the enclosure (touchable, 70 \xB0C) set the rated current.",
+          "Temperature rise \u221D current\xB2; the rating assumes 40 \xB0C room air.",
+          thermalCurve({ title: "Contact temperature against busbar current", In: p.ratedCurrent, rise: 50, amb: 40, limit: 105, limitLabel: "contacts in SF6 105 \xB0C" })
+        ),
+        "bus-disconnector": entry(
+          "Very fast transients (VFTO)",
+          "up to about 2.5 pu",
+          "A disconnector moves slowly, so while it opens or closes small charges spark across the gap many times. In the short, low-loss tubes of a GIS each spark starts a voltage wave that rises in a few nanoseconds. These very fast transients stress the insulation of the GIS, the bushings and the transformer windings next to it.",
+          "Peak \u2248 1 + (1 + trapped charge) \xD7 damping, in pu of the phase peak; it matters most above 300 kV.",
+          curve({
+            title: "Voltage on the disconnected side when the gap sparks",
+            x: { label: "Charge left on the disconnected side", unit: "pu", min: 0, max: 1, step: 0.05, value: 0.5, d: 2 },
+            axis: { label: "Time after the spark", unit: "ns", min: 0, max: 300 },
+            y: { label: "Voltage", unit: "pu", min: -1.2, max: 3 },
+            lines: [{ f: "1-(1+x)*cos(2*PI*t/50)*exp(-t/100)", label: "voltage", color: "hv", dot: false }],
+            hmarks: [{ v: 1, label: "normal peak", color: "mute" }],
+            readouts: [
+              { l: "Highest peak", f: "1+(1+x)*exp(-0.25)", d: 2, u: "pu", warn: "t>2.5" },
+              { l: "Highest peak", f: `(1+(1+x)*exp(-0.25))*${N(vph)}`, d: 0, u: "kV" },
+              { l: "Margin to the BIL", f: `100*(${N(bil)}/((1+(1+x)*exp(-0.25))*${N(vph)})-1)`, d: 0, u: "%" }
+            ]
+          })
+        ),
+        breaker: entry(
+          "Fault clearing time",
+          "\u2248 60 ms (three cycles)",
+          "A fault must be cleared before nearby generators lose step and before the arc burns through an enclosure. The time is the sum of the relay, the opening of the breaker and the arcing until the current passes zero. The SF6 breaker opens in about 30 ms.",
+          "Relay + breaker opening + arcing; the grid code usually asks for less than 100 ms.",
+          timeline({
+            title: "From the fault to a dead circuit",
+            steps: [["protection relay", 20, "data"], ["breaker opening", 30, "dc"], ["arcing until current zero", 12, "bad"]],
+            adj: 1,
+            x: { label: "Breaker opening time", unit: "ms", min: 15, max: 80, step: 1, value: 30, d: 0 },
+            limit: 100,
+            limitLabel: "grid code 100 ms"
+          })
+        ),
+        mechanism: entry(
+          "Rated operating sequence",
+          "O \u2013 0.3 s \u2013 CO \u2013 3 min \u2013 CO",
+          "The spring mechanism stores the energy for one closing and one more opening, so after a trip the breaker can reclose and open again without waiting for the motor. Then the motor recharges the closing spring in about 15 s.",
+          "A charged mechanism must manage open, wait 0.3 s, close-open without any outside energy.",
+          timeline({
+            title: "Auto-reclosing onto a fault that has not gone",
+            steps: [["relay", 20, "lv"], ["breaker opens", 30, "dc"], ["dead time", 300, "dis"], ["breaker closes", 60, "data"], ["opens again", 30, "dc"]],
+            adj: 2,
+            x: { label: "Dead time", unit: "ms", min: 200, max: 1500, step: 10, value: 300, d: 0 }
+          })
+        ),
+        ct: entry(
+          "Accuracy limit",
+          `${p.ctPrimary}/1 A, 5P30`,
+          "The ring cores sit around the conductor outside the gas. Protection cores must stay accurate during a fault with a DC offset, when the current is many times the rating; above the accuracy limit the core saturates and the relay sees too little current.",
+          "5P30: less than 5 % error up to 30 \xD7 rated current.",
+          ctCurve({ ratio: `${p.ctPrimary} A`, alf: 30, rated: p.ctPrimary })
+        ),
+        "feeder-disconnector": entry(
+          "Induced current in the earthing switch",
+          "class B: about 80 A",
+          "When a line is earthed for work while its neighbour on the same towers stays in service, the live circuit induces a current in the earthed one. The earthing switch must make and break this current. The fast earthing switch can also close onto a live conductor without damage.",
+          "Induced current \u2248 5 to 10 % of the current in the parallel line; class B is chosen for double-circuit lines.",
+          curve({
+            title: "Current induced in the earthed line",
+            x: { label: "Current in the parallel line", unit: "A", min: 100, max: 4e3, step: 10, value: 1e3, d: 0 },
+            y: { label: "Induced current", unit: "A", min: 0 },
+            lines: [{ f: "0.06*t", label: "induced current", color: "hv" }],
+            hmarks: [{ v: 50, label: "class A about 50 A", color: "mute" }, { v: 80, label: "class B about 80 A", color: "dis" }],
+            readouts: [
+              { l: "Induced current", f: "0.06*x", d: 0, u: "A", warn: "t>80" },
+              { l: "Earthing switch needed", f: "0.06*x<=50?'class A is enough':0.06*x<=80?'class B':'special design'", warn: "0.06*x>80" }
+            ]
+          })
+        ),
+        vt: entry(
+          "Accuracy class",
+          "0.2 for metering, 3P for protection",
+          "The inductive voltage transformer gives the meter and the relays a copy of the busbar or line voltage (100/\u221A3 V). Its error depends on the burden (the devices connected): too many meters and relays on one winding push it out of its class, and the bill becomes wrong.",
+          "Class 0.2 holds between 25 % and 100 % of the rated burden.",
+          curve({
+            title: "Ratio error against the connected burden",
+            x: { label: "Connected burden", unit: "VA", min: 0, max: 60, step: 1, value: 20, d: 0 },
+            y: { label: "Ratio error", unit: "%", min: -0.5, max: 0.3 },
+            lines: [{ f: "0.1-0.008*t", label: "ratio error", color: "hv" }],
+            hmarks: [{ v: 0.2, label: "+0.2 %", color: "dis" }, { v: -0.2, label: "\u22120.2 % (class 0.2)", color: "dis" }],
+            vmarks: [{ v: 30, label: "rated 30 VA", color: "mute" }],
+            readouts: [
+              { l: "Ratio error", f: "0.1-0.008*x", d: 2, u: "%", warn: "abs(t)>0.2" },
+              { l: "Within class 0.2?", f: "abs(0.1-0.008*x)<=0.2?'yes':'no: meter reads wrong'", warn: "abs(0.1-0.008*x)>0.2" }
+            ]
+          })
+        ),
+        arrester: entry(
+          "Protection level",
+          `residual ${fmt(kv2 * 2.3, 0)} kV at 10 kA`,
+          "Lightning surges come in from the overhead line. An arrester at the entry of the GIS (gas-insulated or outdoor) limits them; inside the GIS the surge impedance is low and the distances short, so one arrester protects a long stretch of busbar.",
+          "BIL margin above the arrester residual voltage \u2265 20 %.",
+          insulationBars({ Um: um / 1e3, bil, ures: kv2 * 2.3 })
+        ),
+        outlet: p.outlet === "cable" ? entry(
+          "Charging current of the cable",
+          `${fmt(icPerKm, 1)} A per km`,
+          "A high-voltage cable is a long capacitor. Even with no load it draws a charging current that uses part of the cable rating and of the breaker, and it raises the voltage at the open end. Long cables need a shunt reactor.",
+          "Charging current = U \xF7 \u221A3 \xD7 2\u03C0 \xD7 50 Hz \xD7 C \xD7 length; C \u2248 0.2 \xB5F per km for XLPE.",
+          curve({
+            title: "Charging current against cable length",
+            x: { label: "Cable length", unit: "km", min: 0.1, max: 30, step: 0.1, value: 1, d: 1 },
+            y: { label: "Charging current", unit: "A", min: 0 },
+            lines: [{ f: `${N(icPerKm)}*t`, label: "charging current", color: "hv" }],
+            hmarks: [{ v: p.ratedCurrent * 0.1, label: "10 % of the rated current", color: "dis" }],
+            readouts: [
+              { l: "Charging current", f: `${N(icPerKm)}*x`, d: 0, u: "A", warn: `t>${N(p.ratedCurrent * 0.1)}` },
+              { l: "Reactive power of the cable", f: `${N(SQ3 * kv2 * icPerKm / 1e3)}*x`, d: 1, u: "Mvar" }
+            ]
+          })
+        ) : entry(
+          "Creepage distance",
+          `${fmt(25 * um / 1e3, 0)} mm`,
+          "The SF6/air bushing is where the gas insulation ends and the outdoor air begins. Its silicone sheds get wet and dirty; enough creepage stops surface discharges from growing into a flashover.",
+          "Creepage = Um \xD7 specific creepage of the pollution class.",
+          creepageBars({ Um: um / 1e3, have: 25 * um / 1e3 })
+        ),
+        "gas-monitoring": entry(
+          "Temperature compensation",
+          "density monitor set to 20 \xB0C",
+          "The pressure of a closed gas volume falls in the cold and rises in the sun, even though no gas is lost. A density monitor corrects the reading to 20 \xB0C, so it gives an alarm only when gas has really leaked. A plain pressure gauge would give false alarms every winter night.",
+          "At constant density the absolute pressure \u221D absolute temperature (273 + \xB0C).",
+          curve({
+            title: "Gauge pressure against gas temperature (no leak)",
+            x: { label: "Gas temperature", unit: "\xB0C", min: -30, max: 50, step: 1, value: -10, d: 0 },
+            y: { label: "Gauge pressure", unit: "MPa", min: 0.4, max: 0.7 },
+            lines: [
+              { f: "0.7*(t+273)/293-0.1", label: "plain pressure gauge", color: "dc" },
+              { f: "0.6+0*t", label: "density monitor (at 20 \xB0C)", color: "data", dash: true }
+            ],
+            hmarks: [{ v: 0.55, label: "alarm 0.55 MPa", color: "dis" }],
+            readouts: [
+              { l: "Plain gauge shows", f: "0.7*(x+273)/293-0.1", d: 3, u: "MPa", warn: "t<0.55" },
+              { l: "Density monitor shows", f: "0.6", d: 2, u: "MPa" },
+              { l: "A plain gauge would", f: "0.7*(x+273)/293-0.1<0.55?'give a false alarm':'stay quiet'", warn: "0.7*(x+273)/293-0.1<0.55" }
+            ]
+          })
+        ),
+        lcc: entry(
+          "Interlocking",
+          "breaker \u2192 disconnectors \u2192 earthing",
+          'The local control cubicle shows the bay on a mimic diagram and lets the operator switch it on site. Its interlocks allow only the safe order: a disconnector never opens under load, and an earthing switch never closes onto a live conductor. Three-position switches cannot be in "connected" and "earthed" at the same time.',
+          "Breaker first, disconnectors next, earthing last; back in the reverse order.",
+          timeline({
+            title: "Taking a GIS bay out of service",
+            steps: [["open breaker", 0.05, "dc"], ["open busbar disconnector", 4, "hv"], ["open feeder disconnector", 4, "hv"], ["check no voltage", 2, "mute"], ["close earthing switches", 4, "data"]],
+            adj: 1,
+            unit: "s",
+            d: 1,
+            x: { label: "Disconnector motor time", unit: "s", min: 2, max: 15, step: 0.5, value: 4, d: 1 }
+          })
+        )
+      }
+    };
+  },
+  building: (p) => {
+    const crane = craneT(p);
+    const V = p.volume;
+    const Ie = 0.15 * p.faultKA * 1e3;
+    const roomText = {
+      "gis-hall": "the GIS",
+      "switch-room": "the MV switchgear",
+      "control-room": "the protection panels, the DC system and the EMS"
+    }[p.use];
+    const node = { "gis-hall": "hv-bay", "switch-room": "switchgear", "control-room": ["ems", "protection", "dc"] }[p.use];
+    const dp = `0.24*${N(p.faultKA)}*t/${N(V)}`;
+    return {
+      node,
+      role: `A see-through ${p.u.name.toLowerCase()} around ${roomText}. Indoors the equipment is safe from rain, dust, salt and sun, and the room stays inside the temperature range of its ratings. The building is part of the electrical design: it has an earthing ring for every metal part, cable trenches and trays${p.crane ? ", and a crane to lift heavy modules" : ""}.`,
+      main: [
+        entry(
+          "Room temperature and current rating",
+          "kept between 5 and 40 \xB0C",
+          `The ratings of ${roomText} assume at most 40 \xB0C air around it. In a hotter room the same current makes the contacts and conductors hotter than allowed, so the equipment must carry less, or it ages faster. Heat from the losses inside must leave the room.`,
+          "Allowed current \u2248 rated \xD7 \u221A((105 \u2212 room) \xF7 (105 \u2212 40)).",
+          curve({
+            title: "Current the equipment may carry against room temperature",
+            x: { label: "Room temperature", unit: "\xB0C", min: 0, max: 55, step: 1, value: 40, d: 0 },
+            y: { label: "Allowed current", unit: "% of rated", min: 60, max: 140 },
+            lines: [{ f: "100*sqrt((105-t)/65)", label: "allowed current", color: "lv" }],
+            hmarks: [{ v: 100, label: "rated current", color: "mute" }],
+            vmarks: [{ v: 40, label: "rating assumes 40 \xB0C", color: "dis" }],
+            readouts: [
+              { l: "Allowed current", f: "100*sqrt((105-x)/65)", d: 0, u: "% of rated", warn: "t<100" }
+            ]
+          })
+        ),
+        entry(
+          "Earthing conductor size",
+          `copper ${p.bar[0]} \xD7 ${p.bar[1]} mm (${p.barMM2} mm\xB2)`,
+          "The earthing ring must carry the earth-fault current until the protection clears it, without melting or loosening its joints. The heat has no time to leave, so the copper cross-section is set by the current and the time.",
+          "Copper: cross-section = I \xD7 \u221At \xF7 143 (mm\xB2, A, s), for 250 \xB0C at the end of the fault.",
+          curve({
+            title: "Copper needed against the earth-fault current (1 s)",
+            x: { label: "Earth-fault current", unit: "kA", min: 5, max: 80, step: 0.5, value: p.faultKA, d: 1 },
+            y: { label: "Copper cross-section", unit: "mm\xB2", min: 0 },
+            lines: [{ f: "t*1000/143", label: "needed for 1 s", color: "dc" }, { f: "t*1000*sqrt(3)/143", label: "needed for 3 s", color: "bad", dash: true }],
+            hmarks: [{ v: p.barMM2, label: `ring ${p.barMM2} mm\xB2`, color: "data" }],
+            readouts: [
+              { l: "Needed for 1 s", f: "x*1000/143", d: 0, u: "mm\xB2", warn: `t>${p.barMM2}` },
+              { l: "Needed for 3 s", f: "x*1000*sqrt(3)/143", d: 0, u: "mm\xB2", warn: `t>${p.barMM2}` }
+            ]
+          })
+        )
+      ],
+      parts: {
+        structure: entry(
+          "Pressure from an internal arc",
+          `${fmt(V, 0)} m\xB3 of air`,
+          "If an arc burns inside a switchgear panel or a GIS enclosure, it heats the gas and the hot gas is let out into the room through relief flaps or discs. The pressure in the room rises with the arc energy and falls with the room volume; small rooms need pressure relief openings or ducts to the outside.",
+          "Pressure rise \u2248 0.2 \xD7 arc energy \xF7 room volume (arc energy \u2248 3 \xD7 400 V \xD7 I \xD7 t).",
+          curve({
+            title: `Room pressure rise from an arc of ${N(p.faultKA)} kA`,
+            x: { label: "Arc duration", unit: "ms", min: 20, max: 1e3, step: 5, log: true, value: 100, d: 0 },
+            y: { label: "Pressure rise", unit: "kPa", min: 0 },
+            lines: [{ f: dp, label: "pressure rise", color: "bad" }],
+            hmarks: [{ v: 1, label: "relief needed (example 1 kPa)", color: "dis" }],
+            readouts: [
+              { l: "Arc energy", f: `1.2*${N(p.faultKA)}*x/1000`, d: 1, u: "MJ" },
+              { l: "Pressure rise", f: dp.replace(/\bt\b/g, "x"), d: 2, u: "kPa", warn: "t>1" }
+            ]
+          })
+        ),
+        earthing: entry(
+          "Touch voltage",
+          "below 220 V for a 0.5 s fault",
+          "During an earth fault part of the current flows into the soil and raises the whole earth grid against remote earth. The ring and the bonds keep every metal part in the room at almost the same voltage as the floor, so a person touching an enclosure feels only a small part of that rise.",
+          "Touch voltage \u2248 10 % of the earth potential rise with a dense mesh; allowed about 220 V for 0.5 s (EN 50522).",
+          curve({
+            title: "Touch voltage against the earth resistance of the station",
+            x: { label: "Earth resistance of the station", unit: "\u03A9", min: 0.05, max: 2, step: 0.01, log: true, value: 0.3, d: 2 },
+            y: { label: "Touch voltage", unit: "V", min: 0 },
+            lines: [{ f: `0.1*${N(Ie)}*t`, label: "touch voltage", color: "bad" }],
+            hmarks: [{ v: 220, label: "allowed 220 V (0.5 s)", color: "dis" }],
+            readouts: [
+              { l: "Current into the earth", f: N(Ie), d: 0, u: "A" },
+              { l: "Earth potential rise", f: `${N(Ie)}*x`, d: 0, u: "V" },
+              { l: "Touch voltage", f: `0.1*${N(Ie)}*x`, d: 0, u: "V", warn: "t>220" }
+            ]
+          })
+        ),
+        "cable-trench": entry(
+          "Cables side by side",
+          "grouping factor 0.76 for 6 cables",
+          "Cables lying next to each other on a tray or in a trench heat each other. Each one must carry less current than it could alone, or its insulation gets too hot and ages fast.",
+          "Grouping factor \u2248 0.7 + 0.3 \xF7 n^0.9 for one layer of touching cables (IEC 60364-5-52).",
+          curve({
+            title: "Current a cable may carry against the number of cables beside it",
+            x: { label: "Cables side by side", unit: "", min: 1, max: 12, step: 1, value: 6, d: 0 },
+            y: { label: "Allowed current", unit: "% of a single cable", min: 50, max: 105 },
+            lines: [{ f: "100*(0.7+0.3/t**0.9)", label: "allowed current", color: "mv" }],
+            readouts: [
+              { l: "Grouping factor", f: "0.7+0.3/x**0.9", d: 2 },
+              { l: "240 mm\xB2 copper (430 A alone)", f: "430*(0.7+0.3/x**0.9)", d: 0, u: "A" }
+            ]
+          })
+        ),
+        crane: entry(
+          "Crane capacity",
+          `${crane} t`,
+          "The heaviest piece to lift is a breaker or a busbar module filled with gas. The crane must lift it with a margin, and the hall must be high enough for the hook to lift a module over its neighbours.",
+          "Heaviest module \u2248 0.8 t + 12 kg per kV (a rough guide; the maker gives the real mass).",
+          bars({
+            title: "Heaviest GIS module against crane capacity",
+            x: { label: "GIS voltage", unit: "kV", min: 66, max: 550, step: 1, value: p.height > 9 ? 220 : 110, d: 0 },
+            unit: "t",
+            items: [
+              { label: "Heaviest module", f: "0.8+0.012*x", color: "hv" },
+              { label: "Crane capacity", f: N(crane), color: "data" }
+            ],
+            readouts: [{ l: "Margin", f: `${N(crane)}-(0.8+0.012*x)`, d: 1, u: "t", warn: "t<0" }]
+          })
+        )
+      }
+    };
   }
 };
 function fmtV(v) {
@@ -14111,13 +15686,15 @@ var MAIN_NAMES = Object.freeze({
   transformer: { "Rated power and load": "load", "Short-circuit impedance uk": "uk", Losses: "losses" },
   switchgear: { "Busbar rated current": "busbar-current", "Short-circuit rating": "short-circuit" },
   "hv-bay": { "Breaking current": "breaking-current", "Rated current and CT ratio": "ct-ratio" },
+  gis: { "Space against an outdoor bay": "footprint", "Breaking current": "breaking-current", "SF6 gas density": "gas-density" },
   grid: { "Grid strength (short-circuit power)": "strength", "Connection voltage": "voltage" },
   svg: { "Reactive power rating": "rating", "Voltage control slope": "slope" },
   "aux-transformer": { "Rating against auxiliary load": "rating", Impedance: "impedance" },
   "grounding-transformer": { "Earth-fault current": "fault-current", "Rating time": "rating-time" },
   "protection-panels": { "Fault clearing time": "clearing-time", "Breaker failure backup": "breaker-failure" },
   "dc-system": { "Battery capacity": "capacity", "End-of-discharge voltage": "end-voltage" },
-  ems: { "Response time": "response-time", "Frequency droop": "droop" }
+  ems: { "Response time": "response-time", "Frequency droop": "droop" },
+  building: { "Room temperature and current rating": "temperature", "Earthing conductor size": "earthing-conductor" }
 });
 var slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 var USE_FIELDS = Object.freeze({
@@ -14512,6 +16089,7 @@ function readyDiagramsMarkdown() {
 var LOOK = {
   grid: { symbol: "grid", name: "Grid" },
   "hv-bay": { symbol: "disconnector", name: "HV bay" },
+  gis: { symbol: "bus", name: "GIS" },
   transformer: { symbol: "transformer", name: "Transformer" },
   switchgear: { symbol: "bus", name: "MV switchgear" },
   pcs: { symbol: "converter", name: "PCS" },
@@ -15161,7 +16739,7 @@ function diagramPageRuntime(K2) {
       }
     }
   };
-  const state = () => JSON.stringify([...figs.entries()].map(([k2, h]) => [k2, h.state()]));
+  const state2 = () => JSON.stringify([...figs.entries()].map(([k2, h]) => [k2, h.state()]));
   document.addEventListener("click", (e) => {
     const t = e.target.closest && e.target.closest("[data-pgl-do]");
     if (!t) return;
@@ -15192,7 +16770,7 @@ function diagramPageRuntime(K2) {
     label();
   }
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => all.forEach((h) => h.redraw()));
-  window.__pglDiagrams = { run, state, figures: figs };
+  window.__pglDiagrams = { run, state: state2, figures: figs };
   window.__pglDiagramOk = true;
 }
 var DIAGRAM_PAGE_JS = `(${diagramPageRuntime.toString()})(${DIAGRAM_KIT_JS});`;
@@ -15378,7 +16956,7 @@ Use it as { "use": "${x.id}" }${x.type ? ' (in a lecture add "of": "<unit>")' : 
 }
 
 // src/core/version.js
-var VERSION = "0.11.0";
+var VERSION = "0.12.0";
 export {
   Builder,
   CHEMISTRIES,

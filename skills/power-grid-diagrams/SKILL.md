@@ -1,6 +1,6 @@
 ---
 name: power-grid-diagrams
-description: Explain power-grid and energy-storage ideas with interactive diagrams, ready-made by name (115, one per equipment parameter and sub-device, plus station and grid topics) or filled in from 10 kinds (single-line diagrams, P-Q capability circles, phasors, waveforms, frequency dips, loss and efficiency curves, day charts, live trends, control-loop block diagrams) assembled from the power-grid-library diagram library, inside a 3D lecture or as a standalone diagram page. Use when a lecture slide, handout or worksheet needs a diagram, chart, plot, curve or one-line drawing, or when the user asks to draw, plot or chart something about a station or a device.
+description: Explain power-grid and energy-storage ideas with interactive diagrams, ready-made by name (135, one per equipment parameter and sub-device, plus station and grid topics) or filled in from 10 kinds (single-line diagrams, P-Q capability circles, phasors, waveforms, frequency dips, loss and efficiency curves, day charts, live trends, control-loop block diagrams) assembled from the power-grid-library diagram library, inside a 3D lecture or as a standalone diagram page. Use when a lecture slide, handout or worksheet needs a diagram, chart, plot, curve or one-line drawing, or when the user asks to draw, plot or chart something about a station or a device.
 ---
 
 # power-grid-diagrams: explain with diagrams from the library
@@ -11,7 +11,7 @@ This is the sub-skill of `power-grid-library` for **diagrams**. The plugin has t
 |---|---|---|
 | equipment | 3D models of the station's units and their sub-devices | `pgl_catalog` |
 | page components | text boxes, buttons, steps, live values on a slide | `pgl_components` |
-| **diagrams** | 115 ready-made diagrams by name, and the 10 diagram kinds they are made of | `pgl_diagram_library`, `reference/library.md`; `pgl_diagrams`, `reference/diagrams.md` |
+| **diagrams** | 135 ready-made diagrams by name, and the 10 diagram kinds they are made of | `pgl_diagram_library`, `reference/library.md`; `pgl_diagrams`, `reference/diagrams.md` |
 
 You never draw SVG, canvas or charts yourself and never write scripts. First look for a **ready-made diagram** and use it by name; only when none fits, pick a kind and fill in labels, numbers and formulas. Then bind its parts to the lecture. A diagram that is not a kind of the library, has unknown fields or a formula outside the formula language fails the self-check (F1), like hand-made equipment does.
 

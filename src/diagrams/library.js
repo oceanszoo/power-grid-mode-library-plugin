@@ -37,6 +37,7 @@ export const MAIN_NAMES = Object.freeze({
   transformer: { 'Rated power and load': 'load', 'Short-circuit impedance uk': 'uk', Losses: 'losses' },
   switchgear: { 'Busbar rated current': 'busbar-current', 'Short-circuit rating': 'short-circuit' },
   'hv-bay': { 'Breaking current': 'breaking-current', 'Rated current and CT ratio': 'ct-ratio' },
+  gis: { 'Space against an outdoor bay': 'footprint', 'Breaking current': 'breaking-current', 'SF6 gas density': 'gas-density' },
   grid: { 'Grid strength (short-circuit power)': 'strength', 'Connection voltage': 'voltage' },
   svg: { 'Reactive power rating': 'rating', 'Voltage control slope': 'slope' },
   'aux-transformer': { 'Rating against auxiliary load': 'rating', Impedance: 'impedance' },
@@ -44,6 +45,7 @@ export const MAIN_NAMES = Object.freeze({
   'protection-panels': { 'Fault clearing time': 'clearing-time', 'Breaker failure backup': 'breaker-failure' },
   'dc-system': { 'Battery capacity': 'capacity', 'End-of-discharge voltage': 'end-voltage' },
   ems: { 'Response time': 'response-time', 'Frequency droop': 'droop' },
+  building: { 'Room temperature and current rating': 'temperature', 'Earthing conductor size': 'earthing-conductor' },
 });
 const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 

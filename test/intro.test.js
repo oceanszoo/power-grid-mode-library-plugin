@@ -16,7 +16,7 @@ const ROOT = path.resolve(new URL('..', import.meta.url).pathname);
 test('every equipment type has an intro page, and every sub-device (variants too) has content', () => {
   assert.deepEqual([...INTRO_TYPES].sort(), listEquipmentTypes().map((d) => d.type).sort());
   // parts that only appear with some parameters
-  const variants = { transformer: [{ lvWindings: 1 }, { ratedMVA: 100, hvVoltage: 110000, lvVoltage: 35000, cooling: 'ONAF' }], switchgear: [{ pt: false, aux: false, feeders: 1 }, { feeders: 12, incomers: 2 }], grid: [{ voltage: 220000 }], ems: [{ cabinets: 1 }, { cabinets: 5 }], 'battery-container': [{ racks: 4 }] };
+  const variants = { transformer: [{ lvWindings: 1 }, { ratedMVA: 100, hvVoltage: 110000, lvVoltage: 35000, cooling: 'ONAF' }], switchgear: [{ pt: false, aux: false, feeders: 1 }, { feeders: 12, incomers: 2 }], grid: [{ voltage: 220000 }], ems: [{ cabinets: 1 }, { cabinets: 5 }], 'battery-container': [{ racks: 4 }], gis: [{ outlet: 'cable' }, { busbars: 'double', transformerBays: 2, lineBays: 2 }, { voltage: 220000, busbars: 'double' }, { voltage: 500000, outlet: 'cable' }], building: [{ use: 'gis-hall' }, { use: 'control-room', crane: true }, { length: 3, width: 3, height: 2.8 }] };
   for (const type of INTRO_TYPES) {
     const def = getEquipmentType(type);
     for (const given of [{}, ...(variants[type] || [])]) {

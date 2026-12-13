@@ -23,9 +23,9 @@ node bin/power-grid.js equipment pcs -o pcs-lecture.html    # one device and wha
 node bin/power-grid.js intro pcs -o pcs-intro.html          # how each PCS parameter shapes the grid, with diagrams
 ```
 
-**Live demos:** [oceanszoo.github.io/power-grid-mode-library-plugin/demos](https://oceanszoo.github.io/power-grid-mode-library-plugin/demos/): an [interactive page](https://oceanszoo.github.io/power-grid-mode-library-plugin/demos/interactive-demo.html) where words, buttons and steps drive the model, a [lecture with diagrams](https://oceanszoo.github.io/power-grid-mode-library-plugin/demos/diagram-demo.html) (the station's single-line diagram drives the model's breakers) and a [page of diagrams](https://oceanszoo.github.io/power-grid-mode-library-plugin/demos/diagram-page.html), three full station lectures, one lecture for each of the 14 equipment types and [an intro page for each type](https://oceanszoo.github.io/power-grid-mode-library-plugin/demos/intro/) (how its parameters shape the grid), all built by this library (files in [`demos/`](demos/); [one-file sample](demos/sample-lecture-one-file.html) that also works offline).
+**Live demos:** [oceanszoo.github.io/power-grid-mode-library-plugin/demos](https://oceanszoo.github.io/power-grid-mode-library-plugin/demos/): an [interactive page](https://oceanszoo.github.io/power-grid-mode-library-plugin/demos/interactive-demo.html) where words, buttons and steps drive the model, a [lecture with diagrams](https://oceanszoo.github.io/power-grid-mode-library-plugin/demos/diagram-demo.html) (the station's single-line diagram drives the model's breakers) and a [page of diagrams](https://oceanszoo.github.io/power-grid-mode-library-plugin/demos/diagram-page.html), three full station lectures, one lecture for each of the 16 equipment types and [an intro page for each type](https://oceanszoo.github.io/power-grid-mode-library-plugin/demos/intro/) (how its parameters shape the grid), all built by this library (files in [`demos/`](demos/); [one-file sample](demos/sample-lecture-one-file.html) that also works offline).
 
-> Status: 0.11.0 (diagram library: 115 ready-made diagrams by name, one per main parameter and sub-device of every equipment type plus station and grid topics, filled in from the station's own units; 10 diagram kinds in a safe formula language, bound to the lecture and the 3D model, standalone diagram pages, checked by F1–F4 and a browser run R3, with its own sub-skill; interactive pages: a second library of page components (text boxes, buttons, captions, live values, step lists) and a dispatching engine that links text, buttons and clicks to the 3D model, checked by U1, U2 and a browser click-through R2; check, then ask the user, enforced for every kind of agent: MCP, tool calling, Python, CLI agents, Claude Code, Codex, Cursor and Gemini CLI hooks, chat-only; equipment intro pages with interactive diagrams; rating plates and callouts on every sub-device). The API can still change.
+> Status: 0.12.0 (gas-insulated switchgear (GIS) with busbars, breakers, three-position switches, CTs, VTs, arresters, bushings or cables and gas monitoring, as an option instead of the outdoor HV bay; see-through buildings around indoor equipment: GIS hall with crane, MV switch room, control room; diagram library: 135 ready-made diagrams by name, one per main parameter and sub-device of every equipment type plus station and grid topics, filled in from the station's own units; 10 diagram kinds in a safe formula language, bound to the lecture and the 3D model, standalone diagram pages, checked by F1–F4 and a browser run R3, with its own sub-skill; interactive pages: a second library of page components (text boxes, buttons, captions, live values, step lists) and a dispatching engine that links text, buttons and clicks to the 3D model, checked by U1, U2 and a browser click-through R2; check, then ask the user, enforced for every kind of agent: MCP, tool calling, Python, CLI agents, Claude Code, Codex, Cursor and Gemini CLI hooks, chat-only; equipment intro pages with interactive diagrams; rating plates and callouts on every sub-device). The API can still change.
 
 ---
 
@@ -344,7 +344,7 @@ To add a component: one file in `src/ui/components/` with `defineComponent({ typ
 
 Some things are explained better with a diagram than with a 3D model: how the station is connected, how much reactive power is left, how fast the frequency falls when a power plant trips. Diagrams come from a **third library** (`src/diagrams/`), next to the equipment and the page components. An agent never draws SVG or writes scripts, and the self-check fails anything that is not in the library.
 
-**Ready-made diagrams by name.** Like the equipment library holds ready-made equipment, the diagram library holds 115 ready-made diagrams: one per main parameter of every equipment type (`transformer/losses`, `transformer/uk`, `pcs/efficiency` …), one per sub-device (`pcs:igbt`, `transformer:tap-changer`, `hv-bay:breaker` …), and topics of the station and the grid (`station/single-line`, `station/pq`, `grid/frequency-dip`, `ems/control-loop` …). The library fills in the numbers from the station's own unit:
+**Ready-made diagrams by name.** Like the equipment library holds ready-made equipment, the diagram library holds 135 ready-made diagrams: one per main parameter of every equipment type (`transformer/losses`, `transformer/uk`, `pcs/efficiency` …), one per sub-device (`pcs:igbt`, `transformer:tap-changer`, `hv-bay:breaker` …), and topics of the station and the grid (`station/single-line`, `station/pq`, `grid/frequency-dip`, `ems/control-loop` …). The library fills in the numbers from the station's own unit:
 
 ```json
 { "type": "diagram", "id": "loss", "diagram": { "use": "transformer/losses", "of": "MT" } }
@@ -395,7 +395,7 @@ A new ready-made diagram: an entry in the intro content of its equipment type (`
 
 ## Equipment intro pages: how each parameter shapes the grid
 
-A lecture shows the equipment in 3D; an **intro page** explains its numbers. One page per equipment type (14 types), a plain HTML file without 3D that works offline (about 50–150 KB):
+A lecture shows the equipment in 3D; an **intro page** explains its numbers. One page per equipment type (16 types), a plain HTML file without 3D that works offline (about 50–150 KB):
 
 - **Hero:** what the unit does in the station, its main ratings, a picture of the 3D model and a link to its lecture.
 - **Where it sits:** a single-line diagram of a storage station with this unit highlighted (DC orange, LV cyan, MV violet, HV pink, data green; every box links to its page).
@@ -406,7 +406,7 @@ Diagram kinds: curves (losses and efficiency against load, fault current against
 
 ```bash
 power-grid intro pcs -o pcs-intro.html     # one page (picture of the model inside)
-power-grid intro all -o intro              # 14 pages + index.html + img/
+power-grid intro all -o intro              # 16 pages + index.html + img/
 ```
 
 ```js
@@ -526,9 +526,9 @@ Equipment is grouped in modules, so new parts of the power grid can be added nex
 
 | Module | Import | Types |
 |---|---|---|
-| `grid` | `power-grid-library/equipment/grid` | `transformer`, `switchgear`, `aux-transformer`, `grid`, `ems`, `svg`, `hv-bay`, `grounding-transformer`, `protection-panels`, `dc-system` |
+| `grid` | `power-grid-library/equipment/grid` | `transformer`, `switchgear`, `aux-transformer`, `grid`, `ems`, `svg`, `hv-bay`, `gis`, `grounding-transformer`, `protection-panels`, `dc-system`, `building` |
 | `storage` | `power-grid-library/equipment/storage` | `battery-container`, `pcs`, `mv-skid`, `dc-combiner` (loads `grid` too) |
-| planned | | substations (GIS bays, double busbars), solar (PV arrays, inverters), wind (turbines, collector systems) |
+| planned | | substations (more bay types), solar (PV arrays, inverters), wind (turbines, collector systems) |
 
 | Type id | Equipment | Role | Main parameters | Ports |
 |---|---|---|---|---|
@@ -543,6 +543,8 @@ Equipment is grouped in modules, so new parts of the power grid can be added nex
 | `dc-combiner` | DC combiner cabinet | bus | `inputs`, `voltage`, `vMin`, `vMax`, `ratedCurrent` | `in1…inN`, `out` |
 | `svg` | SVG / STATCOM for reactive power | converter | `ratedMvar`, `voltage`, `eta` | `ac`, `data` |
 | `hv-bay` | HV switchyard bay (outdoor, air-insulated): SF6 breaker, disconnectors with earthing switches, CTs, CVTs, surge arresters | bus | `voltage`, `ratedCurrent`, `breakingKA`, `ctPrimary` | `tx` (breaker), `line` |
+| `gis` | Gas-insulated switchgear (GIS) in a hall: busbar(s), three-position disconnector and earthing switches, SF6 breakers, CTs, VTs, arresters, gas compartments with density monitors, local control cubicles; three phases in one tube up to 170 kV, one tube per phase above | bus | `voltage`, `busbars` (single, double + bus coupler), `transformerBays`, `lineBays` (1 or 2), `ratedCurrent`, `breakingKA`, `ctPrimary`, `outlet` (bushing, cable) | `tx` / `tx1`+`tx2` (breakers), `line` / `line1`+`line2` |
+| `building` | See-through building around indoor equipment: GIS hall (with crane), MV switch room, control room; steel frame, glass walls and roof, earthing ring, cable trench. Clicks pass through the glass to the equipment inside | passive | `use`, `length`, `width`, `height`, `crane`, `faultKA` | — |
 | `grounding-transformer` | Grounding (zig-zag) transformer with a neutral resistor for the MV system | load | `voltage`, `faultCurrentA`, `ratingSeconds`, `ratedKVA` | `hv` |
 | `protection-panels` | Protection, metering and dispatch panels (line, transformer, busbar protection, fault recorder, revenue meters, AGC / AVC, PMU) | passive | `transformer`, `lineVoltage` | — |
 | `dc-system` | Station DC power system: chargers, battery, DC feeders, insulation monitor | passive | `voltage` (110 / 220 V), `batteryAh`, `loadA`, `chargerModules` | — |
@@ -564,6 +566,8 @@ Each type has three 3D models (high, medium, low detail), a size that follows it
 | `grid` | pole: `cable-termination`, `surge-arrester`, `insulators`, `meter`; gantry: `disconnector`, `surge-arrester`, `insulators`, `meter` |
 | `aux-transformer` | `core-windings`, `hv-bushing`, `lv-box` |
 | `hv-bay` | `arrester`, `tx-disconnector`, `breaker`, `mechanism`, `ct`, `line-disconnector`, `cvt` (per phase), `conductors`, `control-cabinet` |
+| `gis` | `outlet` (SF6/air bushings and gas ducts, or cable sealing ends) → `feeder-disconnector` → `breaker` (per power bay) → `bus-disconnector` → `busbar` (power path), `mechanism`, `ct`, `vt`, `arrester`, `gas-monitoring`, `lcc` (per bay) |
+| `building` | `structure`, `earthing`, `cable-trench`, `crane` (GIS hall) |
 | `grounding-transformer` | `core-windings` (zig-zag), `hv-bushing`, `neutral-bushing`, `neutral-ct`, `resistor` |
 | `protection-panels` | `line-protection`, `transformer-protection`, `busbar-protection`, `fault-recorder`, `metering`, `dispatch` |
 | `dc-system` | `chargers`, `battery` (2 cabinets), `dc-feeders`, `insulation-monitor` |
@@ -867,7 +871,7 @@ npm run serve   # static server for the examples and the demo
 
 ## Ideas for next versions
 
-Substation, solar and wind modules; more equipment (HV GIS bay, cable joint pits, station service building); a designer for hybrid PV + storage sites; import of real single-line diagrams; short-circuit and protection checks; glTF export.
+Substation, solar and wind modules; more equipment (cable joint pits, hybrid GIS, outdoor HV busbars); a designer for hybrid PV + storage sites; import of real single-line diagrams; short-circuit and protection checks; glTF export.
 
 ## Licence
 

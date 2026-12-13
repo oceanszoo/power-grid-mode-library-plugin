@@ -66,6 +66,14 @@ export function parseDescription(text = '') {
   else if (/skid|power station|mv station|power block|一体机|升压一体|预制舱/.test(low)) spec.architecture = 'mv-skid';
   else if (/string|separate pcs|distributed pcs|组串|分散/.test(low)) spec.architecture = 'pcs-string';
   if (spec.architecture) found.push(`architecture ${spec.architecture}`);
+  if (/\bgis\b|gas[- ]insulated|sf6 switchgear|气体绝缘|组合电器/.test(low)) {
+    spec.hvSwitchgear = 'gis';
+    found.push('GIS (gas-insulated HV switchgear in a hall)');
+  }
+  if (/no buildings?|without buildings?|no (?:switch|control) rooms?|全户外|无建筑/.test(low)) {
+    spec.buildings = false;
+    found.push('no buildings');
+  }
   if (/60\s*hz/.test(low)) spec.frequencyHz = 60;
   if (/no fence|without fence|无围栏/.test(low)) spec.fence = false;
   else if (/fence|围栏/.test(low)) spec.fence = true;

@@ -89,18 +89,22 @@ export function planSVG(layout, o = {}) {
     parts.push(`<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="${c.kind === 'data' ? 1 : 1.8}" ${c.kind === 'data' ? 'stroke-dasharray="3 3" opacity="0.6"' : ''}/>`);
   }
   const showLabels = o.labels !== false && model.equipment.size <= 120;
-  for (const e of model.equipment.values()) {
+  // see-through buildings first, as outlines, so the equipment inside them stays visible
+  const order = [...model.equipment.values()].sort((a, b) => (b.def.enclosure ? 1 : 0) - (a.def.enclosure ? 1 : 0));
+  for (const e of order) {
     const [sxe, , sze] = e.size;
     const c = e.center;
     const corners = [[-sxe / 2, -sze / 2], [sxe / 2, -sze / 2], [sxe / 2, sze / 2], [-sxe / 2, sze / 2]].map(([dx, dz]) => e.toWorld([c[0] + dx, 0, c[2] + dz]));
     if (e.role === 'grid') {
       const p = e.toWorld([0, 0, 0]);
       parts.push(`<circle cx="${X(p[0])}" cy="${Y(p[2])}" r="${Math.max(4, 1.2 * k)}" fill="${ROLE_FILL.grid}"/>`);
+    } else if (e.def.enclosure) {
+      parts.push(`<polygon points="${corners.map((q) => `${X(q[0]).toFixed(1)},${Y(q[2]).toFixed(1)}`).join(' ')}" fill="#9fd3ee" fill-opacity="0.08" stroke="#9fd3ee" stroke-width="1.2" stroke-dasharray="5 3"><title>${esc(e.id)} · ${esc(e.def.name)}</title></polygon>`);
     } else {
       parts.push(`<polygon points="${corners.map((q) => `${X(q[0]).toFixed(1)},${Y(q[2]).toFixed(1)}`).join(' ')}" fill="${ROLE_FILL[e.role] || '#888'}" fill-opacity="0.85" stroke="#0c1114" stroke-width="0.8"><title>${esc(e.id)} · ${esc(e.def.name)}</title></polygon>`);
     }
     if (showLabels) {
-      const m = e.toWorld([c[0], 0, c[2]]);
+      const m = e.def.enclosure ? e.toWorld([c[0] - sxe / 2 + 1.2, 0, c[2] + sze / 2 - 0.8]) : e.toWorld([c[0], 0, c[2]]);
       parts.push(`<text x="${X(m[0])}" y="${Y(m[2]) + 3}" font-size="${Math.max(7, Math.min(11, k * 1.1))}" text-anchor="middle" fill="#e8eef1">${esc(e.id)}</text>`);
     }
   }

@@ -175,6 +175,18 @@ const RECIPES = {
   rubber: () => ({ color: 0x15171a, roughness: 0.9, metalness: 0 }),
   aluminium: (L) => ({ color: 0xc8cdd0, roughness: 0.35, metalness: 0.8, normalMap: L.normal('brush') }),
   dial: () => ({ color: 0xf2f2ee, roughness: 0.4, metalness: 0.05 }),
+  // gas-insulated switchgear: cast aluminium enclosures, cast-resin spacers (barrier insulators)
+  gisEnclosure: (L) => ({ color: 0xb7c1c6, roughness: 0.38, metalness: 0.6, normalMap: L.normal('paint') }),
+  gisFlange: () => ({ color: 0x8e999f, roughness: 0.35, metalness: 0.7 }),
+  resin: () => ({ color: 0xd8c38e, roughness: 0.45, metalness: 0.05 }),
+  resinGreen: () => ({ color: 0x5fae6a, roughness: 0.45, metalness: 0.05 }),
+  // see-through shell of a sub-device: shows the conductor and the contacts inside the enclosure
+  gisGhost: () => ({ color: 0xc9dbe6, roughness: 0.25, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide }),
+  // transparent buildings around indoor equipment
+  glassWall: () => ({ color: 0xbfe3f5, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide }),
+  glassRoof: () => ({ color: 0xd6ecf7, roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.08, depthWrite: false, side: THREE.DoubleSide }),
+  steelFrame: () => ({ color: 0x6f7d86, roughness: 0.45, metalness: 0.6 }),
+  epoxyFloor: () => ({ color: 0x8f9a96, roughness: 0.7, metalness: 0.05 }),
 };
 
 export class MaterialLibrary {

@@ -147,6 +147,39 @@ Role: `passive`. Chargers, a station battery and DC feeder panels. Relays, break
   - `dc-feeders`: Busbar: 220 V DC, 50 A; Outgoing circuits: 24 MCBs, 2 … 32 A, DC rated, curve C; Battery fuse: 50 A NH gG, with a fuse monitor; Breaking capacity: 10 kA DC at 220 V; Trip circuits: two independent feeders per breaker
   - `insulation-monitor`: Method: low-frequency test signal between the poles and earth; Range: 1 kΩ … 10 MΩ; Settings: pre-warning 100 kΩ, alarm 25 kΩ; Fault location: clip-on sensors on each feeder find the faulty circuit; System voltage: 220 V DC, IT (unearthed)
 
+### gis: Gas-insulated switchgear (GIS)
+
+Role: `bus`. The high-voltage switchyard packed into earthed metal tubes filled with SF6 gas: busbar, circuit breakers, three-position disconnector and earthing switches, current and voltage transformers and surge arresters sit in sealed gas compartments, in about a tenth of the space of an outdoor bay. It stands indoors in a GIS hall; SF6-to-air bushings or cables connect it to the main transformer and the grid line.
+
+- Ports (with default parameters): `tx` AC 110 kV, `line` AC 110 kV
+- Parameters: `voltage`=110000 V (60000–550000), `busbars`="single" (single/double), `transformerBays`=1 (1/2), `lineBays`=1 (1/2), `ratedCurrent`=2000 A (1250/2000/3150/4000), `breakingKA`=40 kA (31.5/40/50/63), `ctPrimary`=600 A (50–5000), `outlet`="bushing" (bushing/cable)
+- Breakers: `tx`, `line`
+- Sub-devices (focus `ID:part`, `ID:part#2` for one copy): `busbar` Busbar (power path 6), `bus-disconnector` ×3 Busbar disconnector and earthing switch (power path 5), `breaker` ×2 SF6 circuit breaker (power path 4), `mechanism` ×2 Breaker operating mechanism, `ct` ×2 Current transformers, `feeder-disconnector` ×2 Feeder disconnector and earthing switches (power path 2), `vt` ×2 Voltage transformers, `arrester` ×2 Surge arresters, `outlet` ×2 SF6/air bushings and gas ducts (power path 1), `gas-monitoring` Gas compartments and density monitors, `lcc` ×3 Local control cubicles
+- Rating plates (default parameters):
+  - `busbar`: Rated voltage: Um 126.0 kV, BIL 450 kV; Rated current: 2000 A; Short-time current: 40 kA for 3 s; Enclosure: three phases in one tube, aluminium, earthed; Insulation: SF6 at 0.45 MPa abs., cast-resin spacers
+  - `bus-disconnector`: Rated voltage: Um 126.0 kV, BIL 450 kV; Rated current: 2000 A; Short-time current: 40 kA for 3 s; Type: three-position switch: closed / open / earthed; Drive: motor 220 V DC, interlocked with the breaker
+  - `breaker`: Rated voltage: Um 126.0 kV, BIL 450 kV; Rated current: 2000 A; Breaking current: 40 kA (short circuit); Interrupter: self-blast SF6, one break per pole, three poles in one tank; Operating sequence: O – 0.3 s – CO – 3 min – CO; Break time: ≤ 3 cycles (60 ms at 50 Hz)
+  - `mechanism`: Type: spring mechanism, motor charged; Spring charging time: < 15 s; Supply: 220 V DC motor and coils; Coils: 1 closing, 2 trip coils (separate circuits); Mechanical life: 10 000 operations (class M2)
+  - `ct`: Ratio: 600/1 A, ring cores outside the gas; Protection cores: 3 × 5P30, 15 VA; Metering core: 0.2S, 10 VA (revenue meter); Short-time current: 40 kA for 3 s
+  - `feeder-disconnector`: Rated voltage: Um 126.0 kV, BIL 450 kV; Rated current: 2000 A; Short-time current: 40 kA for 3 s; Type: three-position switch: closed / open / earthed; Fast earthing switch: make-proof, closes onto 40 kA peak-rated; Drive: motor 220 V DC, interlocked with the breaker
+  - `vt`: Ratio: 110/√3 / 0.1/√3 / 0.1 kV; Accuracy: 0.2 (metering), 3P (protection); Rated burden: 30 VA per winding; Insulation: SF6, own gas compartment
+  - `arrester`: Rated voltage Ur: 102 kV; Continuous voltage Uc: 80 kV; Nominal discharge current: 10 kA (8/20 µs); Residual voltage at 10 kA (model): 253 kV, below the BIL 450 kV; Housing: metal-enclosed, SF6-insulated
+  - `outlet`: Bushing: composite (silicone sheds), SF6 inside; Creepage distance: 3,150 mm (25 mm/kV, pollution class III); Rated current: 2000 A; Rated voltage: Um 126.0 kV, BIL 450 kV
+  - `gas-monitoring`: Gas: SF6, 203 kg in the whole GIS (model); Leakage rate: < 0.1 % per year per compartment (IEC 62271-203); Monitors: temperature-compensated density, 2 alarm stages; Pressure relief: rupture disc in every compartment
+  - `lcc`: Functions: local control, interlocking, position indication, gas alarms; Supply: 220 V DC control, 230 V AC heaters and lights; Wiring: CT and VT terminals with test links, fibre to the protection; Enclosure: steel, IP42, indoor
+
+### building: Equipment building (see-through)
+
+Role: `passive`. A transparent house around indoor equipment: the GIS hall, the MV switch room or the control room with the protection panels, the DC system and the EMS. Indoors the equipment is safe from rain, dust, salt and sun; the building has an earthing ring for every metal part, cable trenches and trays, and in a GIS hall a crane to lift the gas compartments. The glass walls are a drawing aid: the equipment inside stays visible.
+
+- Ports (with default parameters): 
+- Parameters: `use`="switch-room" (gis-hall/switch-room/control-room), `length`=12 m (3–150), `width`=8 m (3–80), `height`=5 m (2.8–25), `crane`="auto" (auto/true/false), `faultKA`=31.5 kA (5–80)
+- Sub-devices (focus `ID:part`, `ID:part#2` for one copy): `structure` Steel frame, glass walls and roof, `earthing` Earthing ring and bonding, `cable-trench` Cable trench and cable trays
+- Rating plates (default parameters):
+  - `structure`: Size: 12.0 × 8.0 m, 5.0 m high; Frame: steel, 2 bays of 6.0 m; Volume: 480 m³; Room temperature: 5 … 40 °C (equipment rating)
+  - `earthing`: Conductor: copper flat bar 50 × 5 mm = 250 mm²; Fault current: 31.5 kA for 1 s; Needed (adiabatic, copper): 220 mm²; Bonding: every enclosure, frame, cable screen and door
+  - `cable-trench`: Trench: 0.8 m wide, chequer-plate covers; Trays: hot-dip galvanized ladder, 400 mm; Separation: power and control cables on separate trays; Fire stops: every wall and floor passage
+
 ### battery-container: Battery container
 
 Role: `storage`. Stores energy as DC. Battery racks work in parallel on one DC bus; the BMS watches every cell and gives the allowed charge and discharge power to the PCS and the EMS.

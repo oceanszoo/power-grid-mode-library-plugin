@@ -89,6 +89,7 @@ export function defaultDeck(layout, o = {}) {
   const svg = first('svg');
   const ems = first('ems');
   const hvb = first('hv-bay');
+  const gisU = first('gis');
   const gt = first('grounding-transformer');
   const prot = first('protection-panels');
   const dcs = first('dc-system');
@@ -127,7 +128,7 @@ export function defaultDeck(layout, o = {}) {
     notes: 'This is the whole site. Drag to rotate, scroll to zoom. The numbers on the right are live: the model is running a power-flow simulation right now.',
   });
 
-  const path = [comb ? 'Battery (DC) → DC combiner' : 'Battery (DC)', skid ? 'PCS in the MV power station: DC → AC' : 'PCS: DC → AC', stepUp ? `Step-up transformer ${kv(stepUp.params.lvVoltage)}/${kv(stepUp.params.hvVoltage)}` : skid ? `Skid transformer to ${kv(skid.params.mvVoltage)}` : null, swg ? `MV switchgear ${kv(mvV)}` : null, mainTx ? `Main transformer ${kv(mainTx.params.lvVoltage)}/${kv(mainTx.params.hvVoltage)}` : null, hvb ? `Switchyard bay breaker → grid ${kv(gridV)}` : `Grid ${kv(gridV)}`].filter(Boolean);
+  const path = [comb ? 'Battery (DC) → DC combiner' : 'Battery (DC)', skid ? 'PCS in the MV power station: DC → AC' : 'PCS: DC → AC', stepUp ? `Step-up transformer ${kv(stepUp.params.lvVoltage)}/${kv(stepUp.params.hvVoltage)}` : skid ? `Skid transformer to ${kv(skid.params.mvVoltage)}` : null, swg ? `MV switchgear ${kv(mvV)}` : null, mainTx ? `Main transformer ${kv(mainTx.params.lvVoltage)}/${kv(mainTx.params.hvVoltage)}` : null, hvb ? `Switchyard bay breaker → grid ${kv(gridV)}` : gisU ? `GIS breaker → grid ${kv(gridV)}` : `Grid ${kv(gridV)}`].filter(Boolean);
   slides.push({
     kind: 'full',
     title: 'The power path: from cell to grid',
@@ -378,6 +379,34 @@ export function defaultDeck(layout, o = {}) {
         'Opened by the line, transformer or busbar protection in about 50 ms',
       ],
       notes: 'The middle pole is highlighted. The live values show the bay current and the gas pressure, which the breaker monitors all the time.',
+    });
+  }
+  if (gisU) {
+    const hall = ofType('building').find((b) => b.params.use === 'gis-hall');
+    slides.push({
+      title: `${kv(gisU.params.voltage)} gas-insulated switchgear (GIS)`,
+      focus: gisU.id,
+      parts: 'inside',
+      live: 'equipment',
+      bullets: [
+        'The whole switchyard in earthed metal tubes filled with SF6: busbar, breakers, three-position switches, CTs, VTs and arresters',
+        `${gisU.params.bays.length} bays: ${gisU.params.bays.map((b) => b.name).join(', ')}; ${gisU.params.single ? 'one tube per phase' : 'three phases in one tube'}`,
+        `The breakers switch the whole station: ${gisU.params.ratedCurrent} A, break up to ${f(gisU.params.breakingKA, 1)} kA`,
+        gisU.params.outlet === 'cable' ? 'Cables enter from below through plug-in cable sealing ends' : 'Gas-insulated ducts lead through the wall to SF6/air bushings outside',
+      ],
+      notes: `The tubes are drawn see-through: inside are the conductors on cast-resin spacers. Barrier insulators (green bands) split the GIS into gas compartments. ${hall ? 'It stands indoors in the GIS hall (the glass house); the crane lifts modules out for repair. ' : ''}A GIS needs about a tenth of the space of an outdoor switchyard and is not affected by rain, salt or dust.`,
+    });
+    slides.push({
+      title: 'Inside a GIS circuit breaker',
+      focus: `${gisU.id}:breaker#1`,
+      live: 'part',
+      bullets: [
+        'The interrupter stands in a vertical tank of SF6 at 0.6 MPa',
+        'When the contacts part, the arc heats the gas and the pressure blows it through the PTFE nozzle',
+        'The arc dies at the next current zero: about 30 ms from the trip to the open contacts',
+        'The spring mechanism below the tank stores the energy for open – close – open',
+      ],
+      notes: 'The highlighted breaker is the transformer bay. The live values show the bay current and the gas density, which the GIS monitors all the time: a low density blocks the breaker.',
     });
   }
   if (grid) {

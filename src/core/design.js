@@ -40,7 +40,9 @@ export const DESIGN_SPEC_SCHEMA = Object.freeze({
     auxKVA: { type: 'number', minimum: 0, maximum: 10000, description: 'Auxiliary (station service) transformer in kVA. Default from the number of containers.' },
     frequencyHz: { type: 'number', enum: [50, 60], description: 'Grid frequency. Default 50.' },
     ems: { type: 'boolean', description: 'Add an EMS / SCADA cabinet. Default true.' },
-    hvBay: { type: 'boolean', description: 'Add an outdoor HV switchyard bay (SF6 breaker, disconnectors, CTs, CVTs, arresters) between the main transformer and the grid line. Default true when the grid voltage is above 52 kV.' },
+    hvBay: { type: 'boolean', description: 'Add HV switchgear (an outdoor switchyard bay, or GIS with hvSwitchgear "gis") between the main transformer and the grid line. Default true when the grid voltage is above 52 kV.' },
+    hvSwitchgear: { type: 'string', enum: ['ais', 'gis'], description: 'Kind of HV switchgear. ais (default): an outdoor air-insulated switchyard bay (SF6 breaker, disconnectors, CTs, CVTs, arresters on steel supports). gis: gas-insulated switchgear (busbar, breakers, three-position switches, CTs, VTs, arresters in SF6-filled tubes) in a GIS hall, with SF6/air bushings outside. Use gis for cities, small sites, salty or dusty air, or when the user asks for GIS.' },
+    buildings: { type: 'boolean', description: 'Draw see-through buildings around the indoor equipment: the GIS hall, the MV switch room and the control room (EMS, protection panels, DC system). Default true.' },
     grounding: { type: 'string', enum: ['auto', 'resistor', 'none'], description: 'MV system grounding. resistor: a grounding (zig-zag) transformer with a neutral resistor on its own switchgear panel, needed because the main transformer MV winding is delta. auto (default): resistor when there is a main transformer.' },
     protection: { type: 'boolean', description: 'Add the protection, metering and dispatch panels. Default true.' },
     dcSystem: { type: 'boolean', description: 'Add the station DC power system (chargers, battery, DC feeders) for relays and breaker coils. Default true.' },
@@ -115,6 +117,9 @@ export function normalizeSpec(input = {}) {
   s.svgMvar = s.svgMvar > 0 ? r2(Number(s.svgMvar)) : 0;
   const hasMT = s.gridKV !== s.mvKV;
   s.hvBay = hasMT && s.gridKV > 52 ? s.hvBay !== false : false;
+  s.hvSwitchgear = s.hvBay && (s.hvSwitchgear === 'gis' || s.gis === true) ? 'gis' : 'ais';
+  delete s.gis;
+  s.buildings = s.buildings !== false;
   s.grounding = hasMT && s.mvKV >= 6 ? (s.grounding === 'none' ? 'none' : 'resistor') : 'none';
   s.protection = s.protection !== false;
   s.dcSystem = s.dcSystem !== false;
@@ -138,6 +143,9 @@ export function designStation(input) {
     }
   }
   const out = s.architecture === 'mv-skid' ? designSkid(s, notes) : designString(s, notes);
+  if (s.buildings) addBuildings(s, out.equipment);
+  out.summary.hvSwitchgear = s.hvBay ? s.hvSwitchgear : 'none';
+  out.summary.buildings = out.equipment.filter((e) => e.type === 'building').length;
   const layout = {
     format: LAYOUT_FORMAT,
     name: s.name || `${fmtN(s.powerMW)} MW / ${fmtN(s.energyMWh)} MWh storage station`,
@@ -229,8 +237,22 @@ function hvChain(s, equipment, connections, o) {
   equipment.push({ id: o.mtId, type: 'transformer', label: 'Main transformer' + (o.sfx ? ' ' + o.sfx : ''), at: [r2(mtX), 0, r2(o.z)], params: mt });
   let from = `${o.mtId}.hv`;
   let x = mtX + mtSize / 2;
-  if (s.hvBay) {
-    const bp = only('hv-bay', { voltage: s.gridKV * 1000, ctPrimary: up([200, 300, 400, 600, 800, 1000, 1250, 1500, 2000, 3000], ((mt.ratedMVA * 1e6) / (SQRT3 * s.gridKV * 1000)) * 1.2) });
+  const ctPrimary = up([200, 300, 400, 600, 800, 1000, 1250, 1500, 2000, 3000], ((mt.ratedMVA * 1e6) / (SQRT3 * s.gridKV * 1000)) * 1.2);
+  if (s.hvBay && s.hvSwitchgear === 'gis') {
+    // gas-insulated switchgear: its transformer bushings face the main transformer, its ports line up with the chain
+    const gp = only('gis', { voltage: clamp(s.gridKV * 1000, 60000, 550000), ctPrimary });
+    const def = getEquipmentType('gis');
+    const g = resolveParams(def, gp);
+    const [L] = g.box.size;
+    const cx = g.box.center[0];
+    const gx = x + 2.5 + L / 2 - cx;
+    const id = 'GIS' + (o.sfx || '');
+    equipment.push({ id, type: 'gis', at: [r2(gx), 0, r2(o.z - g.zf)], ...(Object.keys(gp).length ? { params: gp } : {}) });
+    connections.push({ from, to: `${id}.tx`, type: 'overhead' });
+    from = `${id}.line`;
+    x = gx + cx + L / 2;
+  } else if (s.hvBay) {
+    const bp = only('hv-bay', { voltage: s.gridKV * 1000, ctPrimary });
     const L = lengthOf('hv-bay', bp);
     const bx = x + 2.5 + L / 2;
     const id = 'HVB' + (o.sfx || '');
@@ -410,8 +432,63 @@ function designSkid(s, notes) {
     dcSystem: s.dcSystem,
   };
   const description = `${nSk} power blocks, each with ${nC} battery containers (${fmtN(bat.eC, 2)} MWh ${s.chemistry}) and one MV power station (${per} × ${fmtN(pcsMW, 2)} MW PCS, transformer, RMU), on ${nFeeders} ${s.mvKV} kV feeders` +
-    (s.gridKV !== s.mvKV ? `, ${nSec > 1 ? nSec + ' main transformers' : 'a main transformer'} ${s.mvKV}/${s.gridKV} kV` : '') + (s.svgMvar ? `, an SVG of ${fmtN(s.svgMvar)} Mvar` : '') + extrasText(s) + `${s.ems ? ', the EMS' : ''} and a ${s.gridKV} kV grid connection${s.hvBay ? ' through an HV switchyard bay' : ''}.`;
+    (s.gridKV !== s.mvKV ? `, ${nSec > 1 ? nSec + ' main transformers' : 'a main transformer'} ${s.mvKV}/${s.gridKV} kV` : '') + (s.svgMvar ? `, an SVG of ${fmtN(s.svgMvar)} Mvar` : '') + extrasText(s) + `${s.ems ? ', the EMS' : ''} and a ${s.gridKV} kV grid connection${hvText(s)}.`;
   return { equipment, connections, summary, description };
+}
+
+function hvText(s) {
+  if (!s.hvBay) return '';
+  return s.hvSwitchgear === 'gis' ? ' through gas-insulated switchgear (GIS)' + (s.buildings ? ' in a GIS hall' : '') : ' through an HV switchyard bay';
+}
+
+/** Footprint [x0, x1, z0, z1] of a placed piece of equipment, in station coordinates. */
+function footprint(e) {
+  const def = getEquipmentType(e.type);
+  const p = resolveParams(def, e.params || {});
+  const size = typeof def.size === 'function' ? def.size(p) : def.size;
+  const c = !def.center ? [0, size[1] / 2, 0] : typeof def.center === 'function' ? def.center(p) : def.center;
+  const a = ((e.rot || 0) * Math.PI) / 180;
+  const xs = [];
+  const zs = [];
+  for (const dx of [-0.5, 0.5]) for (const dz of [-0.5, 0.5]) {
+    const lx = c[0] + dx * size[0];
+    const lz = c[2] + dz * size[2];
+    xs.push(e.at[0] + lx * Math.cos(a) + lz * Math.sin(a));
+    zs.push(e.at[2] - lx * Math.sin(a) + lz * Math.cos(a));
+  }
+  return [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+}
+
+/**
+ * See-through buildings around the indoor equipment: a GIS hall around each
+ * GIS, a switch room around each MV switchgear, a control room around the EMS,
+ * protection panels and DC system. Margins: [-x, +x, -z, +z] in metres.
+ */
+function addBuildings(s, equipment) {
+  const room = (id, label, members, margin, params) => {
+    if (!members.length) return;
+    const f = members.map(footprint);
+    const x0 = Math.min(...f.map((q) => q[0])) - margin[0];
+    const x1 = Math.max(...f.map((q) => q[1])) + margin[1];
+    const z0 = Math.min(...f.map((q) => q[2])) - margin[2];
+    const z1 = Math.max(...f.map((q) => q[3])) + margin[3];
+    equipment.push({ id, type: 'building', label, at: [r2((x0 + x1) / 2), 0, r2((z0 + z1) / 2)], params: only('building', { length: r2(x1 - x0), width: r2(z1 - z0), ...params }) });
+  };
+  for (const g of equipment.filter((e) => e.type === 'gis')) {
+    const def = getEquipmentType('gis');
+    const p = resolveParams(def, g.params || {});
+    const [x0, x1, z0, z1, h] = p.hall;
+    const sfx = g.id.slice(3);
+    equipment.push({ id: 'GH' + sfx, type: 'building', label: 'GIS hall' + (sfx ? ' ' + sfx : ''), at: [r2(g.at[0] + (x0 + x1) / 2), 0, r2(g.at[2] + (z0 + z1) / 2)], params: only('building', { use: 'gis-hall', length: r2(x1 - x0), width: r2(z1 - z0), height: h, faultKA: p.breakingKA }) });
+  }
+  for (const w of equipment.filter((e) => e.type === 'switchgear')) {
+    const sfx = w.id.slice(3);
+    const v = w.params?.voltage ?? getEquipmentType('switchgear').params.voltage.default;
+    // the panel doors face -x: a wide operating aisle there for pulling out the breaker trucks
+    room('SR' + sfx, `${fmtN(v / 1000)} kV switch room${sfx ? ' ' + sfx : ''}`, [w], [2.0, 1.0, 1.0, 1.0], { use: 'switch-room', height: 4.5, faultKA: 31.5 });
+  }
+  const sec = equipment.filter((e) => ['ems', 'protection-panels', 'dc-system'].includes(e.type));
+  room('CR', 'Control room', sec, [1.3, 1.3, 1.3, 1.3], { use: 'control-room', height: 3.6, faultKA: 10 });
 }
 
 function extrasText(s) {
@@ -525,6 +602,6 @@ function designString(s, notes) {
     dcSystem: s.dcSystem,
   };
   const description = `${bat.count} battery containers (${fmtN(bat.eC, 2)} MWh ${s.chemistry})${combine ? ` on ${nPCS} DC combiners` : ''}, ${nPCS} PCS of ${fmtN(pcsMW, 2)} MW, ${nTx} step-up transformer${nTx > 1 ? 's' : ''} 0.69/${s.mvKV} kV, a ${s.mvKV} kV switchgear` +
-    (s.gridKV !== s.mvKV ? `, a main transformer ${s.mvKV}/${s.gridKV} kV` : '') + (hasSvg ? `, an SVG of ${fmtN(s.svgMvar)} Mvar` : '') + `, the auxiliary supply` + extrasText(s) + `${s.ems ? ', the EMS' : ''} and a ${s.gridKV} kV grid connection${s.hvBay ? ' through an HV switchyard bay' : ''}.`;
+    (s.gridKV !== s.mvKV ? `, a main transformer ${s.mvKV}/${s.gridKV} kV` : '') + (hasSvg ? `, an SVG of ${fmtN(s.svgMvar)} Mvar` : '') + `, the auxiliary supply` + extrasText(s) + `${s.ems ? ', the EMS' : ''} and a ${s.gridKV} kV grid connection${hvText(s)}.`;
   return { equipment, connections, summary, description };
 }

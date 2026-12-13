@@ -39,7 +39,7 @@ When the user wants to understand what the NUMBERS of a device mean for the grid
 
 ```bash
 node bin/power-grid.js intro transformer -o transformer-intro.html   # --params '{json}' for other ratings
-node bin/power-grid.js intro all -o intro                            # all 14 pages + index
+node bin/power-grid.js intro all -o intro                            # all 16 pages + index
 ```
 
 or `pgl_equipment_intro({ "type": "transformer" })`. Each main parameter and the key parameter of every sub-device gets its value, its effect on the grid, a rule of thumb, the rating plate and an interactive diagram (slider + live numbers). Pass `lecture_href` to link the 3D lecture. The page is checked after writing (`check.ok`, `check.issues`); show the user the file and the check result, then ask before the next step.
@@ -83,6 +83,8 @@ The tool result says the same in `ask_user` (`next_step_needs_permission: true`)
    | `architecture` | `pcs-string` (small), `mv-skid` (large), `dc-coupled`, `auto` | auto |
    | `svgMvar` | SVG / STATCOM size | 0 (none) |
    | `hvBay` | 110/220 kV switchyard bay (breaker, disconnectors, CTs, CVT, arrester) between the main transformer and the grid | on when the grid is above 52 kV |
+   | `hvSwitchgear` | `ais` (outdoor bay) or `gis` (gas-insulated switchgear in a GIS hall, SF6/air bushings outside); the text "GIS" or "气体绝缘" sets it | ais |
+   | `buildings` | see-through buildings around indoor equipment: GIS hall, MV switch room, control room (EMS, protection, DC system) | true |
    | `grounding` | `resistor` (35 kV grounding transformer + neutral resistor, for the `earth-fault` event), `none`, `auto` | auto: resistor when there is a main transformer |
    | `protection` | protection, metering and dispatch panels | true |
    | `dcSystem` | station DC system (220 V chargers, battery, feeders) | true |
@@ -116,7 +118,7 @@ When a slide or a handout needs a diagram (the station's single-line diagram, a 
 
 ## Whole unit or sub-devices: choose by the condition
 
-Every equipment type has its whole model AND its sub-device models (`pgl_catalog` lists them: PCS → `dc-switch`, `dc-link`, `igbt`, `lcl-filter`, `ac-breaker`, `controller`, `cooling`; transformer → `core`, `lv-winding`, `hv-winding`, `tap-changer`, bushings, `radiators`, `conservator`; switchgear → `busbar`, `vcb`, `ct`, `relay`, `vt`; battery container → `rack`, `dc-panel`, `bms`; hv-bay → `breaker`, `mechanism`, `ct`, `tx-disconnector`, `line-disconnector`, `cvt`, `arrester`; grounding-transformer → `core-windings`, `neutral-bushing`, `neutral-ct`, `resistor`; protection-panels → `line-protection`, `transformer-protection`, `busbar-protection`, `fault-recorder`, `metering`, `dispatch`; dc-system → `chargers`, `battery`, `dc-feeders`, `insulation-monitor`; and so on). A slide chooses with two fields:
+Every equipment type has its whole model AND its sub-device models (`pgl_catalog` lists them: PCS → `dc-switch`, `dc-link`, `igbt`, `lcl-filter`, `ac-breaker`, `controller`, `cooling`; transformer → `core`, `lv-winding`, `hv-winding`, `tap-changer`, bushings, `radiators`, `conservator`; switchgear → `busbar`, `vcb`, `ct`, `relay`, `vt`; battery container → `rack`, `dc-panel`, `bms`; hv-bay → `breaker`, `mechanism`, `ct`, `tx-disconnector`, `line-disconnector`, `cvt`, `arrester`; gis → `busbar`, `bus-disconnector`, `breaker`, `mechanism`, `ct`, `feeder-disconnector`, `vt`, `arrester`, `outlet`, `gas-monitoring`, `lcc`; building → `structure`, `earthing`, `cable-trench`, `crane` (GIS hall); grounding-transformer → `core-windings`, `neutral-bushing`, `neutral-ct`, `resistor`; protection-panels → `line-protection`, `transformer-protection`, `busbar-protection`, `fault-recorder`, `metering`, `dispatch`; dc-system → `chargers`, `battery`, `dc-feeders`, `insulation-monitor`; and so on). A slide chooses with two fields:
 
 | Condition | Use |
 |---|---|
@@ -130,7 +132,7 @@ Sub-device slides show that sub-device's own live values (current, voltage, loss
 
 ## Rules
 
-- Never invent equipment ids for `focus`: use `"overview"`, an id from the layout, a type id (`"pcs"`, `"transformer"`, `"switchgear"`, `"battery-container"`, `"mv-skid"`, `"dc-combiner"`, `"grid"`, `"svg"`, `"ems"`, `"aux-transformer"`, `"hv-bay"`, `"grounding-transformer"`, `"protection-panels"`, `"dc-system"`), or one of those followed by `:<part id>` from `pgl_catalog`.
+- Never invent equipment ids for `focus`: use `"overview"`, an id from the layout, a type id (`"pcs"`, `"transformer"`, `"switchgear"`, `"battery-container"`, `"mv-skid"`, `"dc-combiner"`, `"grid"`, `"svg"`, `"ems"`, `"aux-transformer"`, `"hv-bay"`, `"gis"`, `"grounding-transformer"`, `"protection-panels"`, `"dc-system"`, `"building"`), or one of those followed by `:<part id>` from `pgl_catalog`.
 - Numbers on your slides must come from the tool results (summary, check.simulation), not from memory.
 - If `check.ok` is false, read `issues`, fix the spec or layout, and check again before exporting.
 - Never place equipment the library does not have, and never add your own meshes, scripts or fields to a layout or a lecture file: the self-check fails them (L1, L4, L5). Ask the user, or add a real equipment type to the library first.

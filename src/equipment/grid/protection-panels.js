@@ -81,7 +81,7 @@ function find(station) {
   return {
     grid: all.find((e) => e.role === 'grid'),
     mt: trs.find((t) => t.params.lvVoltage >= 1000) || null,
-    bay: all.find((e) => e.type === 'hv-bay') || null,
+    bay: all.find((e) => e.type === 'hv-bay' || e.type === 'gis') || null,
     swg: all.find((e) => e.type === 'switchgear') || null,
   };
 }
@@ -105,7 +105,8 @@ function partsOf(p) {
       live: (s, q, inst, station) => {
         const { grid, bay } = find(station);
         const I = grid?.state.I || 0;
-        const cb = bay && station ? (station.sim.isBreakerClosed(bay.id, 'tx') ? 'closed' : 'open') : '—';
+        const port = bay ? ([...bay.breakers].find((b) => /^line/.test(b)) || [...bay.breakers][0]) : null;
+        const cb = bay && station && port ? (station.sim.isBreakerClosed(bay.id, port) ? 'closed' : 'open') : '—';
         return [['Line current', fmt(I, 1) + ' A'], ['P / Q at the grid', fmt(grid?.state.P || 0, 2) + ' MW / ' + fmt(grid?.state.Q || 0, 2) + ' Mvar'], ['Distance zones 1/2/3', 'no pick-up'], ['Line differential (87L)', fmt(I * 0.004, 1) + ' A (trip at ' + fmt(Math.max(80, I * 0.3), 0) + ' A)'], ['HV breaker', cb]];
       },
     },

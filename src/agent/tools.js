@@ -64,6 +64,8 @@ const STATION_FOR = {
   'dc-combiner': { powerMW: 5, energyMWh: 20, architecture: 'dc-coupled' },
   svg: { powerMW: 10, energyMWh: 20, svgMvar: 3 },
   'hv-bay': { powerMW: 20, energyMWh: 40, gridKV: 110 },
+  gis: { powerMW: 20, energyMWh: 40, gridKV: 110, hvSwitchgear: 'gis' },
+  building: { powerMW: 20, energyMWh: 40, gridKV: 110, hvSwitchgear: 'gis' },
   'grounding-transformer': { powerMW: 10, energyMWh: 20, gridKV: 110 },
   'protection-panels': { powerMW: 10, energyMWh: 20, gridKV: 110 },
   'dc-system': { powerMW: 10, energyMWh: 20, gridKV: 110 },
@@ -81,12 +83,14 @@ export function stationFor(type, params = {}, spec = {}) {
   if (type === 'transformer' && params.lvVoltage >= 1000) extra.mvKV = params.lvVoltage / 1000;
   if (type === 'grid' && params.voltage) extra.gridKV = params.voltage / 1000;
   if (type === 'switchgear' && params.voltage) extra.mvKV = params.voltage / 1000;
-  if (type === 'hv-bay' && params.voltage) extra.gridKV = params.voltage / 1000;
+  if ((type === 'hv-bay' || type === 'gis') && params.voltage) extra.gridKV = params.voltage / 1000;
   if (type === 'grounding-transformer' && params.voltage) extra.mvKV = params.voltage / 1000;
   const d = designStation({ powerMW: 5, energyMWh: 10, ...(STATION_FOR[type] || {}), ...extra, ...spec, name: spec.name || `Demo station for the ${getEquipmentType(type).name.toLowerCase()}` });
   const all = d.layout.equipment.filter((x) => x.type === type);
   const main = type === 'transformer' && (params.hvVoltage > 52000 || params.lvVoltage >= 1000) ? all.find((x) => (x.params?.lvVoltage ?? 690) >= 1000) : null;
-  const eq = main || all[0];
+  // a building of the asked use (GIS hall, switch room or control room)
+  const room = type === 'building' && params.use ? all.find((x) => x.params?.use === params.use) : null;
+  const eq = main || room || all[0];
   if (!eq) throw new Error(`The designer did not place a "${type}" in the demo station. Pass a spec that needs one.`);
   if (params && Object.keys(params).length) eq.params = { ...(eq.params || {}), ...params };
   return { ...d, focus: eq.id };
@@ -444,7 +448,7 @@ export function createToolbox(o = {}) {
       input_schema: {
         type: 'object',
         properties: {
-          type: { type: 'string', description: 'Equipment type id: battery-container, pcs, mv-skid, dc-combiner, transformer, switchgear, aux-transformer, svg, ems, grid, hv-bay, grounding-transformer, protection-panels or dc-system.' },
+          type: { type: 'string', description: 'Equipment type id: battery-container, pcs, mv-skid, dc-combiner, transformer, switchgear, aux-transformer, svg, ems, grid, hv-bay, gis, grounding-transformer, protection-panels, dc-system or building.' },
           params: { type: 'object', description: 'Parameters of that equipment (see pgl_catalog with "type"), e.g. { "ratedMVA": 10, "cooling": "ONAF" }.' },
           spec: { ...DESIGN_SPEC_SCHEMA, description: 'Optional numbers for the small station around it.' },
           max_parts: { type: 'integer', minimum: 0, maximum: 20, description: 'Most sub-device slides (default 8).' },
@@ -479,11 +483,11 @@ export function createToolbox(o = {}) {
     {
       name: 'pgl_equipment_intro',
       description:
-        'An illustrated introduction page (HTML, no 3D, works offline) about ONE equipment type, or "all" for a folder with all 14 pages and an index: how its main parameters, and the key parameter of each sub-device, shape the power grid. Each parameter has its value, what it does to the grid, a rule of thumb, the rating plate and an interactive diagram with a slider and live numbers (loss curves, fault current against uk, P-Q circle, frequency dip with and without storage, protection curves, time budgets). Numbers follow the params you pass. Use it as a handout or a lecture companion; use pgl_equipment_lecture for the 3D lecture. The page is checked after writing (every formula gives a number across the slider range).',
+        'An illustrated introduction page (HTML, no 3D, works offline) about ONE equipment type, or "all" for a folder with all 16 pages and an index: how its main parameters, and the key parameter of each sub-device, shape the power grid. Each parameter has its value, what it does to the grid, a rule of thumb, the rating plate and an interactive diagram with a slider and live numbers (loss curves, fault current against uk, P-Q circle, frequency dip with and without storage, protection curves, time budgets). Numbers follow the params you pass. Use it as a handout or a lecture companion; use pgl_equipment_lecture for the 3D lecture. The page is checked after writing (every formula gives a number across the slider range).',
       input_schema: {
         type: 'object',
         properties: {
-          type: { type: 'string', description: 'Equipment type id (battery-container, dc-combiner, pcs, mv-skid, transformer, switchgear, hv-bay, grid, svg, aux-transformer, grounding-transformer, protection-panels, dc-system, ems) or "all".' },
+          type: { type: 'string', description: 'Equipment type id (battery-container, dc-combiner, pcs, mv-skid, transformer, switchgear, hv-bay, gis, grid, svg, aux-transformer, grounding-transformer, protection-panels, dc-system, ems, building) or "all".' },
           params: { type: 'object', description: 'Parameters of that equipment (see pgl_catalog with "type"), e.g. { "ratedMVA": 50, "hvVoltage": 110000, "lvVoltage": 35000 }. Not used with "all".' },
           file: { type: 'string', description: 'File name for one page (default "<type>-intro.html"), or the folder for "all" (default "intro"). Saved in the output folder.' },
           image: { type: 'string', description: 'Optional picture of the 3D model (.jpg/.png path) to put in the page header; it is embedded, so the page stays one file.' },
