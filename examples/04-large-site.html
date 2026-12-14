@@ -51,8 +51,8 @@ function siteLayout(blocks) {
     equipment: [
       { id: 'BLK', use: 'block', at: [0, 0, 0], repeat: { count: 'rows * 10', columns: 10, step: [9.5, 0, 0], rowStep: [0, 0, 15] } },
       { id: 'SWG', type: 'switchgear', at: [-14, 0, 8], rot: 90, params: { feeders: rows * 2, busbarCurrent: 4000 } },
-      { id: 'MT', type: 'transformer', at: [-26, 0, 8], params: { ratedMVA: blocks * 5.5, hvVoltage: 110000, lvVoltage: 35000, lvWindings: 1, uk: 0.105, cooling: 'ONAF' } },
-      { id: 'GRID', type: 'grid', at: [-42, 0, 8], params: { voltage: 110000, span: 24 } },
+      { id: 'MT', type: 'transformer', at: [-26, 0, 8], params: { ratedMVA: blocks * 5.5, hvVoltage: 138000, lvVoltage: 34500, lvWindings: 1, uk: 0.105, cooling: 'ONAF' } },
+      { id: 'GRID', type: 'grid', at: [-42, 0, 8], params: { voltage: 138000, span: 24 } },
       { id: 'EMS', type: 'ems', at: [-14, 0, -6] },
     ],
     connections: [

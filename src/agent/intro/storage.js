@@ -270,7 +270,7 @@ export const STORAGE_INTRO = {
     const maxChain = Math.floor(p.rmuCurrent / Imv);
     return {
       node: ['pcs', 'transformer'],
-      role: `${p.pcsCount} PCS units, a ${fmt(p.ratedMVA, 2)} MVA transformer and a ring main unit on one skid: battery DC in, ${fmt(p.mvVoltage / 1000, 0)} kV AC out. Several skids are chained on one cable through their RMUs.`,
+      role: `${p.pcsCount} PCS units, a ${fmt(p.ratedMVA, 2)} MVA transformer and a ring main unit on one skid: battery DC in, ${N(p.mvVoltage / 1000)} kV AC out. Several skids are chained on one cable through their RMUs.`,
       main: [
         entry('Rating of the skid', `${fmt(p.pMaxMW, 2)} MW / ${fmt(p.ratedMVA, 2)} MVA`,
           'Like one big PCS, the skid can give active and reactive power inside a circle. The transformer is sized a bit above the MW rating so the station can still support the grid voltage at full power.',
@@ -304,7 +304,7 @@ export const STORAGE_INTRO = {
             ],
           })),
         transformer: entry('Short-circuit impedance uk', `${uk} %`,
-          'The skid transformer limits the fault current that the 35 kV network can push into a PCS fault (and the PCS into a cable fault). A higher uk lowers the fault current but costs voltage drop and reactive power at full load.',
+          `The skid transformer limits the fault current that the ${N(p.mvVoltage / 1000)} kV network can push into a PCS fault (and the PCS into a cable fault). A higher uk lowers the fault current but costs voltage drop and reactive power at full load.`,
           'Fault current ≈ rated current ÷ uk.',
           faultCurve({ S: p.ratedMVA / p.pcsCount, U: 0.69, uk, limit: 65, limitLabel: 'AC breaker 65 kA', side: '690 V (one LV winding)' })),
         rmu: entry('RMU rated current and the cable chain', `${p.rmuCurrent} A`,

@@ -9,7 +9,7 @@
       "id": "sld",
       "title": "Where the battery connects",
       "text": "Power goes battery → PCS → transformer → busbar → main transformer → grid. Click a breaker to open it: everything behind it loses voltage. [Mark the PCS](mark:sld:PCS), the [feeder](mark:sld:f1), or [clear](mark:sld).",
-      "diagram": {"kind":"single-line","id":"sld","title":"One feeder of a storage station","nodes":[{"id":"G","symbol":"grid","label":"Grid","sub":"110 kV","level":"hv"},{"id":"T","symbol":"transformer","label":"Main transformer","sub":"110/35 kV","level":"hv","level2":"mv"},{"id":"BUS","symbol":"bus","label":"35 kV busbar","level":"mv"},{"id":"TX","symbol":"transformer","label":"T1","sub":"35/0.69 kV","level":"mv","level2":"lv"},{"id":"PCS","symbol":"converter","label":"PCS","level":"dc","level2":"lv"},{"id":"BAT","symbol":"battery","label":"Battery","level":"dc"}],"links":[{"from":"G","to":"T","level":"hv"},{"from":"T","to":"BUS","level":"mv","breaker":true},{"id":"f1","from":"BUS","to":"TX","level":"mv","breaker":true},{"from":"TX","to":"PCS","level":"lv"},{"from":"PCS","to":"BAT","level":"dc"}],"flow":"discharge"}
+      "diagram": {"kind":"single-line","id":"sld","title":"One feeder of a storage station","nodes":[{"id":"G","symbol":"grid","label":"Grid","sub":"138 kV","level":"hv"},{"id":"T","symbol":"transformer","label":"Main transformer","sub":"138/34.5 kV","level":"hv","level2":"mv"},{"id":"BUS","symbol":"bus","label":"34.5 kV busbar","level":"mv"},{"id":"TX","symbol":"transformer","label":"T1","sub":"34.5/0.69 kV","level":"mv","level2":"lv"},{"id":"PCS","symbol":"converter","label":"PCS","level":"dc","level2":"lv"},{"id":"BAT","symbol":"battery","label":"Battery","level":"dc"}],"links":[{"from":"G","to":"T","level":"hv"},{"from":"T","to":"BUS","level":"mv","breaker":true},{"id":"f1","from":"BUS","to":"TX","level":"mv","breaker":true},{"from":"TX","to":"PCS","level":"lv"},{"from":"PCS","to":"BAT","level":"dc"}],"flow":"discharge"}
     },
     {
       "id": "pf",
@@ -44,8 +44,8 @@
     {
       "id": "wave",
       "title": "What the fault recorder sees",
-      "text": "An inverter adds small harmonics to the 50 Hz wave. The recorder needs enough samples per cycle to see them: compare [1 kHz](set:wave=1000) with [5 kHz](set:wave=5000).",
-      "diagram": {"kind":"wave","id":"wave","title":"A 50 Hz current with the 5th and 7th harmonics","x":{"label":"Sampling rate","unit":"samples/s","min":200,"max":10000,"step":100,"value":1000,"d":0,"log":true},"harm":[[5,0.12],[7,0.08]],"readouts":[{"l":"Samples per cycle","f":"x/50","d":0}]}
+      "text": "An inverter adds small harmonics to the 60 Hz wave. The recorder needs enough samples per cycle to see them: compare [1 kHz](set:wave=1000) with [5 kHz](set:wave=5000).",
+      "diagram": {"kind":"wave","id":"wave","title":"A 60 Hz current with the 5th and 7th harmonics","x":{"label":"Sampling rate","unit":"samples/s","min":200,"max":10000,"step":100,"value":1000,"d":0,"log":true},"harm":[[5,0.12],[7,0.08]],"readouts":[{"l":"Samples per cycle","f":"x/60","d":0}]}
     },
     {
       "id": "loop",

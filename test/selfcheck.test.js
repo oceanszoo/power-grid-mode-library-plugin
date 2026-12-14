@@ -71,7 +71,7 @@ test('C2 / C3 / C6: kinds, voltages and dangling ports', () => {
   a.connections.find((c) => c.from === 'B1.dc').to = 'T1.lv1'; // DC battery straight onto the AC transformer
   assert.equal(rules(a).C2.status, 'fail');
   const b = small();
-  b.connections.find((c) => c.from === 'P1.ac').to = 'SWG.f1'; // 690 V PCS straight onto the 35 kV switchgear
+  b.connections.find((c) => c.from === 'P1.ac').to = 'SWG.f1'; // 690 V PCS straight onto the 34.5 kV switchgear
   b.connections = b.connections.filter((c) => c.from !== 'T1.hv');
   const rb = rules(b);
   assert.equal(rb.C3.status, 'fail');
@@ -109,15 +109,15 @@ test('P5: a PCS needs a breaker on its way to the grid', () => {
 test('P4: the voltage must not fall on the way to the grid', () => {
   const l = chain({
     equipment: [
-      { id: 'T2', type: 'transformer', at: [24, 0, 0], params: { lvWindings: 1, hvVoltage: 35000, lvVoltage: 10000, ratedMVA: 3.15 } },
-      { id: 'GRID', type: 'grid', at: [34, 0, 0], params: { voltage: 10000 } },
+      { id: 'T2', type: 'transformer', at: [24, 0, 0], params: { lvWindings: 1, hvVoltage: 34500, lvVoltage: 13800, ratedMVA: 3.15 } },
+      { id: 'GRID', type: 'grid', at: [34, 0, 0], params: { voltage: 13800 } },
     ],
     connections: [{ from: 'T1.hv', to: 'T2.hv' }, { from: 'T2.lv', to: 'GRID.line' }],
   });
   const r = rules(l);
   assert.equal(r.C3.status, 'pass', r.C3.details.join(' | '));
   assert.equal(r.P4.status, 'fail');
-  assert.match(r.P4.details.join(' '), /falls from 35 kV to 10 kV/);
+  assert.match(r.P4.details.join(' '), /falls from 34\.5 kV to 13\.8 kV/);
 });
 
 test('G2: an ungrounded MV network is reported', () => {

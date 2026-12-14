@@ -3,11 +3,16 @@ import { fmt, stdAmps } from '../../core/units.js';
 import { relayPanel, batteryCabinet, electronicsCabinet } from '../subparts.js';
 
 /**
- * Station DC power system (110 or 220 V): chargers, a battery and DC feeder
+ * Station DC power system (125 V, the North American standard; 250, 110 or 220 V): chargers, a battery and DC feeder
  * panels. It supplies the protection relays, the breaker trip and close coils
  * and the control systems, and keeps them working when the AC supply is lost.
  * A row of cabinets along z, doors facing -x. No power ports.
  */
+/** Lead-acid cells of a station battery: 60 for 125 V (the North American standard), 120 for 250 V, 52 for 110 V, 104 for 220 V. */
+export function dcCells(v) {
+  return { 125: 60, 250: 120, 110: 52, 220: 104 }[v] || Math.round(v / 2.08);
+}
+
 export default defineEquipment({
   type: 'dc-system',
   name: 'Station DC power system',
@@ -16,12 +21,12 @@ export default defineEquipment({
   open: true,
   description: 'Chargers, a station battery and DC feeder panels. Relays, breaker coils and control systems run on this DC supply, so the station can still trip a breaker and report alarms when the AC auxiliary supply is lost.',
   params: {
-    voltage: { default: 220, options: [110, 220], unit: 'V', label: 'DC voltage' },
+    voltage: { default: 125, options: [125, 250, 110, 220], unit: 'V', label: 'DC voltage' },
     batteryAh: { default: 200, min: 50, max: 1000, unit: 'Ah', label: 'Battery capacity' },
     loadA: { default: 15, min: 1, max: 200, unit: 'A', label: 'Continuous DC load' },
     chargerModules: { default: 4, min: 2, max: 12, integer: true, label: 'Charger modules (N+1)' },
   },
-  derive: (p) => ({ cells: p.voltage === 110 ? 52 : 104, length: 4 * 0.8 }),
+  derive: (p) => ({ cells: dcCells(p.voltage), length: 4 * 0.8 }),
   size: (p) => [1.2, 2.45, p.length + 0.4],
   view: [-1, 0.45, 0.6],
   statusLamp: (p) => [-0.33, 2.3, p.length / 2 - 0.2],
@@ -84,7 +89,7 @@ function partsOf(p) {
   return [
     {
       id: 'chargers', name: 'Chargers (rectifier modules)', group: 'conversion', path: 1,
-      description: `${p.chargerModules} high-frequency rectifier modules (N+1: one spare) turn the 400 V AC auxiliary supply into ${p.voltage} V DC. They feed the DC loads and keep the battery on float charge.`,
+      description: `${p.chargerModules} high-frequency rectifier modules (N+1: one spare) turn the 480 V AC auxiliary supply into ${p.voltage} V DC. They feed the DC loads and keep the battery on float charge.`,
       at: at(0), rot: -90, size: [0.78, 2.26, 0.6], explode: [-1.2, 0, 0],
       build: (ctx) => {
         electronicsCabinet(ctx, 0.78, 2.26, 0.6, { rows, screen: true, moduleMat: 'module', screenName: 'Charger monitoring unit', names, fiber: false });
@@ -94,15 +99,15 @@ function partsOf(p) {
           ctx.box(0.08, 0.1, 0.06, 'porcelainWhite', 0.22, 0.2, 0.24);
           ctx.box(0.1, 0.02, 0.03, 'copper', 0.08, 0.14, 0.25);
         }
-        ctx.mark('AC input breaker (400 V)', -0.22, 0.24, 0.27);
+        ctx.mark('AC input breaker (480 V)', -0.22, 0.24, 0.27);
         ctx.mark('DC output breaker', 0.22, 0.24, 0.27);
         ctx.mark('Current shunt', 0.08, 0.14, 0.27);
       },
       live: (s, q, inst, station) => (ac(station)
-        ? [['AC input', '400 V from the auxiliary supply'], ['Output', fmt(busV(p, station), 1) + ' V (float, 2.25 V per cell)'], ['Output current', fmt(p.loadA + floatA, 1) + ' A'], ['Load on each module', fmt(((p.loadA + floatA) / (p.chargerModules - 1) / modA) * 100, 0) + ' %'], ['Modules', `${p.chargerModules} × ${modA} A, one spare`], ['Mode', 'float (boost after a discharge)']]
+        ? [['AC input', '480 V from the auxiliary supply'], ['Output', fmt(busV(p, station), 1) + ' V (float, 2.25 V per cell)'], ['Output current', fmt(p.loadA + floatA, 1) + ' A'], ['Load on each module', fmt(((p.loadA + floatA) / (p.chargerModules - 1) / modA) * 100, 0) + ' %'], ['Modules', `${p.chargerModules} × ${modA} A, one spare`], ['Mode', 'float (boost after a discharge)']]
         : [['AC input', 'LOST'], ['Output', '0 A (stopped)'], ['Modules', `${p.chargerModules} × ${modA} A`], ['When AC returns', `boost charge at ${fmt(boostV, 0)} V, max ${fmt(chargeA, 0)} A`]]),
       specs: () => [
-        ['Input', '3-phase 400 V AC, 50 Hz, power factor > 0.99'],
+        ['Input', '3-phase 480 V AC, 60 Hz, power factor > 0.99'],
         ['Output', `${p.voltage} V DC, ${p.chargerModules} × ${modA} A (N+1)`],
         ['Module power', fmt(modKW, 1) + ' kW each, hot-swap'],
         ['Float / boost voltage', `${fmt(busV(p), 0)} V / ${fmt(boostV, 0)} V`],

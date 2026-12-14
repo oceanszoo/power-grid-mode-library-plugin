@@ -44,6 +44,13 @@ export function voltageClass(port) {
 
 export const SQRT3 = Math.sqrt(3);
 
+/**
+ * Nominal grid frequency of the library's equipment ratings and examples:
+ * 60 Hz (North American grid). A station can still run at 50 Hz through the
+ * grid's `frequency` parameter (designStation `frequencyHz: 50`).
+ */
+export const HZ = 60;
+
 /** Formats a number with fixed decimals. Returns '—' for null / NaN. */
 export function fmt(x, d = 1) {
   if (x == null || !Number.isFinite(x)) return '—';
@@ -51,7 +58,7 @@ export function fmt(x, d = 1) {
   return v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 }
 
-/** Formats a voltage given in volts: 690 → "690 V", 35000 → "35 kV". */
+/** Formats a voltage given in volts: 690 → "690 V", 34500 → "34.5 kV". */
 export function fmtVoltage(v) {
   if (v == null) return '—';
   if (Math.abs(v) >= 1000) {
@@ -59,6 +66,14 @@ export function fmtVoltage(v) {
     return (Number.isInteger(kv) ? kv : fmt(kv, kv < 10 ? 2 : 1)) + ' kV';
   }
   return Math.round(v) + ' V';
+}
+
+/** Secondary voltage of voltage transformers, line to line (IEEE C57.13; 69.3 V line to neutral). */
+export const VT_SECONDARY = 120;
+
+/** Voltage transformer ratio in North American notation: "34.5 kV : 120 V (288:1)". */
+export function vtRatio(v) {
+  return `${fmtVoltage(v)} : ${VT_SECONDARY} V (${Math.round(v / VT_SECONDARY)}:1)`;
 }
 
 /** Formats a power given in MW with a sensible unit. */
@@ -84,16 +99,20 @@ export function stdAmps(x) {
   }
 }
 
-/** Highest voltage for equipment Um (IEC 60038 / 60071) for a nominal system voltage in volts. */
+/**
+ * Rated maximum voltage of the equipment for a nominal system voltage in volts
+ * (ANSI C84.1 system voltages, IEEE C37.06 / C37.20.2 rated maximum voltages):
+ * 4.16 kV → 4.76 kV, 13.8 kV → 15 kV, 34.5 kV → 38 kV, 138 kV → 145 kV, 230 kV → 242 kV.
+ */
 export function umOf(v) {
-  const table = [[1000, 1000], [1100, 1200], [3300, 3600], [6600, 7200], [10500, 12000], [11000, 12000], [15000, 17500], [20000, 24000], [33000, 36000], [35000, 40500], [66000, 72500], [110000, 126000], [132000, 145000], [220000, 252000], [330000, 363000], [500000, 550000], [765000, 800000]];
+  const table = [[1000, 1000], [1100, 1200], [4160, 4760], [7200, 8250], [13800, 15000], [24940, 27000], [34500, 38000], [46000, 48300], [69000, 72500], [115000, 121000], [138000, 145000], [161000, 169000], [230000, 242000], [345000, 362000], [500000, 550000], [765000, 800000]];
   for (const [n, um] of table) if (v <= n * 1.02) return um;
   return Math.round(v * 1.05);
 }
 
-/** Lightning impulse withstand voltage (BIL, kV peak) for a highest voltage Um in volts. */
+/** Lightning impulse withstand voltage (BIL, kV peak) for a rated maximum voltage in volts (IEEE C37.06, C37.20.2, C57.12.00). */
 export function bilOf(um) {
-  const table = [[1200, 0], [3600, 40], [7200, 60], [12000, 75], [17500, 95], [24000, 125], [36000, 170], [40500, 185], [72500, 325], [126000, 450], [145000, 550], [252000, 950], [363000, 1175], [550000, 1550], [800000, 2100]];
+  const table = [[1200, 0], [4760, 60], [8250, 95], [15000, 95], [27000, 125], [38000, 150], [48300, 250], [72500, 350], [121000, 550], [145000, 650], [169000, 750], [242000, 900], [362000, 1300], [550000, 1800], [800000, 2050]];
   for (const [u, b] of table) if (um <= u) return b;
   return Math.round(um / 1000 * 2.7);
 }

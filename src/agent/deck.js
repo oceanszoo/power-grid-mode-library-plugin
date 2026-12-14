@@ -5,6 +5,7 @@
  * rewrite the text, translate it, reorder or add slides.
  */
 import { StationModel } from '../core/model.js';
+import { dcCells } from '../equipment/grid/dc-system.js';
 import { getEquipmentType, resolveParams, resolveParts } from '../core/registry.js';
 import { interactionSlideSchema, ACTION_SCHEMA, checkInteractions, checkComponents } from '../ui/index.js';
 
@@ -50,7 +51,7 @@ export const DECK_SCHEMA = Object.freeze({
     subtitle: { type: 'string' },
     author: { type: 'string' },
     date: { type: 'string' },
-    lang: { type: 'string', description: 'BCP 47 language tag of the slide text, e.g. "en", "zh-CN".' },
+    lang: { type: 'string', description: 'BCP 47 language tag of the slide text, e.g. "en", "es-US".' },
     theme: { type: 'string', enum: ['dark', 'light', 'auto'], description: 'Default dark (best on projectors).' },
     slides: { type: 'array', items: SLIDE_SCHEMA, minItems: 1 },
     actions: { type: 'object', additionalProperties: ACTION_SCHEMA, description: 'Named actions every slide can use in links, buttons, steps and triggers.' },
@@ -98,7 +99,7 @@ export function defaultDeck(layout, o = {}) {
   const P = convs.reduce((a, c) => a + (c.electrical.pMaxMW || 0), 0);
   const E = storages.reduce((a, s) => a + (s.electrical.energyMWh || 0), 0);
   const nPcs = ofType('pcs').length + ofType('mv-skid').reduce((a, s) => a + s.params.pcsCount, 0);
-  const gridV = grid ? grid.params.voltage : 35000;
+  const gridV = grid ? grid.params.voltage : 34500;
   const mvV = swg ? swg.params.voltage : gridV;
   const slides = [];
 
@@ -451,7 +452,7 @@ export function defaultDeck(layout, o = {}) {
         'Line protection (distance, line differential) and main transformer differential protection',
         `${kv(mvV)} busbar protection and the feeder earth-fault relays`,
         'A fault recorder keeps the waveforms of every fault',
-        'Revenue meters (class 0.2S) count the energy exported and imported',
+        'Revenue meters (ANSI C12.20 class 0.2) count the energy exported and imported',
         'AGC / AVC and the PMU link the station to the grid dispatch centre',
       ],
       notes: 'These panels read the CTs and VTs we saw in the switchgear and the switchyard. They decide which breaker opens, and they measure what the station is paid for.',
@@ -464,7 +465,7 @@ export function defaultDeck(layout, o = {}) {
       live: 'equipment',
       bullets: [
         'Chargers turn the AC auxiliary supply into DC and keep the battery on float charge',
-        `A ${dcs.params.batteryAh} Ah battery of ${dcs.params.voltage === 110 ? 52 : 104} cells takes over without a gap when the AC supply is lost`,
+        `A ${dcs.params.batteryAh} Ah battery of ${dcCells(dcs.params.voltage)} cells takes over without a gap when the AC supply is lost`,
         'It feeds the relays, the breaker trip and close coils and the control systems',
         'Without DC, no breaker could trip: the most important supply in the station',
       ],

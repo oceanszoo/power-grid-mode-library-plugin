@@ -160,7 +160,7 @@ defineTopicDiagram({
   name: 'When a power plant trips',
   description: 'The grid frequency after the loss of a power plant (swing equation with a governor), with and without storage that answers after the slider\'s delay: the nadir, the load-shedding limit, what fast storage gains.',
   build: () => ({
-    kind: 'nadir', title: 'Frequency after an 8 % loss of generation', f0: 50, dP: 0.08, H: 3, D: 1, R: 0.05, Tg: 8, Pb: 0.03, ramp: 0.25, tEnd: 20, ufls: 49,
+    kind: 'nadir', title: 'Frequency after an 8 % loss of generation', f0: 60, dP: 0.08, H: 3, D: 1, R: 0.05, Tg: 8, Pb: 0.03, ramp: 0.25, tEnd: 20, ufls: 59.3,
     x: { label: 'Storage answers after', unit: 's', min: 0.1, max: 4, step: 0.1, value: 0.5, d: 1 },
     readouts: [{ l: 'Lowest frequency with storage', k: 'nadirWith', d: 3, u: 'Hz' }, { l: 'Gain from the storage', k: 'gain', d: 0, u: 'mHz' }],
   }),
@@ -206,12 +206,12 @@ defineTopicDiagram({
   id: 'grid/harmonics',
   topic: 'grid',
   name: 'What the fault recorder sees',
-  description: 'A 50 Hz current with the 5th and 7th harmonics an inverter adds, sampled at the slider\'s rate: how many samples a recorder needs.',
+  description: 'A 60 Hz current with the 5th and 7th harmonics an inverter adds, sampled at the slider\'s rate: how many samples a recorder needs.',
   build: () => ({
-    kind: 'wave', title: 'A 50 Hz current with the 5th and 7th harmonics',
+    kind: 'wave', title: 'A 60 Hz current with the 5th and 7th harmonics',
     x: { label: 'Sampling rate', unit: 'samples/s', min: 200, max: 10000, step: 100, value: 1000, d: 0, log: true },
     harm: [[5, 0.12], [7, 0.08]],
-    readouts: [{ l: 'Samples per cycle', f: 'x/50', d: 0 }],
+    readouts: [{ l: 'Samples per cycle', f: 'x/60', d: 0 }],
   }),
 });
 

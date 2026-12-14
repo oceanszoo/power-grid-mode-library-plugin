@@ -3,7 +3,7 @@ import { fmt, fmtVoltage, stdAmps, umOf, bilOf } from '../../core/units.js';
 import { pcsRatings } from './pcs.js';
 import { transformerBody } from '../parts.js';
 import { igbtStack, capacitorBank, reactor3, core3, winding } from '../subparts.js';
-import { SQRT3 } from '../../core/units.js';
+import { SQRT3, HZ } from '../../core/units.js';
 
 const LV = 690; // PCS AC voltage on the LV side of the skid transformer
 
@@ -22,7 +22,7 @@ export default defineEquipment({
   params: {
     pcsCount: { default: 2, min: 1, max: 4, integer: true, label: 'PCS units' },
     pcsMW: { default: 2.5, min: 0.5, max: 5, unit: 'MW', label: 'Power per PCS' },
-    mvVoltage: { default: 35000, min: 6000, max: 40500, unit: 'V', label: 'MV voltage' },
+    mvVoltage: { default: 34500, min: 4160, max: 40500, unit: 'V', label: 'MV voltage' },
     dcMin: { default: 1000, min: 300, max: 1500, unit: 'V', label: 'Lowest DC voltage' },
     dcMax: { default: 1500, min: 500, max: 2000, unit: 'V', label: 'Highest DC voltage' },
     eta: { default: 0.978, min: 0.9, max: 0.995, label: 'Efficiency PCS + transformer' },
@@ -196,7 +196,7 @@ function partsOf(p) {
       specs: () => [
         ['Rated power', `${fmt(p.pcsMW, 2)} MW / ${fmt(p.pcsMW * 1.1, 2)} MVA`],
         ['DC window', `${p.dcMin}–${p.dcMax} V, max ${fmt(R.pcs.Idc, 0)} A`],
-        ['AC side', `${LV} V, ${fmt(R.Ilv, 0)} A, 50 Hz`],
+        ['AC side', `${LV} V, ${fmt(R.Ilv, 0)} A, ${HZ} Hz`],
         ['IGBT modules', `${R.pcs.vces} V / ${R.pcs.modA} A` + (R.pcs.par > 1 ? `, ${R.pcs.par} in parallel` : '')],
         ['DC-link capacitance', fmt(R.pcs.Cdc * 1000, 1) + ' mF (film)'],
         ['Filter', `LCL, resonance ${fmt(R.pcs.fres, 0)} Hz`],
@@ -238,7 +238,7 @@ function partsOf(p) {
       specs: () => [
         ['Rating', `${fmt(p.ratedMVA, 2)} MVA, ONAN`],
         ['Voltages', `${fmtVoltage(p.mvVoltage)} ±2 × 2.5 % / ${LV} V` + (p.pcsCount > 1 ? ' – ' + LV + ' V' : '')],
-        ['Vector group', p.pcsCount > 1 ? 'Dy11y11 (split LV)' : 'Dyn11'],
+        ['Vector group', p.pcsCount > 1 ? 'Dy1y1 (split LV)' : 'Dyn1'],
         ['Short-circuit impedance', 'uk ' + ukPct + ' %'],
         ['Rated currents', `${fmt(R.Imv, 1)} A MV / ${fmt(R.Ilv, 0)} A per LV winding`],
         ['Oil', 'about ' + fmt(R.oilT, 1) + ' t mineral or ester oil'],
@@ -266,11 +266,11 @@ function partsOf(p) {
       },
       specs: () => [
         ['Configuration', 'CCV: 2 cable switches + 1 vacuum breaker'],
-        ['Voltage', `${fmtVoltage(p.mvVoltage)} (Um ${fmt(R.umMV / 1000, 1)} kV, BIL ${R.bil} kV)`],
+        ['Voltage', `${fmtVoltage(p.mvVoltage)} (max. ${fmt(R.umMV / 1000, 1)} kV, BIL ${R.bil} kV)`],
         ['Rated current', `${p.rmuCurrent} A busbar and cable switches`],
         ['Short-time current', `${R.kA} kA for 3 s`],
         ['Insulation', 'SF6 gas at 1.4 bar abs, sealed for life'],
-        ['Transformer protection', `self-powered relay, CT ratio ${stdAmps(R.Imv * 1.2)}/1 A`],
+        ['Transformer protection', `self-powered relay, CT ratio ${stdAmps(R.Imv * 1.2)}/5 A`],
       ],
     },
   ];

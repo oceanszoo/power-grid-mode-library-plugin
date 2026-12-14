@@ -38,7 +38,7 @@ export function stationCheck(model, rawLayout) {
   const short = failed.length ? `Self-check: ${failed.length} of ${tests.length} station rules failed (${failed.map((t) => t.id).join(', ')}).` : text;
   return { ok: !failed.length, ...c, tests, text, short };
 }
-export const VERSION = '0.12.0';
+export const VERSION = '0.13.0';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const KINDS = ['title', 'split', 'full', 'text', 'explore', 'diagram'];
@@ -70,7 +70,7 @@ function linkedDeck(layout) {
 /**
  * Turns what a person or an agent pasted into { layout, deck }.
  * Accepts { layout, deck }, { spec, deck }, a layout, a design spec
- * ({ powerMW, … }) or a one-line description ("20 MW / 40 MWh at 110 kV").
+ * ({ powerMW, … }) or a one-line description ("20 MW / 40 MWh at 138 kV").
  */
 export function normalizeInput(input) {
   let v = input;
@@ -134,7 +134,7 @@ export function mountDeck(host, data, o = {}) {
   <div class="pgl-over" hidden role="dialog" aria-label="All slides"><h3>All slides</h3><div class="pgl-cards"></div></div>
   <div class="pgl-dlg" hidden role="dialog" aria-label="Lecture data"><div>
     <h3>Lecture data</h3>
-    <p>The whole lecture is this JSON: the station layout and the slides. Edit it and press Apply, or paste a new layout, a design spec such as {"powerMW": 20, "energyMWh": 40}, or one line such as "50 MW / 100 MWh at 110 kV".</p>
+    <p>The whole lecture is this JSON: the station layout and the slides. Edit it and press Apply, or paste a new layout, a design spec such as {"powerMW": 20, "energyMWh": 40}, or one line such as "50 MW / 100 MWh at 138 kV".</p>
     <textarea spellcheck="false" aria-label="Lecture JSON"></textarea>
     <div class="pgl-row">
       <button class="pgl-btn" data-act="apply">Apply</button>
@@ -1316,7 +1316,7 @@ export function mountDeck(host, data, o = {}) {
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   }
 
-  const fileName = (ext) => (ctl.deck?.title || ctl.layout?.name || 'lecture').toLowerCase().replace(/[^a-z0-9一-鿿]+/g, '-').replace(/^-|-$/g, '') + ext;
+  const fileName = (ext) => (ctl.deck?.title || ctl.layout?.name || 'lecture').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + ext;
 
   function readText(text) {
     const m = /<script type="application\/json" id="pgl-data">([\s\S]*?)<\/script>/.exec(text);
@@ -1330,7 +1330,7 @@ export function mountDeck(host, data, o = {}) {
     root.classList.add('is-empty');
     el.innerHTML = `<div>
       <h1>Power grid lecture</h1>
-      <p>This file has no station yet. Paste the JSON an AI agent made with power-grid-library ({ "layout", "deck" }, a layout, or a design spec), or one line such as "20 MW / 40 MWh, 110 kV, with SVG".</p>
+      <p>This file has no station yet. Paste the JSON an AI agent made with power-grid-library ({ "layout", "deck" }, a layout, or a design spec), or one line such as "20 MW / 40 MWh, 138 kV, with SVG".</p>
       <textarea spellcheck="false" aria-label="Station JSON or description" style="width:100%;min-height:200px;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px">{ "powerMW": 20, "energyMWh": 40, "gridKV": 110, "svgMvar": 5 }</textarea>
       <div class="pgl-row"><button class="pgl-btn" type="button">Build the lecture</button><span class="pgl-msg"></span></div>
     </div>`;

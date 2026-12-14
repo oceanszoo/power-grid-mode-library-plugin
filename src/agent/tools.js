@@ -43,7 +43,7 @@ const DECK_META = {
   subtitle: { type: 'string' },
   author: { type: 'string', description: 'Lecturer name for the title slide.' },
   date: { type: 'string' },
-  lang: { type: 'string', description: 'Language tag of the slide text, e.g. "en" or "zh-CN". The default outline is written in English; translate the deck yourself and pass it to pgl_export_html.' },
+  lang: { type: 'string', description: 'Language tag of the slide text, e.g. "en" or "es-US". The default outline is written in English; translate the deck yourself and pass it to pgl_export_html.' },
 };
 
 const OUTPUT = {
@@ -63,12 +63,12 @@ const STATION_FOR = {
   'mv-skid': { powerMW: 10, energyMWh: 20, architecture: 'mv-skid' },
   'dc-combiner': { powerMW: 5, energyMWh: 20, architecture: 'dc-coupled' },
   svg: { powerMW: 10, energyMWh: 20, svgMvar: 3 },
-  'hv-bay': { powerMW: 20, energyMWh: 40, gridKV: 110 },
-  gis: { powerMW: 20, energyMWh: 40, gridKV: 110, hvSwitchgear: 'gis' },
-  building: { powerMW: 20, energyMWh: 40, gridKV: 110, hvSwitchgear: 'gis' },
-  'grounding-transformer': { powerMW: 10, energyMWh: 20, gridKV: 110 },
-  'protection-panels': { powerMW: 10, energyMWh: 20, gridKV: 110 },
-  'dc-system': { powerMW: 10, energyMWh: 20, gridKV: 110 },
+  'hv-bay': { powerMW: 20, energyMWh: 40, gridKV: 138 },
+  gis: { powerMW: 20, energyMWh: 40, gridKV: 138, hvSwitchgear: 'gis' },
+  building: { powerMW: 20, energyMWh: 40, gridKV: 138, hvSwitchgear: 'gis' },
+  'grounding-transformer': { powerMW: 10, energyMWh: 20, gridKV: 138 },
+  'protection-panels': { powerMW: 10, energyMWh: 20, gridKV: 138 },
+  'dc-system': { powerMW: 10, energyMWh: 20, gridKV: 138 },
 };
 
 /**
@@ -97,7 +97,7 @@ export function stationFor(type, params = {}, spec = {}) {
 }
 
 const short = (r) => ({ ok: r.ok, errors: r.errors, warnings: r.warnings, issues: r.issues.filter((i) => i.level !== 'info').slice(0, 20), simulation: r.simulation });
-const slug = (s) => String(s || 'station').toLowerCase().replace(/[^a-z0-9一-鿿]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'station';
+const slug = (s) => String(s || 'station').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'station';
 
 /**
  * @param {object} [o]
@@ -177,7 +177,7 @@ export function createToolbox(o = {}) {
       input_schema: {
         type: 'object',
         properties: {
-          text: { type: 'string', description: 'The user\'s description, e.g. "20 MW / 40 MWh station, 110 kV grid, with a 5 Mvar SVG". English or Chinese.' },
+          text: { type: 'string', description: 'The user\'s description, e.g. "20 MW / 40 MWh station, 138 kV grid, with a 5 Mvar SVG".' },
           spec: { ...DESIGN_SPEC_SCHEMA, description: 'Station numbers you already know. Fields here win over what is read from text. Give text, spec or both.' },
           ...DECK_META,
           links: LINKS,
@@ -235,7 +235,7 @@ export function createToolbox(o = {}) {
     },
     {
       name: 'pgl_parse_description',
-      description: 'Reads station numbers out of plain text with simple rules (MW, MWh, hours, kV, containers, SVG, chemistry, architecture; English and some Chinese). Returns a spec for pgl_design_storage_station. You can also fill the spec yourself.',
+      description: 'Reads station numbers out of plain text with simple rules (MW, MWh, hours, kV, containers, SVG, chemistry, architecture; English). Returns a spec for pgl_design_storage_station. You can also fill the spec yourself.',
       input_schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'], additionalProperties: false },
       run: (a) => parseDescription(a.text),
     },
@@ -488,7 +488,7 @@ export function createToolbox(o = {}) {
         type: 'object',
         properties: {
           type: { type: 'string', description: 'Equipment type id (battery-container, dc-combiner, pcs, mv-skid, transformer, switchgear, hv-bay, gis, grid, svg, aux-transformer, grounding-transformer, protection-panels, dc-system, ems, building) or "all".' },
-          params: { type: 'object', description: 'Parameters of that equipment (see pgl_catalog with "type"), e.g. { "ratedMVA": 50, "hvVoltage": 110000, "lvVoltage": 35000 }. Not used with "all".' },
+          params: { type: 'object', description: 'Parameters of that equipment (see pgl_catalog with "type"), e.g. { "ratedMVA": 50, "hvVoltage": 138000, "lvVoltage": 34500 }. Not used with "all".' },
           file: { type: 'string', description: 'File name for one page (default "<type>-intro.html"), or the folder for "all" (default "intro"). Saved in the output folder.' },
           image: { type: 'string', description: 'Optional picture of the 3D model (.jpg/.png path) to put in the page header; it is embedded, so the page stays one file.' },
           lecture_href: { type: 'string', description: 'Optional link to the 3D lecture of this equipment (shown as a button).' },
@@ -550,7 +550,7 @@ export function createToolbox(o = {}) {
     {
       name: 'pgl_user_reply',
       description:
-        'Passes on the user\'s answer after a build. Every tool that writes a lecture or an intro page closes a permission gate: then only reading and checking tools run until the user has seen the check result and answered. Call this ONLY with the user\'s own words from their latest message (not your summary, never your own decision), then do what they asked. Example: { "reply": "Looks good, now translate the slides to Chinese" }.',
+        'Passes on the user\'s answer after a build. Every tool that writes a lecture or an intro page closes a permission gate: then only reading and checking tools run until the user has seen the check result and answered. Call this ONLY with the user\'s own words from their latest message (not your summary, never your own decision), then do what they asked. Example: { "reply": "Looks good, now translate the slides to Spanish" }.',
       input_schema: {
         type: 'object',
         properties: {

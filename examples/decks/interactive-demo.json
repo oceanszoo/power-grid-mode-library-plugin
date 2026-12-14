@@ -1,5 +1,5 @@
 {
-  "spec": { "name": "Demo storage station", "powerMW": 10, "energyMWh": 20, "gridKV": 110 },
+  "spec": { "name": "Demo storage station", "powerMW": 10, "energyMWh": 20, "gridKV": 138 },
   "deck": {
     "format": "power-grid-library/deck@1",
     "title": "A lecture page that answers back",
@@ -40,7 +40,7 @@
           "pick": {
             "B1": [{ "hide": "tip" }, { "say": "You clicked battery container B1: racks of LFP cells with their BMS. The [PCS](P1) next to it converts its DC power." }],
             "P1": [{ "hide": "tip" }, { "say": "You clicked PCS P1: it turns the battery's DC into AC. Look [inside it](inside:P1)." }],
-            "T1": [{ "hide": "tip" }, { "say": "You clicked step-up transformer T1: it raises the PCS voltage to 35 kV." }]
+            "T1": [{ "hide": "tip" }, { "say": "You clicked step-up transformer T1: it raises the PCS voltage to 34.5 kV." }]
           }
         },
         "notes": "Click the links in the text, then click equipment in the 3D view: the caption explains it and the matching words light up."
@@ -127,10 +127,10 @@
         "steps": [
           { "label": "Battery container", "do": { "focus": "B1", "say": "The batteries store the energy as DC." } },
           { "label": "PCS", "do": { "focus": "P1", "say": "The PCS turns DC into low-voltage AC." } },
-          { "label": "Step-up transformer", "do": { "focus": "T1", "say": "The step-up transformer raises it to 35 kV." } },
-          { "label": "35 kV switchgear", "do": { "focus": "SWG", "say": "The switchgear collects the feeders on one busbar." } },
-          { "label": "Main transformer", "do": { "focus": "MT", "say": "The main transformer raises 35 kV to 110 kV." } },
-          { "label": "Switchyard bay and grid", "do": [ { "focus": "HVB", "say": "The switchyard bay breaker connects the station…" }, { "wait": 1.8 }, { "focus": "GRID", "say": "…to the 110 kV grid." } ] },
+          { "label": "Step-up transformer", "do": { "focus": "T1", "say": "The step-up transformer raises it to 34.5 kV." } },
+          { "label": "34.5 kV switchgear", "do": { "focus": "SWG", "say": "The switchgear collects the feeders on one busbar." } },
+          { "label": "Main transformer", "do": { "focus": "MT", "say": "The main transformer raises 34.5 kV to 138 kV." } },
+          { "label": "Switchyard bay and grid", "do": [ { "focus": "HVB", "say": "The switchyard bay breaker connects the station…" }, { "wait": 1.8 }, { "focus": "GRID", "say": "…to the 138 kV grid." } ] },
           { "label": "The whole station", "do": "home" }
         ],
         "blocks": [
@@ -146,7 +146,7 @@
         "mode": "discharge",
         "live": ["P", "target"],
         "bullets": [
-          "Each 35 kV feeder brings the power of two PCS to the busbar",
+          "Each 34.5 kV feeder brings the power of two PCS to the busbar",
           "[Open feeder 1](open:SWG.f1) and watch the power at the grid fall",
           "[Close it again](close:SWG.f1) and the power comes back"
         ],
@@ -157,13 +157,13 @@
         "notes": "The breaker buttons toggle: press once to open, again to close."
       },
       {
-        "title": "Earth fault on a 35 kV cable",
+        "title": "Earth fault on a 34.5 kV cable",
         "focus": "GT",
         "parts": "inside",
         "mode": "discharge",
         "live": "equipment",
         "bullets": [
-          "The [grounding transformer](GT) gives the 35 kV network a neutral point",
+          "The [grounding transformer](GT) gives the 34.5 kV network a neutral point",
           "The [neutral resistor](GT:resistor) limits the earth-fault current",
           "The [feeder relay](SWG:relay#1) trips the faulty feeder about 3 s later"
         ],

@@ -43,8 +43,8 @@ const PROMPTS = [
     name: 'storage_lecture',
     description: 'Make a slide lecture with a live 3D model of a battery energy storage station from a plain-text description.',
     arguments: [
-      { name: 'description', description: 'The station, e.g. "50 MW / 100 MWh, 110 kV grid, with SVG".', required: true },
-      { name: 'language', description: 'Language of the slide text, e.g. English or Chinese.', required: false },
+      { name: 'description', description: 'The station, e.g. "50 MW / 100 MWh, 138 kV grid, with SVG".', required: true },
+      { name: 'language', description: 'Language of the slide text, e.g. English or Spanish.', required: false },
       { name: 'audience', description: 'Who the lecture is for, e.g. "first-year electrical engineering students".', required: false },
     ],
     get: (a) => `Make a lecture about this battery energy storage station: ${a.description}

@@ -523,7 +523,7 @@ export function diagramKit() {
 
   /* ---------- frequency after a loss of generation ---------- */
 
-  const NADIR = { f0: 50, dP: 0.08, H: 3, D: 1, R: 0.05, Tg: 8, Pb: 0.03, ramp: 0.25, tEnd: 20, ufls: 49 };
+  const NADIR = { f0: 60, dP: 0.08, H: 3, D: 1, R: 0.05, Tg: 8, Pb: 0.03, ramp: 0.25, tEnd: 20, ufls: 59.3 };
   /** Swing equation with a governor: [t, f] points; the storage answers after `delay` s (null: no storage). */
   function simNadir(d0, delay) {
     const d = { ...NADIR, ...d0 };
@@ -545,11 +545,12 @@ export function diagramKit() {
     const a = simNadir(d, null);
     const b = simNadir(d, 0.5 + st.x);
     const lo = M.min(...a.map((p) => p[1]), d.ufls ?? Infinity) - 0.05;
+    const hi = M.max(d.f0 + 0.05, ...a.map((p) => p[1] + 0.03), ...b.map((p) => p[1] + 0.03)); // the governor's overshoot stays on the board
     const P = { l: 52, r: 12, t: 12, b: 38 };
     const sx = scale(0, d.tEnd, P.l, W - P.r);
-    const sy = scale(lo, d.f0 + 0.05, H - P.b, P.t);
+    const sy = scale(lo, hi, H - P.b, P.t);
     let s = '';
-    for (const v of ticks(lo, d.f0 + 0.05, false, 4)) s += `<line x1="${P.l}" x2="${W - P.r}" y1="${f1(sy(v))}" y2="${f1(sy(v))}" class="grid"/>` + text(P.l - 6, sy(v) + 4, v.toFixed(2), { anchor: 'end' });
+    for (const v of ticks(lo, hi, false, 4)) s += `<line x1="${P.l}" x2="${W - P.r}" y1="${f1(sy(v))}" y2="${f1(sy(v))}" class="grid"/>` + text(P.l - 6, sy(v) + 4, v.toFixed(2), { anchor: 'end' });
     for (const v of ticks(0, d.tEnd, false, 5)) s += text(sx(v), H - P.b + 16, tickLabel(v), { anchor: 'middle' });
     s += text((P.l + W - P.r) / 2, H - 4, 'Time after the loss of a power plant (s)', { anchor: 'middle', cls: 'ta' });
     s += `<text transform="translate(12 ${f1((P.t + H - P.b) / 2)}) rotate(-90)" text-anchor="middle" class="ta">Frequency (Hz)</text>`;
@@ -571,7 +572,7 @@ export function diagramKit() {
     const P = { l: 40, r: 10, t: 10, b: 34 };
     const T = d.ms || 40;
     const sig = (ms) => {
-      const w = (2 * M.PI * (d.hz || 50) * ms) / 1000;
+      const w = (2 * M.PI * (d.hz || 60) * ms) / 1000;
       let v = M.sin(w);
       for (const [n, a] of d.harm || []) v += a * M.sin(n * w);
       if (d.spike && ms > d.spike[0]) v += d.spike[1] * M.exp(-(ms - d.spike[0]) / 0.6) * M.sin(2 * M.PI * 2.2 * (ms - d.spike[0]));

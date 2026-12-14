@@ -11,7 +11,7 @@
  * It is a teaching model (radial network, balanced three-phase, nominal AC
  * voltages), not a load-flow program.
  */
-import { SQRT3, clamp } from '../core/units.js';
+import { SQRT3, clamp, HZ } from '../core/units.js';
 import { cellOCV } from './battery.js';
 import { getStrategy } from './strategies.js';
 
@@ -29,8 +29,8 @@ export class Simulator {
     this.hour = control.startHour ?? 12;
     this.control = { strategy: 'manual', mode: 'idle', ...model.control, ...control };
     this.openPorts = new Set(control.openBreakers || model.control.openBreakers || []);
-    this.f0 = 50;
-    this.f = 50;
+    this.f0 = HZ;
+    this.f = HZ;
     this._fNoise = 0;
     this._fEvent = -1;
     this._corr = 0;
@@ -61,7 +61,7 @@ export class Simulator {
           e.state = { P: 0, Q: 0, S: 0, loss: 0, loading: 0, I: 0, status: 'ok' };
           break;
         case 'grid':
-          this.f0 = el.frequency || 50;
+          this.f0 = el.frequency || HZ;
           this.f = this.f0;
           e.state = { P: 0, Q: 0, I: 0, status: 'ok' };
           break;
@@ -493,7 +493,7 @@ export class Simulator {
     const grids = this.model.byRole('grid').filter((g) => g.state.energized);
     const P = grids.reduce((a, g) => a + g.state.P, 0);
     const Q = grids.reduce((a, g) => a + g.state.Q, 0);
-    const gv = grids[0]?.electrical.voltage || 35000;
+    const gv = grids[0]?.electrical.voltage || 34500;
     const I = (Math.hypot(P, Q) * 1e6) / (SQRT3 * gv);
     for (const g of grids) g.state.I = I;
     if (P > 0) this.energy.exportedMWh += P * hours;

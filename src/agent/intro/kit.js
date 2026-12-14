@@ -15,7 +15,7 @@ export const curve = (o) => ({ kind: 'curve', ...o });
 export const bars = (o) => ({ kind: 'bars', ...o });
 export const pq = (o) => ({ kind: 'pq', ...o });
 export const wave = (o) => ({ kind: 'wave', ...o });
-export const nadir = (o) => ({ kind: 'nadir', f0: 50, dP: 0.08, H: 3, D: 1, R: 0.05, Tg: 8, Pb: 0.03, ramp: 0.25, tEnd: 20, ufls: 49, ...o });
+export const nadir = (o) => ({ kind: 'nadir', f0: 60, dP: 0.08, H: 3, D: 1, R: 0.05, Tg: 8, Pb: 0.03, ramp: 0.25, tEnd: 20, ufls: 59.3, ...o });
 
 /** Losses (iron + copper) against load, with efficiency. P0, Pk in kW, S in MVA. */
 export function lossCurve({ title = 'Losses and efficiency against load', P0, Pk, S, value = 60 }) {
@@ -129,22 +129,25 @@ export function creepageBars({ title = 'Creepage distance needed against polluti
   });
 }
 
-/** Current transformer: secondary current against primary current, saturation above the accuracy limit factor. */
-export function ctCurve({ title = 'What the relay sees: secondary current against primary current', ratio, alf, rated }) {
-  const real = `t/(1+(t/${N(1.3 * alf)})**6)**(1/6)`;
+/**
+ * Current transformer: secondary current against primary current, saturation above the accuracy limit
+ * (IEEE C57.13 C class: at most 10 % error up to 20 × rated current; 5 A secondary).
+ */
+export function ctCurve({ title = 'What the relay sees: secondary current against primary current', ratio, alf, rated, sec = 5, limitPct = 10 }) {
+  const real = `${N(sec)}*t/(1+(t/${N(1.3 * alf)})**6)**(1/6)`;
   return curve({
     title,
     x: { label: 'Primary current', unit: `× ${ratio}`, min: 0, max: alf * 2, step: 0.5, value: alf * 0.5, d: 1 },
     y: { label: 'Secondary current', unit: 'A', min: 0 },
     lines: [
-      { f: 't', label: 'ideal', color: 'mute', dash: true },
+      { f: `${N(sec)}*t`, label: 'ideal', color: 'mute', dash: true },
       { f: real, label: 'real CT', color: 'lv' },
     ],
     vmarks: [{ v: alf, label: `accuracy limit ${alf} ×`, color: 'dis' }],
     readouts: [
       { l: 'Primary current', f: `x*${N(rated)}`, d: 0, u: 'A' },
       { l: 'Secondary current', f: real.replace(/t/g, 'x'), d: 2, u: 'A' },
-      { l: 'Error', f: `100*(1-(${real.replace(/t/g, 'x')})/max(x,1e-9))`, d: 1, u: '%', warn: 't>5' },
+      { l: 'Error', f: `100*(1-(${real.replace(/t/g, 'x')})/max(${N(sec)}*x,1e-9))`, d: 1, u: '%', warn: `t>${N(limitPct)}` },
     ],
   });
 }
@@ -178,22 +181,32 @@ export function timeline({ title, steps, adj, x, limit, limitLabel, unit = 'ms',
   });
 }
 
-/** Low-voltage ride-through: the grid code curve and the voltage during a fault cleared after x seconds. */
-export function lvrtCurve({ title = 'Voltage dip during a fault and the ride-through rule', residual = 0.25, value = 0.15, where = 'the storage PCS' }) {
-  const code = 't<0.15?0:t<0.625?0.2:t<2?0.2+0.7*(t-0.625)/1.375:0.9';
-  const cross = 0.625 + ((residual - 0.2) / 0.7) * 1.375;
+/**
+ * NERC PRC-029-1 voltage ride-through for inverter-based resources other than wind
+ * (Attachment 1, Table 2; the same bands as IEEE 2800-2022): [voltage below (pu), must ride through for (s)].
+ */
+export const PRC029_VRT = [[0.25, 0.32], [0.5, 1.2], [0.7, 3], [0.9, 6]];
+
+/** Low-voltage ride-through: the NERC PRC-029 curve and the voltage during a fault (at t = 0.1 s) cleared after x seconds. */
+export function lvrtCurve({ title = 'Voltage dip during a fault and the ride-through rule (NERC PRC-029)', residual = 0.2, value = 0.15, where = 'the storage PCS' }) {
+  // the lowest voltage the plant must ride through, against time (a staircase from the fault at 0.1 s)
+  let code = '0.9';
+  for (let i = PRC029_VRT.length - 1; i >= 0; i--) code = `t<${N(0.1 + PRC029_VRT[i][1])}?${N(i ? PRC029_VRT[i - 1][0] : 0)}:${code}`;
+  code = `t<0.1?0.9:${code}`;
+  const band = PRC029_VRT.find(([v]) => residual < v);
+  const cross = band ? band[1] : 1e9; // how long a dip to the residual voltage must be ridden through
   return curve({
     title,
     x: { label: 'Fault clearing time (relay + breaker)', unit: 's', min: 0.05, max: 1.2, step: 0.01, value, d: 2 },
-    axis: { label: 'Time', unit: 's', min: 0, max: 2.6 },
+    axis: { label: 'Time', unit: 's', min: 0, max: 3.5 },
     y: { label: 'Voltage', unit: 'pu', min: 0, max: 1.15 },
     lines: [
-      { f: code, label: 'must stay connected above this', color: 'dis', dash: true, dot: false, at: 1.25 },
-      { f: `t<0.1?1:t<0.1+x?${N(residual)}:min(1,${N(residual)}+(1-${N(residual)})*(t-0.1-x)/0.3)`, label: 'voltage at the station', color: 'lv', dot: false, at: 2.0 },
+      { f: code, label: 'must ride through above this', color: 'dis', dash: true, dot: false, at: 2.2 },
+      { f: `t<0.1?1:t<0.1+x?${N(residual)}:min(1,${N(residual)}+(1-${N(residual)})*(t-0.1-x)/0.3)`, label: 'voltage at the station', color: 'lv', dot: false, at: 3.0 },
     ],
     readouts: [
       { l: 'Fault lasts', f: 'x*1000', d: 0, u: 'ms' },
-      { l: `Does ${where} stay on?`, f: `x<${N(cross - 0.1)}?'yes, it rides through':'no: it may trip'`, warn: `x>=${N(cross - 0.1)}` },
+      { l: `Does ${where} stay on?`, f: `x<${N(cross)}?'yes, it rides through':'no: it may trip'`, warn: `x>=${N(cross)}` },
     ],
   });
 }

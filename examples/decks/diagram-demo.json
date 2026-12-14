@@ -3,7 +3,7 @@
     "name": "Demo storage station",
     "powerMW": 10,
     "energyMWh": 20,
-    "gridKV": 110,
+    "gridKV": 138,
     "svgMvar": 3,
     "grounding": "resistor"
   },

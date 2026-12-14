@@ -4,7 +4,7 @@
  *
  *   import { createToolbox } from 'power-grid-library/agent';
  *   const tb = createToolbox({ outDir: 'out' });
- *   tb.run('pgl_build_lecture', { text: '20 MW / 40 MWh, 110 kV, with SVG' });
+ *   tb.run('pgl_build_lecture', { text: '20 MW / 40 MWh, 138 kV, with SVG' });
  */
 import '../equipment/index.js';
 

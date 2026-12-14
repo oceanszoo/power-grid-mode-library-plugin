@@ -13,7 +13,7 @@ Usage:
     pg = PowerGridTools("/path/to/power-grid-library", out_dir="out")
     pg.openai_tools()        # function definitions, OpenAI style
     pg.anthropic_tools()     # tool definitions, Claude API
-    result = pg.run("pgl_build_lecture", {"text": "20 MW / 40 MWh, 110 kV"})
+    result = pg.run("pgl_build_lecture", {"text": "20 MW / 40 MWh, 138 kV"})
     print(result["file"])
 
 Layouts are kept between calls (layout_id) because one Node process runs
@@ -163,6 +163,6 @@ if __name__ == "__main__":
     import sys
     here = os.path.dirname(os.path.abspath(__file__))
     with PowerGridTools(os.path.join(here, "..", ".."), out_dir="power-grid-out") as pg:
-        text = " ".join(sys.argv[1:]) or "20 MW / 40 MWh storage station, 110 kV grid, with a 5 Mvar SVG"
+        text = " ".join(sys.argv[1:]) or "20 MW / 40 MWh storage station, 138 kV grid, with a 5 Mvar SVG"
         r = pg.run("pgl_build_lecture", {"text": text})
         print(r["file"], r["slides"], "slides")

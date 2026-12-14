@@ -16,8 +16,8 @@ import { resolveUse, checkUseFields } from './library.js';
 import { StationModel } from '../core/model.js';
 import './kinds/index.js';
 
-const FAKE_LIVE = { P: 4, Q: 1, S: 4.12, pf: 0.97, soc: 55, energy: 11, frequency: 49.98, target: 4, losses: 120, load: 40, hour: 12, time: 0, breakers: {} };
-const fakeHist = () => Array.from({ length: 30 }, (_, i) => ({ t: i, v: { ...FAKE_LIVE, P: 2 + Math.sin(i / 4), frequency: 50 - 0.01 * Math.cos(i / 5) } }));
+const FAKE_LIVE = { P: 4, Q: 1, S: 4.12, pf: 0.97, soc: 55, energy: 11, frequency: 59.98, target: 4, losses: 120, load: 40, hour: 12, time: 0, breakers: {} };
+const fakeHist = () => Array.from({ length: 30 }, (_, i) => ({ t: i, v: { ...FAKE_LIVE, P: 2 + Math.sin(i / 4), frequency: 60 - 0.01 * Math.cos(i / 5) } }));
 
 const toModel = (s) => (!s ? null : s instanceof StationModel ? s : new StationModel(s));
 const isNum = (v) => typeof v === 'number' && !Number.isNaN(v);

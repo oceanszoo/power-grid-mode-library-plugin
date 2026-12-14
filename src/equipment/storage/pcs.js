@@ -1,5 +1,5 @@
 import { defineEquipment } from '../../core/registry.js';
-import { fmt, fmtVoltage, SQRT3, stdAmps } from '../../core/units.js';
+import { fmt, fmtVoltage, SQRT3, stdAmps, HZ } from '../../core/units.js';
 import { cabinetDoors } from '../parts.js';
 import { dcSwitch, capacitorBank, igbtStack, reactor3, airBreaker, electronicsCabinet, fanUnit } from '../subparts.js';
 
@@ -115,7 +115,7 @@ export function pcsRatings(p) {
   const Idc = (p.pMaxMW * 1e6) / p.dcMin;
   const Iac = (p.ratedMVA * 1e6) / (SQRT3 * p.acVoltage);
   const Zb = (p.acVoltage * p.acVoltage) / (p.ratedMVA * 1e6);
-  const w = 2 * Math.PI * 50;
+  const w = 2 * Math.PI * HZ;
   const L1 = (0.08 * Zb) / w; // inverter-side reactor, 0.08 pu
   const L2 = (0.04 * Zb) / w; // grid side (transformer leakage), 0.04 pu
   const Cf = 0.05 / (Zb * w); // filter capacitor, 0.05 pu (star)
@@ -222,7 +222,7 @@ function partsOf(p) {
         return [
           ['AC current', fmt(iac(s, q), 0) + ' A'],
           ['Current distortion THD (model)', s.running ? fmt(1.2 + 1.5 * (1 - Math.min(1, k)), 1) + ' %' : '—'],
-          ['Capacitor current', fmt(s.energized === false ? 0 : (q.acVoltage / SQRT3) * 2 * Math.PI * 50 * R.Cf, 0) + ' A'],
+          ['Capacitor current', fmt(s.energized === false ? 0 : (q.acVoltage / SQRT3) * 2 * Math.PI * HZ * R.Cf, 0) + ' A'],
           ['Reactor temperature (model)', fmt(40 + 60 * k * k, 0) + ' °C'],
           ['Losses (model)', fmt((s.loss || 0) * 0.15, 1) + ' kW'],
         ];

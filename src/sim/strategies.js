@@ -64,7 +64,7 @@ defineStrategy('frequency', {
   name: 'Frequency regulation',
   description: 'Power follows the grid frequency (droop). Low frequency → discharge, high frequency → charge.',
   target(ctx, c) {
-    const db = c.deadbandHz ?? 0.02;
+    const db = c.deadbandHz ?? 0.036; // IEEE 2800 / NERC: deadband at most ±36 mHz
     const droop = c.droopHz ?? 0.2;
     const df = ctx.f - ctx.f0;
     if (Math.abs(df) < db) return 0;

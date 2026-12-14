@@ -44,18 +44,23 @@ function overlaps(layout) {
 const SPECS = [
   { powerMW: 2.5, energyMWh: 5 },
   { powerMW: 10, energyMWh: 20 },
-  { powerMW: 5, energyMWh: 20, gridKV: 10 },
+  { powerMW: 5, energyMWh: 20, gridKV: 13.8 },
+  { powerMW: 5, energyMWh: 20, gridKV: 12.47 },
   { powerMW: 12, energyMWh: 48, architecture: 'dc-coupled' },
-  { powerMW: 20, energyMWh: 40, gridKV: 110, svgMvar: 5 },
-  { powerMW: 50, energyMWh: 100, gridKV: 110 },
-  { powerMW: 100, energyMWh: 400, gridKV: 110, svgMvar: 25 },
+  { powerMW: 20, energyMWh: 40, gridKV: 138, svgMvar: 5 },
+  { powerMW: 50, energyMWh: 100, gridKV: 115 },
+  { powerMW: 50, energyMWh: 100, gridKV: 69 },
+  { powerMW: 100, energyMWh: 400, gridKV: 138, svgMvar: 25 },
   { powerMW: 300, energyMWh: 600 },
   { powerMW: 15, energyMWh: 60, containers: 12 },
-  { powerMW: 20, energyMWh: 40, gridKV: 110, hvSwitchgear: 'gis' },
-  { powerMW: 100, energyMWh: 200, gridKV: 220, svgMvar: 20, hvSwitchgear: 'gis' },
+  { powerMW: 20, energyMWh: 40, gridKV: 138, hvSwitchgear: 'gis' },
+  { powerMW: 100, energyMWh: 200, gridKV: 230, svgMvar: 20, hvSwitchgear: 'gis' },
   { powerMW: 10, energyMWh: 20, buildings: false },
-  { powerMW: 100, energyMWh: 200, gridKV: 220, svgMvar: 20, mainSplit: true },
-  { powerMW: 30, energyMWh: 60, gridKV: 110, mainSplit: true, hvSwitchgear: 'gis' },
+  { powerMW: 100, energyMWh: 200, gridKV: 230, svgMvar: 20, mainSplit: true },
+  { powerMW: 30, energyMWh: 60, gridKV: 138, mainSplit: true, hvSwitchgear: 'gis' },
+  { powerMW: 400, energyMWh: 1600, gridKV: 345 },
+  // the 50 Hz / IEC voltages stay possible as options
+  { powerMW: 50, energyMWh: 100, gridKV: 110, mvKV: 35, frequencyHz: 50 },
 ];
 
 test('designStation: valid, simulated, no overlaps, exact ratings', () => {
@@ -75,26 +80,30 @@ test('designStation: input errors are readable', () => {
   assert.throws(() => designStation({}), /powerMW/);
 });
 
-test('parseDescription: English and Chinese', () => {
-  let p = parseDescription('20 MW / 40 MWh storage station, 110 kV grid, with a 5 Mvar SVG');
+test('parseDescription: English text, US voltage classes', () => {
+  let p = parseDescription('20 MW / 40 MWh storage station, 138 kV grid, with a 5 Mvar SVG');
   assert.equal(p.spec.powerMW, 20);
   assert.equal(p.spec.energyMWh, 40);
-  assert.equal(p.spec.gridKV, 110);
+  assert.equal(p.spec.gridKV, 138);
   assert.equal(p.spec.svgMvar, 5);
-  p = parseDescription('储能电站 100MW/200MWh 35/220kV 磷酸铁锂 预制舱');
+  assert.equal(p.spec.frequencyHz, undefined); // the designer's default (60 Hz) applies
+  p = parseDescription('100MW/200MWh 34.5/230kV LFP power blocks');
   assert.equal(p.spec.powerMW, 100);
   assert.equal(p.spec.energyMWh, 200);
-  assert.equal(p.spec.gridKV, 220);
-  assert.equal(p.spec.mvKV, 35);
+  assert.equal(p.spec.gridKV, 230);
+  assert.equal(p.spec.mvKV, 34.5);
   assert.equal(p.spec.chemistry, 'LFP');
   assert.equal(p.spec.architecture, 'mv-skid');
-  p = parseDescription('20 MW / 40 MWh, 110 kV grid with GIS');
+  p = parseDescription('20 MW / 40 MWh, 138 kV grid with GIS');
   assert.equal(p.spec.hvSwitchgear, 'gis');
-  assert.equal(parseDescription('储能电站 100MW/200MWh 220kV 气体绝缘组合电器').spec.hvSwitchgear, 'gis');
+  assert.equal(parseDescription('100 MW / 200 MWh, 230 kV, gas-insulated switchgear').spec.hvSwitchgear, 'gis');
   assert.equal(parseDescription('10 MW 20 MWh without buildings').spec.buildings, false);
-  assert.equal(parseDescription('100 MW / 200 MWh, 220 kV, split-winding main transformer').spec.mainSplit, true);
-  assert.equal(parseDescription('储能电站 100MW/200MWh 220kV 分裂变压器').spec.mainSplit, true);
-  p = parseDescription("5MW 4 hour dc-coupled 10 kV named 'Campus BESS'");
+  assert.equal(parseDescription('100 MW / 200 MWh, 230 kV, split-winding main transformer').spec.mainSplit, true);
+  assert.equal(parseDescription('20 MW / 40 MWh, 13.8 kV, 50 Hz').spec.frequencyHz, 50);
+  assert.equal(parseDescription('20 MW / 40 MWh, 69/12.47 kV').spec.mvKV, 12.47);
+  // Chinese terms are no longer read
+  assert.equal(parseDescription('100 MW / 200 MWh 230 kV 分裂变压器').spec.mainSplit, undefined);
+  p = parseDescription("5MW 4 hour dc-coupled 13.8 kV named 'Campus BESS'");
   assert.equal(p.spec.durationH, 4);
   assert.equal(p.spec.architecture, 'dc-coupled');
   assert.equal(p.spec.name, 'Campus BESS');
@@ -149,10 +158,10 @@ test('toolbox: plain text to lecture', { skip: !hasRuntime && 'run npm run build
   assert.match(html, /id="pgl-data"/);
   assert.match(html, /PowerGridDeck/);
   // custom path: design → deck → edit → export
-  const d = tb.run('pgl_design_storage_station', { powerMW: 50, energyMWh: 100, gridKV: 110 });
+  const d = tb.run('pgl_design_storage_station', { powerMW: 50, energyMWh: 100, gridKV: 138 });
   const deck = tb.run('pgl_default_deck', { layout_id: d.layout_id }).deck;
   deck.slides = deck.slides.slice(0, 3);
-  deck.slides[1].title = '概览';
+  deck.slides[1].title = 'Resumen';
   const e = tb.run('pgl_export_html', { layout_id: d.layout_id, deck, file: 'custom.html' });
   assert.equal(e.slides, 3);
   // a file name with folders stays in outDir
@@ -201,7 +210,7 @@ test('MCP server over stdio', async () => {
 });
 
 test('CLI', { skip: !hasRuntime && 'run npm run build first' }, () => {
-  const out = execFileSync(process.execPath, [path.join(ROOT, 'bin/power-grid.js'), 'lecture', '10 MW / 20 MWh at 35 kV', '-o', path.join(tmp, 'cli.html')], { encoding: 'utf8' });
+  const out = execFileSync(process.execPath, [path.join(ROOT, 'bin/power-grid.js'), 'lecture', '10 MW / 20 MWh at 34.5 kV', '-o', path.join(tmp, 'cli.html')], { encoding: 'utf8' });
   const r = JSON.parse(out);
   assert.equal(r.check.ok, true);
   assert.ok(fs.existsSync(r.file));

@@ -9,7 +9,7 @@
         "properties": {
           "text": {
             "type": "string",
-            "description": "The user's description, e.g. \"20 MW / 40 MWh station, 110 kV grid, with a 5 Mvar SVG\". English or Chinese."
+            "description": "The user's description, e.g. \"20 MW / 40 MWh station, 138 kV grid, with a 5 Mvar SVG\"."
           },
           "spec": {
             "type": "object",
@@ -45,13 +45,13 @@
                 "type": "number",
                 "minimum": 0.4,
                 "maximum": 765,
-                "description": "Grid (point of connection) voltage in kV. Default: 35 up to 50 MW, 110 up to 200 MW, else 220."
+                "description": "Grid (point of interconnection) voltage in kV (ANSI C84.1 classes, e.g. 34.5, 69, 115, 138, 230, 345). Default: 34.5 up to 50 MW, 138 up to 200 MW, else 230."
               },
               "mvKV": {
                 "type": "number",
-                "minimum": 6,
+                "minimum": 4.16,
                 "maximum": 40.5,
-                "description": "Medium-voltage collection voltage in kV. Default 35 (or gridKV when gridKV is below 35)."
+                "description": "Medium-voltage collection voltage in kV (e.g. 12.47, 13.8, 24.94, 34.5). Default 34.5 (or gridKV when gridKV is below 34.5)."
               },
               "architecture": {
                 "type": "string",
@@ -117,10 +117,10 @@
               "frequencyHz": {
                 "type": "number",
                 "enum": [
-                  50,
-                  60
+                  60,
+                  50
                 ],
-                "description": "Grid frequency. Default 50."
+                "description": "Grid frequency. Default 60 (North America); 50 is an option."
               },
               "ems": {
                 "type": "boolean",
@@ -140,7 +140,7 @@
               },
               "mainSplit": {
                 "type": "boolean",
-                "description": "Main transformer with a double-split MV winding (for example 220/35/35 kV): each half feeds its own MV switchgear (busbar section A and B) with its own grounding transformer. The halves are loosely coupled, so the MV fault current is lower and a fault on one section hardly disturbs the other. For stations with power blocks (mv-skid, above 20 MW). Default false."
+                "description": "Main transformer with a double-split MV winding (for example 230/34.5/34.5 kV): each half feeds its own MV switchgear (busbar section A and B) with its own grounding transformer. The halves are loosely coupled, so the MV fault current is lower and a fault on one section hardly disturbs the other. For stations with power blocks (mv-skid, above 20 MW). Default false."
               },
               "buildings": {
                 "type": "boolean",
@@ -204,7 +204,7 @@
           },
           "lang": {
             "type": "string",
-            "description": "Language tag of the slide text, e.g. \"en\" or \"zh-CN\". The default outline is written in English; translate the deck yourself and pass it to pgl_export_html."
+            "description": "Language tag of the slide text, e.g. \"en\" or \"es-US\". The default outline is written in English; translate the deck yourself and pass it to pgl_export_html."
           },
           "links": {
             "type": "boolean",
@@ -270,13 +270,13 @@
             "type": "number",
             "minimum": 0.4,
             "maximum": 765,
-            "description": "Grid (point of connection) voltage in kV. Default: 35 up to 50 MW, 110 up to 200 MW, else 220."
+            "description": "Grid (point of interconnection) voltage in kV (ANSI C84.1 classes, e.g. 34.5, 69, 115, 138, 230, 345). Default: 34.5 up to 50 MW, 138 up to 200 MW, else 230."
           },
           "mvKV": {
             "type": "number",
-            "minimum": 6,
+            "minimum": 4.16,
             "maximum": 40.5,
-            "description": "Medium-voltage collection voltage in kV. Default 35 (or gridKV when gridKV is below 35)."
+            "description": "Medium-voltage collection voltage in kV (e.g. 12.47, 13.8, 24.94, 34.5). Default 34.5 (or gridKV when gridKV is below 34.5)."
           },
           "architecture": {
             "type": "string",
@@ -342,10 +342,10 @@
           "frequencyHz": {
             "type": "number",
             "enum": [
-              50,
-              60
+              60,
+              50
             ],
-            "description": "Grid frequency. Default 50."
+            "description": "Grid frequency. Default 60 (North America); 50 is an option."
           },
           "ems": {
             "type": "boolean",
@@ -365,7 +365,7 @@
           },
           "mainSplit": {
             "type": "boolean",
-            "description": "Main transformer with a double-split MV winding (for example 220/35/35 kV): each half feeds its own MV switchgear (busbar section A and B) with its own grounding transformer. The halves are loosely coupled, so the MV fault current is lower and a fault on one section hardly disturbs the other. For stations with power blocks (mv-skid, above 20 MW). Default false."
+            "description": "Main transformer with a double-split MV winding (for example 230/34.5/34.5 kV): each half feeds its own MV switchgear (busbar section A and B) with its own grounding transformer. The halves are loosely coupled, so the MV fault current is lower and a fault on one section hardly disturbs the other. For stations with power blocks (mv-skid, above 20 MW). Default false."
           },
           "buildings": {
             "type": "boolean",
@@ -423,7 +423,7 @@
     "type": "function",
     "function": {
       "name": "pgl_parse_description",
-      "description": "Reads station numbers out of plain text with simple rules (MW, MWh, hours, kV, containers, SVG, chemistry, architecture; English and some Chinese). Returns a spec for pgl_design_storage_station. You can also fill the spec yourself.",
+      "description": "Reads station numbers out of plain text with simple rules (MW, MWh, hours, kV, containers, SVG, chemistry, architecture; English). Returns a spec for pgl_design_storage_station. You can also fill the spec yourself.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -576,7 +576,7 @@
           },
           "lang": {
             "type": "string",
-            "description": "Language tag of the slide text, e.g. \"en\" or \"zh-CN\". The default outline is written in English; translate the deck yourself and pass it to pgl_export_html."
+            "description": "Language tag of the slide text, e.g. \"en\" or \"es-US\". The default outline is written in English; translate the deck yourself and pass it to pgl_export_html."
           },
           "links": {
             "type": "boolean",
@@ -839,7 +839,7 @@
           },
           "lang": {
             "type": "string",
-            "description": "Language tag of the text, e.g. \"en\" or \"zh-CN\"."
+            "description": "Language tag of the text, e.g. \"en\" or \"es-US\"."
           },
           "theme": {
             "type": "string",
@@ -955,13 +955,13 @@
                 "type": "number",
                 "minimum": 0.4,
                 "maximum": 765,
-                "description": "Grid (point of connection) voltage in kV. Default: 35 up to 50 MW, 110 up to 200 MW, else 220."
+                "description": "Grid (point of interconnection) voltage in kV (ANSI C84.1 classes, e.g. 34.5, 69, 115, 138, 230, 345). Default: 34.5 up to 50 MW, 138 up to 200 MW, else 230."
               },
               "mvKV": {
                 "type": "number",
-                "minimum": 6,
+                "minimum": 4.16,
                 "maximum": 40.5,
-                "description": "Medium-voltage collection voltage in kV. Default 35 (or gridKV when gridKV is below 35)."
+                "description": "Medium-voltage collection voltage in kV (e.g. 12.47, 13.8, 24.94, 34.5). Default 34.5 (or gridKV when gridKV is below 34.5)."
               },
               "architecture": {
                 "type": "string",
@@ -1027,10 +1027,10 @@
               "frequencyHz": {
                 "type": "number",
                 "enum": [
-                  50,
-                  60
+                  60,
+                  50
                 ],
-                "description": "Grid frequency. Default 50."
+                "description": "Grid frequency. Default 60 (North America); 50 is an option."
               },
               "ems": {
                 "type": "boolean",
@@ -1050,7 +1050,7 @@
               },
               "mainSplit": {
                 "type": "boolean",
-                "description": "Main transformer with a double-split MV winding (for example 220/35/35 kV): each half feeds its own MV switchgear (busbar section A and B) with its own grounding transformer. The halves are loosely coupled, so the MV fault current is lower and a fault on one section hardly disturbs the other. For stations with power blocks (mv-skid, above 20 MW). Default false."
+                "description": "Main transformer with a double-split MV winding (for example 230/34.5/34.5 kV): each half feeds its own MV switchgear (busbar section A and B) with its own grounding transformer. The halves are loosely coupled, so the MV fault current is lower and a fault on one section hardly disturbs the other. For stations with power blocks (mv-skid, above 20 MW). Default false."
               },
               "buildings": {
                 "type": "boolean",
@@ -1120,7 +1120,7 @@
           },
           "lang": {
             "type": "string",
-            "description": "Language tag of the slide text, e.g. \"en\" or \"zh-CN\". The default outline is written in English; translate the deck yourself and pass it to pgl_export_html."
+            "description": "Language tag of the slide text, e.g. \"en\" or \"es-US\". The default outline is written in English; translate the deck yourself and pass it to pgl_export_html."
           },
           "links": {
             "type": "boolean",
@@ -1164,7 +1164,7 @@
           },
           "params": {
             "type": "object",
-            "description": "Parameters of that equipment (see pgl_catalog with \"type\"), e.g. { \"ratedMVA\": 50, \"hvVoltage\": 110000, \"lvVoltage\": 35000 }. Not used with \"all\"."
+            "description": "Parameters of that equipment (see pgl_catalog with \"type\"), e.g. { \"ratedMVA\": 50, \"hvVoltage\": 138000, \"lvVoltage\": 34500 }. Not used with \"all\"."
           },
           "file": {
             "type": "string",
@@ -1190,7 +1190,7 @@
     "type": "function",
     "function": {
       "name": "pgl_user_reply",
-      "description": "Passes on the user's answer after a build. Every tool that writes a lecture or an intro page closes a permission gate: then only reading and checking tools run until the user has seen the check result and answered. Call this ONLY with the user's own words from their latest message (not your summary, never your own decision), then do what they asked. Example: { \"reply\": \"Looks good, now translate the slides to Chinese\" }.",
+      "description": "Passes on the user's answer after a build. Every tool that writes a lecture or an intro page closes a permission gate: then only reading and checking tools run until the user has seen the check result and answered. Call this ONLY with the user's own words from their latest message (not your summary, never your own decision), then do what they asked. Example: { \"reply\": \"Looks good, now translate the slides to Spanish\" }.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -1324,7 +1324,7 @@
           },
           "lang": {
             "type": "string",
-            "description": "Language tag of the slide text, e.g. \"en\" or \"zh-CN\". The default outline is written in English; translate the deck yourself and pass it to pgl_export_html."
+            "description": "Language tag of the slide text, e.g. \"en\" or \"es-US\". The default outline is written in English; translate the deck yourself and pass it to pgl_export_html."
           },
           "file": {
             "type": "string",

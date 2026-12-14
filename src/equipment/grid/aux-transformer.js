@@ -15,8 +15,8 @@ export default defineEquipment({
   description: 'Supplies the station itself: BMS, PCS control, EMS, battery cooling and lighting. This is why a storage station uses some power even when it is idle.',
   params: {
     ratedKVA: { default: 250, min: 10, max: 5000, unit: 'kVA', label: 'Rated power' },
-    hvVoltage: { default: 35000, min: 1000, max: 52000, unit: 'V', label: 'HV voltage' },
-    lvVoltage: { default: 400, min: 200, max: 1000, unit: 'V', label: 'LV voltage' },
+    hvVoltage: { default: 34500, min: 1000, max: 52000, unit: 'V', label: 'HV voltage' },
+    lvVoltage: { default: 480, min: 200, max: 1000, unit: 'V', label: 'LV voltage (480Y/277 V)' },
     loadKW: { default: 120, min: 0, max: 5000, unit: 'kW', label: 'Auxiliary load' },
     pf: { default: 0.95, min: 0.5, max: 1, label: 'Power factor of the load' },
   },
@@ -97,7 +97,7 @@ function partsOf(p) {
       specs: () => [
         ['Rating', fmt(p.ratedKVA, 0) + ' kVA'],
         ['Voltage ratio', fmtVoltage(p.hvVoltage) + ' / ' + fmtVoltage(p.lvVoltage)],
-        ['Vector group', 'Dyn11 (neutral for 230 V single-phase loads)'],
+        ['Vector group', `Dyn1 (${Math.round(p.lvVoltage)}Y/${Math.round(p.lvVoltage / Math.sqrt(3))} V: neutral for single-phase lighting loads)`],
         ['Impedance', p.ratedKVA > 630 ? '6 %' : '4 %'],
         ['Losses (model)', 'no-load ' + fmt(p0, 2) + ' kW, load ' + fmt(pk, 1) + ' kW'],
       ],
@@ -110,7 +110,7 @@ function partsOf(p) {
       build: (ctx) => transformerBushing(ctx, hvH, 0.06 * rk, 0.12 * rk, Math.max(4, Math.round(hvH * 9)), 'porcelainBrown'),
       live: (st) => [['Voltage', st.energized === false ? '0 kV' : fmtVoltage(p.hvVoltage)], ['Current', fmt((iLV(st) * p.lvVoltage) / p.hvVoltage, 2) + ' A']],
       specs: () => [
-        ['Rated voltage', 'Um ' + fmt(um / 1000, 1) + ' kV, BIL ' + bilOf(um) + ' kV'],
+        ['Rated voltage', 'max. ' + fmt(um / 1000, 1) + ' kV, BIL ' + bilOf(um) + ' kV'],
         ['Rated current', stdAmps(IhvR * 2) + ' A'],
         ['HV fuse in the switchgear', stdAmps(IhvR * 2) + ' A'],
       ],

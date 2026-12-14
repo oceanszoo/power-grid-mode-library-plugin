@@ -9,7 +9,7 @@ export const nadirDiagram = defineDiagram({
   description: 'The grid frequency after the loss of a power plant (swing equation with a governor), with and without storage that answers after the slider\'s delay. Shows the nadir, the load-shedding limit and what fast storage gains. Readouts can show nadirWith, nadirWithout, gain (mHz) and rocof (Hz/s) with "k".',
   fields: {
     x: { ...SLIDER, description: 'The slider: how many seconds the storage needs to answer.' },
-    f0: n('Nominal frequency (50 or 60 Hz).'),
+    f0: n('Nominal frequency (60 or 50 Hz, default 60).'),
     dP: n('Lost generation in per unit of the system (0.08 = 8 %).'),
     H: n('Inertia constant of the system in s (2–6).'),
     D: n('Load damping in pu.'),
@@ -18,7 +18,7 @@ export const nadirDiagram = defineDiagram({
     Pb: n('Storage power in per unit of the system.'),
     ramp: n('Seconds the storage needs to reach full power.'),
     tEnd: n('End of the time axis in s.'),
-    ufls: n('Frequency of the first load shedding stage (Hz).'),
+    ufls: n('Frequency of the first load shedding stage (Hz; 59.3 Hz in most of North America, NERC PRC-006).'),
   },
   required: ['x'],
   example: {

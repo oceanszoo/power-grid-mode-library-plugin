@@ -1,9 +1,9 @@
 import { defineEquipment } from '../../core/registry.js';
-import { fmt, fmtVoltage, SQRT3, umOf, bilOf } from '../../core/units.js';
+import { fmt, fmtVoltage, SQRT3, umOf, bilOf, vtRatio } from '../../core/units.js';
 import { busbar3, vcbTruck, ctSet, relayUnit, vtSet } from '../subparts.js';
 
 /**
- * Medium-voltage metal-clad switchgear lineup (for example 35 kV).
+ * Medium-voltage metal-clad switchgear lineup (for example 34.5 kV, 38 kV class, IEEE C37.20.2).
  * Panels stand in a row along Z, the doors face -X. Every power panel has a
  * circuit breaker: its port can be opened in the simulation.
  * Ports: f1 … fN (storage feeders), aux (auxiliary transformer), line (or
@@ -21,7 +21,7 @@ export default defineEquipment({
     pt: { default: true, options: [true, false], label: 'Voltage transformer (PT) panel' },
     gnd: { default: false, options: [true, false], label: 'Grounding transformer panel' },
     incomers: { default: 1, options: [1, 2], label: 'Grid line panels' },
-    voltage: { default: 35000, min: 3000, max: 52000, unit: 'V', label: 'Rated voltage' },
+    voltage: { default: 34500, min: 3000, max: 52000, unit: 'V', label: 'Rated voltage' },
     busbarCurrent: { default: 1250, min: 400, max: 4000, unit: 'A', label: 'Busbar rated current' },
     feederCurrent: { default: 630, min: 100, max: 2500, unit: 'A', label: 'Feeder rated current' },
   },
@@ -64,7 +64,7 @@ export default defineEquipment({
     return rows;
   },
   rated: (p) => [
-    ['Rated voltage', fmtVoltage(p.voltage) + ' (equipment 40.5 kV class)'],
+    ['Rated voltage', fmtVoltage(p.voltage) + ` (${fmt(umOf(p.voltage) / 1000, 1)} kV class)`],
     ['Busbar', p.busbarCurrent + ' A'],
     ['Panels', p.panels.map((x) => x.name).join(', ')],
   ],
@@ -145,7 +145,7 @@ function partsOf(p) {
         ];
       },
       specs: () => [
-        ['Rated voltage', 'Um ' + kv + ' kV, BIL ' + bil + ' kV'],
+        ['Rated voltage', 'max. ' + kv + ' kV, BIL ' + bil + ' kV'],
         ['Rated current', p.busbarCurrent + ' A'],
         ['Copper per phase', bars],
         ['Short-time withstand', '31.5 kA for 4 s, peak 80 kA'],
@@ -175,7 +175,7 @@ function partsOf(p) {
       specs: (q, i) => {
         const x = power[i] || power[0];
         return [
-          ['Rated voltage', 'Um ' + kv + ' kV'],
+          ['Rated voltage', 'max. ' + kv + ' kV'],
           ['Rated current', rated(x) + ' A'],
           ['Breaking current', '31.5 kA (short circuit)'],
           ['Operating sequence', 'O – 0.3 s – CO – 180 s – CO'],
@@ -195,13 +195,13 @@ function partsOf(p) {
         const x = power[i];
         const r = ctRatio(x);
         const I = closed(inst, station, x) ? amps(s, x) : 0;
-        return [['Ratio', r + ' / 1 A'], ['Primary current', fmt(I, 1) + ' A'], ['Secondary current', fmt(I / r, 3) + ' A'], ['Loading', fmt((I / r) * 100, 0) + ' % of the rated primary']];
+        return [['Ratio', r + ' / 5 A'], ['Primary current', fmt(I, 1) + ' A'], ['Secondary current', fmt((5 * I) / r, 3) + ' A'], ['Loading', fmt((I / r) * 100, 0) + ' % of the rated primary']];
       },
       specs: (q, i) => {
         const x = power[i] || power[0];
         return [
-          ['Ratio', ctRatio(x) + ' / 1 A'],
-          ['Protection core', '5P20, 15 VA (accurate up to 20 × rated current)'],
+          ['Ratio', ctRatio(x) + ' / 5 A'],
+          ['Protection core', 'C400 (IEEE C57.13: within 10 % up to 20 × rated current)'],
           ['Metering core', '0.5S, 10 VA'],
           ['Thermal rating', '31.5 kA for 4 s'],
           ['Type', 'cast-resin ring type'],
@@ -230,10 +230,10 @@ function partsOf(p) {
         const x = p.panels[i] || p.panels[0];
         return [
           ['Functions', x.kind === 'pt' ? '27 / 59 / 59N (voltage)' : x.kind === 'line' ? '50/51, 50N/51N, 87L line differential' : '50/51, 50N/51N, 46 (unbalance)'],
-          ['Inputs', '4 × CT (1 A), 4 × VT (100 V), 16 binary inputs'],
+          ['Inputs', '4 × CT (5 A), 4 × VT (120 V), 16 binary inputs'],
           ['Trip output', 'trip coil of the breaker, < 10 ms relay time'],
           ['Communication', 'IEC 61850 (GOOSE between panels)'],
-          ['Auxiliary supply', '220 V DC from the station battery'],
+          ['Auxiliary supply', '125 V DC from the station battery'],
         ];
       },
     },
@@ -241,23 +241,23 @@ function partsOf(p) {
   if (ptPanel >= 0) {
     out.push({
       id: 'vt', name: 'Voltage transformers', group: 'measurement',
-      description: 'Three voltage transformers with HV fuses in the PT panel. They step the busbar voltage down to 100 V for the relays, the meters and the EMS.',
+      description: 'Three voltage transformers with HV fuses in the PT panel. They step the busbar voltage down to 120 V for the relays, the meters and the EMS.',
       at: [-0.35, 0.92, zOf(p, ptPanel)], rot: -90, labels: ['VTs PT'], size: [w * 0.6, 0.65, 0.3],
       explode: [-1.4, 0, 0],
-      build: (ctx) => vtSet(ctx, w * 0.6, 0.65, 0.3, { plate: [`${fmt(p.voltage / 1000, 0)}/√3 / 0.1/√3 kV`] }),
+      build: (ctx) => vtSet(ctx, w * 0.6, 0.65, 0.3, { plate: [vtRatio(p.voltage)] }),
       live: (s, q, inst, station) => {
         const e = ef(station);
         const efOn = e && !e.tripped;
         return [
-          ['Ratio', fmt(p.voltage / 1000, 0) + '/√3 / 0.1/√3 kV'],
+          ['Ratio', vtRatio(p.voltage)],
           ['Bus voltage', s.energized === false ? '0 kV' : fmtVoltage(p.voltage)],
-          ['Secondary', s.energized === false ? '0 V' : '100 V'],
-          ['Open-delta voltage (3U0)', efOn ? '≈ 100 V: EARTH FAULT' : '≈ 0 V (healthy)'],
+          ['Secondary', s.energized === false ? '0 V' : '120 V'],
+          ['Broken-delta voltage (3V0)', efOn ? '≈ 208 V: GROUND FAULT' : '≈ 0 V (healthy)'],
         ];
       },
       specs: () => [
-        ['Ratio', fmt(p.voltage / 1000, 0) + '/√3 / 0.1/√3 / 0.1/3 kV'],
-        ['Accuracy', '0.5 (metering), 3P (protection)'],
+        ['Ratio', vtRatio(p.voltage) + ', broken-delta winding 3 × 69.3 V'],
+        ['Accuracy', '0.3 (metering), 1.2 (protection), IEEE C57.13'],
         ['Burden', '30 VA per winding'],
         ['HV fuses', '0.5 A, current-limiting'],
         ['Open-delta winding', 'detects earth faults (3U0)'],

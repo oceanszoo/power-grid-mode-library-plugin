@@ -2,16 +2,17 @@
  * Intro page content for the grid module: transformers, switchgear, grid connection,
  * switchyard bay, GIS, grounding, protection, auxiliary and control systems, buildings.
  */
-import { fmt, stdAmps, umOf, bilOf } from '../../core/units.js';
+import { fmt, stdAmps, umOf, bilOf, HZ } from '../../core/units.js';
 import { transformerRatings, splitImpedances } from '../../equipment/grid/transformer.js';
 import { gasKg } from '../../equipment/grid/gis.js';
+import { dcCells } from '../../equipment/grid/dc-system.js';
 import { craneT } from '../../equipment/grid/building.js';
 import {
   entry, curve, bars, nadir, wave, N, SQ3, lossCurve, faultCurve, withstandCurve, thermalCurve, insulationBars, creepageBars,
   ctCurve, backupCurve, timeline, lvrtCurve, stairs, tcc, idmt, fuseT,
 } from './kit.js';
 
-/* Top-oil and hot-spot temperature of an oil transformer at load factor K (IEC 60076-7, simplified, 30 °C air). */
+/* Top-oil and hot-spot temperature of an oil transformer at load factor K (IEEE C57.91 / IEC 60076-7, simplified, 30 °C air). */
 const topOil = (K, R, n = 0.8, rise = 55) => `${N(rise)}*((1+${N(R)}*(${K})**2)/(1+${N(R)}))**${n}`;
 const hotSpot = (K, R, n, rise) => `(30+${topOil(K, R, n, rise)}+23*(${K})**1.6)`;
 
@@ -256,13 +257,13 @@ export const GRID_INTRO = {
           'Until a breaker opens, the fault current heats the busbar and pushes the bars apart with large forces. The withstand rating says how long it survives; the protection must clear the fault well within that time.',
           'Allowed time = rated current² × rated time ÷ fault current².',
           withstandCurve({ Ik: ka, tk: 4, value: 20 })),
-        vcb: entry('Fault clearing time', 'relay ~20 ms + breaker ~60 ms',
+        vcb: entry('Fault clearing time', 'relay ~20 ms + breaker ~50 ms (3 cycles)',
           'Until the breaker opens, everyone near the fault sees a deep voltage dip. Storage units and wind or solar plants must ride through it; if the fault lasts longer than the grid code curve allows, they trip and the grid loses their power too.',
           'Fast clearing keeps the dip short, so neighbouring units stay connected.',
           lvrtCurve({ value: 0.12 })),
-        ct: entry('Accuracy limit', `${stdAmps(p.feederCurrent)}/1 A, 5P20`,
+        ct: entry('Accuracy limit', `${stdAmps(p.feederCurrent)}/5 A, C400`,
           'Relays see the grid only through current transformers. A protection CT must stay accurate up to its accuracy limit (here 20 × rated); above that the core saturates, the secondary current is too small, and a relay may trip late or not at all.',
-          '5P20: less than 5 % error up to 20 × rated current.',
+          'C400 (IEEE C57.13): at most 10 % error up to 20 × rated current (100 A secondary) into a burden that needs up to 400 V.',
           ctCurve({ ratio: `${stdAmps(p.feederCurrent)} A`, alf: 20, rated: stdAmps(p.feederCurrent) })),
         relay: entry('Time grading', 'feeder TMS 0.1, incomer TMS 0.3',
           'Only the breaker nearest the fault should open. The feeder relay is set faster than the incomer relay, so a cable fault takes out one storage block and the rest of the station keeps working. The time gap between the curves is the grading margin.',
@@ -281,18 +282,18 @@ export const GRID_INTRO = {
               { l: 'Grading margin', f: `${idmt(0.3, 'x')}-(${idmt(0.1, 'x')})`, d: 2, u: 's', warn: 't<0.3' },
             ],
           })),
-        vt: entry('Earth-fault detection (open delta)', '3U0 setting 10 V',
-          'In a resistance-earthed network an earth fault shifts the neutral voltage. The open-delta winding of the VT measures it (3U0): 100 V for a solid fault, less when the fault has resistance. This tells the station an earth fault exists even when the fault current is small.',
+        vt: entry('Ground-fault detection (broken delta)', '3V0 setting 20 V',
+          'In a resistance-grounded network a ground fault shifts the neutral voltage. The broken-delta winding of the VTs (three 69.3 V windings in series) measures it (3V0): about 208 V for a solid fault, less when the fault has resistance. This tells the station a ground fault exists even when the fault current is small.',
           `Neutral shift ≈ phase voltage × R_N ÷ (R_N + fault resistance), with R_N ≈ ${fmt(Rn, 0)} Ω.`,
           curve({
-            title: 'Open-delta voltage against fault resistance',
+            title: 'Broken-delta voltage against fault resistance',
             x: { label: 'Fault resistance', unit: 'Ω', min: 1, max: 5000, step: 1, log: true, value: 100, d: 0 },
-            y: { label: '3U0 at the VT', unit: 'V', min: 0, max: 110 },
-            lines: [{ f: `100*${N(Rn)}/(${N(Rn)}+t)`, label: '3U0', color: 'mv' }],
-            hmarks: [{ v: 10, label: 'relay setting 10 V', color: 'dis' }],
+            y: { label: '3V0 at the VT', unit: 'V', min: 0, max: 230 },
+            lines: [{ f: `208*${N(Rn)}/(${N(Rn)}+t)`, label: '3V0', color: 'mv' }],
+            hmarks: [{ v: 20, label: 'relay setting 20 V', color: 'dis' }],
             readouts: [
-              { l: '3U0', f: `100*${N(Rn)}/(${N(Rn)}+x)`, d: 1, u: 'V' },
-              { l: 'Earth fault detected?', f: `100*${N(Rn)}/(${N(Rn)}+x)>=10?'yes':'no'`, warn: `100*${N(Rn)}/(${N(Rn)}+x)<10` },
+              { l: '3V0', f: `208*${N(Rn)}/(${N(Rn)}+x)`, d: 1, u: 'V' },
+              { l: 'Ground fault detected?', f: `208*${N(Rn)}/(${N(Rn)}+x)>=20?'yes':'no'`, warn: `208*${N(Rn)}/(${N(Rn)}+x)<20` },
             ],
           })),
       },
@@ -322,7 +323,7 @@ export const GRID_INTRO = {
             ],
           })),
         entry('Impedance', '4 %',
-          'The impedance limits the fault current on the 400 V side. Low impedance gives a stiff voltage when big fans start, but a high fault current for the LV breakers.',
+          `The impedance limits the fault current on the ${p.lvVoltage} V side. Low impedance gives a stiff voltage when big fans start, but a high fault current for the LV breakers.`,
           'Fault current ≈ rated current ÷ uk.',
           faultCurve({ S: S / 1000, U: p.lvVoltage / 1000, uk: 4, limit: 50, limitLabel: 'LV breakers 50 kA', side: `${p.lvVoltage} V` })),
       ],
@@ -332,7 +333,7 @@ export const GRID_INTRO = {
           'Choose a low-loss core: no-load losses are paid every hour.',
           lossCurve({ P0, Pk, S: S / 1000 })),
         'hv-bushing': entry('HV fuse', `${stdAmps((S / (SQ3 * p.hvVoltage / 1000)) * 2.5)} A current-limiting`,
-          'A fault inside this small transformer must be cleared without tripping the whole 35 kV busbar. The HV fuse melts within milliseconds at fault current, but it must survive the inrush when the transformer is switched on (about 12 × rated for 0.1 s).',
+          `A fault inside this small transformer must be cleared without tripping the whole ${N(p.hvVoltage / 1000)} kV busbar. The HV fuse melts within milliseconds at fault current, but it must survive the inrush when the transformer is switched on (about 12 × rated for 0.1 s).`,
           'Fuse rating ≈ 2–3 × transformer current, checked against the inrush point.',
           tcc({
             title: 'HV fuse melting time against current',
@@ -343,7 +344,7 @@ export const GRID_INTRO = {
             readouts: [{ l: 'Melting time', f: fuseT(stdAmps((S / (SQ3 * p.hvVoltage / 1000)) * 2.5) * 2, 10, 'x'), d: 3, u: 's', inf: 'does not melt' }],
           })),
         'lv-box': entry('LV cable voltage drop', `${fmt(Ilv, 0)} A rated`,
-          'The 400 V cables to the cooling units and the PCS fans drop some voltage. Too much drop and big motors fail to start on a hot day, exactly when cooling is needed most.',
+          `The ${p.lvVoltage} V cables to the cooling units and the PCS fans drop some voltage. Too much drop and big motors fail to start on a hot day, exactly when cooling is needed most.`,
           'Keep the voltage drop under 4 % at full load.',
           curve({
             title: 'Voltage drop in a 50 m, 240 mm² copper cable',
@@ -375,18 +376,18 @@ export const GRID_INTRO = {
               { l: 'Storage keeps it higher by', k: 'gain', d: 0, u: 'mHz' },
             ],
           })),
-        entry('Frequency droop', '2 % (deadband ±0.03 Hz)',
+        entry('Frequency droop', '5 % (deadband ±0.036 Hz, IEEE 2800)',
           'Droop says how much power the station gives for a frequency change. A smaller droop gives more power for the same deviation: the station supports the grid harder but uses its energy faster.',
-          `Power change = −(Δf ÷ 50 Hz) ÷ droop × rated power. Example: a ${Pst} MW station.`,
+          `Power change = −(Δf ÷ ${HZ} Hz) ÷ droop × rated power. Example: a ${Pst} MW station.`,
           curve({
             title: `Power against grid frequency (${Pst} MW station)`,
-            x: { label: 'Droop', unit: '%', min: 1, max: 10, step: 0.5, value: 2, d: 1 },
-            axis: { label: 'Grid frequency', unit: 'Hz', min: 48.8, max: 51.2 },
+            x: { label: 'Droop', unit: '%', min: 1, max: 10, step: 0.5, value: 5, d: 1 },
+            axis: { label: 'Grid frequency', unit: 'Hz', min: HZ - 1.2, max: HZ + 1.2 },
             y: { label: 'Station power (+ discharge)', unit: 'MW', min: -Pst * 1.1, max: Pst * 1.1 },
-            lines: [{ f: `abs(t-50)<0.03?0:max(-${Pst},min(${Pst},-((t-50-sign(t-50)*0.03)/50)/(x/100)*${Pst}))`, label: 'power set-point', color: 'data', dot: false }],
+            lines: [{ f: `abs(t-${HZ})<0.036?0:max(-${Pst},min(${Pst},-((t-${HZ}-sign(t-${HZ})*0.036)/${HZ})/(x/100)*${Pst}))`, label: 'power set-point', color: 'data', dot: false }],
             readouts: [
-              { l: 'Power at 49.8 Hz', f: `max(-${Pst},min(${Pst},((0.2-0.03)/50)/(x/100)*${Pst}))`, d: 2, u: 'MW' },
-              { l: 'Full power reached at', f: `50-0.03-x/100*50`, d: 2, u: 'Hz' },
+              { l: `Power at ${HZ - 0.2} Hz`, f: `max(-${Pst},min(${Pst},((0.2-0.036)/${HZ})/(x/100)*${Pst}))`, d: 2, u: 'MW' },
+              { l: 'Full power reached at', f: `${HZ}-0.036-x/100*${HZ}`, d: 2, u: 'Hz' },
             ],
           })),
       ],
@@ -413,8 +414,8 @@ export const GRID_INTRO = {
             ],
             readouts: [{ l: 'Samples during the swing', f: 'floor(3/x)', d: 0, warn: 't<3' }],
           })),
-        rtu: entry('Telecontrol latency', 'IEC 60870-5-104',
-          'The RTU sends measurements to the grid operator and receives orders (AGC, AVC). Every step adds delay; with a long delay the operator controls the station on old values.',
+        rtu: entry('Telecontrol latency', 'DNP3 (IEEE 1815)',
+          'The RTU sends measurements to the grid operator and receives orders (AGC set-points, voltage schedule). Every step adds delay; with a long delay the operator controls the station on old values.',
           'Dispatch usually wants measurements in less than 1–2 s.',
           timeline({ title: 'From measurement to the dispatch screen', steps: [['measure', 20, 'lv'], ['RTU', 50, 'mv'], ['network', 300, 'dis'], ['dispatch', 200, 'data']], adj: 2, x: { label: 'Network delay', unit: 'ms', min: 20, max: 2000, step: 10, value: 300, d: 0 }, limit: 1000, limitLabel: '1 s target' })),
         network: entry('Network delay', 'IEC 61850 GOOSE, a few ms',
@@ -422,15 +423,15 @@ export const GRID_INTRO = {
           'The whole chain, fault to open breaker, should stay under about 100 ms.',
           timeline({ title: 'Time from fault to breaker open', steps: [['relay detects', 15, 'lv'], ['GOOSE message', 4, 'dis'], ['trip coil', 8, 'mv'], ['breaker opens', 45, 'dc'], ['arc out', 10, 'bad']], adj: 1, x: { label: 'Network delay', unit: 'ms', min: 1, max: 60, step: 1, value: 4, d: 0 }, limit: 100, limitLabel: '100 ms target' })),
         gps: entry('Time accuracy', 'within 1 µs',
-          'Events, fault records and phasor measurements carry a time stamp. A time error of 1 ms equals 18° of a 50 Hz wave, so phasor measurements (PMU) and fault analysis between stations need microsecond accuracy.',
-          'Angle error = 360° × 50 Hz × time error.',
+          `Events, fault records and phasor measurements carry a time stamp. A time error of 1 ms equals ${fmt(0.36 * HZ, 1)}° of a ${HZ} Hz wave, so phasor measurements (PMU) and fault analysis between stations need microsecond accuracy.`,
+          `Angle error = 360° × ${HZ} Hz × time error.`,
           curve({
             title: 'Phase angle error caused by a time error',
             x: { label: 'Time error', unit: 'µs', min: 0.1, max: 10000, step: 0.1, log: true, value: 1, d: 1 },
             y: { label: 'Angle error', unit: '°', log: true, min: 0.0001, max: 300 },
-            lines: [{ f: '360*50*t*1e-6', label: 'angle error', color: 'mv' }],
+            lines: [{ f: `360*${HZ}*t*1e-6`, label: 'angle error', color: 'mv' }],
             hmarks: [{ v: 0.57, label: 'PMU limit (1 % vector error)', color: 'bad' }],
-            readouts: [{ l: 'Angle error', f: '360*50*x*1e-6', d: 4, u: '°', warn: 't>0.57' }],
+            readouts: [{ l: 'Angle error', f: `360*${HZ}*x*1e-6`, d: 4, u: '°', warn: 't>0.57' }],
           })),
       },
     };
@@ -467,16 +468,16 @@ export const GRID_INTRO = {
             ],
           })),
         entry('Connection voltage', fmtV(p.voltage),
-          'For the same power, a higher voltage means a smaller current, so cables are thinner and losses smaller (losses grow with current²). This is why large stations connect at 110 kV and small ones at 10 or 35 kV.',
+          'For the same power, a higher voltage means a smaller current, so cables are thinner and losses smaller (losses grow with current²). This is why large stations connect at 138 or 230 kV and small ones at 13.8 or 34.5 kV.',
           'Current = power ÷ (√3 × voltage); line losses = 3 × current² × resistance.',
           curve({
             title: 'Current for a power at three connection voltages',
             x: { label: 'Station power', unit: 'MW', min: 1, max: 100, step: 1, value: 20, d: 0 },
             y: { label: 'Current', unit: 'A', min: 0, max: 3500 },
             lines: [
-              { f: 't*1e3/(sqrt(3)*10)', label: '10 kV', color: 'lv' },
-              { f: 't*1e3/(sqrt(3)*35)', label: '35 kV', color: 'mv' },
-              { f: 't*1e3/(sqrt(3)*110)', label: '110 kV', color: 'hv' },
+              { f: 't*1e3/(sqrt(3)*13.8)', label: '13.8 kV', color: 'lv' },
+              { f: 't*1e3/(sqrt(3)*34.5)', label: '34.5 kV', color: 'mv' },
+              { f: 't*1e3/(sqrt(3)*138)', label: '138 kV', color: 'hv' },
             ],
             readouts: [
               { l: `Current at ${fmtV(p.voltage)}`, f: `x*1e3/(sqrt(3)*${N(kv)})`, d: 0, u: 'A' },
@@ -501,7 +502,7 @@ export const GRID_INTRO = {
           'The disconnector gives a visible open point for safe work. It never breaks load current, but it must survive the full fault current until the breaker clears it.',
           'Allowed time = rated current² × rated time ÷ fault current².',
           withstandCurve({ Ik: 31.5, tk: 3, value: Math.min(50, Isc) })),
-        meter: entry('Accuracy class', '0.2S',
+        meter: entry('Accuracy class', 'ANSI C12.20 class 0.2',
           'The meter counts every MWh the station exports and imports, and that is what the station is paid for. A small error over a year is a lot of energy.',
           'Possible error = class % × energy.',
           curve({
@@ -509,12 +510,12 @@ export const GRID_INTRO = {
             x: { label: 'Energy exported per year', unit: 'GWh', min: 1, max: 200, step: 1, value: 15, d: 0 },
             y: { label: 'Possible error', unit: 'MWh', min: 0 },
             lines: [
-              { f: 't*1000*0.002', label: 'class 0.2S', color: 'data' },
-              { f: 't*1000*0.005', label: 'class 0.5S', color: 'dis' },
+              { f: 't*1000*0.002', label: 'class 0.2', color: 'data' },
+              { f: 't*1000*0.005', label: 'class 0.5', color: 'dis' },
             ],
             readouts: [
-              { l: 'Class 0.2S', f: 'x*1000*0.002', d: 0, u: 'MWh' },
-              { l: 'Class 0.5S', f: 'x*1000*0.005', d: 0, u: 'MWh' },
+              { l: 'Class 0.2', f: 'x*1000*0.002', d: 0, u: 'MWh' },
+              { l: 'Class 0.5', f: 'x*1000*0.005', d: 0, u: 'MWh' },
             ],
           })),
       },
@@ -597,7 +598,7 @@ export const GRID_INTRO = {
             hmarks: [{ v: 20, label: '20 K design limit', color: 'bad' }],
             readouts: [{ l: 'Air temperature rise', f: `${N(p.ratedMvar * 10e3)}/(1.2*1005*${N((p.ratedMvar * 10 * 199) / 3600)}*x/100)`, d: 1, u: 'K', warn: 't>20' }],
           })),
-        reactor: entry('Reactor impedance', `${fmt((X * 1000) / (2 * Math.PI * 50), 1)} mH (0.15 pu)`,
+        reactor: entry('Reactor impedance', `${fmt((X * 1000) / (2 * Math.PI * HZ), 1)} mH (0.15 pu)`,
           'The SVG makes reactive power by pushing its own voltage above or below the grid voltage across the reactor. The reactor turns that voltage difference into reactive current and smooths the switching ripple.',
           'Q = U_grid × (U_svg − U_grid) ÷ X.',
           curve({
@@ -633,7 +634,7 @@ export const GRID_INTRO = {
             hmarks: [{ v: p.breakingKA, label: `breaker ${p.breakingKA} kA`, color: 'dis' }],
             readouts: [{ l: 'Fault current', f: `x/${N(SQ3 * kv)}`, d: 1, u: 'kA', warn: `t>${p.breakingKA}` }],
           })),
-        entry('Rated current and CT ratio', `${p.ratedCurrent} A, CT ${p.ctPrimary}/1 A`,
+        entry('Rated current and CT ratio', `${p.ratedCurrent} A, CT ${p.ctPrimary}/5 A`,
           `The bay can carry ${fmt((SQ3 * kv * p.ratedCurrent) / 1000, 0)} MVA, far more than most storage stations. In practice the current transformers (${p.ctPrimary} A) set the useful range: metering is accurate up to about 120 % of the CT rating.`,
           'Choose the CT ratio for the real station current, not for the bay rating, or the meter loses accuracy.',
           bars({
@@ -657,7 +658,7 @@ export const GRID_INTRO = {
           'The disconnector gives a visible gap for safe work on the transformer. It does not break current, but it must carry the fault current until the breaker opens, without the contacts welding or the blade jumping open.',
           'Allowed time = rated current² × rated time ÷ fault current².',
           withstandCurve({ Ik: p.breakingKA, tk: 3, value: p.breakingKA * 0.6 })),
-        breaker: entry('DC component at contact parting', 'break time ≤ 60 ms',
+        breaker: entry('DC component at contact parting', 'break time ≤ 50 ms (3 cycles)',
           'A fault current starts with a DC offset that dies away with the network time constant (about 45 ms). The earlier the contacts part, the larger the offset the breaker must interrupt, and the harder its job. This is why breakers are tested for a stated DC component.',
           'DC component = e^(−t ÷ τ); τ = 45 ms is the standard value.',
           curve({
@@ -666,7 +667,7 @@ export const GRID_INTRO = {
             axis: { label: 'Time after fault', unit: 'ms', min: 0, max: 100 },
             at: 'x',
             y: { label: 'Current', unit: 'kA', min: -70, max: 110 },
-            lines: [{ f: `${N(p.breakingKA * Math.SQRT2)}*(sin(2*PI*50*t/1000-PI/2)+exp(-t/45))`, label: 'fault current', color: 'bad' }],
+            lines: [{ f: `${N(p.breakingKA * Math.SQRT2)}*(sin(2*PI*${HZ}*t/1000-PI/2)+exp(-t/45))`, label: 'fault current', color: 'bad' }],
             readouts: [
               { l: 'DC component at parting', f: '100*exp(-x/45)', d: 0, u: '%' },
               { l: 'Highest peak', f: N(p.breakingKA * Math.SQRT2 * (1 + Math.exp(-10 / 45))), d: 0, u: 'kA' },
@@ -674,18 +675,18 @@ export const GRID_INTRO = {
           })),
         mechanism: entry('Auto-reclose dead time', 'O – 0.3 s – CO',
           'Most faults on overhead lines are brief (lightning, a bird). The breaker opens, waits, and closes again; if the fault is gone, the line is back in a fraction of a second. The air in the arc path needs time to recover, so the dead time cannot be too short.',
-          `Shortest dead time ≈ (10.5 + kV ÷ 34.5) cycles = ${fmt(((10.5 + kv / 34.5) / 50) * 1000, 0)} ms at ${fmtV(p.voltage)}.`,
+          `Shortest dead time ≈ (10.5 + kV ÷ 34.5) cycles = ${fmt(((10.5 + kv / 34.5) / HZ) * 1000, 0)} ms at ${fmtV(p.voltage)}.`,
           timeline({
             title: 'A transient line fault: open, wait, reclose',
-            steps: [['relay', 25, 'lv'], ['breaker opens', 60, 'dc'], ['dead time', 300, 'dis'], ['breaker closes', 80, 'data']],
+            steps: [['relay', 25, 'lv'], ['breaker opens', 50, 'dc'], ['dead time', 300, 'dis'], ['breaker closes', 80, 'data']],
             adj: 2,
             x: { label: 'Dead time', unit: 'ms', min: 100, max: 2000, step: 10, value: 300, d: 0 },
             readouts: [],
           })),
-        ct: entry('Accuracy limit', `${p.ctPrimary}/1 A, 5P30`,
-          'High-voltage faults carry large currents with a long DC offset, which pushes CT cores into saturation. Protection cores are chosen with a high accuracy limit (here 30 ×) so that distance and differential relays see the true current.',
-          '5P30: less than 5 % error up to 30 × rated current.',
-          ctCurve({ ratio: `${p.ctPrimary} A`, alf: 30, rated: p.ctPrimary })),
+        ct: entry('Accuracy limit', `${p.ctPrimary}/5 A, C800`,
+          'High-voltage faults carry large currents with a long DC offset, which pushes CT cores into saturation. Protection cores are chosen with a high C rating (here C800, the highest) so that distance and differential relays see the true current.',
+          'C800 (IEEE C57.13): at most 10 % error up to 20 × rated current with up to 800 V at the terminals, so long CT leads and relay burdens do not saturate it.',
+          ctCurve({ ratio: `${p.ctPrimary} A`, alf: 20, rated: p.ctPrimary })),
         'line-disconnector': entry('Creepage distance', `${fmt((25 * um) / 1000, 0)} mm`,
           'Outdoor insulators of the disconnector are wet and dirty for much of the year. Enough creepage stops surface discharges from growing into a flashover that trips the line.',
           'Creepage = Um × specific creepage of the pollution class.',
@@ -699,8 +700,8 @@ export const GRID_INTRO = {
             axis: { label: 'Time', unit: 'ms', min: 0, max: 60 },
             y: { label: 'Secondary voltage', unit: 'pu', min: -1.2, max: 1.2 },
             lines: [
-              { f: 't<20?cos(2*PI*50*t/1000):0', label: 'true voltage', color: 'mute', dash: true, dot: false, at: 45 },
-              { f: 't<20?cos(2*PI*50*t/1000):0.6*(5000/x)*exp(-(t-20)/8)*cos(2*PI*18*(t-20)/1000*10)', label: 'CVT output', color: 'hv', dot: false, at: 8 },
+              { f: `t<20?cos(2*PI*${HZ}*t/1000):0`, label: 'true voltage', color: 'mute', dash: true, dot: false, at: 45 },
+              { f: `t<20?cos(2*PI*${HZ}*t/1000):0.6*(5000/x)*exp(-(t-20)/8)*cos(2*PI*18*(t-20)/1000*10)`, label: 'CVT output', color: 'hv', dot: false, at: 8 },
             ],
             readouts: [{ l: 'Error 10 ms after the fault', f: '100*0.6*(5000/x)*exp(-10/8)', d: 0, u: '%', warn: 't>10' }],
           })),
@@ -793,17 +794,17 @@ export const GRID_INTRO = {
               { l: 'Fault current', f: `${N(Uph)}/(${N(R)}+x)`, d: 0, u: 'A' },
             ],
           })),
-        'neutral-ct': entry('Relay sensitivity', `${stdAmps(p.faultCurrentA * 1.25)}/1 A, setting 0.1 A`,
+        'neutral-ct': entry('Relay sensitivity', `${stdAmps(p.faultCurrentA * 1.25)}/5 A, setting 0.5 A`,
           'Faults through high resistance (a tree, dry soil) give a small current. The neutral CT and relay must still see it; the setting decides the highest fault resistance that is still detected.',
           'Detected while the secondary current is above the relay setting.',
           curve({
             title: 'Relay current against fault resistance',
             x: { label: 'Fault resistance', unit: 'Ω', min: 1, max: 5000, step: 1, log: true, value: 100, d: 0 },
             y: { label: 'Relay current', unit: 'A', log: true, min: 0.005, max: 2 },
-            lines: [{ f: `${N(Uph)}/(${N(R)}+t)/${stdAmps(p.faultCurrentA * 1.25)}`, label: 'secondary current', color: 'lv' }],
-            hmarks: [{ v: 0.1, label: 'relay setting 0.1 A', color: 'dis' }],
+            lines: [{ f: `5*${N(Uph)}/(${N(R)}+t)/${stdAmps(p.faultCurrentA * 1.25)}`, label: 'secondary current', color: 'lv' }],
+            hmarks: [{ v: 0.5, label: 'relay setting 0.5 A', color: 'dis' }],
             readouts: [
-              { l: 'Secondary current', f: `${N(Uph)}/(${N(R)}+x)/${stdAmps(p.faultCurrentA * 1.25)}`, d: 3, u: 'A' },
+              { l: 'Secondary current', f: `5*${N(Uph)}/(${N(R)}+x)/${stdAmps(p.faultCurrentA * 1.25)}`, d: 3, u: 'A' },
               { l: 'Detected?', f: `${N(Uph)}/(${N(R)}+x)/${stdAmps(p.faultCurrentA * 1.25)}>=0.1?'yes':'no'`, warn: `${N(Uph)}/(${N(R)}+x)/${stdAmps(p.faultCurrentA * 1.25)}<0.1` },
             ],
           })),
@@ -831,7 +832,7 @@ export const GRID_INTRO = {
       node: 'protection',
       role: `The protection, metering and dispatch panels. They find faults in milliseconds, open only the breakers that must open, record what happened, count the energy for billing and take orders from the grid operator over the ${fmtV(p.lineVoltage)} line.`,
       main: [
-        entry('Fault clearing time', 'main protection < 30 ms + breaker 60 ms',
+        entry('Fault clearing time', 'main protection < 30 ms + breaker 50 ms (3 cycles)',
           'The faster a fault is cleared, the shorter the voltage dip that every customer and every power plant nearby sees, and the less damage at the fault. Fast clearing keeps generators in step and inverter plants connected.',
           'Total clearing time = relay time + breaker time.',
           lvrtCurve({ value: 0.09, where: 'neighbouring storage and wind plants' })),
@@ -899,19 +900,19 @@ export const GRID_INTRO = {
             harm: [[5, 0.2], [13, 0.12]],
             spike: [24, 0.8],
             readouts: [
-              { l: 'Samples per cycle', f: 'x/50', d: 0 },
-              { l: 'Highest harmonic it can see', f: 'floor(x/100)', d: 0, warn: 't<13' },
+              { l: 'Samples per cycle', f: `x/${HZ}`, d: 0 },
+              { l: 'Highest harmonic it can see', f: `floor(x/${2 * HZ})`, d: 0, warn: 't<13' },
             ],
           })),
-        metering: entry('Accuracy class', '0.2S, main + check meter',
+        metering: entry('Accuracy class', 'ANSI C12.20 class 0.2, main + check meter',
           'Revenue meters must be very accurate over the whole load range, because storage stations often run at part load. The check meter catches a faulty main meter.',
           'Possible error = class % × energy.',
           curve({
             title: 'Possible billing error per year',
             x: { label: 'Energy per year', unit: 'GWh', min: 1, max: 200, step: 1, value: 30, d: 0 },
             y: { label: 'Possible error', unit: 'MWh', min: 0 },
-            lines: [{ f: 't*1000*0.002', label: 'class 0.2S', color: 'data' }, { f: 't*1000*0.005', label: 'class 0.5S', color: 'dis' }],
-            readouts: [{ l: 'Class 0.2S', f: 'x*1000*0.002', d: 0, u: 'MWh' }],
+            lines: [{ f: 't*1000*0.002', label: 'class 0.2', color: 'data' }, { f: 't*1000*0.005', label: 'class 0.5', color: 'dis' }],
+            readouts: [{ l: 'Class 0.2', f: 'x*1000*0.002', d: 0, u: 'MWh' }],
           })),
         dispatch: entry('AGC update period', '4 s',
           'Automatic generation control from the grid operator sends a new power target every few seconds. The station follows each new target at once, so the update period sets how smooth and fast the response looks to the grid.',
@@ -922,7 +923,7 @@ export const GRID_INTRO = {
   },
 
   'dc-system': (p) => {
-    const cells = p.voltage === 110 ? 52 : 104;
+    const cells = dcCells(p.voltage);
     const modA = Math.ceil((p.loadA + p.batteryAh * 0.1) / (p.chargerModules - 1));
     const backup = (p.batteryAh * 0.8) / p.loadA;
     return {
@@ -1020,7 +1021,7 @@ export const GRID_INTRO = {
     const gis = `${N(depth)}*(x*${N(p.bw)}+${N(ends)})`;
     const kg = gasKg(p);
     const vph = (um / SQ3) * Math.SQRT2 / 1000; // kV peak phase-to-earth
-    const icPerKm = ((p.voltage / SQ3) * 2 * Math.PI * 50 * 0.2e-6); // A per km, XLPE about 0.2 µF/km
+    const icPerKm = ((p.voltage / SQ3) * 2 * Math.PI * HZ * 0.2e-6); // A per km, XLPE about 0.2 µF/km
     return {
       node: 'hv-bay',
       role: `The ${fmtV(p.voltage)} switchyard packed into earthed metal tubes filled with SF6 gas, standing indoors in a GIS hall. It does the same job as an outdoor bay (busbar, disconnectors, circuit breakers, current and voltage transformers, surge arresters) between the main transformer and the grid line, in about a tenth of the space, safe from rain, dust and salt.`,
@@ -1058,7 +1059,7 @@ export const GRID_INTRO = {
           })),
         entry('SF6 gas density', '0.60 MPa at 20 °C (alarm 0.55, lock-out 0.50)',
           `The gas is the insulation and, in the breaker, the arc-quenching medium. If it leaks, the insulation gets weaker; the density monitors give an alarm first and then block the breaker before it could fail to break a fault. SF6 is also a very strong greenhouse gas: this GIS holds about ${fmt(kg, 0)} kg, so a leak matters for the climate too.`,
-          'Leak rate below 0.5 % per year (IEC); modern GIS reach 0.1 %.',
+          'Leak rate below 0.5 % per year (IEEE C37.122); modern GIS reach 0.1 %.',
           curve({
             title: 'Breaker gas pressure (at 20 °C) over the years',
             x: { label: 'Leak rate', unit: '% per year', min: 0.05, max: 3, step: 0.01, log: true, value: 0.5, d: 2 },
@@ -1094,7 +1095,7 @@ export const GRID_INTRO = {
               { l: 'Margin to the BIL', f: `100*(${N(bil)}/((1+(1+x)*exp(-0.25))*${N(vph)})-1)`, d: 0, u: '%' },
             ],
           })),
-        breaker: entry('Fault clearing time', '≈ 60 ms (three cycles)',
+        breaker: entry('Fault clearing time', '≈ 60 ms (relay + three-cycle breaker)',
           'A fault must be cleared before nearby generators lose step and before the arc burns through an enclosure. The time is the sum of the relay, the opening of the breaker and the arcing until the current passes zero. The SF6 breaker opens in about 30 ms.',
           'Relay + breaker opening + arcing; the grid code usually asks for less than 100 ms.',
           timeline({
@@ -1114,10 +1115,10 @@ export const GRID_INTRO = {
             adj: 2,
             x: { label: 'Dead time', unit: 'ms', min: 200, max: 1500, step: 10, value: 300, d: 0 },
           })),
-        ct: entry('Accuracy limit', `${p.ctPrimary}/1 A, 5P30`,
+        ct: entry('Accuracy limit', `${p.ctPrimary}/5 A, C800`,
           'The ring cores sit around the conductor outside the gas. Protection cores must stay accurate during a fault with a DC offset, when the current is many times the rating; above the accuracy limit the core saturates and the relay sees too little current.',
-          '5P30: less than 5 % error up to 30 × rated current.',
-          ctCurve({ ratio: `${p.ctPrimary} A`, alf: 30, rated: p.ctPrimary })),
+          'C800 (IEEE C57.13): at most 10 % error up to 20 × rated current with up to 800 V at the terminals.',
+          ctCurve({ ratio: `${p.ctPrimary} A`, alf: 20, rated: p.ctPrimary })),
         'feeder-disconnector': entry('Induced current in the earthing switch', 'class B: about 80 A',
           'When a line is earthed for work while its neighbour on the same towers stays in service, the live circuit induces a current in the earthed one. The earthing switch must make and break this current. The fast earthing switch can also close onto a live conductor without damage.',
           'Induced current ≈ 5 to 10 % of the current in the parallel line; class B is chosen for double-circuit lines.',
@@ -1132,19 +1133,19 @@ export const GRID_INTRO = {
               { l: 'Earthing switch needed', f: "0.06*x<=50?'class A is enough':0.06*x<=80?'class B':'special design'", warn: '0.06*x>80' },
             ],
           })),
-        vt: entry('Accuracy class', '0.2 for metering, 3P for protection',
-          'The inductive voltage transformer gives the meter and the relays a copy of the busbar or line voltage (100/√3 V). Its error depends on the burden (the devices connected): too many meters and relays on one winding push it out of its class, and the bill becomes wrong.',
-          'Class 0.2 holds between 25 % and 100 % of the rated burden.',
+        vt: entry('Accuracy class', '0.3 for revenue metering, 1.2 for protection (IEEE C57.13)',
+          'The inductive voltage transformer gives the meter and the relays a copy of the busbar or line voltage (120 V, or 69.3 V line to neutral). Its error depends on the burden (the devices connected): too many meters and relays on one winding push it out of its class, and the bill becomes wrong.',
+          'Class 0.3 holds from no burden up to the rated burden (W, X, Y, Z: 12.5 to 200 VA).',
           curve({
             title: 'Ratio error against the connected burden',
             x: { label: 'Connected burden', unit: 'VA', min: 0, max: 60, step: 1, value: 20, d: 0 },
-            y: { label: 'Ratio error', unit: '%', min: -0.5, max: 0.3 },
+            y: { label: 'Ratio error', unit: '%', min: -0.5, max: 0.4 },
             lines: [{ f: '0.1-0.008*t', label: 'ratio error', color: 'hv' }],
-            hmarks: [{ v: 0.2, label: '+0.2 %', color: 'dis' }, { v: -0.2, label: '−0.2 % (class 0.2)', color: 'dis' }],
+            hmarks: [{ v: 0.3, label: '+0.3 %', color: 'dis' }, { v: -0.3, label: '−0.3 % (class 0.3)', color: 'dis' }],
             vmarks: [{ v: 30, label: 'rated 30 VA', color: 'mute' }],
             readouts: [
-              { l: 'Ratio error', f: '0.1-0.008*x', d: 2, u: '%', warn: 'abs(t)>0.2' },
-              { l: 'Within class 0.2?', f: "abs(0.1-0.008*x)<=0.2?'yes':'no: meter reads wrong'", warn: 'abs(0.1-0.008*x)>0.2' },
+              { l: 'Ratio error', f: '0.1-0.008*x', d: 2, u: '%', warn: 'abs(t)>0.3' },
+              { l: 'Within class 0.3?', f: "abs(0.1-0.008*x)<=0.3?'yes':'no: meter reads wrong'", warn: 'abs(0.1-0.008*x)>0.3' },
             ],
           })),
         arrester: entry('Protection level', `residual ${fmt(kv * 2.3, 0)} kV at 10 kA`,
@@ -1154,7 +1155,7 @@ export const GRID_INTRO = {
         outlet: p.outlet === 'cable'
           ? entry('Charging current of the cable', `${fmt(icPerKm, 1)} A per km`,
             'A high-voltage cable is a long capacitor. Even with no load it draws a charging current that uses part of the cable rating and of the breaker, and it raises the voltage at the open end. Long cables need a shunt reactor.',
-            'Charging current = U ÷ √3 × 2π × 50 Hz × C × length; C ≈ 0.2 µF per km for XLPE.',
+            `Charging current = U ÷ √3 × 2π × ${HZ} Hz × C × length; C ≈ 0.2 µF per km for XLPE.`,
             curve({
               title: 'Charging current against cable length',
               x: { label: 'Cable length', unit: 'km', min: 0.1, max: 30, step: 0.1, value: 1, d: 1 },
@@ -1262,19 +1263,19 @@ export const GRID_INTRO = {
               { l: 'Pressure rise', f: dp.replace(/\bt\b/g, 'x'), d: 2, u: 'kPa', warn: 't>1' },
             ],
           })),
-        earthing: entry('Touch voltage', 'below 220 V for a 0.5 s fault',
+        earthing: entry('Touch voltage', 'below about 680 V for a 0.5 s fault (IEEE 80, crushed rock)',
           'During an earth fault part of the current flows into the soil and raises the whole earth grid against remote earth. The ring and the bonds keep every metal part in the room at almost the same voltage as the floor, so a person touching an enclosure feels only a small part of that rise.',
-          'Touch voltage ≈ 10 % of the earth potential rise with a dense mesh; allowed about 220 V for 0.5 s (EN 50522).',
+          'Touch voltage ≈ 10 % of the ground potential rise with a dense mesh; IEEE 80 allows (1000 + 1.5 × Cs × ρs) × 0.116 ÷ √t ≈ 680 V for a 50 kg person, 0.5 s, on 3000 Ω·m crushed rock.',
           curve({
             title: 'Touch voltage against the earth resistance of the station',
             x: { label: 'Earth resistance of the station', unit: 'Ω', min: 0.05, max: 2, step: 0.01, log: true, value: 0.3, d: 2 },
             y: { label: 'Touch voltage', unit: 'V', min: 0 },
             lines: [{ f: `0.1*${N(Ie)}*t`, label: 'touch voltage', color: 'bad' }],
-            hmarks: [{ v: 220, label: 'allowed 220 V (0.5 s)', color: 'dis' }],
+            hmarks: [{ v: 680, label: 'allowed 680 V (IEEE 80, 0.5 s)', color: 'dis' }],
             readouts: [
               { l: 'Current into the earth', f: N(Ie), d: 0, u: 'A' },
               { l: 'Earth potential rise', f: `${N(Ie)}*x`, d: 0, u: 'V' },
-              { l: 'Touch voltage', f: `0.1*${N(Ie)}*x`, d: 0, u: 'V', warn: 't>220' },
+              { l: 'Touch voltage', f: `0.1*${N(Ie)}*x`, d: 0, u: 'V', warn: 't>680' },
             ],
           })),
         'cable-trench': entry('Cables side by side', 'grouping factor 0.76 for 6 cables',
@@ -1295,7 +1296,7 @@ export const GRID_INTRO = {
           'Heaviest module ≈ 0.8 t + 12 kg per kV (a rough guide; the maker gives the real mass).',
           bars({
             title: 'Heaviest GIS module against crane capacity',
-            x: { label: 'GIS voltage', unit: 'kV', min: 66, max: 550, step: 1, value: p.height > 9 ? 220 : 110, d: 0 },
+            x: { label: 'GIS voltage', unit: 'kV', min: 66, max: 550, step: 1, value: p.height > 9 ? 230 : 138, d: 0 },
             unit: 't',
             items: [
               { label: 'Heaviest module', f: '0.8+0.012*x', color: 'hv' },
