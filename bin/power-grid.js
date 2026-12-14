@@ -20,7 +20,7 @@ Usage
   power-grid lecture "<description>" [-o lecture.html] [--title T] [--author A] [--lang en] [--cdn] [--no-links]
   power-grid equipment <type> [--params '{json}'] [-o pcs-lecture.html] [--title T] [--author A] [--max-parts 8] [--no-links]
   power-grid intro   <type>|all [--params '{json}'] [-o pcs-intro.html | -o folder] [--image pic.jpg] [--lecture pcs-lecture.html]
-  power-grid design  "<description>" | --power 20 [--energy 40] [--grid-kv 110] ... [-o layout.json]
+  power-grid design  "<description>" | --power 20 [--energy 40] [--grid-kv 138] ... [-o layout.json]
   power-grid check   layout.json
   power-grid self-check lecture.html | layout.json [--deck deck.json] [--no-render-check] [--json]
   power-grid rules   (the library and connection rules that the self-check tests)
@@ -47,7 +47,7 @@ Usage
 
 Design options
   --power MW  --energy MWh  --hours h  --grid-kv kV  --mv-kv kV  --arch auto|mv-skid|pcs-string|dc-coupled
-  --pcs MW  --containers n  --chemistry LFP|NMC|NaIon  --svg Mvar  --hz 50|60  --name "Name"  --spec '{json}'
+  --pcs MW  --containers n  --chemistry LFP|NMC|NaIon  --svg Mvar  --hz 60|50  --name "Name"  --spec '{json}'
   --no-hv-bay  --gis (gas-insulated HV switchgear in a hall instead of an outdoor bay)  --no-buildings
   --split-main (main transformer with a split MV winding: two MV busbar sections)
   --grounding auto|resistor|none  --no-grounding  --no-protection  --no-dc
@@ -84,10 +84,10 @@ Permission gate
   themselves. A person at a terminal is never blocked. PGL_PERMISSION_GATE=on|strict|off.
 
 Examples
-  power-grid lecture "20 MW / 40 MWh storage station, 110 kV grid, with a 5 Mvar SVG" -o lecture.html
-  power-grid design --power 100 --energy 400 --grid-kv 220 -o big.json && power-grid export big.json
+  power-grid lecture "20 MW / 40 MWh storage station, 138 kV grid, with a 5 Mvar SVG" -o lecture.html
+  power-grid design --power 100 --energy 400 --grid-kv 230 -o big.json && power-grid export big.json
   power-grid equipment pcs -o pcs-lecture.html          (one device and its sub-devices)
-  power-grid equipment transformer --params '{"ratedMVA":50,"hvVoltage":110000,"lvVoltage":35000}'
+  power-grid equipment transformer --params '{"ratedMVA":50,"hvVoltage":138000,"lvVoltage":34500}'
   power-grid intro pcs -o pcs-intro.html                  (how each PCS parameter shapes the grid, with diagrams)
   power-grid intro all -o intro                           (all 14 intro pages and an index in ./intro)
 `;

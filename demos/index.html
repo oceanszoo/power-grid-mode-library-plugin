@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>power-grid-library demos</title>
-<meta name="description" content="Interactive three.js lectures about battery energy storage stations, made by power-grid-library 0.12.0.">
+<meta name="description" content="Interactive three.js lectures about battery energy storage stations, made by power-grid-library 0.13.0.">
 <style>
 :root{--bg:#0f161a;--card:#172127;--line:#26343c;--text:#e8eef1;--dim:#9db0ba;--accent:#2fbaff}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -39,15 +39,15 @@ code{background:#1d2a31;padding:1px 6px;border-radius:5px;font-size:14px}
 <div class="grid">
 <a class="card big" href="diagram-demo.html"><div class="thumb"><img src="diagram-demo.jpg" alt="" loading="lazy" onerror="this.remove()"></div><div class="body"><h3>Diagrams that move with the station</h3><p>The station on one line (its breakers open the model's breakers), live power and charge, the P-Q circle with the operating point, the frequency after a power plant trips, a phasor, a day of time shift and the EMS control loop, each beside the live model.</p><span class="meta">9 slides · 11 diagrams · 8 kinds</span></div></a>
 <a class="card" href="diagram-library.html"><div class="thumb"><img src="diagram-library.jpg" alt="" loading="lazy" onerror="this.remove()"></div><div class="body"><h3>The diagram library</h3><p>Every ready-made diagram, grouped by equipment type: one per main parameter and per sub-device, and topics of the station and the grid. An agent uses one by name, { &quot;use&quot;: &quot;transformer/losses&quot;, &quot;of&quot;: &quot;MT&quot; }, and the library fills in that unit's numbers.</p><span class="meta">132 ready-made diagrams</span></div></a>
-<a class="card" href="diagram-page.html"><div class="thumb"><img src="diagram-page.jpg" alt="" loading="lazy" onerror="this.remove()"></div><div class="body"><h3>How a storage station works with the grid</h3><p>A page of diagrams without 3D, one file that works offline: a feeder with breakers, phasors, the P-Q circle, transformer losses, a fault clearing budget, the frequency dip, harmonics, the EMS loop and a day chart.</p><span class="meta">9 diagrams · 107 KB</span></div></a>
+<a class="card" href="diagram-page.html"><div class="thumb"><img src="diagram-page.jpg" alt="" loading="lazy" onerror="this.remove()"></div><div class="body"><h3>How a storage station works with the grid</h3><p>A page of diagrams without 3D, one file that works offline: a feeder with breakers, phasors, the P-Q circle, transformer losses, a fault clearing budget, the frequency dip, harmonics, the EMS loop and a day chart.</p><span class="meta">9 diagrams · 108 KB</span></div></a>
 </div>
 
 <h2>Whole stations</h2>
-<p class="sub">Each deck was made from one line of text, such as "20 MW / 40 MWh at 110 kV".</p>
+<p class="sub">Each deck was made from one line of text, such as "20 MW / 40 MWh at 138 kV".</p>
 <div class="grid">
-<a class="card big" href="sample-lecture.html"><div class="thumb"><img src="sample-lecture.jpg" alt="" loading="lazy" onerror="this.remove()"></div><div class="body"><h3>Inside a 20 MW / 40 MWh storage station</h3><p>The full lecture: batteries, PCS, double-split step-up transformers, 35 kV switchgear, grounding transformer with an earth fault, 110 kV switchyard bay, SVG, protection, DC system, EMS and grid services.</p><span class="meta">30 slides</span></div></a>
-<a class="card" href="large-station.html"><div class="thumb"><img src="large-station.jpg" alt="" loading="lazy" onerror="this.remove()"></div><div class="body"><h3>A 100 MW / 200 MWh storage station at 220 kV with GIS</h3><p>A large site: 20 medium-voltage skids and 40 battery containers, a split-winding main transformer feeding two 35 kV busbar sections in their switch rooms, a 220 kV gas-insulated switchgear (GIS) in a see-through hall and a 20 Mvar SVG.</p><span class="meta">28 slides</span></div></a>
-<a class="card" href="dc-coupled-station.html"><div class="thumb"><img src="dc-coupled-station.jpg" alt="" loading="lazy" onerror="this.remove()"></div><div class="body"><h3>A DC-coupled 10 MW / 20 MWh station</h3><p>Battery containers feed DC combiner cabinets, two PCS units convert to AC, then the same 35 kV and 110 kV grid side.</p><span class="meta">29 slides</span></div></a>
+<a class="card big" href="sample-lecture.html"><div class="thumb"><img src="sample-lecture.jpg" alt="" loading="lazy" onerror="this.remove()"></div><div class="body"><h3>Inside a 20 MW / 40 MWh storage station</h3><p>The full lecture: batteries, PCS, double-split step-up transformers, 34.5 kV switchgear, grounding transformer with a ground fault, 138 kV switchyard bay, SVG, protection, DC system, EMS and grid services.</p><span class="meta">30 slides</span></div></a>
+<a class="card" href="large-station.html"><div class="thumb"><img src="large-station.jpg" alt="" loading="lazy" onerror="this.remove()"></div><div class="body"><h3>A 100 MW / 200 MWh storage station at 230 kV with GIS</h3><p>A large site: 20 medium-voltage skids and 40 battery containers, a split-winding main transformer feeding two 34.5 kV busbar sections in their switch rooms, a 230 kV gas-insulated switchgear (GIS) in a see-through hall and a 20 Mvar SVG.</p><span class="meta">28 slides</span></div></a>
+<a class="card" href="dc-coupled-station.html"><div class="thumb"><img src="dc-coupled-station.jpg" alt="" loading="lazy" onerror="this.remove()"></div><div class="body"><h3>A DC-coupled 10 MW / 20 MWh station</h3><p>Battery containers feed DC combiner cabinets, two PCS units convert to AC, then the same 34.5 kV and 138 kV grid side.</p><span class="meta">29 slides</span></div></a>
 </div>
 <h2>How each parameter shapes the grid</h2>
 <p class="sub">One illustrated page per equipment type, without 3D: the main parameters and the key parameter of every sub-device, what each does to the power grid, with a diagram and a slider for each.</p>
@@ -128,7 +128,7 @@ code{background:#1d2a31;padding:1px 6px;border-radius:5px;font-size:14px}
 <li><a href="../examples/05-catalog.html">5 · Equipment catalogue</a></li>
 </ul>
 
-<footer>power-grid-library 0.12.0 · MIT licence · <a href="https://github.com/oceanszoo/power-grid-mode-library-plugin">source on GitHub</a> · rebuilt with <code>node tools/build-demos.mjs</code></footer>
+<footer>power-grid-library 0.13.0 · MIT licence · <a href="https://github.com/oceanszoo/power-grid-mode-library-plugin">source on GitHub</a> · rebuilt with <code>node tools/build-demos.mjs</code></footer>
 </main>
 </body>
 </html>

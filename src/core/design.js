@@ -6,7 +6,7 @@
  * text, fills in a spec, and this function does the engineering and geometry.
  * The result can be checked with StationModel.validate() and drawn by Station.
  *
- *   const { layout, summary, notes } = designStation({ powerMW: 20, energyMWh: 40, gridKV: 110 });
+ *   const { layout, summary, notes } = designStation({ powerMW: 20, energyMWh: 40, gridKV: 138 });
  */
 import { getEquipmentType, resolveParams } from './registry.js';
 import { resolvePorts } from './ports.js';
@@ -23,8 +23,8 @@ export const DESIGN_SPEC_SCHEMA = Object.freeze({
     powerMW: { type: 'number', minimum: 0.5, maximum: 2000, description: 'Rated power at the grid connection in MW.' },
     energyMWh: { type: 'number', minimum: 0.25, maximum: 8000, description: 'Usable energy in MWh. If missing, powerMW × durationH.' },
     durationH: { type: 'number', minimum: 0.25, maximum: 12, description: 'Hours at full power (used when energyMWh is missing). Default 2.' },
-    gridKV: { type: 'number', minimum: 0.4, maximum: 765, description: 'Grid (point of connection) voltage in kV. Default: 35 up to 50 MW, 110 up to 200 MW, else 220.' },
-    mvKV: { type: 'number', minimum: 6, maximum: 40.5, description: 'Medium-voltage collection voltage in kV. Default 35 (or gridKV when gridKV is below 35).' },
+    gridKV: { type: 'number', minimum: 0.4, maximum: 765, description: 'Grid (point of interconnection) voltage in kV (ANSI C84.1 classes, e.g. 34.5, 69, 115, 138, 230, 345). Default: 34.5 up to 50 MW, 138 up to 200 MW, else 230.' },
+    mvKV: { type: 'number', minimum: 4.16, maximum: 40.5, description: 'Medium-voltage collection voltage in kV (e.g. 12.47, 13.8, 24.94, 34.5). Default 34.5 (or gridKV when gridKV is below 34.5).' },
     architecture: {
       type: 'string',
       enum: ['auto', 'mv-skid', 'pcs-string', 'dc-coupled'],
@@ -38,11 +38,11 @@ export const DESIGN_SPEC_SCHEMA = Object.freeze({
     blocksPerFeeder: { type: 'integer', minimum: 1, maximum: 10, description: 'Power blocks chained on one MV feeder (mv-skid). Default from the feeder current, at most 5.' },
     svgMvar: { type: 'number', minimum: 0, maximum: 500, description: 'Size of an SVG/STATCOM for reactive power in Mvar. 0 = none (default).' },
     auxKVA: { type: 'number', minimum: 0, maximum: 10000, description: 'Auxiliary (station service) transformer in kVA. Default from the number of containers.' },
-    frequencyHz: { type: 'number', enum: [50, 60], description: 'Grid frequency. Default 50.' },
+    frequencyHz: { type: 'number', enum: [60, 50], description: 'Grid frequency. Default 60 (North America); 50 is an option.' },
     ems: { type: 'boolean', description: 'Add an EMS / SCADA cabinet. Default true.' },
     hvBay: { type: 'boolean', description: 'Add HV switchgear (an outdoor switchyard bay, or GIS with hvSwitchgear "gis") between the main transformer and the grid line. Default true when the grid voltage is above 52 kV.' },
     hvSwitchgear: { type: 'string', enum: ['ais', 'gis'], description: 'Kind of HV switchgear. ais (default): an outdoor air-insulated switchyard bay (SF6 breaker, disconnectors, CTs, CVTs, arresters on steel supports). gis: gas-insulated switchgear (busbar, breakers, three-position switches, CTs, VTs, arresters in SF6-filled tubes) in a GIS hall, with SF6/air bushings outside. Use gis for cities, small sites, salty or dusty air, or when the user asks for GIS.' },
-    mainSplit: { type: 'boolean', description: 'Main transformer with a double-split MV winding (for example 220/35/35 kV): each half feeds its own MV switchgear (busbar section A and B) with its own grounding transformer. The halves are loosely coupled, so the MV fault current is lower and a fault on one section hardly disturbs the other. For stations with power blocks (mv-skid, above 20 MW). Default false.' },
+    mainSplit: { type: 'boolean', description: 'Main transformer with a double-split MV winding (for example 230/34.5/34.5 kV): each half feeds its own MV switchgear (busbar section A and B) with its own grounding transformer. The halves are loosely coupled, so the MV fault current is lower and a fault on one section hardly disturbs the other. For stations with power blocks (mv-skid, above 20 MW). Default false.' },
     buildings: { type: 'boolean', description: 'Draw see-through buildings around the indoor equipment: the GIS hall, the MV switch room and the control room (EMS, protection panels, DC system). Default true.' },
     grounding: { type: 'string', enum: ['auto', 'resistor', 'none'], description: 'MV system grounding. resistor: a grounding (zig-zag) transformer with a neutral resistor on its own switchgear panel, needed because the main transformer MV winding is delta. auto (default): resistor when there is a main transformer.' },
     protection: { type: 'boolean', description: 'Add the protection, metering and dispatch panels. Default true.' },
@@ -97,12 +97,12 @@ export function normalizeSpec(input = {}) {
   }
   s.durationH = r2(s.energyMWh / s.powerMW);
   if (!(s.gridKV > 0)) {
-    s.gridKV = s.powerMW <= 50 ? 35 : s.powerMW <= 200 ? 110 : 220;
+    s.gridKV = s.powerMW <= 50 ? 34.5 : s.powerMW <= 200 ? 138 : 230;
     notes.push(`No grid voltage given: chose ${s.gridKV} kV for ${fmtN(s.powerMW)} MW.`);
   }
-  if (!(s.mvKV > 0)) s.mvKV = s.gridKV < 35 ? Math.max(6, s.gridKV) : 35;
-  s.mvKV = clamp(s.mvKV, 6, 40.5);
-  if (s.gridKV < s.mvKV) s.mvKV = Math.max(6, s.gridKV);
+  if (!(s.mvKV > 0)) s.mvKV = s.gridKV <= 40.5 ? Math.max(4.16, s.gridKV) : 34.5; // an MV grid is collected at its own voltage
+  s.mvKV = clamp(s.mvKV, 4.16, 40.5);
+  if (s.gridKV < s.mvKV) s.mvKV = Math.max(4.16, s.gridKV);
   let arch = s.architecture && s.architecture !== 'auto' ? s.architecture : s.powerMW <= 20 ? 'pcs-string' : 'mv-skid';
   if (!['mv-skid', 'pcs-string', 'dc-coupled'].includes(arch)) {
     notes.push(`Unknown architecture "${s.architecture}": used ${s.powerMW <= 20 ? 'pcs-string' : 'mv-skid'}.`);
@@ -110,7 +110,7 @@ export function normalizeSpec(input = {}) {
   }
   s.architecture = arch;
   s.chemistry = ['LFP', 'NMC', 'NaIon'].includes(s.chemistry) ? s.chemistry : 'LFP';
-  s.frequencyHz = s.frequencyHz === 60 ? 60 : 50;
+  s.frequencyHz = s.frequencyHz === 50 ? 50 : 60;
   s.ems = s.ems !== false;
   s.fence = typeof s.fence === 'boolean' ? s.fence : s.powerMW >= 20;
   s.initialSOC = s.initialSOC >= 0 && s.initialSOC <= 1 ? s.initialSOC : 0.6;
@@ -208,7 +208,7 @@ function mainTx(s, mva, split = false) {
     hvVoltage: s.gridKV * 1000,
     lvVoltage: s.mvKV * 1000,
     lvWindings: split ? 2 : 1,
-    vectorGroup: (s.gridKV > 52 ? 'YNd11' : 'Dyn11') + (split ? 'd11' : ''),
+    vectorGroup: (s.gridKV > 52 ? 'YNd1' : 'Dyn1') + (split ? 'd1' : ''), // ANSI C57.12.00: the LV side lags the HV side by 30°
     uk: ratedMVA <= 20 ? 0.08 : ratedMVA <= 63 ? 0.105 : ratedMVA <= 180 ? 0.12 : 0.14,
     cooling: ratedMVA <= 40 ? 'ONAN' : 'ONAF',
   });

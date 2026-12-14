@@ -1,4 +1,4 @@
-/*! power-grid-library 0.12.0 | MIT License */
+/*! power-grid-library 0.13.0 | MIT License */
 var __defProp = Object.defineProperty;
 var __export = (target, all) => {
   for (var name in all)
@@ -177,6 +177,7 @@ function voltageClass(port) {
   return "hv";
 }
 var SQRT3 = Math.sqrt(3);
+var HZ = 60;
 function fmt(x, d = 1) {
   if (x == null || !Number.isFinite(x)) return "\u2014";
   const v = Math.abs(x) < 0.5 * 10 ** -d ? 0 : x;
@@ -189,6 +190,10 @@ function fmtVoltage(v) {
     return (Number.isInteger(kv2) ? kv2 : fmt(kv2, kv2 < 10 ? 2 : 1)) + " kV";
   }
   return Math.round(v) + " V";
+}
+var VT_SECONDARY = 120;
+function vtRatio(v) {
+  return `${fmtVoltage(v)} : ${VT_SECONDARY} V (${Math.round(v / VT_SECONDARY)}:1)`;
 }
 function fmtPower(mw, unit = "W") {
   if (mw == null || !Number.isFinite(mw)) return "\u2014";
@@ -209,12 +214,12 @@ function stdAmps(x) {
   }
 }
 function umOf(v) {
-  const table = [[1e3, 1e3], [1100, 1200], [3300, 3600], [6600, 7200], [10500, 12e3], [11e3, 12e3], [15e3, 17500], [2e4, 24e3], [33e3, 36e3], [35e3, 40500], [66e3, 72500], [11e4, 126e3], [132e3, 145e3], [22e4, 252e3], [33e4, 363e3], [5e5, 55e4], [765e3, 8e5]];
+  const table = [[1e3, 1e3], [1100, 1200], [4160, 4760], [7200, 8250], [13800, 15e3], [24940, 27e3], [34500, 38e3], [46e3, 48300], [69e3, 72500], [115e3, 121e3], [138e3, 145e3], [161e3, 169e3], [23e4, 242e3], [345e3, 362e3], [5e5, 55e4], [765e3, 8e5]];
   for (const [n2, um] of table) if (v <= n2 * 1.02) return um;
   return Math.round(v * 1.05);
 }
 function bilOf(um) {
-  const table = [[1200, 0], [3600, 40], [7200, 60], [12e3, 75], [17500, 95], [24e3, 125], [36e3, 170], [40500, 185], [72500, 325], [126e3, 450], [145e3, 550], [252e3, 950], [363e3, 1175], [55e4, 1550], [8e5, 2100]];
+  const table = [[1200, 0], [4760, 60], [8250, 95], [15e3, 95], [27e3, 125], [38e3, 150], [48300, 250], [72500, 350], [121e3, 550], [145e3, 650], [169e3, 750], [242e3, 900], [362e3, 1300], [55e4, 1800], [8e5, 2050]];
   for (const [u, b] of table) if (um <= u) return b;
   return Math.round(um / 1e3 * 2.7);
 }
@@ -737,7 +742,7 @@ function ctSet(ctx, w, h, d) {
     if (ctx.high) ctx.box(6e-3, h * 0.4, 6e-3, "black", x + 0.015, h * 0.25, R + rr + 0.02);
   }
   if (!ctx.low) ctx.box(w, 0.02, d * 0.8, "steel", 0, h * 0.28, 0);
-  ctx.mark("Protection core (5P20)", xs[0], h * 0.55, R + rr);
+  ctx.mark("Protection core (C400)", xs[0], h * 0.55, R + rr);
   ctx.mark("Metering core (0.5S)", xs[0], h * 0.38, R + rr);
   ctx.mark("Primary conductor", xs[1], h * 0.9, 0.02);
   ctx.mark("Secondary terminals S1 / S2", xs[2], h * 0.47, R + rr + 0.03);
@@ -779,7 +784,7 @@ function vtSet(ctx, w, h, d, o = {}) {
   ctx.mark("Cast-resin voltage transformer", xs[0], h * 0.35, d / 2);
   ctx.mark("HV fuse", xs[1], h * 0.75, 0.03);
   ctx.mark("Primary terminal", xs[2], h * 0.9, 0.03);
-  ctx.mark("Secondary terminal box (100 V)", xs[1], h * 0.15, d / 2 + 0.02);
+  ctx.mark("Secondary terminal box (120 V)", xs[1], h * 0.15, d / 2 + 0.02);
   ctx.mark("Earthing terminal", xs[2] + w / 3 * 0.3, h * 0.05, d / 2 + 0.02);
 }
 function busbar3(ctx, w, h, L) {
@@ -1499,15 +1504,15 @@ var transformer_default = defineEquipment({
   name: "Step-up transformer",
   category: "transformation",
   role: "transformer",
-  description: "Changes the AC voltage: the PCS output (for example 690 V) goes up to the collection voltage (for example 35 kV). Losses: no-load (iron) losses all the time, load (copper) losses that grow with the square of the load.",
+  description: "Changes the AC voltage: the PCS output (for example 690 V) goes up to the collection voltage (for example 34.5 kV). Losses: no-load (iron) losses all the time, load (copper) losses that grow with the square of the load.",
   params: {
     ratedMVA: { default: 5.5, min: 0.05, max: 1e3, unit: "MVA", label: "Rated power" },
-    hvVoltage: { default: 35e3, min: 1e3, max: 765e3, unit: "V", label: "HV voltage" },
+    hvVoltage: { default: 34500, min: 1e3, max: 765e3, unit: "V", label: "HV voltage" },
     lvVoltage: { default: 690, min: 200, max: 4e5, unit: "V", label: "LV voltage" },
     lvWindings: { default: 2, options: [1, 2], label: "LV windings (2 = double split)" },
     uk: { default: 0.07, min: 0.03, max: 0.2, label: "Short-circuit impedance uk (HV to both LV halves together)" },
     splitFactor: { default: 3.5, min: 1, max: 4, label: "Split factor Kf (double split: impedance between the LV halves \xF7 uk; 3.5 for halves one above the other)" },
-    vectorGroup: { default: "Dyn11", label: "Vector group" },
+    vectorGroup: { default: "Dyn1", label: "Vector group (ANSI: the LV side lags the HV side by 30\xB0, Dyn1 / YNd1)" },
     cooling: { default: "ONAN", options: ["ONAN", "ONAF", "OFAF"], label: "Cooling" },
     noLoadKW: { default: 0, min: 0, max: 500, unit: "kW", label: "No-load loss (0 = typical)" },
     loadLossKW: { default: 0, min: 0, max: 5e3, unit: "kW", label: "Load loss at rated power (0 = typical)" }
@@ -1651,7 +1656,7 @@ function tapKind(p) {
 }
 function transformerRatings(p) {
   const e = elecOf(p);
-  const vg = String(p.vectorGroup || "Dyn11");
+  const vg = String(p.vectorGroup || "Dyn1");
   const hvStar = /^y/i.test(vg);
   const lvStar = /^y/.test(vg.replace(/^[A-Z]+/, ""));
   const voltsPerTurn = 0.45 * Math.sqrt(p.ratedMVA * 1e3);
@@ -1726,7 +1731,7 @@ function partsOf(p) {
         ["No-load (iron) losses", fmt(on(st) ? e.noLoadKW : 0, 1) + " kW"],
         ["Magnetising current", fmt(on(st) ? e.i0 * 100 : 0, 1) + " % of rated"],
         ["Core temperature (model)", fmt(on(st) ? oilTop(st) + 8 : 20, 0) + " \xB0C"],
-        ["Hum (model)", on(st) ? "100 Hz, about 60 dB(A) at 1 m" : "silent"]
+        ["Hum (model)", on(st) ? `${2 * HZ} Hz, about 60 dB(A) at 1 m` : "silent"]
       ],
       specs: () => [
         ["Construction", "three-limb core, step-lap mitred joints"],
@@ -1771,7 +1776,7 @@ function partsOf(p) {
         ...split ? [["Split factor", `Kf ${fmt(splitImpedances(p).kf, 1)} (impedance between the halves \xF7 uk)`], ["Impedance HV to one half", fmt(splitImpedances(p).half * 100, 1) + " % (on the full rating)"]] : [],
         ["Turns per phase (model)", String(R.nLV) + " at " + fmt(R.voltsPerTurn, 0) + " V per turn"],
         ["Conductor", R.Ilv > 1500 ? "copper foil, paper insulated" : "paper-insulated copper strip"],
-        ["Insulation level", "Um " + fmt(R.umLV / 1e3, 1) + " kV" + (R.bilLV ? ", BIL " + R.bilLV + " kV" : "")]
+        ["Insulation level", "max. " + fmt(R.umLV / 1e3, 1) + " kV" + (R.bilLV ? ", BIL " + R.bilLV + " kV" : "")]
       ]
     },
     {
@@ -1798,7 +1803,7 @@ function partsOf(p) {
         ["Rated current", fmt(R.Ihv, 1) + " A"],
         ["Turns per phase (model)", String(R.nHV)],
         ["Taps", oltc ? "\xB18 \xD7 1.25 % (17 positions)" : "\xB12 \xD7 2.5 % (5 positions)"],
-        ["Insulation level", "Um " + fmt(R.umHV / 1e3, 1) + " kV, BIL " + R.bilHV + " kV"],
+        ["Insulation level", "max. " + fmt(R.umHV / 1e3, 1) + " kV, BIL " + R.bilHV + " kV"],
         ["Load losses (all three phases)", fmt(e.loadLossKW, 1) + " kW at rated current"]
       ]
     },
@@ -1806,7 +1811,7 @@ function partsOf(p) {
       id: "tap-changer",
       name: oltc ? "On-load tap changer (OLTC)" : "Off-circuit tap changer",
       group: "control",
-      description: oltc ? "Changes the HV winding taps while the transformer carries load, so the voltage ratio follows the grid voltage. Driven by a motor, controlled by a voltage regulator." : "Selects the HV winding tap (for example 35 kV \xB12\xD72.5 %). It may only be moved when the transformer is switched off, so it is set once for the local grid voltage.",
+      description: oltc ? "Changes the HV winding taps while the transformer carries load, so the voltage ratio follows the grid voltage. Driven by a motor, controlled by a voltage regulator." : "Selects the HV winding tap (for example 34.5 kV \xB12\xD72.5 %). It may only be moved when the transformer is switched off, so it is set once for the local grid voltage.",
       at: [W / 2 + 0.12 * s, y0 + H * 0.3, -D / 2 + 0.3 * s],
       rot: 90,
       size: [0.3 * s, H * 0.75, 0.3 * s],
@@ -1848,7 +1853,7 @@ function partsOf(p) {
       ],
       specs: () => [
         ["Type", condenser ? "oil-impregnated paper (condenser) bushing" : "solid porcelain bushing"],
-        ["Rated voltage", "Um " + fmt(R.umHV / 1e3, 1) + " kV"],
+        ["Rated voltage", "max. " + fmt(R.umHV / 1e3, 1) + " kV"],
         ["Rated current", stdAmps(R.Ihv * 1.2) + " A"],
         ["Lightning impulse (BIL)", R.bilHV + " kV"],
         ["Creepage distance", fmt(25 * R.umHV / 1e3, 0) + " mm (25 mm per kV)"]
@@ -1872,7 +1877,7 @@ function partsOf(p) {
       ],
       specs: () => [
         ["Type", "porcelain bushing with copper stem"],
-        ["Rated voltage", "Um " + fmt(R.umLV / 1e3, 1) + " kV"],
+        ["Rated voltage", "max. " + fmt(R.umLV / 1e3, 1) + " kV"],
         ["Rated current", stdAmps(R.Ilv / (split ? 2 : 1) * 1.2) + " A"],
         ["Connection", p.hvVoltage > 52e3 ? "cable or busbar to the MV switchgear" : "cable lugs or flexible busbar from the PCS"]
       ]
@@ -1940,7 +1945,7 @@ function partsOf(p) {
       build: (ctx) => neutralDevice(ctx),
       live: (st) => [["Neutral disconnector", "closed (neutral earthed)"], ["Neutral current", on(st) ? "\u2248 0 A (balanced load)" : "0 A"], ["Rod gap", "not sparked"], ["Arrester counter", "0"]],
       specs: () => [
-        ["Neutral insulation", p.hvVoltage > 2e5 ? "graded, Um 126 kV" : "graded, Um 72.5 kV"],
+        ["Neutral insulation", p.hvVoltage > 2e5 ? "graded, max. 121 kV" : "graded, max. 72.5 kV"],
         ["Neutral arrester", "Ur " + (p.hvVoltage > 2e5 ? 144 : 72) + " kV"],
         ["Rod gap", fmt(p.hvVoltage > 2e5 ? 285 : 120, 0) + " mm"],
         ["Disconnector", "630 A, motor or manual drive"]
@@ -1962,7 +1967,7 @@ var switchgear_default = defineEquipment({
     pt: { default: true, options: [true, false], label: "Voltage transformer (PT) panel" },
     gnd: { default: false, options: [true, false], label: "Grounding transformer panel" },
     incomers: { default: 1, options: [1, 2], label: "Grid line panels" },
-    voltage: { default: 35e3, min: 3e3, max: 52e3, unit: "V", label: "Rated voltage" },
+    voltage: { default: 34500, min: 3e3, max: 52e3, unit: "V", label: "Rated voltage" },
     busbarCurrent: { default: 1250, min: 400, max: 4e3, unit: "A", label: "Busbar rated current" },
     feederCurrent: { default: 630, min: 100, max: 2500, unit: "A", label: "Feeder rated current" }
   },
@@ -2005,7 +2010,7 @@ var switchgear_default = defineEquipment({
     return rows;
   },
   rated: (p) => [
-    ["Rated voltage", fmtVoltage(p.voltage) + " (equipment 40.5 kV class)"],
+    ["Rated voltage", fmtVoltage(p.voltage) + ` (${fmt(umOf(p.voltage) / 1e3, 1)} kV class)`],
     ["Busbar", p.busbarCurrent + " A"],
     ["Panels", p.panels.map((x) => x.name).join(", ")]
   ],
@@ -2089,7 +2094,7 @@ function partsOf2(p) {
         ];
       },
       specs: () => [
-        ["Rated voltage", "Um " + kv2 + " kV, BIL " + bil + " kV"],
+        ["Rated voltage", "max. " + kv2 + " kV, BIL " + bil + " kV"],
         ["Rated current", p.busbarCurrent + " A"],
         ["Copper per phase", bars2],
         ["Short-time withstand", "31.5 kA for 4 s, peak 80 kA"],
@@ -2125,7 +2130,7 @@ function partsOf2(p) {
       specs: (q, i) => {
         const x = power[i] || power[0];
         return [
-          ["Rated voltage", "Um " + kv2 + " kV"],
+          ["Rated voltage", "max. " + kv2 + " kV"],
           ["Rated current", rated(x) + " A"],
           ["Breaking current", "31.5 kA (short circuit)"],
           ["Operating sequence", "O \u2013 0.3 s \u2013 CO \u2013 180 s \u2013 CO"],
@@ -2149,13 +2154,13 @@ function partsOf2(p) {
         const x = power[i];
         const r = ctRatio(x);
         const I = closed2(inst, station, x) ? amps2(s, x) : 0;
-        return [["Ratio", r + " / 1 A"], ["Primary current", fmt(I, 1) + " A"], ["Secondary current", fmt(I / r, 3) + " A"], ["Loading", fmt(I / r * 100, 0) + " % of the rated primary"]];
+        return [["Ratio", r + " / 5 A"], ["Primary current", fmt(I, 1) + " A"], ["Secondary current", fmt(5 * I / r, 3) + " A"], ["Loading", fmt(I / r * 100, 0) + " % of the rated primary"]];
       },
       specs: (q, i) => {
         const x = power[i] || power[0];
         return [
-          ["Ratio", ctRatio(x) + " / 1 A"],
-          ["Protection core", "5P20, 15 VA (accurate up to 20 \xD7 rated current)"],
+          ["Ratio", ctRatio(x) + " / 5 A"],
+          ["Protection core", "C400 (IEEE C57.13: within 10 % up to 20 \xD7 rated current)"],
           ["Metering core", "0.5S, 10 VA"],
           ["Thermal rating", "31.5 kA for 4 s"],
           ["Type", "cast-resin ring type"]
@@ -2188,10 +2193,10 @@ function partsOf2(p) {
         const x = p.panels[i] || p.panels[0];
         return [
           ["Functions", x.kind === "pt" ? "27 / 59 / 59N (voltage)" : x.kind === "line" ? "50/51, 50N/51N, 87L line differential" : "50/51, 50N/51N, 46 (unbalance)"],
-          ["Inputs", "4 \xD7 CT (1 A), 4 \xD7 VT (100 V), 16 binary inputs"],
+          ["Inputs", "4 \xD7 CT (5 A), 4 \xD7 VT (120 V), 16 binary inputs"],
           ["Trip output", "trip coil of the breaker, < 10 ms relay time"],
           ["Communication", "IEC 61850 (GOOSE between panels)"],
-          ["Auxiliary supply", "220 V DC from the station battery"]
+          ["Auxiliary supply", "125 V DC from the station battery"]
         ];
       }
     }
@@ -2201,26 +2206,26 @@ function partsOf2(p) {
       id: "vt",
       name: "Voltage transformers",
       group: "measurement",
-      description: "Three voltage transformers with HV fuses in the PT panel. They step the busbar voltage down to 100 V for the relays, the meters and the EMS.",
+      description: "Three voltage transformers with HV fuses in the PT panel. They step the busbar voltage down to 120 V for the relays, the meters and the EMS.",
       at: [-0.35, 0.92, zOf(p, ptPanel)],
       rot: -90,
       labels: ["VTs PT"],
       size: [w * 0.6, 0.65, 0.3],
       explode: [-1.4, 0, 0],
-      build: (ctx) => vtSet(ctx, w * 0.6, 0.65, 0.3, { plate: [`${fmt(p.voltage / 1e3, 0)}/\u221A3 / 0.1/\u221A3 kV`] }),
+      build: (ctx) => vtSet(ctx, w * 0.6, 0.65, 0.3, { plate: [vtRatio(p.voltage)] }),
       live: (s, q, inst, station) => {
         const e = ef(station);
         const efOn = e && !e.tripped;
         return [
-          ["Ratio", fmt(p.voltage / 1e3, 0) + "/\u221A3 / 0.1/\u221A3 kV"],
+          ["Ratio", vtRatio(p.voltage)],
           ["Bus voltage", s.energized === false ? "0 kV" : fmtVoltage(p.voltage)],
-          ["Secondary", s.energized === false ? "0 V" : "100 V"],
-          ["Open-delta voltage (3U0)", efOn ? "\u2248 100 V: EARTH FAULT" : "\u2248 0 V (healthy)"]
+          ["Secondary", s.energized === false ? "0 V" : "120 V"],
+          ["Broken-delta voltage (3V0)", efOn ? "\u2248 208 V: GROUND FAULT" : "\u2248 0 V (healthy)"]
         ];
       },
       specs: () => [
-        ["Ratio", fmt(p.voltage / 1e3, 0) + "/\u221A3 / 0.1/\u221A3 / 0.1/3 kV"],
-        ["Accuracy", "0.5 (metering), 3P (protection)"],
+        ["Ratio", vtRatio(p.voltage) + ", broken-delta winding 3 \xD7 69.3 V"],
+        ["Accuracy", "0.3 (metering), 1.2 (protection), IEEE C57.13"],
         ["Burden", "30 VA per winding"],
         ["HV fuses", "0.5 A, current-limiting"],
         ["Open-delta winding", "detects earth faults (3U0)"]
@@ -2239,8 +2244,8 @@ var aux_transformer_default = defineEquipment({
   description: "Supplies the station itself: BMS, PCS control, EMS, battery cooling and lighting. This is why a storage station uses some power even when it is idle.",
   params: {
     ratedKVA: { default: 250, min: 10, max: 5e3, unit: "kVA", label: "Rated power" },
-    hvVoltage: { default: 35e3, min: 1e3, max: 52e3, unit: "V", label: "HV voltage" },
-    lvVoltage: { default: 400, min: 200, max: 1e3, unit: "V", label: "LV voltage" },
+    hvVoltage: { default: 34500, min: 1e3, max: 52e3, unit: "V", label: "HV voltage" },
+    lvVoltage: { default: 480, min: 200, max: 1e3, unit: "V", label: "LV voltage (480Y/277 V)" },
     loadKW: { default: 120, min: 0, max: 5e3, unit: "kW", label: "Auxiliary load" },
     pf: { default: 0.95, min: 0.5, max: 1, label: "Power factor of the load" }
   },
@@ -2325,7 +2330,7 @@ function partsOf3(p) {
       specs: () => [
         ["Rating", fmt(p.ratedKVA, 0) + " kVA"],
         ["Voltage ratio", fmtVoltage(p.hvVoltage) + " / " + fmtVoltage(p.lvVoltage)],
-        ["Vector group", "Dyn11 (neutral for 230 V single-phase loads)"],
+        ["Vector group", `Dyn1 (${Math.round(p.lvVoltage)}Y/${Math.round(p.lvVoltage / Math.sqrt(3))} V: neutral for single-phase lighting loads)`],
         ["Impedance", p.ratedKVA > 630 ? "6 %" : "4 %"],
         ["Losses (model)", "no-load " + fmt(p0, 2) + " kW, load " + fmt(pk, 1) + " kW"]
       ]
@@ -2342,7 +2347,7 @@ function partsOf3(p) {
       build: (ctx) => transformerBushing(ctx, hvH, 0.06 * rk, 0.12 * rk, Math.max(4, Math.round(hvH * 9)), "porcelainBrown"),
       live: (st) => [["Voltage", st.energized === false ? "0 kV" : fmtVoltage(p.hvVoltage)], ["Current", fmt(iLV(st) * p.lvVoltage / p.hvVoltage, 2) + " A"]],
       specs: () => [
-        ["Rated voltage", "Um " + fmt(um / 1e3, 1) + " kV, BIL " + bilOf(um) + " kV"],
+        ["Rated voltage", "max. " + fmt(um / 1e3, 1) + " kV, BIL " + bilOf(um) + " kV"],
         ["Rated current", stdAmps(IhvR * 2) + " A"],
         ["HV fuse in the switchgear", stdAmps(IhvR * 2) + " A"]
       ]
@@ -2444,7 +2449,7 @@ defineStrategy("frequency", {
   name: "Frequency regulation",
   description: "Power follows the grid frequency (droop). Low frequency \u2192 discharge, high frequency \u2192 charge.",
   target(ctx, c) {
-    const db = c.deadbandHz ?? 0.02;
+    const db = c.deadbandHz ?? 0.036;
     const droop = c.droopHz ?? 0.2;
     const df = ctx.f - ctx.f0;
     if (Math.abs(df) < db) return 0;
@@ -2678,8 +2683,8 @@ var grid_default = defineEquipment({
   role: "grid",
   description: "The point of interconnection with the utility grid. The revenue meter and the grid operator measure the station power here.",
   params: {
-    voltage: { default: 35e3, min: 400, max: 765e3, unit: "V", label: "Grid voltage" },
-    frequency: { default: 50, options: [50, 60], unit: "Hz", label: "Frequency" },
+    voltage: { default: 34500, min: 400, max: 765e3, unit: "V", label: "Grid voltage" },
+    frequency: { default: 60, options: [60, 50], unit: "Hz", label: "Frequency" },
     scMVA: { default: 500, min: 10, max: 1e5, unit: "MVA", label: "Short-circuit power" },
     style: { default: "auto", options: ["auto", "pole", "gantry"], label: "Style" },
     span: { default: 19, min: 0, max: 80, unit: "m", label: "Line span to the next tower (0 = no tower)" }
@@ -2793,13 +2798,13 @@ function partsOf5(p) {
       ["Reactive power", fmt(s.Q || 0, 3) + " Mvar"],
       ["Exported / imported", mark(s, station) ? fmt(station.sim.energy.exportedMWh || 0, 3) + " / " + fmt(station.sim.energy.importedMWh || 0, 3) + " MWh" : "\u2014"],
       ["Frequency", station ? fmt(station.sim.f, 3) + " Hz" : "\u2014"],
-      ["Accuracy class", "0.2S"]
+      ["Accuracy class", "0.2 (ANSI C12.20)"]
     ],
     specs: () => [
-      ["Accuracy", "class 0.2S (active), 2 (reactive)"],
-      ["Inputs", "3 \xD7 CT \u2026/1 A, 3 \xD7 VT \u2026/100 V"],
+      ["Accuracy", "ANSI C12.20 class 0.2 (active and reactive)"],
+      ["Inputs", "3 \xD7 CT \u2026/5 A, 3 \xD7 VT \u2026/120 V"],
       ["Registers", "import and export, kWh and kvarh, 15-minute profile"],
-      ["Communication", "to the grid operator (IEC 104 / DL/T 645)"]
+      ["Communication", "to the grid operator and the ISO (DNP3)"]
     ]
   };
   if (p.st === "pole") {
@@ -2817,7 +2822,7 @@ function partsOf5(p) {
         build: (ctx) => cableTermination(ctx, 0.32),
         live: (s) => [["Current", amps2(s)], ["Voltage to earth", ue], ["Cable loading", fmt(Math.abs(s.I || 0) / 500 * 100, 0) + " % of 500 A"]],
         specs: () => [
-          ["Rated voltage", "Um " + umk + " kV, BIL " + bil + " kV"],
+          ["Rated voltage", "max. " + umk + " kV, BIL " + bil + " kV"],
           ["Cable (model)", "1 \xD7 300 mm\xB2 XLPE, aluminium, per phase"],
           ["Type", "outdoor, cold-shrink, silicone sheds"],
           ["Creepage distance", creep]
@@ -2858,7 +2863,7 @@ function partsOf5(p) {
         live: (s) => [["Voltage to earth", ue], ["Line current", amps2(s)], ["Leakage current (model)", "< 0.1 mA (dry)"]],
         specs: () => [
           ["Type", "porcelain post insulator, 6 sheds"],
-          ["Rated voltage", "Um " + umk + " kV"],
+          ["Rated voltage", "max. " + umk + " kV"],
           ["Creepage distance", creep],
           ["Bending strength", "12.5 kN"]
         ]
@@ -2891,7 +2896,7 @@ function partsOf5(p) {
       build: (ctx) => disconnector(ctx, 1.4, dh),
       live: (s) => [["State", "closed"], ["Earthing blade", "open"], ["Current", amps2(s)], ["Rule", "open only without load"]],
       specs: () => [
-        ["Rated voltage", "Um " + umk + " kV, BIL " + bil + " kV"],
+        ["Rated voltage", "max. " + umk + " kV, BIL " + bil + " kV"],
         ["Rated current", Ir + " A"],
         ["Short-time current", fmt(Math.min(63, Math.ceil(Isc / 1e3)), 0) + " kA for 3 s"],
         ["Earthing switch", "yes, interlocked with the main blade"]
@@ -2932,7 +2937,7 @@ function partsOf5(p) {
       live: (s) => [["Voltage to earth", ue], ["Voltage per disc (model)", fmt(p.voltage / Math.sqrt(3) / n2 / 1e3, 1) + " kV"], ["Line current", amps2(s)]],
       specs: () => [
         ["Discs", `${n2} \xD7 toughened glass, cap and pin`],
-        ["Rated voltage", "Um " + umk + " kV"],
+        ["Rated voltage", "max. " + umk + " kV"],
         ["Creepage distance", fmt(n2 * 320, 0) + " mm (" + n2 + " \xD7 320 mm)"],
         ["Mechanical rating", "70 kN per disc"]
       ]
@@ -2956,7 +2961,7 @@ var svg_default = defineEquipment({
   description: "A static var generator: a converter without a battery that gives or absorbs reactive power to support the grid voltage and keep the power factor at the grid connection.",
   params: {
     ratedMvar: { default: 5, min: 0.5, max: 200, unit: "Mvar", label: "Rated reactive power" },
-    voltage: { default: 35e3, min: 400, max: 66e3, unit: "V", label: "Connection voltage" },
+    voltage: { default: 34500, min: 400, max: 66e3, unit: "V", label: "Connection voltage" },
     eta: { default: 0.99, min: 0.95, max: 0.999, label: "Efficiency" }
   },
   derive: (p) => ({ length: Math.max(4, Math.min(14, 3 + p.ratedMvar * 0.9)) }),
@@ -3021,7 +3026,7 @@ function partsOf6(p) {
   const load = (s) => Math.min(1.2, Math.abs(s.Q || 0) / p.ratedMvar);
   const Ir = p.ratedMvar * 1e6 / (SQRT3 * p.voltage);
   const Zb = p.voltage * p.voltage / (p.ratedMvar * 1e6);
-  const Lr = 0.15 * Zb / (2 * Math.PI * 50);
+  const Lr = 0.15 * Zb / (2 * Math.PI * HZ);
   const cellV = Math.round(p.voltage / SQRT3 * Math.SQRT2 * 1.1 / cells);
   const lossKW = p.ratedMvar * 1e3 * (1 - p.eta);
   const nFans = Math.max(2, Math.round(L / 1.5));
@@ -3127,7 +3132,7 @@ var hv_bay_default = defineEquipment({
   open: true,
   description: "The outdoor high-voltage bay between the main transformer and the grid line: an SF6 circuit breaker that can switch and clear faults, disconnectors with earthing switches for a visible gap, current and voltage transformers for protection and metering, and surge arresters.",
   params: {
-    voltage: { default: 11e4, min: 35e3, max: 55e4, unit: "V", label: "Rated voltage" },
+    voltage: { default: 138e3, min: 34500, max: 55e4, unit: "V", label: "Rated voltage" },
     ratedCurrent: { default: 2e3, options: [1250, 2e3, 3150, 4e3], unit: "A", label: "Breaker rated current" },
     breakingKA: { default: 40, options: [31.5, 40, 50, 63], unit: "kA", label: "Breaking current" },
     ctPrimary: { default: 600, min: 50, max: 5e3, unit: "A", label: "CT primary current" }
@@ -3183,7 +3188,7 @@ var hv_bay_default = defineEquipment({
     ["Reactive power Q", fmt(s.Q || 0, 3) + " Mvar"],
     ["Voltage", s.energized === false ? "0 kV" : fmtVoltage(p.voltage)]
   ],
-  rated: (p) => [["Voltage", fmtVoltage(p.voltage)], ["Breaker", `${p.ratedCurrent} A, ${p.breakingKA} kA, SF6`], ["CT ratio", `${p.ctPrimary}/1 A`]],
+  rated: (p) => [["Voltage", fmtVoltage(p.voltage)], ["Breaker", `${p.ratedCurrent} A, ${p.breakingKA} kA, SF6`], ["CT ratio", `${p.ctPrimary}/5 A`]],
   parts: (p) => partsOf7(p),
   build: {
     high(ctx, p) {
@@ -3217,11 +3222,11 @@ function partsOf7(p) {
   const bil = bilOf(um);
   const k2 = (s) => Math.min(1.2, amps(s, p) / p.ratedCurrent);
   const disc = () => [
-    ["Rated voltage", "Um " + umk + " kV, BIL " + bil + " kV"],
+    ["Rated voltage", "max. " + umk + " kV, BIL " + bil + " kV"],
     ["Rated current", p.ratedCurrent + " A"],
     ["Short-time current", p.breakingKA + " kA for 3 s"],
     ["Type", "double-side break (centre break), horizontal"],
-    ["Drive", "motor, 220 V DC, with manual crank and interlocks"]
+    ["Drive", "motor, 125 V DC, with manual crank and interlocks"]
   ];
   return [
     {
@@ -3272,12 +3277,12 @@ function partsOf7(p) {
       build: (ctx) => sf6Pole(ctx, p.hs, p.hi),
       live: (s, q, inst, station) => [["State", breakerState(inst, station)], ["Current", cur(s)], ["Loading", fmt(k2(s) * 100, 0) + " % of " + p.ratedCurrent + " A"], ["SF6 pressure (20 \xB0C)", "0.60 MPa (alarm 0.55, lock-out 0.50)"], ["Contact wear (model)", "3 % of life"], ["Opening time", "\u2248 30 ms"]],
       specs: () => [
-        ["Rated voltage", "Um " + umk + " kV, BIL " + bil + " kV"],
+        ["Rated voltage", "max. " + umk + " kV, BIL " + bil + " kV"],
         ["Rated current", p.ratedCurrent + " A"],
         ["Breaking current", p.breakingKA + " kA (short circuit)"],
         ["Interrupter", "self-blast SF6, one break per pole"],
         ["Operating sequence", "O \u2013 0.3 s \u2013 CO \u2013 3 min \u2013 CO"],
-        ["Break time", "\u2264 3 cycles (60 ms at 50 Hz)"]
+        ["Break time", "\u2264 3 cycles (50 ms at 60 Hz)"]
       ]
     },
     {
@@ -3293,7 +3298,7 @@ function partsOf7(p) {
       specs: () => [
         ["Type", "spring mechanism, motor charged"],
         ["Spring charging time", "< 15 s"],
-        ["Supply", "220 V DC motor and coils"],
+        ["Supply", "125 V DC motor and coils"],
         ["Coils", "1 closing, 2 trip coils (separate circuits)"],
         ["Mechanical life", "10 000 operations"]
       ]
@@ -3303,17 +3308,17 @@ function partsOf7(p) {
       name: "Current transformers",
       group: "measurement",
       path: 1,
-      description: `Oil-filled current transformers: the line conductor passes through the head on top. Several secondary cores give ${p.ctPrimary}/1 A copies of the current: protection cores (5P30) for the relays and an accurate core (0.2S) for the revenue meter.`,
+      description: `Oil-filled current transformers: the line conductor passes through the head on top. Several secondary cores give ${p.ctPrimary}/5 A copies of the current: protection cores (C800) for the relays and an accurate core (0.2S) for the revenue meter.`,
       at: phaseAt(p.xs[3]),
       labels: PH3,
       size: [0.7, p.tops[3], 0.5],
       explode: zs.map(() => [0.6, 0.9, 0]),
       build: (ctx) => ctHead(ctx, p.hs, p.hct),
-      live: (s) => [["Primary current", cur(s)], ["Ratio", `${p.ctPrimary}/1 A`], ["Secondary current", fmt(amps(s, p) / p.ctPrimary, 3) + " A"], ["Loading", fmt(amps(s, p) / p.ctPrimary * 100, 0) + " % of the rated primary"], ["Cores", "5P30 (protection), 0.2S (metering)"]],
+      live: (s) => [["Primary current", cur(s)], ["Ratio", `${p.ctPrimary}/5 A`], ["Secondary current", fmt(5 * amps(s, p) / p.ctPrimary, 3) + " A"], ["Loading", fmt(amps(s, p) / p.ctPrimary * 100, 0) + " % of the rated primary"], ["Cores", "5P30 (protection), 0.2S (metering)"]],
       specs: () => [
-        ["Ratio", `${p.ctPrimary}/1 A (several secondary cores)`],
-        ["Protection cores", "3 \xD7 5P30, 15 VA"],
-        ["Metering core", "0.2S, 10 VA (revenue meter)"],
+        ["Ratio", `${p.ctPrimary}/5 A (several secondary cores)`],
+        ["Protection cores", "3 \xD7 C800 (IEEE C57.13)"],
+        ["Metering core", "0.3 B-0.5 (revenue meter)"],
         ["Insulation", "oil and paper, Um " + umk + " kV, BIL " + bil + " kV"],
         ["Short-time current", p.breakingKA + " kA for 3 s"]
       ]
@@ -3337,17 +3342,17 @@ function partsOf7(p) {
       name: "Capacitor voltage transformers",
       group: "measurement",
       path: 5,
-      description: `A capacitor divider in the porcelain column and an electromagnetic unit in the base turn ${ue} into ${fmt(100 / SQRT3, 1)} V for protection, metering and synchronising. The same capacitor can carry carrier signals on the line.`,
+      description: `A capacitor divider in the porcelain column and an electromagnetic unit in the base turn ${ue} into ${fmt(120 / SQRT3, 1)} V for protection, metering and synchronising. The same capacitor can carry carrier signals on the line.`,
       at: phaseAt(p.xs[5]),
       labels: PH3,
       size: [0.6, p.tops[5], 0.5],
       explode: zs.map(() => [1.2, 0, 0]),
       build: (ctx) => cvtColumn(ctx, p.hs - 0.3, p.hcv),
-      live: (s, q, inst, station) => [["Primary (phase to earth)", s.energized === false ? "0 kV" : ue], ["Secondary", fmt(s.energized === false ? 0 : 100 / SQRT3, 1) + " V"], ["Frequency", station ? fmt(station.sim.f, 3) + " Hz" : "\u2014"], ["Accuracy", "0.2 / 3P"]],
+      live: (s, q, inst, station) => [["Primary (phase to earth)", s.energized === false ? "0 kV" : ue], ["Secondary", fmt(s.energized === false ? 0 : 120 / SQRT3, 1) + " V"], ["Frequency", station ? fmt(station.sim.f, 3) + " Hz" : "\u2014"], ["Accuracy", "0.2 / 3P"]],
       specs: () => [
-        ["Ratio", fmt(p.voltage / 1e3, 0) + "/\u221A3 / 0.1/\u221A3 kV"],
+        ["Ratio", vtRatio(p.voltage)],
         ["Capacitance (model)", fmt(kv2 > 200 ? 5e3 : 1e4, 0) + " pF"],
-        ["Accuracy", "0.2 (metering), 3P (protection)"],
+        ["Accuracy", "0.3 (metering), 1.2 (protection), IEEE C57.13"],
         ["Carrier coupling", "yes: line signals 40\u2013500 kHz"]
       ]
     },
@@ -3398,7 +3403,7 @@ function partsOf7(p) {
       live: (s, q, inst, station) => [["Control", "remote"], ["Breaker", breakerState(inst, station)], ["Disconnectors", "closed, earthing switches open"], ["Interlocks", "healthy"], ["Heater", "auto"]],
       specs: () => [
         ["Functions", "local / remote control, interlocks, position indication"],
-        ["Supply", "220 V DC control, 230 V AC heaters and lights"],
+        ["Supply", "125 V DC control, 120 V AC heaters and lights"],
         ["Enclosure", "stainless steel, IP55"],
         ["Wiring", "CT and VT terminals with test links"]
       ]
@@ -3414,7 +3419,7 @@ var grounding_transformer_default = defineEquipment({
   role: "load",
   description: "A zig-zag transformer that makes a neutral point for the MV system (the main transformer MV winding is delta and has none), and a resistor between that neutral and earth. In an earth fault the resistor limits the current to a known value, so the feeder relay trips only the faulty cable and the overvoltage stays low.",
   params: {
-    voltage: { default: 35e3, min: 6e3, max: 52e3, unit: "V", label: "System voltage" },
+    voltage: { default: 34500, min: 6e3, max: 52e3, unit: "V", label: "System voltage" },
     faultCurrentA: { default: 400, min: 50, max: 2e3, unit: "A", label: "Earth-fault current (resistor)" },
     ratingSeconds: { default: 10, options: [5, 10, 30], unit: "s", label: "Resistor time rating" },
     ratedKVA: { default: 500, min: 50, max: 5e3, unit: "kVA", label: "Continuous rating" }
@@ -3551,7 +3556,7 @@ function partsOf8(p) {
         ["Continuous rating", fmt(p.ratedKVA, 0) + " kVA, " + fmt(In, 1) + " A"],
         ["Neutral current rating", p.faultCurrentA + " A for " + p.ratingSeconds + " s"],
         ["Zero-sequence impedance (model)", fmt(p.ohm * 0.05, 1) + " \u03A9 per phase"],
-        ["Insulation", "Um " + umk + " kV, BIL " + bilOf(um) + " kV"]
+        ["Insulation", "max. " + umk + " kV, BIL " + bilOf(um) + " kV"]
       ]
     },
     {
@@ -3566,7 +3571,7 @@ function partsOf8(p) {
       build: (ctx) => transformerBushing(ctx, p.hvH, 0.06 * rk, 0.12 * rk, Math.max(4, Math.round(p.hvH * 9)), "porcelainBrown"),
       live: (st, q, inst, station, i) => [["Voltage to earth", st.energized === false ? "0 kV" : fmtVoltage(Ue)], ["Current", fmt(flowing(inst, station) ? fault(inst, station).current / 3 : 0, 1) + " A"]],
       specs: () => [
-        ["Rated voltage", "Um " + umk + " kV"],
+        ["Rated voltage", "max. " + umk + " kV"],
         ["Rated current", "250 A"],
         ["Type", "porcelain, solid stem"]
       ]
@@ -3583,7 +3588,7 @@ function partsOf8(p) {
       build: (ctx) => transformerBushing(ctx, nb.h, 0.04, 0.08, 3, "porcelainBrown"),
       live: (st, q, inst, station) => [["Neutral voltage", flowing(inst, station) ? fmt(fault(inst, station).current * p.ohm / 1e3, 1) + " kV" : "\u2248 0 kV"], ["Neutral current", fmt(neutralA(inst, station), 1) + " A"], ["State", flowing(inst, station) ? "carrying the earth-fault current" : "at earth potential"]],
       specs: () => [
-        ["Rated voltage", "Um " + umk + " kV (the neutral can rise to the phase voltage)"],
+        ["Rated voltage", "max. " + umk + " kV (the neutral can rise to the phase voltage)"],
         ["Rated current", p.faultCurrentA + " A for " + p.ratingSeconds + " s"],
         ["Connection", "cable to the neutral resistor through the CT"]
       ]
@@ -3598,10 +3603,10 @@ function partsOf8(p) {
       size: [0.3, 0.5, 0.25],
       explode: [-0.4, 0.5, 0.6],
       build: (ctx) => neutralCT(ctx),
-      live: (st, q, inst, station) => [["Ratio", ctP + "/1 A"], ["Primary current", fmt(neutralA(inst, station), 1) + " A"], ["Secondary current", fmt(neutralA(inst, station) / ctP, 3) + " A"], ["Backup relay (51N)", neutralA(inst, station) > 0 ? "picked up, trips after 2.0 s" : "no pick-up"], ["Backup trip", "after 2.0 s"]],
+      live: (st, q, inst, station) => [["Ratio", ctP + "/5 A"], ["Primary current", fmt(neutralA(inst, station), 1) + " A"], ["Secondary current", fmt(5 * neutralA(inst, station) / ctP, 3) + " A"], ["Backup relay (51N)", neutralA(inst, station) > 0 ? "picked up, trips after 2.0 s" : "no pick-up"], ["Backup trip", "after 2.0 s"]],
       specs: () => [
-        ["Ratio", ctP + "/1 A"],
-        ["Core", "5P10, 10 VA"],
+        ["Ratio", ctP + "/5 A"],
+        ["Core", "C200 (IEEE C57.13)"],
         ["Relay", "neutral overcurrent 51N, 2.0 s (backup for the feeder relays)"],
         ["Type", "ring core, low-voltage insulated (the cable carries the insulation)"]
       ]
@@ -3643,7 +3648,7 @@ var protection_panels_default = defineEquipment({
   description: "The secondary equipment: protection relays for the grid line, the main transformer and the MV busbar, a fault recorder, the revenue meters at the grid connection and the dispatch link (AGC / AVC, PMU). They read current and voltage transformers and decide in milliseconds which breaker must open.",
   params: {
     transformer: { default: true, options: [true, false], label: "Main transformer protection panel" },
-    lineVoltage: { default: 11e4, min: 400, max: 765e3, unit: "V", label: "Grid line voltage" }
+    lineVoltage: { default: 138e3, min: 400, max: 765e3, unit: "V", label: "Grid line voltage" }
   },
   derive: (p) => {
     const panels = ["line-protection", ...p.transformer ? ["transformer-protection"] : [], "busbar-protection", "fault-recorder", "metering", "dispatch"];
@@ -3666,7 +3671,7 @@ var protection_panels_default = defineEquipment({
       ["Time sync", "GPS, \xB11 \xB5s"]
     ];
   },
-  rated: (p) => [["Panels", p.panels.length + " \xD7 800 mm"], ["Auxiliary supply", "220 V DC"]],
+  rated: (p) => [["Panels", p.panels.length + " \xD7 800 mm"], ["Auxiliary supply", "125 V DC"]],
   parts: (p) => partsOf9(p),
   build: {
     high(ctx, p) {
@@ -3694,7 +3699,7 @@ var DEVICE_NAMES = {
   "transformer-protection": ["Differential relay (87T)", "Backup overcurrent (50/51, 51N)", "Non-electrical trips (Buchholz, temperature)", "Tap-changer voltage regulator (90)"],
   "busbar-protection": ["Busbar differential (87B)", "Earth-fault selection (51N per feeder)", "Breaker failure (50BF)"],
   "fault-recorder": ["Fault recorder unit (96 channels)", "Hard disk and GPS time input"],
-  metering: ["Main meter (0.2S)", "Check meter (0.2S)", "Meter data terminal", "Power quality analyser"],
+  metering: ["Main meter (class 0.2)", "Check meter (class 0.2)", "Meter data terminal", "Power quality analyser"],
   dispatch: ["AGC / AVC controller", "PMU (synchrophasors)", "Dispatch data router"]
 };
 function find(station) {
@@ -3791,9 +3796,9 @@ function partsOf9(p) {
       name: "Revenue metering",
       group: "measurement",
       path: 4,
-      description: "The billing meters of the station: a main and a check meter, class 0.2S, fed by the metering cores of the CTs and VTs at the grid connection. They count the energy exported and imported; the station is paid by these numbers.",
+      description: "The billing meters of the station: a main and a check meter, ANSI C12.20 class 0.2, fed by the metering cores of the CTs and VTs at the grid connection. They count the energy exported and imported; the station is paid by these numbers.",
       specs: () => [
-        ["Meters", "main + check, class 0.2S"],
+        ["Meters", "main + check, ANSI C12.20 class 0.2"],
         ["Inputs", "metering cores of the CTs and VTs at the grid connection"],
         ["Data", "15-minute load profile to the grid operator"],
         ["Seals", "sealed by the grid operator"]
@@ -3808,7 +3813,7 @@ function partsOf9(p) {
       name: "Dispatch: AGC / AVC and PMU",
       group: "communication",
       path: 5,
-      description: "The link to the grid dispatch centre. AGC (automatic generation control) sends the power target, AVC (automatic voltage control) sends the reactive power or voltage target, and the PMU reports synchronised voltage and frequency 50 times per second.",
+      description: "The link to the grid dispatch centre. AGC (automatic generation control) sends the power target, AVC (automatic voltage control) sends the reactive power or voltage target, and the PMU reports synchronised voltage and frequency 60 times per second.",
       specs: () => [
         ["AGC", "power target from dispatch, every 4 s"],
         ["AVC", "reactive power / voltage target"],
@@ -3818,7 +3823,7 @@ function partsOf9(p) {
       live: (s, q, inst, station) => {
         const sim = station?.sim;
         const { grid } = find(station);
-        return [["AGC power target", fmt(sim?.Ptarget || 0, 2) + " MW"], ["Measured at the grid", fmt(grid?.state.P || 0, 2) + " MW"], ["AVC target", "Q = " + fmt(sim?.control.qMvar || 0, 2) + " Mvar"], ["PMU frequency", fmt(sim?.f || 50, 3) + " Hz"]];
+        return [["AGC power target", fmt(sim?.Ptarget || 0, 2) + " MW"], ["Measured at the grid", fmt(grid?.state.P || 0, 2) + " MW"], ["AVC target", "Q = " + fmt(sim?.control.qMvar || 0, 2) + " Mvar"], ["PMU frequency", fmt(sim?.f || HZ, 3) + " Hz"]];
       }
     }
   };
@@ -3826,6 +3831,9 @@ function partsOf9(p) {
 }
 
 // src/equipment/grid/dc-system.js
+function dcCells(v) {
+  return { 125: 60, 250: 120, 110: 52, 220: 104 }[v] || Math.round(v / 2.08);
+}
 var dc_system_default = defineEquipment({
   type: "dc-system",
   name: "Station DC power system",
@@ -3834,12 +3842,12 @@ var dc_system_default = defineEquipment({
   open: true,
   description: "Chargers, a station battery and DC feeder panels. Relays, breaker coils and control systems run on this DC supply, so the station can still trip a breaker and report alarms when the AC auxiliary supply is lost.",
   params: {
-    voltage: { default: 220, options: [110, 220], unit: "V", label: "DC voltage" },
+    voltage: { default: 125, options: [125, 250, 110, 220], unit: "V", label: "DC voltage" },
     batteryAh: { default: 200, min: 50, max: 1e3, unit: "Ah", label: "Battery capacity" },
     loadA: { default: 15, min: 1, max: 200, unit: "A", label: "Continuous DC load" },
     chargerModules: { default: 4, min: 2, max: 12, integer: true, label: "Charger modules (N+1)" }
   },
-  derive: (p) => ({ cells: p.voltage === 110 ? 52 : 104, length: 4 * 0.8 }),
+  derive: (p) => ({ cells: dcCells(p.voltage), length: 4 * 0.8 }),
   size: (p) => [1.2, 2.45, p.length + 0.4],
   view: [-1, 0.45, 0.6],
   statusLamp: (p) => [-0.33, 2.3, p.length / 2 - 0.2],
@@ -3903,7 +3911,7 @@ function partsOf10(p) {
       name: "Chargers (rectifier modules)",
       group: "conversion",
       path: 1,
-      description: `${p.chargerModules} high-frequency rectifier modules (N+1: one spare) turn the 400 V AC auxiliary supply into ${p.voltage} V DC. They feed the DC loads and keep the battery on float charge.`,
+      description: `${p.chargerModules} high-frequency rectifier modules (N+1: one spare) turn the 480 V AC auxiliary supply into ${p.voltage} V DC. They feed the DC loads and keep the battery on float charge.`,
       at: at(0),
       rot: -90,
       size: [0.78, 2.26, 0.6],
@@ -3915,13 +3923,13 @@ function partsOf10(p) {
           ctx.box(0.08, 0.1, 0.06, "porcelainWhite", 0.22, 0.2, 0.24);
           ctx.box(0.1, 0.02, 0.03, "copper", 0.08, 0.14, 0.25);
         }
-        ctx.mark("AC input breaker (400 V)", -0.22, 0.24, 0.27);
+        ctx.mark("AC input breaker (480 V)", -0.22, 0.24, 0.27);
         ctx.mark("DC output breaker", 0.22, 0.24, 0.27);
         ctx.mark("Current shunt", 0.08, 0.14, 0.27);
       },
-      live: (s, q, inst, station) => ac(station) ? [["AC input", "400 V from the auxiliary supply"], ["Output", fmt(busV(p, station), 1) + " V (float, 2.25 V per cell)"], ["Output current", fmt(p.loadA + floatA, 1) + " A"], ["Load on each module", fmt((p.loadA + floatA) / (p.chargerModules - 1) / modA * 100, 0) + " %"], ["Modules", `${p.chargerModules} \xD7 ${modA} A, one spare`], ["Mode", "float (boost after a discharge)"]] : [["AC input", "LOST"], ["Output", "0 A (stopped)"], ["Modules", `${p.chargerModules} \xD7 ${modA} A`], ["When AC returns", `boost charge at ${fmt(boostV, 0)} V, max ${fmt(chargeA, 0)} A`]],
+      live: (s, q, inst, station) => ac(station) ? [["AC input", "480 V from the auxiliary supply"], ["Output", fmt(busV(p, station), 1) + " V (float, 2.25 V per cell)"], ["Output current", fmt(p.loadA + floatA, 1) + " A"], ["Load on each module", fmt((p.loadA + floatA) / (p.chargerModules - 1) / modA * 100, 0) + " %"], ["Modules", `${p.chargerModules} \xD7 ${modA} A, one spare`], ["Mode", "float (boost after a discharge)"]] : [["AC input", "LOST"], ["Output", "0 A (stopped)"], ["Modules", `${p.chargerModules} \xD7 ${modA} A`], ["When AC returns", `boost charge at ${fmt(boostV, 0)} V, max ${fmt(chargeA, 0)} A`]],
       specs: () => [
-        ["Input", "3-phase 400 V AC, 50 Hz, power factor > 0.99"],
+        ["Input", "3-phase 480 V AC, 60 Hz, power factor > 0.99"],
         ["Output", `${p.voltage} V DC, ${p.chargerModules} \xD7 ${modA} A (N+1)`],
         ["Module power", fmt(modKW, 1) + " kW each, hot-swap"],
         ["Float / boost voltage", `${fmt(busV(p), 0)} V / ${fmt(boostV, 0)} V`],
@@ -4021,7 +4029,7 @@ var gis_default = defineEquipment({
   role: "bus",
   description: "The high-voltage switchyard packed into earthed metal tubes filled with SF6 gas: busbar, circuit breakers, three-position disconnector and earthing switches, current and voltage transformers and surge arresters sit in sealed gas compartments, in about a tenth of the space of an outdoor bay. It stands indoors in a GIS hall; SF6-to-air bushings or cables connect it to the main transformer and the grid line.",
   params: {
-    voltage: { default: 11e4, min: 6e4, max: 55e4, unit: "V", label: "Rated voltage" },
+    voltage: { default: 138e3, min: 6e4, max: 55e4, unit: "V", label: "Rated voltage" },
     busbars: { default: "single", options: ["single", "double"], label: "Busbars (double adds a bus coupler bay)" },
     transformerBays: { default: 1, options: [1, 2], label: "Transformer bays" },
     lineBays: { default: 1, options: [1, 2], label: "Line bays" },
@@ -4056,7 +4064,7 @@ var gis_default = defineEquipment({
     ["SF6 (breakers)", "0.60 MPa at 20 \xB0C, healthy"]
   ],
   rated: (p) => [
-    ["Voltage", fmtVoltage(p.voltage) + ` (Um ${fmt(umOf(p.voltage) / 1e3, 1)} kV)`],
+    ["Voltage", fmtVoltage(p.voltage) + ` (max. ${fmt(umOf(p.voltage) / 1e3, 1)} kV)`],
     ["Breakers", `${p.ratedCurrent} A, ${p.breakingKA} kA, SF6`],
     ["Bays", p.bays.map((b) => b.name).join(", ")],
     ["Busbar", (p.busbars === "double" ? "double busbar" : "single busbar") + (p.single ? ", one tube per phase" : ", three phases in one tube")]
@@ -4204,12 +4212,12 @@ function partsOf11(p, see) {
   const vts = [...p.bays.filter((b) => b.kind === "pt").map((b) => ({ b, bus: b.bus })), ...frontOf("vt")];
   const arresters = frontOf("arrester");
   const swSpecs = (fes) => [
-    ["Rated voltage", "Um " + umk + " kV, BIL " + bil + " kV"],
+    ["Rated voltage", "max. " + umk + " kV, BIL " + bil + " kV"],
     ["Rated current", p.ratedCurrent + " A"],
     ["Short-time current", p.breakingKA + " kA for 3 s"],
     ["Type", "three-position switch: closed / open / earthed"],
     ...fes ? [["Fast earthing switch", "make-proof, closes onto " + p.breakingKA + " kA peak-rated"]] : [],
-    ["Drive", "motor 220 V DC, interlocked with the breaker"]
+    ["Drive", "motor 125 V DC, interlocked with the breaker"]
   ];
   return [
     {
@@ -4243,7 +4251,7 @@ function partsOf11(p, see) {
       },
       live: (s) => [["Voltage", kvs(s)], ["Current (through the busbar)", fmt(busAmps(s, p), 1) + " A"], ["Loading", fmt(busAmps(s, p) / p.ratedCurrent * 100, 0) + " % of " + p.ratedCurrent + " A"], ["SF6", sf6(false)], ["Enclosure temperature (model)", fmt(25 + 15 * (busAmps(s, p) / p.ratedCurrent) ** 2, 0) + " \xB0C"]],
       specs: () => [
-        ["Rated voltage", "Um " + umk + " kV, BIL " + bil + " kV"],
+        ["Rated voltage", "max. " + umk + " kV, BIL " + bil + " kV"],
         ["Rated current", p.ratedCurrent + " A"],
         ["Short-time current", p.breakingKA + " kA for 3 s"],
         ["Enclosure", enclosure + ", aluminium, earthed"],
@@ -4351,12 +4359,12 @@ function partsOf11(p, see) {
         return [["State", state(inst, station, b.port)], ["Current", fmt(bayAmps(s, p, b.port), 1) + " A"], ["Loading", fmt(fill(s, b) * 100, 0) + " % of " + p.ratedCurrent + " A"], ["SF6", sf6(true)], ["Contact wear (model)", "2 % of life"], ["Opening time", "\u2248 30 ms"]];
       },
       specs: () => [
-        ["Rated voltage", "Um " + umk + " kV, BIL " + bil + " kV"],
+        ["Rated voltage", "max. " + umk + " kV, BIL " + bil + " kV"],
         ["Rated current", p.ratedCurrent + " A"],
         ["Breaking current", p.breakingKA + " kA (short circuit)"],
         ["Interrupter", "self-blast SF6, one break per pole" + (p.single ? ", one tank per phase" : ", three poles in one tank")],
         ["Operating sequence", "O \u2013 0.3 s \u2013 CO \u2013 3 min \u2013 CO"],
-        ["Break time", "\u2264 3 cycles (60 ms at 50 Hz)"]
+        ["Break time", "\u2264 3 cycles (50 ms at 60 Hz)"]
       ]
     },
     {
@@ -4402,7 +4410,7 @@ function partsOf11(p, see) {
       specs: () => [
         ["Type", "spring mechanism, motor charged"],
         ["Spring charging time", "< 15 s"],
-        ["Supply", "220 V DC motor and coils"],
+        ["Supply", "125 V DC motor and coils"],
         ["Coils", "1 closing, 2 trip coils (separate circuits)"],
         ["Mechanical life", "10 000 operations (class M2)"]
       ]
@@ -4411,7 +4419,7 @@ function partsOf11(p, see) {
       id: "ct",
       name: "Current transformers",
       group: "measurement",
-      description: `Ring-core current transformers around the conductor next to the breaker: the conductor is the one-turn primary, each ring core has its own secondary winding. They give ${p.ctPrimary}/1 A copies of the bay current to the protection relays (5P30 cores) and to the meter (0.2S core). The cores sit outside the gas, so they never need SF6 work.`,
+      description: `Ring-core current transformers around the conductor next to the breaker: the conductor is the one-turn primary, each ring core has its own secondary winding. They give ${p.ctPrimary}/5 A copies of the bay current to the protection relays (5P30 cores) and to the meter (0.2S core). The cores sit outside the gas, so they never need SF6 work.`,
       at: at(breakerBays),
       labels: breakerBays.map((b) => b.kind === "coupler" ? "Bus coupler" : "Bay " + b.name),
       size: [2 * p.rd * 1.3, 2 * p.rd * 1.3, p.Lct],
@@ -4442,12 +4450,12 @@ function partsOf11(p, see) {
       live: (s, q, inst, station, i) => {
         const b = breakerBays[i];
         const I = b.port ? bayAmps(s, p, b.port) : 0;
-        return [["Primary current", fmt(I, 1) + " A"], ["Ratio", `${p.ctPrimary}/1 A`], ["Secondary current", fmt(I / p.ctPrimary, 3) + " A"], ["Loading", fmt(I / p.ctPrimary * 100, 0) + " % of the rated primary"], ["Cores", "3 \xD7 5P30 (protection), 1 \xD7 0.2S (metering)"]];
+        return [["Primary current", fmt(I, 1) + " A"], ["Ratio", `${p.ctPrimary}/5 A`], ["Secondary current", fmt(5 * I / p.ctPrimary, 3) + " A"], ["Loading", fmt(I / p.ctPrimary * 100, 0) + " % of the rated primary"], ["Cores", "3 \xD7 5P30 (protection), 1 \xD7 0.2S (metering)"]];
       },
       specs: () => [
-        ["Ratio", `${p.ctPrimary}/1 A, ring cores outside the gas`],
-        ["Protection cores", "3 \xD7 5P30, 15 VA"],
-        ["Metering core", "0.2S, 10 VA (revenue meter)"],
+        ["Ratio", `${p.ctPrimary}/5 A, ring cores outside the gas`],
+        ["Protection cores", "3 \xD7 C800 (IEEE C57.13)"],
+        ["Metering core", "0.3 B-0.5 (revenue meter)"],
         ["Short-time current", p.breakingKA + " kA for 3 s"]
       ]
     },
@@ -4535,11 +4543,11 @@ function partsOf11(p, see) {
       live: (s, q, inst, station, i) => {
         const v = vts[i];
         const on2 = s.energized !== false;
-        return [["Primary (phase to earth)", on2 ? ue : "0 kV"], ["Secondary", fmt(on2 ? 100 / SQRT3 : 0, 1) + " V"], ["Frequency", station ? fmt(station.sim.f, 3) + " Hz" : "\u2014"], ["Used by", v.b.kind === "pt" ? "busbar protection, synchronising" : "distance protection, meter"], ["Accuracy", "0.2 / 3P"]];
+        return [["Primary (phase to earth)", on2 ? ue : "0 kV"], ["Secondary", fmt(on2 ? 120 / SQRT3 : 0, 1) + " V"], ["Frequency", station ? fmt(station.sim.f, 3) + " Hz" : "\u2014"], ["Used by", v.b.kind === "pt" ? "busbar protection, synchronising" : "distance protection, meter"], ["Accuracy", "0.2 / 3P"]];
       },
       specs: () => [
-        ["Ratio", `${fmt(p.voltage / 1e3, 0)}/\u221A3 / 0.1/\u221A3 / 0.1 kV`],
-        ["Accuracy", "0.2 (metering), 3P (protection)"],
+        ["Ratio", vtRatio(p.voltage)],
+        ["Accuracy", "0.3 (metering), 1.2 (protection), IEEE C57.13"],
         ["Rated burden", "30 VA per winding"],
         ["Insulation", "SF6, own gas compartment"]
       ]
@@ -4622,7 +4630,7 @@ function partsOf11(p, see) {
       live: (s, q, inst, station, i) => [["Current", fmt(bayAmps(s, p, power[i].port), 1) + " A"], ["Cable", power[i].kind === "tx" ? "to the main transformer" : "to the grid line"], ["Partial discharge (model)", "< 5 pC"], ["Cable temperature (model)", fmt(30 + 30 * (bayAmps(s, p, power[i].port) / p.ratedCurrent) ** 2, 0) + " \xB0C"]],
       specs: () => [
         ["Type", "plug-in (dry) cable termination, IEC 62271-209"],
-        ["Rated voltage", "Um " + umk + " kV"],
+        ["Rated voltage", "max. " + umk + " kV"],
         ["Cable", "XLPE, " + (p.ratedCurrent >= 2e3 ? "1200" : "800") + " mm\xB2 copper"],
         ["Screen", "earthed to the GIS enclosure"]
       ]
@@ -4682,7 +4690,7 @@ function partsOf11(p, see) {
         ["Bushing", "composite (silicone sheds), SF6 inside"],
         ["Creepage distance", fmt(25 * um / 1e3, 0) + " mm (25 mm/kV, pollution class III)"],
         ["Rated current", p.ratedCurrent + " A"],
-        ["Rated voltage", "Um " + umk + " kV, BIL " + bil + " kV"]
+        ["Rated voltage", "max. " + umk + " kV, BIL " + bil + " kV"]
       ]
     },
     {
@@ -4764,7 +4772,7 @@ function partsOf11(p, see) {
       },
       specs: () => [
         ["Functions", "local control, interlocking, position indication, gas alarms"],
-        ["Supply", "220 V DC control, 230 V AC heaters and lights"],
+        ["Supply", "125 V DC control, 120 V AC heaters and lights"],
         ["Wiring", "CT and VT terminals with test links, fibre to the protection"],
         ["Enclosure", "steel, IP42, indoor"]
       ]
@@ -5434,7 +5442,7 @@ function pcsRatings(p) {
   const Idc = p.pMaxMW * 1e6 / p.dcMin;
   const Iac = p.ratedMVA * 1e6 / (SQRT3 * p.acVoltage);
   const Zb = p.acVoltage * p.acVoltage / (p.ratedMVA * 1e6);
-  const w = 2 * Math.PI * 50;
+  const w = 2 * Math.PI * HZ;
   const L1 = 0.08 * Zb / w;
   const L2 = 0.04 * Zb / w;
   const Cf = 0.05 / (Zb * w);
@@ -5566,7 +5574,7 @@ function partsOf14(p) {
         return [
           ["AC current", fmt(iac(s, q), 0) + " A"],
           ["Current distortion THD (model)", s.running ? fmt(1.2 + 1.5 * (1 - Math.min(1, k2)), 1) + " %" : "\u2014"],
-          ["Capacitor current", fmt(s.energized === false ? 0 : q.acVoltage / SQRT3 * 2 * Math.PI * 50 * R.Cf, 0) + " A"],
+          ["Capacitor current", fmt(s.energized === false ? 0 : q.acVoltage / SQRT3 * 2 * Math.PI * HZ * R.Cf, 0) + " A"],
           ["Reactor temperature (model)", fmt(40 + 60 * k2 * k2, 0) + " \xB0C"],
           ["Losses (model)", fmt((s.loss || 0) * 0.15, 1) + " kW"]
         ];
@@ -5666,7 +5674,7 @@ var mv_skid_default = defineEquipment({
   params: {
     pcsCount: { default: 2, min: 1, max: 4, integer: true, label: "PCS units" },
     pcsMW: { default: 2.5, min: 0.5, max: 5, unit: "MW", label: "Power per PCS" },
-    mvVoltage: { default: 35e3, min: 6e3, max: 40500, unit: "V", label: "MV voltage" },
+    mvVoltage: { default: 34500, min: 4160, max: 40500, unit: "V", label: "MV voltage" },
     dcMin: { default: 1e3, min: 300, max: 1500, unit: "V", label: "Lowest DC voltage" },
     dcMax: { default: 1500, min: 500, max: 2e3, unit: "V", label: "Highest DC voltage" },
     eta: { default: 0.978, min: 0.9, max: 0.995, label: "Efficiency PCS + transformer" },
@@ -5835,7 +5843,7 @@ function partsOf15(p) {
       specs: () => [
         ["Rated power", `${fmt(p.pcsMW, 2)} MW / ${fmt(p.pcsMW * 1.1, 2)} MVA`],
         ["DC window", `${p.dcMin}\u2013${p.dcMax} V, max ${fmt(R.pcs.Idc, 0)} A`],
-        ["AC side", `${LV} V, ${fmt(R.Ilv, 0)} A, 50 Hz`],
+        ["AC side", `${LV} V, ${fmt(R.Ilv, 0)} A, ${HZ} Hz`],
         ["IGBT modules", `${R.pcs.vces} V / ${R.pcs.modA} A` + (R.pcs.par > 1 ? `, ${R.pcs.par} in parallel` : "")],
         ["DC-link capacitance", fmt(R.pcs.Cdc * 1e3, 1) + " mF (film)"],
         ["Filter", `LCL, resonance ${fmt(R.pcs.fres, 0)} Hz`]
@@ -5880,7 +5888,7 @@ function partsOf15(p) {
       specs: () => [
         ["Rating", `${fmt(p.ratedMVA, 2)} MVA, ONAN`],
         ["Voltages", `${fmtVoltage(p.mvVoltage)} \xB12 \xD7 2.5 % / ${LV} V` + (p.pcsCount > 1 ? " \u2013 " + LV + " V" : "")],
-        ["Vector group", p.pcsCount > 1 ? "Dy11y11 (split LV)" : "Dyn11"],
+        ["Vector group", p.pcsCount > 1 ? "Dy1y1 (split LV)" : "Dyn1"],
         ["Short-circuit impedance", "uk " + ukPct + " %"],
         ["Rated currents", `${fmt(R.Imv, 1)} A MV / ${fmt(R.Ilv, 0)} A per LV winding`],
         ["Oil", "about " + fmt(R.oilT, 1) + " t mineral or ester oil"]
@@ -5914,11 +5922,11 @@ function partsOf15(p) {
       },
       specs: () => [
         ["Configuration", "CCV: 2 cable switches + 1 vacuum breaker"],
-        ["Voltage", `${fmtVoltage(p.mvVoltage)} (Um ${fmt(R.umMV / 1e3, 1)} kV, BIL ${R.bil} kV)`],
+        ["Voltage", `${fmtVoltage(p.mvVoltage)} (max. ${fmt(R.umMV / 1e3, 1)} kV, BIL ${R.bil} kV)`],
         ["Rated current", `${p.rmuCurrent} A busbar and cable switches`],
         ["Short-time current", `${R.kA} kA for 3 s`],
         ["Insulation", "SF6 gas at 1.4 bar abs, sealed for life"],
-        ["Transformer protection", `self-powered relay, CT ratio ${stdAmps(R.Imv * 1.2)}/1 A`]
+        ["Transformer protection", `self-powered relay, CT ratio ${stdAmps(R.Imv * 1.2)}/5 A`]
       ]
     }
   ];
@@ -7328,8 +7336,8 @@ var DESIGN_SPEC_SCHEMA = Object.freeze({
     powerMW: { type: "number", minimum: 0.5, maximum: 2e3, description: "Rated power at the grid connection in MW." },
     energyMWh: { type: "number", minimum: 0.25, maximum: 8e3, description: "Usable energy in MWh. If missing, powerMW \xD7 durationH." },
     durationH: { type: "number", minimum: 0.25, maximum: 12, description: "Hours at full power (used when energyMWh is missing). Default 2." },
-    gridKV: { type: "number", minimum: 0.4, maximum: 765, description: "Grid (point of connection) voltage in kV. Default: 35 up to 50 MW, 110 up to 200 MW, else 220." },
-    mvKV: { type: "number", minimum: 6, maximum: 40.5, description: "Medium-voltage collection voltage in kV. Default 35 (or gridKV when gridKV is below 35)." },
+    gridKV: { type: "number", minimum: 0.4, maximum: 765, description: "Grid (point of interconnection) voltage in kV (ANSI C84.1 classes, e.g. 34.5, 69, 115, 138, 230, 345). Default: 34.5 up to 50 MW, 138 up to 200 MW, else 230." },
+    mvKV: { type: "number", minimum: 4.16, maximum: 40.5, description: "Medium-voltage collection voltage in kV (e.g. 12.47, 13.8, 24.94, 34.5). Default 34.5 (or gridKV when gridKV is below 34.5)." },
     architecture: {
       type: "string",
       enum: ["auto", "mv-skid", "pcs-string", "dc-coupled"],
@@ -7343,11 +7351,11 @@ var DESIGN_SPEC_SCHEMA = Object.freeze({
     blocksPerFeeder: { type: "integer", minimum: 1, maximum: 10, description: "Power blocks chained on one MV feeder (mv-skid). Default from the feeder current, at most 5." },
     svgMvar: { type: "number", minimum: 0, maximum: 500, description: "Size of an SVG/STATCOM for reactive power in Mvar. 0 = none (default)." },
     auxKVA: { type: "number", minimum: 0, maximum: 1e4, description: "Auxiliary (station service) transformer in kVA. Default from the number of containers." },
-    frequencyHz: { type: "number", enum: [50, 60], description: "Grid frequency. Default 50." },
+    frequencyHz: { type: "number", enum: [60, 50], description: "Grid frequency. Default 60 (North America); 50 is an option." },
     ems: { type: "boolean", description: "Add an EMS / SCADA cabinet. Default true." },
     hvBay: { type: "boolean", description: 'Add HV switchgear (an outdoor switchyard bay, or GIS with hvSwitchgear "gis") between the main transformer and the grid line. Default true when the grid voltage is above 52 kV.' },
     hvSwitchgear: { type: "string", enum: ["ais", "gis"], description: "Kind of HV switchgear. ais (default): an outdoor air-insulated switchyard bay (SF6 breaker, disconnectors, CTs, CVTs, arresters on steel supports). gis: gas-insulated switchgear (busbar, breakers, three-position switches, CTs, VTs, arresters in SF6-filled tubes) in a GIS hall, with SF6/air bushings outside. Use gis for cities, small sites, salty or dusty air, or when the user asks for GIS." },
-    mainSplit: { type: "boolean", description: "Main transformer with a double-split MV winding (for example 220/35/35 kV): each half feeds its own MV switchgear (busbar section A and B) with its own grounding transformer. The halves are loosely coupled, so the MV fault current is lower and a fault on one section hardly disturbs the other. For stations with power blocks (mv-skid, above 20 MW). Default false." },
+    mainSplit: { type: "boolean", description: "Main transformer with a double-split MV winding (for example 230/34.5/34.5 kV): each half feeds its own MV switchgear (busbar section A and B) with its own grounding transformer. The halves are loosely coupled, so the MV fault current is lower and a fault on one section hardly disturbs the other. For stations with power blocks (mv-skid, above 20 MW). Default false." },
     buildings: { type: "boolean", description: "Draw see-through buildings around the indoor equipment: the GIS hall, the MV switch room and the control room (EMS, protection panels, DC system). Default true." },
     grounding: { type: "string", enum: ["auto", "resistor", "none"], description: "MV system grounding. resistor: a grounding (zig-zag) transformer with a neutral resistor on its own switchgear panel, needed because the main transformer MV winding is delta. auto (default): resistor when there is a main transformer." },
     protection: { type: "boolean", description: "Add the protection, metering and dispatch panels. Default true." },
@@ -7396,12 +7404,12 @@ function normalizeSpec(input = {}) {
   }
   s.durationH = r2(s.energyMWh / s.powerMW);
   if (!(s.gridKV > 0)) {
-    s.gridKV = s.powerMW <= 50 ? 35 : s.powerMW <= 200 ? 110 : 220;
+    s.gridKV = s.powerMW <= 50 ? 34.5 : s.powerMW <= 200 ? 138 : 230;
     notes.push(`No grid voltage given: chose ${s.gridKV} kV for ${fmtN(s.powerMW)} MW.`);
   }
-  if (!(s.mvKV > 0)) s.mvKV = s.gridKV < 35 ? Math.max(6, s.gridKV) : 35;
-  s.mvKV = clamp(s.mvKV, 6, 40.5);
-  if (s.gridKV < s.mvKV) s.mvKV = Math.max(6, s.gridKV);
+  if (!(s.mvKV > 0)) s.mvKV = s.gridKV <= 40.5 ? Math.max(4.16, s.gridKV) : 34.5;
+  s.mvKV = clamp(s.mvKV, 4.16, 40.5);
+  if (s.gridKV < s.mvKV) s.mvKV = Math.max(4.16, s.gridKV);
   let arch = s.architecture && s.architecture !== "auto" ? s.architecture : s.powerMW <= 20 ? "pcs-string" : "mv-skid";
   if (!["mv-skid", "pcs-string", "dc-coupled"].includes(arch)) {
     notes.push(`Unknown architecture "${s.architecture}": used ${s.powerMW <= 20 ? "pcs-string" : "mv-skid"}.`);
@@ -7409,7 +7417,7 @@ function normalizeSpec(input = {}) {
   }
   s.architecture = arch;
   s.chemistry = ["LFP", "NMC", "NaIon"].includes(s.chemistry) ? s.chemistry : "LFP";
-  s.frequencyHz = s.frequencyHz === 60 ? 60 : 50;
+  s.frequencyHz = s.frequencyHz === 50 ? 50 : 60;
   s.ems = s.ems !== false;
   s.fence = typeof s.fence === "boolean" ? s.fence : s.powerMW >= 20;
   s.initialSOC = s.initialSOC >= 0 && s.initialSOC <= 1 ? s.initialSOC : 0.6;
@@ -7494,7 +7502,8 @@ function mainTx(s, mva, split = false) {
     hvVoltage: s.gridKV * 1e3,
     lvVoltage: s.mvKV * 1e3,
     lvWindings: split ? 2 : 1,
-    vectorGroup: (s.gridKV > 52 ? "YNd11" : "Dyn11") + (split ? "d11" : ""),
+    vectorGroup: (s.gridKV > 52 ? "YNd1" : "Dyn1") + (split ? "d1" : ""),
+    // ANSI C57.12.00: the LV side lags the HV side by 30°
     uk: ratedMVA <= 20 ? 0.08 : ratedMVA <= 63 ? 0.105 : ratedMVA <= 180 ? 0.12 : 0.14,
     cooling: ratedMVA <= 40 ? "ONAN" : "ONAF"
   });
@@ -7899,12 +7908,12 @@ var STATION_RULES = Object.freeze([
   { id: "P1", group: "path", title: "One grid connection, and every power device is connected to it (no islands)", codes: ["no-grid", "island"], warnCodes: ["multi-grid"], explain: "Equipment that cannot reach the grid carries no power." },
   { id: "P2", group: "path", title: "Every battery is connected to a PCS, and every PCS has a battery", codes: ["battery-unconnected", "no-battery"], explain: "A PCS without a battery (except an SVG) cannot store energy; a battery without a PCS cannot reach the AC side." },
   { id: "P3", group: "path", title: "Order on every power path: battery \u2192 (DC combiner) \u2192 PCS \u2192 transformer \u2192 switchgear \u2192 \u2026 \u2192 grid, DC only before the PCS", codes: [], explain: "Each battery has exactly one PCS on its way to the grid. Everything before the PCS is DC, everything after it is AC." },
-  { id: "P4", group: "path", title: "Voltage changes only inside a transformer, and rises toward the grid", codes: [], explain: "A bus or a cable never changes the voltage. On the way from the PCS to the grid the voltage goes up (for example 0.69 kV \u2192 35 kV \u2192 110 kV)." },
+  { id: "P4", group: "path", title: "Voltage changes only inside a transformer, and rises toward the grid", codes: [], explain: "A bus or a cable never changes the voltage. On the way from the PCS to the grid the voltage goes up (for example 0.69 kV \u2192 34.5 kV \u2192 138 kV)." },
   { id: "P5", group: "path", title: "A circuit breaker between every PCS (and SVG) and the grid", codes: [], explain: "Every converter can be switched off and protected: a switchgear panel or a switchyard bay breaker is on its way to the grid." },
   { id: "P6", group: "path", title: "Transformers are not overloaded by the PCS below them", codes: [], warnCodes: ["transformer-overload"], explain: "The rated power of the PCS fed through a transformer should not exceed its MVA rating." },
   { id: "P7", group: "path", title: "No closed loops (a loop needs a normally-open point)", codes: [], warnCodes: ["loop"], explain: "Storage stations are radial networks." },
   { id: "G1", group: "control", title: "One EMS with a data link to every PCS", codes: [], warnCodes: ["no-ems", "multi-ems", "not-controlled"], explain: "The EMS sends the set-points; a PCS without a link only follows the station set-point." },
-  { id: "G2", group: "control", title: "The MV network is grounded (a delta MV winding needs a grounding transformer)", codes: [], explain: "When every MV winding is delta (for example YNd11 main transformer and Dyn11 unit transformers), the MV system has no neutral: a grounding transformer with a neutral resistor gives it one." }
+  { id: "G2", group: "control", title: "The MV network is grounded (a delta MV winding needs a grounding transformer)", codes: [], explain: "When every MV winding is delta (for example YNd1 main transformer and Dyn1 unit transformers), the MV system has no neutral: a grounding transformer with a neutral resistor gives it one." }
 ]);
 var LAYOUT_FIELDS = Object.freeze({
   top: ["$schema", "format", "name", "description", "vars", "defaults", "templates", "equipment", "connections", "control", "site", "generator"],
@@ -8140,8 +8149,8 @@ var Simulator = class {
     this.hour = control.startHour ?? 12;
     this.control = { strategy: "manual", mode: "idle", ...model.control, ...control };
     this.openPorts = new Set(control.openBreakers || model.control.openBreakers || []);
-    this.f0 = 50;
-    this.f = 50;
+    this.f0 = HZ;
+    this.f = HZ;
     this._fNoise = 0;
     this._fEvent = -1;
     this._corr = 0;
@@ -8171,7 +8180,7 @@ var Simulator = class {
           e.state = { P: 0, Q: 0, S: 0, loss: 0, loading: 0, I: 0, status: "ok" };
           break;
         case "grid":
-          this.f0 = el.frequency || 50;
+          this.f0 = el.frequency || HZ;
           this.f = this.f0;
           e.state = { P: 0, Q: 0, I: 0, status: "ok" };
           break;
@@ -8606,7 +8615,7 @@ var Simulator = class {
     const grids = this.model.byRole("grid").filter((g) => g.state.energized);
     const P = grids.reduce((a, g) => a + g.state.P, 0);
     const Q = grids.reduce((a, g) => a + g.state.Q, 0);
-    const gv = grids[0]?.electrical.voltage || 35e3;
+    const gv = grids[0]?.electrical.voltage || 34500;
     const I = Math.hypot(P, Q) * 1e6 / (SQRT3 * gv);
     for (const g of grids) g.state.I = I;
     if (P > 0) this.energy.exportedMWh += P * hours;
@@ -11754,7 +11763,7 @@ function diagramKit() {
     s += text(cx + r * 0.72 + 6, cy - r * 0.72 - 6, `S = ${nf(S, 2)} ${d.unit || "MVA"}`, { cls: "tm" });
     return { svg: s, h: H, vals: { S, Pmax: pm, Qleft: d.x ? M.sqrt(M.max(0, S * S - x * x)) : NaN } };
   }
-  const NADIR = { f0: 50, dP: 0.08, H: 3, D: 1, R: 0.05, Tg: 8, Pb: 0.03, ramp: 0.25, tEnd: 20, ufls: 49 };
+  const NADIR = { f0: 60, dP: 0.08, H: 3, D: 1, R: 0.05, Tg: 8, Pb: 0.03, ramp: 0.25, tEnd: 20, ufls: 59.3 };
   function simNadir(d0, delay) {
     const d = { ...NADIR, ...d0 };
     const dt = 0.01;
@@ -11775,11 +11784,12 @@ function diagramKit() {
     const a = simNadir(d, null);
     const b = simNadir(d, 0.5 + st.x);
     const lo = M.min(...a.map((p) => p[1]), d.ufls ?? Infinity) - 0.05;
+    const hi = M.max(d.f0 + 0.05, ...a.map((p) => p[1] + 0.03), ...b.map((p) => p[1] + 0.03));
     const P = { l: 52, r: 12, t: 12, b: 38 };
     const sx = scale2(0, d.tEnd, P.l, W - P.r);
-    const sy = scale2(lo, d.f0 + 0.05, H - P.b, P.t);
+    const sy = scale2(lo, hi, H - P.b, P.t);
     let s = "";
-    for (const v of ticks(lo, d.f0 + 0.05, false, 4)) s += `<line x1="${P.l}" x2="${W - P.r}" y1="${f1(sy(v))}" y2="${f1(sy(v))}" class="grid"/>` + text(P.l - 6, sy(v) + 4, v.toFixed(2), { anchor: "end" });
+    for (const v of ticks(lo, hi, false, 4)) s += `<line x1="${P.l}" x2="${W - P.r}" y1="${f1(sy(v))}" y2="${f1(sy(v))}" class="grid"/>` + text(P.l - 6, sy(v) + 4, v.toFixed(2), { anchor: "end" });
     for (const v of ticks(0, d.tEnd, false, 5)) s += text(sx(v), H - P.b + 16, tickLabel(v), { anchor: "middle" });
     s += text((P.l + W - P.r) / 2, H - 4, "Time after the loss of a power plant (s)", { anchor: "middle", cls: "ta" });
     s += `<text transform="translate(12 ${f1((P.t + H - P.b) / 2)}) rotate(-90)" text-anchor="middle" class="ta">Frequency (Hz)</text>`;
@@ -11798,7 +11808,7 @@ function diagramKit() {
     const P = { l: 40, r: 10, t: 10, b: 34 };
     const T2 = d.ms || 40;
     const sig = (ms) => {
-      const w = 2 * M.PI * (d.hz || 50) * ms / 1e3;
+      const w = 2 * M.PI * (d.hz || 60) * ms / 1e3;
       let v = M.sin(w);
       for (const [n2, a] of d.harm || []) v += a * M.sin(n2 * w);
       if (d.spike && ms > d.spike[0]) v += d.spike[1] * M.exp(-(ms - d.spike[0]) / 0.6) * M.sin(2 * M.PI * 2.2 * (ms - d.spike[0]));
@@ -13084,7 +13094,7 @@ var nadirDiagram = defineDiagram({
   description: `The grid frequency after the loss of a power plant (swing equation with a governor), with and without storage that answers after the slider's delay. Shows the nadir, the load-shedding limit and what fast storage gains. Readouts can show nadirWith, nadirWithout, gain (mHz) and rocof (Hz/s) with "k".`,
   fields: {
     x: { ...SLIDER, description: "The slider: how many seconds the storage needs to answer." },
-    f0: n("Nominal frequency (50 or 60 Hz)."),
+    f0: n("Nominal frequency (60 or 50 Hz, default 60)."),
     dP: n("Lost generation in per unit of the system (0.08 = 8 %)."),
     H: n("Inertia constant of the system in s (2\u20136)."),
     D: n("Load damping in pu."),
@@ -13093,7 +13103,7 @@ var nadirDiagram = defineDiagram({
     Pb: n("Storage power in per unit of the system."),
     ramp: n("Seconds the storage needs to reach full power."),
     tEnd: n("End of the time axis in s."),
-    ufls: n("Frequency of the first load shedding stage (Hz).")
+    ufls: n("Frequency of the first load shedding stage (Hz; 59.3 Hz in most of North America, NERC PRC-006).")
   },
   required: ["x"],
   example: {
@@ -13110,11 +13120,11 @@ var waveDiagram = defineDiagram({
   kind: "wave",
   name: "Sampled wave",
   category: "electrical",
-  description: "A 50 / 60 Hz wave with harmonics and an optional switching spike (grey), and the samples a recorder or a relay stores of it at the slider's sampling rate (blue). For sampling, aliasing, harmonics and fault recorders.",
+  description: "A 60 / 50 Hz wave with harmonics and an optional switching spike (grey), and the samples a recorder or a relay stores of it at the slider's sampling rate (blue). For sampling, aliasing, harmonics and fault recorders.",
   fields: {
     x: { ...SLIDER, description: "The slider: samples per second." },
     ms: { type: "number", description: "Time shown in ms (default 40)." },
-    hz: { type: "number", description: "Fundamental frequency (default 50)." },
+    hz: { type: "number", description: "Fundamental frequency (default 60)." },
     harm: { type: "array", items: { type: "array", items: { type: "number" } }, description: "Harmonics [[order, amplitude], \u2026], e.g. [[5, 0.12], [7, 0.08]]." },
     spike: { type: "array", items: { type: "number" }, description: "A switching transient [time in ms, amplitude]." }
   },
@@ -13124,7 +13134,7 @@ var waveDiagram = defineDiagram({
     title: "What the fault recorder stores",
     x: { label: "Sampling rate", unit: "samples/s", min: 200, max: 1e4, step: 100, value: 1e3, d: 0, log: true },
     harm: [[5, 0.12], [7, 0.08]],
-    readouts: [{ l: "Samples per cycle", f: "x/50", d: 0 }]
+    readouts: [{ l: "Samples per cycle", f: "x/60", d: 0 }]
   },
   check: (d) => d.x && !(d.x.min > 0) ? ["the sampling rate must be above 0"] : []
 });
@@ -13322,7 +13332,7 @@ var singleLineDiagram = defineDiagram({
           id: { type: "string" },
           symbol: { type: "string", enum: K.SYMBOLS, description: "grid, generator, transformer, breaker, disconnector, switch, battery, converter (PCS, inverter), svg, load, grounding, ct, meter, relay, box, bus (a busbar spanning its branches)." },
           label: { type: "string", description: 'Short name, e.g. "T1".' },
-          sub: { type: "string", description: 'Second line, e.g. "35/0.69 kV \xB7 6.3 MVA".' },
+          sub: { type: "string", description: 'Second line, e.g. "34.5/0.69 kV \xB7 6.3 MVA".' },
           level: LEVEL,
           level2: { ...LEVEL, description: "Second side of a transformer or converter." },
           state: STATE,
@@ -13362,10 +13372,10 @@ var singleLineDiagram = defineDiagram({
     id: "sld",
     title: "A feeder with its breaker",
     nodes: [
-      { id: "G", symbol: "grid", label: "Grid", sub: "110 kV", level: "hv" },
-      { id: "T", symbol: "transformer", label: "Main transformer", sub: "110/35 kV", level: "hv", level2: "mv" },
-      { id: "BUS", symbol: "bus", label: "35 kV busbar", level: "mv" },
-      { id: "TX", symbol: "transformer", label: "T1", sub: "35/0.69 kV", level: "mv", level2: "lv" },
+      { id: "G", symbol: "grid", label: "Grid", sub: "138 kV", level: "hv" },
+      { id: "T", symbol: "transformer", label: "Main transformer", sub: "138/34.5 kV", level: "hv", level2: "mv" },
+      { id: "BUS", symbol: "bus", label: "34.5 kV busbar", level: "mv" },
+      { id: "TX", symbol: "transformer", label: "T1", sub: "34.5/0.69 kV", level: "mv", level2: "lv" },
       { id: "PCS", symbol: "converter", label: "PCS", level: "dc", level2: "lv" },
       { id: "BAT", symbol: "battery", label: "Battery", level: "dc" }
     ],
@@ -13513,7 +13523,7 @@ var curve = (o) => ({ kind: "curve", ...o });
 var bars = (o) => ({ kind: "bars", ...o });
 var pq = (o) => ({ kind: "pq", ...o });
 var wave = (o) => ({ kind: "wave", ...o });
-var nadir = (o) => ({ kind: "nadir", f0: 50, dP: 0.08, H: 3, D: 1, R: 0.05, Tg: 8, Pb: 0.03, ramp: 0.25, tEnd: 20, ufls: 49, ...o });
+var nadir = (o) => ({ kind: "nadir", f0: 60, dP: 0.08, H: 3, D: 1, R: 0.05, Tg: 8, Pb: 0.03, ramp: 0.25, tEnd: 20, ufls: 59.3, ...o });
 function lossCurve({ title = "Losses and efficiency against load", P0, Pk, S, value = 60 }) {
   return curve({
     title,
@@ -13613,21 +13623,21 @@ function creepageBars({ title = "Creepage distance needed against pollution", Um
     ]
   });
 }
-function ctCurve({ title = "What the relay sees: secondary current against primary current", ratio, alf, rated }) {
-  const real = `t/(1+(t/${N(1.3 * alf)})**6)**(1/6)`;
+function ctCurve({ title = "What the relay sees: secondary current against primary current", ratio, alf, rated, sec = 5, limitPct = 10 }) {
+  const real = `${N(sec)}*t/(1+(t/${N(1.3 * alf)})**6)**(1/6)`;
   return curve({
     title,
     x: { label: "Primary current", unit: `\xD7 ${ratio}`, min: 0, max: alf * 2, step: 0.5, value: alf * 0.5, d: 1 },
     y: { label: "Secondary current", unit: "A", min: 0 },
     lines: [
-      { f: "t", label: "ideal", color: "mute", dash: true },
+      { f: `${N(sec)}*t`, label: "ideal", color: "mute", dash: true },
       { f: real, label: "real CT", color: "lv" }
     ],
     vmarks: [{ v: alf, label: `accuracy limit ${alf} \xD7`, color: "dis" }],
     readouts: [
       { l: "Primary current", f: `x*${N(rated)}`, d: 0, u: "A" },
       { l: "Secondary current", f: real.replace(/t/g, "x"), d: 2, u: "A" },
-      { l: "Error", f: `100*(1-(${real.replace(/t/g, "x")})/max(x,1e-9))`, d: 1, u: "%", warn: "t>5" }
+      { l: "Error", f: `100*(1-(${real.replace(/t/g, "x")})/max(${N(sec)}*x,1e-9))`, d: 1, u: "%", warn: `t>${N(limitPct)}` }
     ]
   });
 }
@@ -13656,21 +13666,25 @@ function timeline({ title, steps, adj, x, limit, limitLabel, unit = "ms", d = 0 
     readouts: [{ l: "Total", f: `x+${N(steps.reduce((a, s, i) => a + (i === adj ? 0 : s[1]), 0))}`, d, u: unit, warn: limit ? `t>${N(limit)}` : void 0 }]
   });
 }
-function lvrtCurve({ title = "Voltage dip during a fault and the ride-through rule", residual = 0.25, value = 0.15, where = "the storage PCS" }) {
-  const code = "t<0.15?0:t<0.625?0.2:t<2?0.2+0.7*(t-0.625)/1.375:0.9";
-  const cross = 0.625 + (residual - 0.2) / 0.7 * 1.375;
+var PRC029_VRT = [[0.25, 0.32], [0.5, 1.2], [0.7, 3], [0.9, 6]];
+function lvrtCurve({ title = "Voltage dip during a fault and the ride-through rule (NERC PRC-029)", residual = 0.2, value = 0.15, where = "the storage PCS" }) {
+  let code = "0.9";
+  for (let i = PRC029_VRT.length - 1; i >= 0; i--) code = `t<${N(0.1 + PRC029_VRT[i][1])}?${N(i ? PRC029_VRT[i - 1][0] : 0)}:${code}`;
+  code = `t<0.1?0.9:${code}`;
+  const band = PRC029_VRT.find(([v]) => residual < v);
+  const cross = band ? band[1] : 1e9;
   return curve({
     title,
     x: { label: "Fault clearing time (relay + breaker)", unit: "s", min: 0.05, max: 1.2, step: 0.01, value, d: 2 },
-    axis: { label: "Time", unit: "s", min: 0, max: 2.6 },
+    axis: { label: "Time", unit: "s", min: 0, max: 3.5 },
     y: { label: "Voltage", unit: "pu", min: 0, max: 1.15 },
     lines: [
-      { f: code, label: "must stay connected above this", color: "dis", dash: true, dot: false, at: 1.25 },
-      { f: `t<0.1?1:t<0.1+x?${N(residual)}:min(1,${N(residual)}+(1-${N(residual)})*(t-0.1-x)/0.3)`, label: "voltage at the station", color: "lv", dot: false, at: 2 }
+      { f: code, label: "must ride through above this", color: "dis", dash: true, dot: false, at: 2.2 },
+      { f: `t<0.1?1:t<0.1+x?${N(residual)}:min(1,${N(residual)}+(1-${N(residual)})*(t-0.1-x)/0.3)`, label: "voltage at the station", color: "lv", dot: false, at: 3 }
     ],
     readouts: [
       { l: "Fault lasts", f: "x*1000", d: 0, u: "ms" },
-      { l: `Does ${where} stay on?`, f: `x<${N(cross - 0.1)}?'yes, it rides through':'no: it may trip'`, warn: `x>=${N(cross - 0.1)}` }
+      { l: `Does ${where} stay on?`, f: `x<${N(cross)}?'yes, it rides through':'no: it may trip'`, warn: `x>=${N(cross)}` }
     ]
   });
 }
@@ -14017,7 +14031,7 @@ var STORAGE_INTRO = {
     const maxChain = Math.floor(p.rmuCurrent / Imv);
     return {
       node: ["pcs", "transformer"],
-      role: `${p.pcsCount} PCS units, a ${fmt(p.ratedMVA, 2)} MVA transformer and a ring main unit on one skid: battery DC in, ${fmt(p.mvVoltage / 1e3, 0)} kV AC out. Several skids are chained on one cable through their RMUs.`,
+      role: `${p.pcsCount} PCS units, a ${fmt(p.ratedMVA, 2)} MVA transformer and a ring main unit on one skid: battery DC in, ${N(p.mvVoltage / 1e3)} kV AC out. Several skids are chained on one cable through their RMUs.`,
       main: [
         entry(
           "Rating of the skid",
@@ -14064,7 +14078,7 @@ var STORAGE_INTRO = {
         transformer: entry(
           "Short-circuit impedance uk",
           `${uk} %`,
-          "The skid transformer limits the fault current that the 35 kV network can push into a PCS fault (and the PCS into a cable fault). A higher uk lowers the fault current but costs voltage drop and reactive power at full load.",
+          `The skid transformer limits the fault current that the ${N(p.mvVoltage / 1e3)} kV network can push into a PCS fault (and the PCS into a cable fault). A higher uk lowers the fault current but costs voltage drop and reactive power at full load.`,
           "Fault current \u2248 rated current \xF7 uk.",
           faultCurve({ S: p.ratedMVA / p.pcsCount, U: 0.69, uk, limit: 65, limitLabel: "AC breaker 65 kA", side: "690 V (one LV winding)" })
         ),
@@ -14469,16 +14483,16 @@ var GRID_INTRO = {
         ),
         vcb: entry(
           "Fault clearing time",
-          "relay ~20 ms + breaker ~60 ms",
+          "relay ~20 ms + breaker ~50 ms (3 cycles)",
           "Until the breaker opens, everyone near the fault sees a deep voltage dip. Storage units and wind or solar plants must ride through it; if the fault lasts longer than the grid code curve allows, they trip and the grid loses their power too.",
           "Fast clearing keeps the dip short, so neighbouring units stay connected.",
           lvrtCurve({ value: 0.12 })
         ),
         ct: entry(
           "Accuracy limit",
-          `${stdAmps(p.feederCurrent)}/1 A, 5P20`,
+          `${stdAmps(p.feederCurrent)}/5 A, C400`,
           "Relays see the grid only through current transformers. A protection CT must stay accurate up to its accuracy limit (here 20 \xD7 rated); above that the core saturates, the secondary current is too small, and a relay may trip late or not at all.",
-          "5P20: less than 5 % error up to 20 \xD7 rated current.",
+          "C400 (IEEE C57.13): at most 10 % error up to 20 \xD7 rated current (100 A secondary) into a burden that needs up to 400 V.",
           ctCurve({ ratio: `${stdAmps(p.feederCurrent)} A`, alf: 20, rated: stdAmps(p.feederCurrent) })
         ),
         relay: entry(
@@ -14502,19 +14516,19 @@ var GRID_INTRO = {
           })
         ),
         vt: entry(
-          "Earth-fault detection (open delta)",
-          "3U0 setting 10 V",
-          "In a resistance-earthed network an earth fault shifts the neutral voltage. The open-delta winding of the VT measures it (3U0): 100 V for a solid fault, less when the fault has resistance. This tells the station an earth fault exists even when the fault current is small.",
+          "Ground-fault detection (broken delta)",
+          "3V0 setting 20 V",
+          "In a resistance-grounded network a ground fault shifts the neutral voltage. The broken-delta winding of the VTs (three 69.3 V windings in series) measures it (3V0): about 208 V for a solid fault, less when the fault has resistance. This tells the station a ground fault exists even when the fault current is small.",
           `Neutral shift \u2248 phase voltage \xD7 R_N \xF7 (R_N + fault resistance), with R_N \u2248 ${fmt(Rn, 0)} \u03A9.`,
           curve({
-            title: "Open-delta voltage against fault resistance",
+            title: "Broken-delta voltage against fault resistance",
             x: { label: "Fault resistance", unit: "\u03A9", min: 1, max: 5e3, step: 1, log: true, value: 100, d: 0 },
-            y: { label: "3U0 at the VT", unit: "V", min: 0, max: 110 },
-            lines: [{ f: `100*${N(Rn)}/(${N(Rn)}+t)`, label: "3U0", color: "mv" }],
-            hmarks: [{ v: 10, label: "relay setting 10 V", color: "dis" }],
+            y: { label: "3V0 at the VT", unit: "V", min: 0, max: 230 },
+            lines: [{ f: `208*${N(Rn)}/(${N(Rn)}+t)`, label: "3V0", color: "mv" }],
+            hmarks: [{ v: 20, label: "relay setting 20 V", color: "dis" }],
             readouts: [
-              { l: "3U0", f: `100*${N(Rn)}/(${N(Rn)}+x)`, d: 1, u: "V" },
-              { l: "Earth fault detected?", f: `100*${N(Rn)}/(${N(Rn)}+x)>=10?'yes':'no'`, warn: `100*${N(Rn)}/(${N(Rn)}+x)<10` }
+              { l: "3V0", f: `208*${N(Rn)}/(${N(Rn)}+x)`, d: 1, u: "V" },
+              { l: "Ground fault detected?", f: `208*${N(Rn)}/(${N(Rn)}+x)>=20?'yes':'no'`, warn: `208*${N(Rn)}/(${N(Rn)}+x)<20` }
             ]
           })
         )
@@ -14549,7 +14563,7 @@ var GRID_INTRO = {
         entry(
           "Impedance",
           "4 %",
-          "The impedance limits the fault current on the 400 V side. Low impedance gives a stiff voltage when big fans start, but a high fault current for the LV breakers.",
+          `The impedance limits the fault current on the ${p.lvVoltage} V side. Low impedance gives a stiff voltage when big fans start, but a high fault current for the LV breakers.`,
           "Fault current \u2248 rated current \xF7 uk.",
           faultCurve({ S: S / 1e3, U: p.lvVoltage / 1e3, uk: 4, limit: 50, limitLabel: "LV breakers 50 kA", side: `${p.lvVoltage} V` })
         )
@@ -14565,7 +14579,7 @@ var GRID_INTRO = {
         "hv-bushing": entry(
           "HV fuse",
           `${stdAmps(S / (SQ3 * p.hvVoltage / 1e3) * 2.5)} A current-limiting`,
-          "A fault inside this small transformer must be cleared without tripping the whole 35 kV busbar. The HV fuse melts within milliseconds at fault current, but it must survive the inrush when the transformer is switched on (about 12 \xD7 rated for 0.1 s).",
+          `A fault inside this small transformer must be cleared without tripping the whole ${N(p.hvVoltage / 1e3)} kV busbar. The HV fuse melts within milliseconds at fault current, but it must survive the inrush when the transformer is switched on (about 12 \xD7 rated for 0.1 s).`,
           "Fuse rating \u2248 2\u20133 \xD7 transformer current, checked against the inrush point.",
           tcc({
             title: "HV fuse melting time against current",
@@ -14579,7 +14593,7 @@ var GRID_INTRO = {
         "lv-box": entry(
           "LV cable voltage drop",
           `${fmt(Ilv, 0)} A rated`,
-          "The 400 V cables to the cooling units and the PCS fans drop some voltage. Too much drop and big motors fail to start on a hot day, exactly when cooling is needed most.",
+          `The ${p.lvVoltage} V cables to the cooling units and the PCS fans drop some voltage. Too much drop and big motors fail to start on a hot day, exactly when cooling is needed most.`,
           "Keep the voltage drop under 4 % at full load.",
           curve({
             title: "Voltage drop in a 50 m, 240 mm\xB2 copper cable",
@@ -14616,18 +14630,18 @@ var GRID_INTRO = {
         ),
         entry(
           "Frequency droop",
-          "2 % (deadband \xB10.03 Hz)",
+          "5 % (deadband \xB10.036 Hz, IEEE 2800)",
           "Droop says how much power the station gives for a frequency change. A smaller droop gives more power for the same deviation: the station supports the grid harder but uses its energy faster.",
-          `Power change = \u2212(\u0394f \xF7 50 Hz) \xF7 droop \xD7 rated power. Example: a ${Pst} MW station.`,
+          `Power change = \u2212(\u0394f \xF7 ${HZ} Hz) \xF7 droop \xD7 rated power. Example: a ${Pst} MW station.`,
           curve({
             title: `Power against grid frequency (${Pst} MW station)`,
-            x: { label: "Droop", unit: "%", min: 1, max: 10, step: 0.5, value: 2, d: 1 },
-            axis: { label: "Grid frequency", unit: "Hz", min: 48.8, max: 51.2 },
+            x: { label: "Droop", unit: "%", min: 1, max: 10, step: 0.5, value: 5, d: 1 },
+            axis: { label: "Grid frequency", unit: "Hz", min: HZ - 1.2, max: HZ + 1.2 },
             y: { label: "Station power (+ discharge)", unit: "MW", min: -Pst * 1.1, max: Pst * 1.1 },
-            lines: [{ f: `abs(t-50)<0.03?0:max(-${Pst},min(${Pst},-((t-50-sign(t-50)*0.03)/50)/(x/100)*${Pst}))`, label: "power set-point", color: "data", dot: false }],
+            lines: [{ f: `abs(t-${HZ})<0.036?0:max(-${Pst},min(${Pst},-((t-${HZ}-sign(t-${HZ})*0.036)/${HZ})/(x/100)*${Pst}))`, label: "power set-point", color: "data", dot: false }],
             readouts: [
-              { l: "Power at 49.8 Hz", f: `max(-${Pst},min(${Pst},((0.2-0.03)/50)/(x/100)*${Pst}))`, d: 2, u: "MW" },
-              { l: "Full power reached at", f: `50-0.03-x/100*50`, d: 2, u: "Hz" }
+              { l: `Power at ${HZ - 0.2} Hz`, f: `max(-${Pst},min(${Pst},((0.2-0.036)/${HZ})/(x/100)*${Pst}))`, d: 2, u: "MW" },
+              { l: "Full power reached at", f: `${HZ}-0.036-x/100*${HZ}`, d: 2, u: "Hz" }
             ]
           })
         )
@@ -14666,8 +14680,8 @@ var GRID_INTRO = {
         ),
         rtu: entry(
           "Telecontrol latency",
-          "IEC 60870-5-104",
-          "The RTU sends measurements to the grid operator and receives orders (AGC, AVC). Every step adds delay; with a long delay the operator controls the station on old values.",
+          "DNP3 (IEEE 1815)",
+          "The RTU sends measurements to the grid operator and receives orders (AGC set-points, voltage schedule). Every step adds delay; with a long delay the operator controls the station on old values.",
           "Dispatch usually wants measurements in less than 1\u20132 s.",
           timeline({ title: "From measurement to the dispatch screen", steps: [["measure", 20, "lv"], ["RTU", 50, "mv"], ["network", 300, "dis"], ["dispatch", 200, "data"]], adj: 2, x: { label: "Network delay", unit: "ms", min: 20, max: 2e3, step: 10, value: 300, d: 0 }, limit: 1e3, limitLabel: "1 s target" })
         ),
@@ -14681,15 +14695,15 @@ var GRID_INTRO = {
         gps: entry(
           "Time accuracy",
           "within 1 \xB5s",
-          "Events, fault records and phasor measurements carry a time stamp. A time error of 1 ms equals 18\xB0 of a 50 Hz wave, so phasor measurements (PMU) and fault analysis between stations need microsecond accuracy.",
-          "Angle error = 360\xB0 \xD7 50 Hz \xD7 time error.",
+          `Events, fault records and phasor measurements carry a time stamp. A time error of 1 ms equals ${fmt(0.36 * HZ, 1)}\xB0 of a ${HZ} Hz wave, so phasor measurements (PMU) and fault analysis between stations need microsecond accuracy.`,
+          `Angle error = 360\xB0 \xD7 ${HZ} Hz \xD7 time error.`,
           curve({
             title: "Phase angle error caused by a time error",
             x: { label: "Time error", unit: "\xB5s", min: 0.1, max: 1e4, step: 0.1, log: true, value: 1, d: 1 },
             y: { label: "Angle error", unit: "\xB0", log: true, min: 1e-4, max: 300 },
-            lines: [{ f: "360*50*t*1e-6", label: "angle error", color: "mv" }],
+            lines: [{ f: `360*${HZ}*t*1e-6`, label: "angle error", color: "mv" }],
             hmarks: [{ v: 0.57, label: "PMU limit (1 % vector error)", color: "bad" }],
-            readouts: [{ l: "Angle error", f: "360*50*x*1e-6", d: 4, u: "\xB0", warn: "t>0.57" }]
+            readouts: [{ l: "Angle error", f: `360*${HZ}*x*1e-6`, d: 4, u: "\xB0", warn: "t>0.57" }]
           })
         )
       }
@@ -14731,16 +14745,16 @@ var GRID_INTRO = {
         entry(
           "Connection voltage",
           fmtV(p.voltage),
-          "For the same power, a higher voltage means a smaller current, so cables are thinner and losses smaller (losses grow with current\xB2). This is why large stations connect at 110 kV and small ones at 10 or 35 kV.",
+          "For the same power, a higher voltage means a smaller current, so cables are thinner and losses smaller (losses grow with current\xB2). This is why large stations connect at 138 or 230 kV and small ones at 13.8 or 34.5 kV.",
           "Current = power \xF7 (\u221A3 \xD7 voltage); line losses = 3 \xD7 current\xB2 \xD7 resistance.",
           curve({
             title: "Current for a power at three connection voltages",
             x: { label: "Station power", unit: "MW", min: 1, max: 100, step: 1, value: 20, d: 0 },
             y: { label: "Current", unit: "A", min: 0, max: 3500 },
             lines: [
-              { f: "t*1e3/(sqrt(3)*10)", label: "10 kV", color: "lv" },
-              { f: "t*1e3/(sqrt(3)*35)", label: "35 kV", color: "mv" },
-              { f: "t*1e3/(sqrt(3)*110)", label: "110 kV", color: "hv" }
+              { f: "t*1e3/(sqrt(3)*13.8)", label: "13.8 kV", color: "lv" },
+              { f: "t*1e3/(sqrt(3)*34.5)", label: "34.5 kV", color: "mv" },
+              { f: "t*1e3/(sqrt(3)*138)", label: "138 kV", color: "hv" }
             ],
             readouts: [
               { l: `Current at ${fmtV(p.voltage)}`, f: `x*1e3/(sqrt(3)*${N(kv2)})`, d: 0, u: "A" },
@@ -14780,7 +14794,7 @@ var GRID_INTRO = {
         ),
         meter: entry(
           "Accuracy class",
-          "0.2S",
+          "ANSI C12.20 class 0.2",
           "The meter counts every MWh the station exports and imports, and that is what the station is paid for. A small error over a year is a lot of energy.",
           "Possible error = class % \xD7 energy.",
           curve({
@@ -14788,12 +14802,12 @@ var GRID_INTRO = {
             x: { label: "Energy exported per year", unit: "GWh", min: 1, max: 200, step: 1, value: 15, d: 0 },
             y: { label: "Possible error", unit: "MWh", min: 0 },
             lines: [
-              { f: "t*1000*0.002", label: "class 0.2S", color: "data" },
-              { f: "t*1000*0.005", label: "class 0.5S", color: "dis" }
+              { f: "t*1000*0.002", label: "class 0.2", color: "data" },
+              { f: "t*1000*0.005", label: "class 0.5", color: "dis" }
             ],
             readouts: [
-              { l: "Class 0.2S", f: "x*1000*0.002", d: 0, u: "MWh" },
-              { l: "Class 0.5S", f: "x*1000*0.005", d: 0, u: "MWh" }
+              { l: "Class 0.2", f: "x*1000*0.002", d: 0, u: "MWh" },
+              { l: "Class 0.5", f: "x*1000*0.005", d: 0, u: "MWh" }
             ]
           })
         )
@@ -14893,7 +14907,7 @@ var GRID_INTRO = {
         ),
         reactor: entry(
           "Reactor impedance",
-          `${fmt(X * 1e3 / (2 * Math.PI * 50), 1)} mH (0.15 pu)`,
+          `${fmt(X * 1e3 / (2 * Math.PI * HZ), 1)} mH (0.15 pu)`,
           "The SVG makes reactive power by pushing its own voltage above or below the grid voltage across the reactor. The reactor turns that voltage difference into reactive current and smooths the switching ripple.",
           "Q = U_grid \xD7 (U_svg \u2212 U_grid) \xF7 X.",
           curve({
@@ -14934,7 +14948,7 @@ var GRID_INTRO = {
         ),
         entry(
           "Rated current and CT ratio",
-          `${p.ratedCurrent} A, CT ${p.ctPrimary}/1 A`,
+          `${p.ratedCurrent} A, CT ${p.ctPrimary}/5 A`,
           `The bay can carry ${fmt(SQ3 * kv2 * p.ratedCurrent / 1e3, 0)} MVA, far more than most storage stations. In practice the current transformers (${p.ctPrimary} A) set the useful range: metering is accurate up to about 120 % of the CT rating.`,
           "Choose the CT ratio for the real station current, not for the bay rating, or the meter loses accuracy.",
           bars({
@@ -14967,7 +14981,7 @@ var GRID_INTRO = {
         ),
         breaker: entry(
           "DC component at contact parting",
-          "break time \u2264 60 ms",
+          "break time \u2264 50 ms (3 cycles)",
           "A fault current starts with a DC offset that dies away with the network time constant (about 45 ms). The earlier the contacts part, the larger the offset the breaker must interrupt, and the harder its job. This is why breakers are tested for a stated DC component.",
           "DC component = e^(\u2212t \xF7 \u03C4); \u03C4 = 45 ms is the standard value.",
           curve({
@@ -14976,7 +14990,7 @@ var GRID_INTRO = {
             axis: { label: "Time after fault", unit: "ms", min: 0, max: 100 },
             at: "x",
             y: { label: "Current", unit: "kA", min: -70, max: 110 },
-            lines: [{ f: `${N(p.breakingKA * Math.SQRT2)}*(sin(2*PI*50*t/1000-PI/2)+exp(-t/45))`, label: "fault current", color: "bad" }],
+            lines: [{ f: `${N(p.breakingKA * Math.SQRT2)}*(sin(2*PI*${HZ}*t/1000-PI/2)+exp(-t/45))`, label: "fault current", color: "bad" }],
             readouts: [
               { l: "DC component at parting", f: "100*exp(-x/45)", d: 0, u: "%" },
               { l: "Highest peak", f: N(p.breakingKA * Math.SQRT2 * (1 + Math.exp(-10 / 45))), d: 0, u: "kA" }
@@ -14987,10 +15001,10 @@ var GRID_INTRO = {
           "Auto-reclose dead time",
           "O \u2013 0.3 s \u2013 CO",
           "Most faults on overhead lines are brief (lightning, a bird). The breaker opens, waits, and closes again; if the fault is gone, the line is back in a fraction of a second. The air in the arc path needs time to recover, so the dead time cannot be too short.",
-          `Shortest dead time \u2248 (10.5 + kV \xF7 34.5) cycles = ${fmt((10.5 + kv2 / 34.5) / 50 * 1e3, 0)} ms at ${fmtV(p.voltage)}.`,
+          `Shortest dead time \u2248 (10.5 + kV \xF7 34.5) cycles = ${fmt((10.5 + kv2 / 34.5) / HZ * 1e3, 0)} ms at ${fmtV(p.voltage)}.`,
           timeline({
             title: "A transient line fault: open, wait, reclose",
-            steps: [["relay", 25, "lv"], ["breaker opens", 60, "dc"], ["dead time", 300, "dis"], ["breaker closes", 80, "data"]],
+            steps: [["relay", 25, "lv"], ["breaker opens", 50, "dc"], ["dead time", 300, "dis"], ["breaker closes", 80, "data"]],
             adj: 2,
             x: { label: "Dead time", unit: "ms", min: 100, max: 2e3, step: 10, value: 300, d: 0 },
             readouts: []
@@ -14998,10 +15012,10 @@ var GRID_INTRO = {
         ),
         ct: entry(
           "Accuracy limit",
-          `${p.ctPrimary}/1 A, 5P30`,
-          "High-voltage faults carry large currents with a long DC offset, which pushes CT cores into saturation. Protection cores are chosen with a high accuracy limit (here 30 \xD7) so that distance and differential relays see the true current.",
-          "5P30: less than 5 % error up to 30 \xD7 rated current.",
-          ctCurve({ ratio: `${p.ctPrimary} A`, alf: 30, rated: p.ctPrimary })
+          `${p.ctPrimary}/5 A, C800`,
+          "High-voltage faults carry large currents with a long DC offset, which pushes CT cores into saturation. Protection cores are chosen with a high C rating (here C800, the highest) so that distance and differential relays see the true current.",
+          "C800 (IEEE C57.13): at most 10 % error up to 20 \xD7 rated current with up to 800 V at the terminals, so long CT leads and relay burdens do not saturate it.",
+          ctCurve({ ratio: `${p.ctPrimary} A`, alf: 20, rated: p.ctPrimary })
         ),
         "line-disconnector": entry(
           "Creepage distance",
@@ -15021,8 +15035,8 @@ var GRID_INTRO = {
             axis: { label: "Time", unit: "ms", min: 0, max: 60 },
             y: { label: "Secondary voltage", unit: "pu", min: -1.2, max: 1.2 },
             lines: [
-              { f: "t<20?cos(2*PI*50*t/1000):0", label: "true voltage", color: "mute", dash: true, dot: false, at: 45 },
-              { f: "t<20?cos(2*PI*50*t/1000):0.6*(5000/x)*exp(-(t-20)/8)*cos(2*PI*18*(t-20)/1000*10)", label: "CVT output", color: "hv", dot: false, at: 8 }
+              { f: `t<20?cos(2*PI*${HZ}*t/1000):0`, label: "true voltage", color: "mute", dash: true, dot: false, at: 45 },
+              { f: `t<20?cos(2*PI*${HZ}*t/1000):0.6*(5000/x)*exp(-(t-20)/8)*cos(2*PI*18*(t-20)/1000*10)`, label: "CVT output", color: "hv", dot: false, at: 8 }
             ],
             readouts: [{ l: "Error 10 ms after the fault", f: "100*0.6*(5000/x)*exp(-10/8)", d: 0, u: "%", warn: "t>10" }]
           })
@@ -15138,17 +15152,17 @@ var GRID_INTRO = {
         ),
         "neutral-ct": entry(
           "Relay sensitivity",
-          `${stdAmps(p.faultCurrentA * 1.25)}/1 A, setting 0.1 A`,
+          `${stdAmps(p.faultCurrentA * 1.25)}/5 A, setting 0.5 A`,
           "Faults through high resistance (a tree, dry soil) give a small current. The neutral CT and relay must still see it; the setting decides the highest fault resistance that is still detected.",
           "Detected while the secondary current is above the relay setting.",
           curve({
             title: "Relay current against fault resistance",
             x: { label: "Fault resistance", unit: "\u03A9", min: 1, max: 5e3, step: 1, log: true, value: 100, d: 0 },
             y: { label: "Relay current", unit: "A", log: true, min: 5e-3, max: 2 },
-            lines: [{ f: `${N(Uph)}/(${N(R)}+t)/${stdAmps(p.faultCurrentA * 1.25)}`, label: "secondary current", color: "lv" }],
-            hmarks: [{ v: 0.1, label: "relay setting 0.1 A", color: "dis" }],
+            lines: [{ f: `5*${N(Uph)}/(${N(R)}+t)/${stdAmps(p.faultCurrentA * 1.25)}`, label: "secondary current", color: "lv" }],
+            hmarks: [{ v: 0.5, label: "relay setting 0.5 A", color: "dis" }],
             readouts: [
-              { l: "Secondary current", f: `${N(Uph)}/(${N(R)}+x)/${stdAmps(p.faultCurrentA * 1.25)}`, d: 3, u: "A" },
+              { l: "Secondary current", f: `5*${N(Uph)}/(${N(R)}+x)/${stdAmps(p.faultCurrentA * 1.25)}`, d: 3, u: "A" },
               { l: "Detected?", f: `${N(Uph)}/(${N(R)}+x)/${stdAmps(p.faultCurrentA * 1.25)}>=0.1?'yes':'no'`, warn: `${N(Uph)}/(${N(R)}+x)/${stdAmps(p.faultCurrentA * 1.25)}<0.1` }
             ]
           })
@@ -15181,7 +15195,7 @@ var GRID_INTRO = {
       main: [
         entry(
           "Fault clearing time",
-          "main protection < 30 ms + breaker 60 ms",
+          "main protection < 30 ms + breaker 50 ms (3 cycles)",
           "The faster a fault is cleared, the shorter the voltage dip that every customer and every power plant nearby sees, and the less damage at the fault. Fast clearing keeps generators in step and inverter plants connected.",
           "Total clearing time = relay time + breaker time.",
           lvrtCurve({ value: 0.09, where: "neighbouring storage and wind plants" })
@@ -15264,22 +15278,22 @@ var GRID_INTRO = {
             harm: [[5, 0.2], [13, 0.12]],
             spike: [24, 0.8],
             readouts: [
-              { l: "Samples per cycle", f: "x/50", d: 0 },
-              { l: "Highest harmonic it can see", f: "floor(x/100)", d: 0, warn: "t<13" }
+              { l: "Samples per cycle", f: `x/${HZ}`, d: 0 },
+              { l: "Highest harmonic it can see", f: `floor(x/${2 * HZ})`, d: 0, warn: "t<13" }
             ]
           })
         ),
         metering: entry(
           "Accuracy class",
-          "0.2S, main + check meter",
+          "ANSI C12.20 class 0.2, main + check meter",
           "Revenue meters must be very accurate over the whole load range, because storage stations often run at part load. The check meter catches a faulty main meter.",
           "Possible error = class % \xD7 energy.",
           curve({
             title: "Possible billing error per year",
             x: { label: "Energy per year", unit: "GWh", min: 1, max: 200, step: 1, value: 30, d: 0 },
             y: { label: "Possible error", unit: "MWh", min: 0 },
-            lines: [{ f: "t*1000*0.002", label: "class 0.2S", color: "data" }, { f: "t*1000*0.005", label: "class 0.5S", color: "dis" }],
-            readouts: [{ l: "Class 0.2S", f: "x*1000*0.002", d: 0, u: "MWh" }]
+            lines: [{ f: "t*1000*0.002", label: "class 0.2", color: "data" }, { f: "t*1000*0.005", label: "class 0.5", color: "dis" }],
+            readouts: [{ l: "Class 0.2", f: "x*1000*0.002", d: 0, u: "MWh" }]
           })
         ),
         dispatch: entry(
@@ -15293,7 +15307,7 @@ var GRID_INTRO = {
     };
   },
   "dc-system": (p) => {
-    const cells = p.voltage === 110 ? 52 : 104;
+    const cells = dcCells(p.voltage);
     const modA = Math.ceil((p.loadA + p.batteryAh * 0.1) / (p.chargerModules - 1));
     const backup = p.batteryAh * 0.8 / p.loadA;
     return {
@@ -15408,7 +15422,7 @@ var GRID_INTRO = {
     const gis = `${N(depth)}*(x*${N(p.bw)}+${N(ends)})`;
     const kg = gasKg(p);
     const vph = um / SQ3 * Math.SQRT2 / 1e3;
-    const icPerKm = p.voltage / SQ3 * 2 * Math.PI * 50 * 2e-7;
+    const icPerKm = p.voltage / SQ3 * 2 * Math.PI * HZ * 2e-7;
     return {
       node: "hv-bay",
       role: `The ${fmtV(p.voltage)} switchyard packed into earthed metal tubes filled with SF6 gas, standing indoors in a GIS hall. It does the same job as an outdoor bay (busbar, disconnectors, circuit breakers, current and voltage transformers, surge arresters) between the main transformer and the grid line, in about a tenth of the space, safe from rain, dust and salt.`,
@@ -15454,7 +15468,7 @@ var GRID_INTRO = {
           "SF6 gas density",
           "0.60 MPa at 20 \xB0C (alarm 0.55, lock-out 0.50)",
           `The gas is the insulation and, in the breaker, the arc-quenching medium. If it leaks, the insulation gets weaker; the density monitors give an alarm first and then block the breaker before it could fail to break a fault. SF6 is also a very strong greenhouse gas: this GIS holds about ${fmt(kg, 0)} kg, so a leak matters for the climate too.`,
-          "Leak rate below 0.5 % per year (IEC); modern GIS reach 0.1 %.",
+          "Leak rate below 0.5 % per year (IEEE C37.122); modern GIS reach 0.1 %.",
           curve({
             title: "Breaker gas pressure (at 20 \xB0C) over the years",
             x: { label: "Leak rate", unit: "% per year", min: 0.05, max: 3, step: 0.01, log: true, value: 0.5, d: 2 },
@@ -15499,7 +15513,7 @@ var GRID_INTRO = {
         ),
         breaker: entry(
           "Fault clearing time",
-          "\u2248 60 ms (three cycles)",
+          "\u2248 60 ms (relay + three-cycle breaker)",
           "A fault must be cleared before nearby generators lose step and before the arc burns through an enclosure. The time is the sum of the relay, the opening of the breaker and the arcing until the current passes zero. The SF6 breaker opens in about 30 ms.",
           "Relay + breaker opening + arcing; the grid code usually asks for less than 100 ms.",
           timeline({
@@ -15525,10 +15539,10 @@ var GRID_INTRO = {
         ),
         ct: entry(
           "Accuracy limit",
-          `${p.ctPrimary}/1 A, 5P30`,
+          `${p.ctPrimary}/5 A, C800`,
           "The ring cores sit around the conductor outside the gas. Protection cores must stay accurate during a fault with a DC offset, when the current is many times the rating; above the accuracy limit the core saturates and the relay sees too little current.",
-          "5P30: less than 5 % error up to 30 \xD7 rated current.",
-          ctCurve({ ratio: `${p.ctPrimary} A`, alf: 30, rated: p.ctPrimary })
+          "C800 (IEEE C57.13): at most 10 % error up to 20 \xD7 rated current with up to 800 V at the terminals.",
+          ctCurve({ ratio: `${p.ctPrimary} A`, alf: 20, rated: p.ctPrimary })
         ),
         "feeder-disconnector": entry(
           "Induced current in the earthing switch",
@@ -15549,19 +15563,19 @@ var GRID_INTRO = {
         ),
         vt: entry(
           "Accuracy class",
-          "0.2 for metering, 3P for protection",
-          "The inductive voltage transformer gives the meter and the relays a copy of the busbar or line voltage (100/\u221A3 V). Its error depends on the burden (the devices connected): too many meters and relays on one winding push it out of its class, and the bill becomes wrong.",
-          "Class 0.2 holds between 25 % and 100 % of the rated burden.",
+          "0.3 for revenue metering, 1.2 for protection (IEEE C57.13)",
+          "The inductive voltage transformer gives the meter and the relays a copy of the busbar or line voltage (120 V, or 69.3 V line to neutral). Its error depends on the burden (the devices connected): too many meters and relays on one winding push it out of its class, and the bill becomes wrong.",
+          "Class 0.3 holds from no burden up to the rated burden (W, X, Y, Z: 12.5 to 200 VA).",
           curve({
             title: "Ratio error against the connected burden",
             x: { label: "Connected burden", unit: "VA", min: 0, max: 60, step: 1, value: 20, d: 0 },
-            y: { label: "Ratio error", unit: "%", min: -0.5, max: 0.3 },
+            y: { label: "Ratio error", unit: "%", min: -0.5, max: 0.4 },
             lines: [{ f: "0.1-0.008*t", label: "ratio error", color: "hv" }],
-            hmarks: [{ v: 0.2, label: "+0.2 %", color: "dis" }, { v: -0.2, label: "\u22120.2 % (class 0.2)", color: "dis" }],
+            hmarks: [{ v: 0.3, label: "+0.3 %", color: "dis" }, { v: -0.3, label: "\u22120.3 % (class 0.3)", color: "dis" }],
             vmarks: [{ v: 30, label: "rated 30 VA", color: "mute" }],
             readouts: [
-              { l: "Ratio error", f: "0.1-0.008*x", d: 2, u: "%", warn: "abs(t)>0.2" },
-              { l: "Within class 0.2?", f: "abs(0.1-0.008*x)<=0.2?'yes':'no: meter reads wrong'", warn: "abs(0.1-0.008*x)>0.2" }
+              { l: "Ratio error", f: "0.1-0.008*x", d: 2, u: "%", warn: "abs(t)>0.3" },
+              { l: "Within class 0.3?", f: "abs(0.1-0.008*x)<=0.3?'yes':'no: meter reads wrong'", warn: "abs(0.1-0.008*x)>0.3" }
             ]
           })
         ),
@@ -15576,7 +15590,7 @@ var GRID_INTRO = {
           "Charging current of the cable",
           `${fmt(icPerKm, 1)} A per km`,
           "A high-voltage cable is a long capacitor. Even with no load it draws a charging current that uses part of the cable rating and of the breaker, and it raises the voltage at the open end. Long cables need a shunt reactor.",
-          "Charging current = U \xF7 \u221A3 \xD7 2\u03C0 \xD7 50 Hz \xD7 C \xD7 length; C \u2248 0.2 \xB5F per km for XLPE.",
+          `Charging current = U \xF7 \u221A3 \xD7 2\u03C0 \xD7 ${HZ} Hz \xD7 C \xD7 length; C \u2248 0.2 \xB5F per km for XLPE.`,
           curve({
             title: "Charging current against cable length",
             x: { label: "Cable length", unit: "km", min: 0.1, max: 30, step: 0.1, value: 1, d: 1 },
@@ -15703,19 +15717,19 @@ var GRID_INTRO = {
         ),
         earthing: entry(
           "Touch voltage",
-          "below 220 V for a 0.5 s fault",
+          "below about 680 V for a 0.5 s fault (IEEE 80, crushed rock)",
           "During an earth fault part of the current flows into the soil and raises the whole earth grid against remote earth. The ring and the bonds keep every metal part in the room at almost the same voltage as the floor, so a person touching an enclosure feels only a small part of that rise.",
-          "Touch voltage \u2248 10 % of the earth potential rise with a dense mesh; allowed about 220 V for 0.5 s (EN 50522).",
+          "Touch voltage \u2248 10 % of the ground potential rise with a dense mesh; IEEE 80 allows (1000 + 1.5 \xD7 Cs \xD7 \u03C1s) \xD7 0.116 \xF7 \u221At \u2248 680 V for a 50 kg person, 0.5 s, on 3000 \u03A9\xB7m crushed rock.",
           curve({
             title: "Touch voltage against the earth resistance of the station",
             x: { label: "Earth resistance of the station", unit: "\u03A9", min: 0.05, max: 2, step: 0.01, log: true, value: 0.3, d: 2 },
             y: { label: "Touch voltage", unit: "V", min: 0 },
             lines: [{ f: `0.1*${N(Ie)}*t`, label: "touch voltage", color: "bad" }],
-            hmarks: [{ v: 220, label: "allowed 220 V (0.5 s)", color: "dis" }],
+            hmarks: [{ v: 680, label: "allowed 680 V (IEEE 80, 0.5 s)", color: "dis" }],
             readouts: [
               { l: "Current into the earth", f: N(Ie), d: 0, u: "A" },
               { l: "Earth potential rise", f: `${N(Ie)}*x`, d: 0, u: "V" },
-              { l: "Touch voltage", f: `0.1*${N(Ie)}*x`, d: 0, u: "V", warn: "t>220" }
+              { l: "Touch voltage", f: `0.1*${N(Ie)}*x`, d: 0, u: "V", warn: "t>680" }
             ]
           })
         ),
@@ -15742,7 +15756,7 @@ var GRID_INTRO = {
           "Heaviest module \u2248 0.8 t + 12 kg per kV (a rough guide; the maker gives the real mass).",
           bars({
             title: "Heaviest GIS module against crane capacity",
-            x: { label: "GIS voltage", unit: "kV", min: 66, max: 550, step: 1, value: p.height > 9 ? 220 : 110, d: 0 },
+            x: { label: "GIS voltage", unit: "kV", min: 66, max: 550, step: 1, value: p.height > 9 ? 230 : 138, d: 0 },
             unit: "t",
             items: [
               { label: "Heaviest module", f: "0.8+0.012*x", color: "hv" },
@@ -15889,7 +15903,7 @@ defineTopicDiagram({
   build: () => ({
     kind: "nadir",
     title: "Frequency after an 8 % loss of generation",
-    f0: 50,
+    f0: 60,
     dP: 0.08,
     H: 3,
     D: 1,
@@ -15898,7 +15912,7 @@ defineTopicDiagram({
     Pb: 0.03,
     ramp: 0.25,
     tEnd: 20,
-    ufls: 49,
+    ufls: 59.3,
     x: { label: "Storage answers after", unit: "s", min: 0.1, max: 4, step: 0.1, value: 0.5, d: 1 },
     readouts: [{ l: "Lowest frequency with storage", k: "nadirWith", d: 3, u: "Hz" }, { l: "Gain from the storage", k: "gain", d: 0, u: "mHz" }]
   })
@@ -15944,13 +15958,13 @@ defineTopicDiagram({
   id: "grid/harmonics",
   topic: "grid",
   name: "What the fault recorder sees",
-  description: "A 50 Hz current with the 5th and 7th harmonics an inverter adds, sampled at the slider's rate: how many samples a recorder needs.",
+  description: "A 60 Hz current with the 5th and 7th harmonics an inverter adds, sampled at the slider's rate: how many samples a recorder needs.",
   build: () => ({
     kind: "wave",
-    title: "A 50 Hz current with the 5th and 7th harmonics",
+    title: "A 60 Hz current with the 5th and 7th harmonics",
     x: { label: "Sampling rate", unit: "samples/s", min: 200, max: 1e4, step: 100, value: 1e3, d: 0, log: true },
     harm: [[5, 0.12], [7, 0.08]],
-    readouts: [{ l: "Samples per cycle", f: "x/50", d: 0 }]
+    readouts: [{ l: "Samples per cycle", f: "x/60", d: 0 }]
   })
 });
 defineTopicDiagram({
@@ -16367,8 +16381,8 @@ function stationBreakers(station) {
 }
 
 // src/diagrams/check.js
-var FAKE_LIVE = { P: 4, Q: 1, S: 4.12, pf: 0.97, soc: 55, energy: 11, frequency: 49.98, target: 4, losses: 120, load: 40, hour: 12, time: 0, breakers: {} };
-var fakeHist = () => Array.from({ length: 30 }, (_, i) => ({ t: i, v: { ...FAKE_LIVE, P: 2 + Math.sin(i / 4), frequency: 50 - 0.01 * Math.cos(i / 5) } }));
+var FAKE_LIVE = { P: 4, Q: 1, S: 4.12, pf: 0.97, soc: 55, energy: 11, frequency: 59.98, target: 4, losses: 120, load: 40, hour: 12, time: 0, breakers: {} };
+var fakeHist = () => Array.from({ length: 30 }, (_, i) => ({ t: i, v: { ...FAKE_LIVE, P: 2 + Math.sin(i / 4), frequency: 60 - 0.01 * Math.cos(i / 5) } }));
 var toModel3 = (s) => !s ? null : s instanceof StationModel ? s : new StationModel(s);
 var isNum = (v) => typeof v === "number" && !Number.isNaN(v);
 function testValues(s) {
@@ -16770,7 +16784,7 @@ var DIAGRAM_PAGE_SCHEMA = {
     subtitle: { type: "string" },
     author: { type: "string" },
     date: { type: "string" },
-    lang: { type: "string", description: 'Language tag of the text, e.g. "en" or "zh-CN".' },
+    lang: { type: "string", description: 'Language tag of the text, e.g. "en" or "es-US".' },
     theme: { type: "string", enum: ["dark", "light"] },
     intro: { type: "string", description: "Text under the title (blank lines make paragraphs)." },
     sections: {
@@ -17042,7 +17056,7 @@ Use it as { "use": "${x.id}" }${x.type ? ' (in a lecture add "of": "<unit>")' : 
 }
 
 // src/core/version.js
-var VERSION = "0.12.0";
+var VERSION = "0.13.0";
 export {
   Builder,
   CHEMISTRIES,
@@ -17054,6 +17068,7 @@ export {
   EquipmentInstance,
   EquipmentRenderer,
   FlowRenderer,
+  HZ,
   KIND,
   LAYOUT_FIELDS,
   LAYOUT_FORMAT,
@@ -17074,6 +17089,7 @@ export {
   StationModel,
   VERSION,
   VOLTAGE_CLASS,
+  VT_SECONDARY,
   Viewer,
   bakeObject,
   bakedToGroup,
@@ -17139,5 +17155,6 @@ export {
   typeSize,
   umOf,
   unknownLayoutFields,
-  voltageClass
+  voltageClass,
+  vtRatio
 };

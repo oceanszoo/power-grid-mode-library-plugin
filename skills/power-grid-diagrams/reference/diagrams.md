@@ -96,7 +96,7 @@ The grid frequency after the loss of a power plant (swing equation with a govern
 | Field | Meaning |
 |---|---|
 | `x` (required) | The slider: how many seconds the storage needs to answer. Fields: `label`, `unit`, `min`, `max`, `step`, `value`, `d`, `log`. |
-| `f0` | Nominal frequency (50 or 60 Hz). |
+| `f0` | Nominal frequency (60 or 50 Hz, default 60). |
 | `dP` | Lost generation in per unit of the system (0.08 = 8 %). |
 | `H` | Inertia constant of the system in s (2–6). |
 | `D` | Load damping in pu. |
@@ -105,7 +105,7 @@ The grid frequency after the loss of a power plant (swing equation with a govern
 | `Pb` | Storage power in per unit of the system. |
 | `ramp` | Seconds the storage needs to reach full power. |
 | `tEnd` | End of the time axis in s. |
-| `ufls` | Frequency of the first load shedding stage (Hz). |
+| `ufls` | Frequency of the first load shedding stage (Hz; 59.3 Hz in most of North America, NERC PRC-006). |
 
 ```json
 {"kind":"nadir","title":"Frequency after a 8 % loss of generation","x":{"label":"Storage answers after","unit":"s","min":0.1,"max":4,"step":0.1,"value":0.5,"d":1},"readouts":[{"l":"Lowest frequency with storage","k":"nadirWith","d":3,"u":"Hz"},{"l":"Gain from the storage","k":"gain","d":0,"u":"mHz"}]}
@@ -113,18 +113,18 @@ The grid frequency after the loss of a power plant (swing equation with a govern
 
 ### `wave`: Sampled wave
 
-A 50 / 60 Hz wave with harmonics and an optional switching spike (grey), and the samples a recorder or a relay stores of it at the slider's sampling rate (blue). For sampling, aliasing, harmonics and fault recorders.
+A 60 / 50 Hz wave with harmonics and an optional switching spike (grey), and the samples a recorder or a relay stores of it at the slider's sampling rate (blue). For sampling, aliasing, harmonics and fault recorders.
 
 | Field | Meaning |
 |---|---|
 | `x` (required) | The slider: samples per second. Fields: `label`, `unit`, `min`, `max`, `step`, `value`, `d`, `log`. |
 | `ms` | Time shown in ms (default 40). |
-| `hz` | Fundamental frequency (default 50). |
+| `hz` | Fundamental frequency (default 60). |
 | `harm` | Harmonics [[order, amplitude], …], e.g. [[5, 0.12], [7, 0.08]]. |
 | `spike` | A switching transient [time in ms, amplitude]. |
 
 ```json
-{"kind":"wave","title":"What the fault recorder stores","x":{"label":"Sampling rate","unit":"samples/s","min":200,"max":10000,"step":100,"value":1000,"d":0,"log":true},"harm":[[5,0.12],[7,0.08]],"readouts":[{"l":"Samples per cycle","f":"x/50","d":0}]}
+{"kind":"wave","title":"What the fault recorder stores","x":{"label":"Sampling rate","unit":"samples/s","min":200,"max":10000,"step":100,"value":1000,"d":0,"log":true},"harm":[[5,0.12],[7,0.08]],"readouts":[{"l":"Samples per cycle","f":"x/60","d":0}]}
 ```
 
 ### `phasor`: Phasor diagram
@@ -194,7 +194,7 @@ The electrical connections with standard symbols (grid, generator, transformer, 
 | `flow` | Pages: which way power flows (lectures follow the live station). (idle, charge, discharge) |
 
 ```json
-{"kind":"single-line","id":"sld","title":"A feeder with its breaker","nodes":[{"id":"G","symbol":"grid","label":"Grid","sub":"110 kV","level":"hv"},{"id":"T","symbol":"transformer","label":"Main transformer","sub":"110/35 kV","level":"hv","level2":"mv"},{"id":"BUS","symbol":"bus","label":"35 kV busbar","level":"mv"},{"id":"TX","symbol":"transformer","label":"T1","sub":"35/0.69 kV","level":"mv","level2":"lv"},{"id":"PCS","symbol":"converter","label":"PCS","level":"dc","level2":"lv"},{"id":"BAT","symbol":"battery","label":"Battery","level":"dc"}],"links":[{"from":"G","to":"T","level":"hv"},{"from":"T","to":"BUS","level":"mv","breaker":true},{"id":"f1","from":"BUS","to":"TX","level":"mv","breaker":true},{"from":"TX","to":"PCS","level":"lv"},{"from":"PCS","to":"BAT","level":"dc"}],"flow":"discharge"}
+{"kind":"single-line","id":"sld","title":"A feeder with its breaker","nodes":[{"id":"G","symbol":"grid","label":"Grid","sub":"138 kV","level":"hv"},{"id":"T","symbol":"transformer","label":"Main transformer","sub":"138/34.5 kV","level":"hv","level2":"mv"},{"id":"BUS","symbol":"bus","label":"34.5 kV busbar","level":"mv"},{"id":"TX","symbol":"transformer","label":"T1","sub":"34.5/0.69 kV","level":"mv","level2":"lv"},{"id":"PCS","symbol":"converter","label":"PCS","level":"dc","level2":"lv"},{"id":"BAT","symbol":"battery","label":"Battery","level":"dc"}],"links":[{"from":"G","to":"T","level":"hv"},{"from":"T","to":"BUS","level":"mv","breaker":true},{"id":"f1","from":"BUS","to":"TX","level":"mv","breaker":true},{"from":"TX","to":"PCS","level":"lv"},{"from":"PCS","to":"BAT","level":"dc"}],"flow":"discharge"}
 ```
 
 ### `block`: Block diagram

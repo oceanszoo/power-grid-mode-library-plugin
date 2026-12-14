@@ -419,7 +419,7 @@ export function ctSet(ctx, w, h, d) {
     if (ctx.high) ctx.box(0.006, h * 0.4, 0.006, 'black', x + 0.015, h * 0.25, R + rr + 0.02);
   }
   if (!ctx.low) ctx.box(w, 0.02, d * 0.8, 'steel', 0, h * 0.28, 0);
-  ctx.mark('Protection core (5P20)', xs[0], h * 0.55, R + rr);
+  ctx.mark('Protection core (C400)', xs[0], h * 0.55, R + rr);
   ctx.mark('Metering core (0.5S)', xs[0], h * 0.38, R + rr);
   ctx.mark('Primary conductor', xs[1], h * 0.9, 0.02);
   ctx.mark('Secondary terminals S1 / S2', xs[2], h * 0.47, R + rr + 0.03);
@@ -468,7 +468,7 @@ export function vtSet(ctx, w, h, d, o = {}) {
   ctx.mark('Cast-resin voltage transformer', xs[0], h * 0.35, d / 2);
   ctx.mark('HV fuse', xs[1], h * 0.75, 0.03);
   ctx.mark('Primary terminal', xs[2], h * 0.9, 0.03);
-  ctx.mark('Secondary terminal box (100 V)', xs[1], h * 0.15, d / 2 + 0.02);
+  ctx.mark('Secondary terminal box (120 V)', xs[1], h * 0.15, d / 2 + 0.02);
   ctx.mark('Earthing terminal', xs[2] + (w / 3) * 0.3, h * 0.05, d / 2 + 0.02);
 }
 

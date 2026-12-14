@@ -51,7 +51,7 @@ export const DIAGRAM_PAGE_SCHEMA = {
     subtitle: { type: 'string' },
     author: { type: 'string' },
     date: { type: 'string' },
-    lang: { type: 'string', description: 'Language tag of the text, e.g. "en" or "zh-CN".' },
+    lang: { type: 'string', description: 'Language tag of the text, e.g. "en" or "es-US".' },
     theme: { type: 'string', enum: ['dark', 'light'] },
     intro: { type: 'string', description: 'Text under the title (blank lines make paragraphs).' },
     sections: {

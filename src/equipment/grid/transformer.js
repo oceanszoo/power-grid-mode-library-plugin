@@ -1,11 +1,11 @@
 import { defineEquipment } from '../../core/registry.js';
-import { fmt, fmtVoltage, SQRT3, stdAmps, umOf, bilOf } from '../../core/units.js';
+import { fmt, fmtVoltage, SQRT3, stdAmps, umOf, bilOf, HZ } from '../../core/units.js';
 import { transformerBody } from '../parts.js';
 import { core3, winding, tapChanger, radiatorBank, conservator, fanUnit, surgeArrester, transformerBushing } from '../subparts.js';
 
 /**
  * Oil-immersed power transformer. Used as the step-up transformer of a power
- * block (0.69/35 kV) or as the main transformer (35/110 kV, 35/220 kV).
+ * block (0.69/34.5 kV) or as the main transformer (34.5/138 kV, 34.5/230 kV).
  * With lvWindings = 2 it has a double-split LV winding (ports lv1 and lv2):
  * two PCS on one step-up transformer, or two MV busbar sections on one main
  * transformer. The halves are loosely coupled (split factor Kf): a fault on
@@ -17,15 +17,15 @@ export default defineEquipment({
   name: 'Step-up transformer',
   category: 'transformation',
   role: 'transformer',
-  description: 'Changes the AC voltage: the PCS output (for example 690 V) goes up to the collection voltage (for example 35 kV). Losses: no-load (iron) losses all the time, load (copper) losses that grow with the square of the load.',
+  description: 'Changes the AC voltage: the PCS output (for example 690 V) goes up to the collection voltage (for example 34.5 kV). Losses: no-load (iron) losses all the time, load (copper) losses that grow with the square of the load.',
   params: {
     ratedMVA: { default: 5.5, min: 0.05, max: 1000, unit: 'MVA', label: 'Rated power' },
-    hvVoltage: { default: 35000, min: 1000, max: 765000, unit: 'V', label: 'HV voltage' },
+    hvVoltage: { default: 34500, min: 1000, max: 765000, unit: 'V', label: 'HV voltage' },
     lvVoltage: { default: 690, min: 200, max: 400000, unit: 'V', label: 'LV voltage' },
     lvWindings: { default: 2, options: [1, 2], label: 'LV windings (2 = double split)' },
     uk: { default: 0.07, min: 0.03, max: 0.2, label: 'Short-circuit impedance uk (HV to both LV halves together)' },
     splitFactor: { default: 3.5, min: 1, max: 4, label: 'Split factor Kf (double split: impedance between the LV halves ÷ uk; 3.5 for halves one above the other)' },
-    vectorGroup: { default: 'Dyn11', label: 'Vector group' },
+    vectorGroup: { default: 'Dyn1', label: 'Vector group (ANSI: the LV side lags the HV side by 30°, Dyn1 / YNd1)' },
     cooling: { default: 'ONAN', options: ['ONAN', 'ONAF', 'OFAF'], label: 'Cooling' },
     noLoadKW: { default: 0, min: 0, max: 500, unit: 'kW', label: 'No-load loss (0 = typical)' },
     loadLossKW: { default: 0, min: 0, max: 5000, unit: 'kW', label: 'Load loss at rated power (0 = typical)' },
@@ -184,9 +184,9 @@ export function tapKind(p) {
 /** Rated values of the sub-devices (simple engineering rules; "model" marks estimates). */
 export function transformerRatings(p) {
   const e = elecOf(p);
-  const vg = String(p.vectorGroup || 'Dyn11');
+  const vg = String(p.vectorGroup || 'Dyn1');
   const hvStar = /^y/i.test(vg);
-  const lvStar = /^y/.test(vg.replace(/^[A-Z]+/, '')); // 'Dyn11' → 'yn11'
+  const lvStar = /^y/.test(vg.replace(/^[A-Z]+/, '')); // 'Dyn1' → 'yn1'
   const voltsPerTurn = 0.45 * Math.sqrt(p.ratedMVA * 1000); // e_t ≈ k·√S(kVA), k ≈ 0.45 for three-phase oil transformers
   const hvPhaseV = hvStar ? p.hvVoltage / SQRT3 : p.hvVoltage;
   const lvPhaseV = lvStar ? p.lvVoltage / SQRT3 : p.lvVoltage;
@@ -250,7 +250,7 @@ function partsOf(p) {
         ['No-load (iron) losses', fmt(on(st) ? e.noLoadKW : 0, 1) + ' kW'],
         ['Magnetising current', fmt(on(st) ? e.i0 * 100 : 0, 1) + ' % of rated'],
         ['Core temperature (model)', fmt(on(st) ? oilTop(st) + 8 : 20, 0) + ' °C'],
-        ['Hum (model)', on(st) ? '100 Hz, about 60 dB(A) at 1 m' : 'silent'],
+        ['Hum (model)', on(st) ? `${2 * HZ} Hz, about 60 dB(A) at 1 m` : 'silent'],
       ],
       specs: () => [
         ['Construction', 'three-limb core, step-lap mitred joints'],
@@ -291,7 +291,7 @@ function partsOf(p) {
         ...(split ? [['Split factor', `Kf ${fmt(splitImpedances(p).kf, 1)} (impedance between the halves ÷ uk)`], ['Impedance HV to one half', fmt(splitImpedances(p).half * 100, 1) + ' % (on the full rating)']] : []),
         ['Turns per phase (model)', String(R.nLV) + ' at ' + fmt(R.voltsPerTurn, 0) + ' V per turn'],
         ['Conductor', R.Ilv > 1500 ? 'copper foil, paper insulated' : 'paper-insulated copper strip'],
-        ['Insulation level', 'Um ' + fmt(R.umLV / 1000, 1) + ' kV' + (R.bilLV ? ', BIL ' + R.bilLV + ' kV' : '')],
+        ['Insulation level', 'max. ' + fmt(R.umLV / 1000, 1) + ' kV' + (R.bilLV ? ', BIL ' + R.bilLV + ' kV' : '')],
       ],
     },
     {
@@ -312,7 +312,7 @@ function partsOf(p) {
         ['Rated current', fmt(R.Ihv, 1) + ' A'],
         ['Turns per phase (model)', String(R.nHV)],
         ['Taps', oltc ? '±8 × 1.25 % (17 positions)' : '±2 × 2.5 % (5 positions)'],
-        ['Insulation level', 'Um ' + fmt(R.umHV / 1000, 1) + ' kV, BIL ' + R.bilHV + ' kV'],
+        ['Insulation level', 'max. ' + fmt(R.umHV / 1000, 1) + ' kV, BIL ' + R.bilHV + ' kV'],
         ['Load losses (all three phases)', fmt(e.loadLossKW, 1) + ' kW at rated current'],
       ],
     },
@@ -320,7 +320,7 @@ function partsOf(p) {
       id: 'tap-changer', name: oltc ? 'On-load tap changer (OLTC)' : 'Off-circuit tap changer', group: 'control',
       description: oltc
         ? 'Changes the HV winding taps while the transformer carries load, so the voltage ratio follows the grid voltage. Driven by a motor, controlled by a voltage regulator.'
-        : 'Selects the HV winding tap (for example 35 kV ±2×2.5 %). It may only be moved when the transformer is switched off, so it is set once for the local grid voltage.',
+        : 'Selects the HV winding tap (for example 34.5 kV ±2×2.5 %). It may only be moved when the transformer is switched off, so it is set once for the local grid voltage.',
       at: [W / 2 + 0.12 * s, y0 + H * 0.3, -D / 2 + 0.3 * s], rot: 90, size: [0.3 * s, H * 0.75, 0.3 * s],
       explode: [0.9 * s, 0, -0.3 * s],
       build: (ctx) => tapChanger(ctx, 0.3 * s, H * 0.75, 0.3 * s, { position: oltc ? '9' : '3', oltc }),
@@ -354,7 +354,7 @@ function partsOf(p) {
       ],
       specs: () => [
         ['Type', condenser ? 'oil-impregnated paper (condenser) bushing' : 'solid porcelain bushing'],
-        ['Rated voltage', 'Um ' + fmt(R.umHV / 1000, 1) + ' kV'],
+        ['Rated voltage', 'max. ' + fmt(R.umHV / 1000, 1) + ' kV'],
         ['Rated current', stdAmps(R.Ihv * 1.2) + ' A'],
         ['Lightning impulse (BIL)', R.bilHV + ' kV'],
         ['Creepage distance', fmt((25 * R.umHV) / 1000, 0) + ' mm (25 mm per kV)'],
@@ -373,7 +373,7 @@ function partsOf(p) {
       ],
       specs: () => [
         ['Type', 'porcelain bushing with copper stem'],
-        ['Rated voltage', 'Um ' + fmt(R.umLV / 1000, 1) + ' kV'],
+        ['Rated voltage', 'max. ' + fmt(R.umLV / 1000, 1) + ' kV'],
         ['Rated current', stdAmps((R.Ilv / (split ? 2 : 1)) * 1.2) + ' A'],
         ['Connection', p.hvVoltage > 52000 ? 'cable or busbar to the MV switchgear' : 'cable lugs or flexible busbar from the PCS'],
       ],
@@ -429,7 +429,7 @@ function partsOf(p) {
       build: (ctx) => neutralDevice(ctx),
       live: (st) => [['Neutral disconnector', 'closed (neutral earthed)'], ['Neutral current', on(st) ? '≈ 0 A (balanced load)' : '0 A'], ['Rod gap', 'not sparked'], ['Arrester counter', '0']],
       specs: () => [
-        ['Neutral insulation', p.hvVoltage > 200000 ? 'graded, Um 126 kV' : 'graded, Um 72.5 kV'],
+        ['Neutral insulation', p.hvVoltage > 200000 ? 'graded, max. 121 kV' : 'graded, max. 72.5 kV'],
         ['Neutral arrester', 'Ur ' + (p.hvVoltage > 200000 ? 144 : 72) + ' kV'],
         ['Rod gap', fmt(p.hvVoltage > 200000 ? 285 : 120, 0) + ' mm'],
         ['Disconnector', '630 A, motor or manual drive'],

@@ -18,7 +18,7 @@ node bin/power-grid.js lecture "<description>" -o lecture.html --author "<name>"
 For custom slides: `design` → `deck` → edit `deck.json` (titles, bullets, notes, `lang`) → `export`:
 
 ```bash
-node bin/power-grid.js design --power 50 --energy 100 --grid-kv 110 --svg 10 -o station.json
+node bin/power-grid.js design --power 50 --energy 100 --grid-kv 138 --svg 10 -o station.json
 node bin/power-grid.js deck station.json -o deck.json
 # edit deck.json
 node bin/power-grid.js export station.json --deck deck.json -o lecture.html

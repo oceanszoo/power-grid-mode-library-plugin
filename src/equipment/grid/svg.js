@@ -1,5 +1,5 @@
 import { defineEquipment } from '../../core/registry.js';
-import { fmt, fmtVoltage, SQRT3 } from '../../core/units.js';
+import { fmt, fmtVoltage, SQRT3, HZ } from '../../core/units.js';
 import { electronicsCabinet, fanUnit, airCoreReactor } from '../subparts.js';
 
 /**
@@ -15,7 +15,7 @@ export default defineEquipment({
   description: 'A static var generator: a converter without a battery that gives or absorbs reactive power to support the grid voltage and keep the power factor at the grid connection.',
   params: {
     ratedMvar: { default: 5, min: 0.5, max: 200, unit: 'Mvar', label: 'Rated reactive power' },
-    voltage: { default: 35000, min: 400, max: 66000, unit: 'V', label: 'Connection voltage' },
+    voltage: { default: 34500, min: 400, max: 66000, unit: 'V', label: 'Connection voltage' },
     eta: { default: 0.99, min: 0.95, max: 0.999, label: 'Efficiency' },
   },
   derive: (p) => ({ length: Math.max(4, Math.min(14, 3 + p.ratedMvar * 0.9)) }),
@@ -83,7 +83,7 @@ function partsOf(p) {
   const load = (s) => Math.min(1.2, Math.abs(s.Q || 0) / p.ratedMvar);
   const Ir = (p.ratedMvar * 1e6) / (SQRT3 * p.voltage);
   const Zb = (p.voltage * p.voltage) / (p.ratedMvar * 1e6);
-  const Lr = (0.15 * Zb) / (2 * Math.PI * 50);
+  const Lr = (0.15 * Zb) / (2 * Math.PI * HZ);
   const cellV = Math.round(((p.voltage / SQRT3) * Math.SQRT2 * 1.1) / cells);
   const lossKW = p.ratedMvar * 1000 * (1 - p.eta);
   const nFans = Math.max(2, Math.round(L / 1.5));

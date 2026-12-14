@@ -78,22 +78,22 @@ The tool result says the same in `ask_user` (`next_step_needs_permission: true`)
    |---|---|---|
    | `powerMW` | rated power at the grid | required |
    | `energyMWh` / `durationH` | energy, or hours at full power | 2 h |
-   | `gridKV` | grid voltage | 35 kV ≤ 50 MW, 110 kV ≤ 200 MW, else 220 kV |
-   | `mvKV` | collection voltage | 35 kV |
+   | `gridKV` | grid (point of interconnection) voltage, ANSI C84.1 classes | 34.5 kV ≤ 50 MW, 138 kV ≤ 200 MW, else 230 kV |
+   | `mvKV` | collection voltage (12.47, 13.8, 24.94, 34.5 kV …) | 34.5 kV |
    | `architecture` | `pcs-string` (small), `mv-skid` (large), `dc-coupled`, `auto` | auto |
    | `svgMvar` | SVG / STATCOM size | 0 (none) |
-   | `hvBay` | 110/220 kV switchyard bay (breaker, disconnectors, CTs, CVT, arrester) between the main transformer and the grid | on when the grid is above 52 kV |
-   | `hvSwitchgear` | `ais` (outdoor bay) or `gis` (gas-insulated switchgear in a GIS hall, SF6/air bushings outside); the text "GIS" or "气体绝缘" sets it | ais |
-   | `mainSplit` | main transformer with a split MV winding (e.g. 220/35/35 kV): two MV switchgears (sections A and B), one grounding transformer each; stations with power blocks (mv-skid); the text "split winding" or "分裂" sets it | false |
+   | `hvBay` | 138/230 kV switchyard bay (breaker, disconnectors, CTs, CVT, arrester) between the main transformer and the grid | on when the grid is above 52 kV |
+   | `hvSwitchgear` | `ais` (outdoor bay) or `gis` (gas-insulated switchgear in a GIS hall, SF6/air bushings outside); the text "GIS" or "gas-insulated" sets it | ais |
+   | `mainSplit` | main transformer with a split MV winding (e.g. 230/34.5/34.5 kV): two MV switchgears (sections A and B), one grounding transformer each; stations with power blocks (mv-skid); the text "split winding" sets it | false |
    | `buildings` | see-through buildings around indoor equipment: GIS hall, MV switch room, control room (EMS, protection, DC system) | true |
-   | `grounding` | `resistor` (35 kV grounding transformer + neutral resistor, for the `earth-fault` event), `none`, `auto` | auto: resistor when there is a main transformer |
+   | `grounding` | `resistor` (34.5 kV grounding transformer + neutral resistor, for the `earth-fault` event), `none`, `auto` | auto: resistor when there is a main transformer |
    | `protection` | protection, metering and dispatch panels | true |
-   | `dcSystem` | station DC system (220 V chargers, battery, feeders) | true |
-   | `containers`, `containerMWh`, `pcsMW`, `chemistry` (LFP/NMC/NaIon), `frequencyHz` (50/60), `name` | | |
+   | `dcSystem` | station DC system (125 V DC chargers, 60-cell battery, feeders) | true |
+   | `containers`, `containerMWh`, `pcsMW`, `chemistry` (LFP/NMC/NaIon), `frequencyHz` (60, or 50), `name` | | |
 
 2. `pgl_design_storage_station(spec)` → `layout_id`, summary, notes, check.
 3. `pgl_default_deck({ layout_id, title, author, lang })` → deck JSON with 18–21 slides.
-4. **Edit the deck** (this is where you add value): rewrite `title`, `bullets` (2–6 short points), `body`, `notes` for the audience; translate and set `lang` (e.g. `"zh-CN"`); remove or reorder slides; choose how deep each slide goes with `parts` and sub-device focus (next section). Keep each slide's `focus`, `mode`, `openBreakers`, `event` and `live` unless you mean to change them. See `reference/deck.md`.
+4. **Edit the deck** (this is where you add value): rewrite `title`, `bullets` (2–6 short points), `body`, `notes` for the audience; translate and set `lang` (e.g. `"es"`); remove or reorder slides; choose how deep each slide goes with `parts` and sub-device focus (next section). Keep each slide's `focus`, `mode`, `openBreakers`, `event` and `live` unless you mean to change them. See `reference/deck.md`.
 5. Bind the text to the model (next section): links in the text, button rows, click steps. `pgl_check_deck({ layout_id, deck })` must return no `issues`.
 6. `pgl_export_html({ layout_id, deck, file })` → the html file. Check `issues` is empty, then the self-check, then ask the user.
 

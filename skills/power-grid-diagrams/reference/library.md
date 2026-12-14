@@ -34,7 +34,7 @@ Each one resolves to a diagram of one of the kinds (`reference/diagrams.md`), so
 | `grid/frequency-dip` | nadir | lectures and pages | The grid frequency after the loss of a power plant (swing equation with a governor), with and without storage that answers after the slider's delay: the nadir, the load-shedding limit, what fast storage gains. |
 | `grid/power-factor` | phasor | lectures and pages | Voltage and current phasors at a power factor angle, with the waves they make: what reactive power is. |
 | `grid/time-shift` | chart | lectures and pages | One day of charging when power is cheap and discharging in the evening peak, with the price; the slider moves through the hours. |
-| `grid/harmonics` | wave | lectures and pages | A 50 Hz current with the 5th and 7th harmonics an inverter adds, sampled at the slider's rate: how many samples a recorder needs. |
+| `grid/harmonics` | wave | lectures and pages | A 60 Hz current with the 5th and 7th harmonics an inverter adds, sampled at the slider's rate: how many samples a recorder needs. |
 | `ems/control-loop` | block | lectures and pages | The control loop from the grid operator through the EMS and the PCS to the battery, with the meter closing the loop. In a lecture each box flies the 3D model to its unit. |
 | `protection/clearing-budget` | bars | lectures and pages | The fault clearing time as a budget: relay, breaker and arc add up and must stay under the critical clearing time. |
 | `protection/power-path` | block | lectures and pages | The power path of a storage station as a chain of boxes (battery, DC switch, PCS, transformer, switchgear, main transformer, grid). In a lecture each box flies the 3D model to its unit; click steps can mark one box after the other. |
@@ -71,8 +71,8 @@ Each one resolves to a diagram of one of the kinds (`reference/diagrams.md`), so
 | `mv-skid/rating` | pq | Rating of the skid | Like one big PCS, the skid can give active and reactive power inside a circle. The transformer is sized a bit above the MW rating so the station can still support the grid voltage at full power. |
 | `mv-skid/efficiency` | curve | Efficiency PCS + transformer | Every MWh that goes into the battery and comes back passes the PCS and the transformer twice. The transformer iron losses are there 24 hours a day, even when the station idles. |
 | `mv-skid:pcs` | curve | DC voltage window | Each PCS must make 690 V AC from the battery voltage. When the battery is nearly empty its voltage is low, so the PCS needs more current for the same power and may have to limit power. |
-| `mv-skid:transformer` | curve | Short-circuit impedance uk | The skid transformer limits the fault current that the 35 kV network can push into a PCS fault (and the PCS into a cable fault). A higher uk lowers the fault current but costs voltage drop and reactive power at full load |
-| `mv-skid:rmu` | bars | RMU rated current and the cable chain | Skids are chained: the RMU of the first skid carries the current of every skid behind it. With 90.7 A per skid, up to 6 skids could share one cable by the RMU rating, but the cable usually sets a lower limit. |
+| `mv-skid:transformer` | curve | Short-circuit impedance uk | The skid transformer limits the fault current that the 34.5 kV network can push into a PCS fault (and the PCS into a cable fault). A higher uk lowers the fault current but costs voltage drop and reactive power at full lo |
+| `mv-skid:rmu` | bars | RMU rated current and the cable chain | Skids are chained: the RMU of the first skid carries the current of every skid behind it. With 92.0 A per skid, up to 6 skids could share one cable by the RMU rating, but the cable usually sets a lower limit. |
 
 ## DC combiner cabinet (`dc-combiner`)
 
@@ -94,7 +94,7 @@ Each one resolves to a diagram of one of the kinds (`reference/diagrams.md`), so
 | `transformer/losses` | curve | Losses | Iron losses are there all day, even when the battery idles; copper losses grow with the square of the load. For a storage station that idles many hours, low no-load losses save more energy than low load losses. |
 | `transformer:core` | curve | Flux density | The core carries the magnetic flux, which follows the voltage. If the grid voltage rises (or the frequency falls), the core nears saturation: the magnetising current rises steeply, is full of harmonics, and the core heat |
 | `transformer:lv-winding` | curve | Split factor Kf | The LV winding is split into two halves, one above the other, each with its own PCS. Both halves face the same HV winding, so each one sees the grid through a normal impedance, but they are only loosely coupled to each o |
-| `transformer:hv-winding` | curve | Load losses | The HV winding links the station to the 35 kV network. Its turns ratio to the LV winding fixes the voltage ratio, its insulation (BIL 185 kV) must survive lightning surges from the network, and its resistance gives about |
+| `transformer:hv-winding` | curve | Load losses | The HV winding links the station to the 34.5 kV network. Its turns ratio to the LV winding fixes the voltage ratio, its insulation (BIL 150 kV) must survive lightning surges from the network, and its resistance gives abo |
 | `transformer:tap-changer` | bars | Tap range | The grid voltage is not always the same. The tap changer adds or removes HV turns so the PCS side stays near 690 V. This off-circuit tap changer may only be moved with the transformer switched off, so its position is cho |
 | `transformer:hv-bushing` | bars | Insulation level | The bushing takes the HV conductor through the earthed tank lid. Lightning surges on the line can reach many times the normal voltage; the surge arresters cut them down, and the bushing insulation (BIL) must withstand wh |
 | `transformer:lv-bushing` | curve | Rated current | The LV bushings carry the full PCS current. Every bolted joint has a small contact resistance; at thousands of amperes even a few micro-ohms make real heat, and a loose joint can overheat and fail. |
@@ -112,17 +112,17 @@ Each one resolves to a diagram of one of the kinds (`reference/diagrams.md`), so
 | `switchgear:vcb` | curve | Fault clearing time | Until the breaker opens, everyone near the fault sees a deep voltage dip. Storage units and wind or solar plants must ride through it; if the fault lasts longer than the grid code curve allows, they trip and the grid los |
 | `switchgear:ct` | curve | Accuracy limit | Relays see the grid only through current transformers. A protection CT must stay accurate up to its accuracy limit (here 20 × rated); above that the core saturates, the secondary current is too small, and a relay may tri |
 | `switchgear:relay` | curve | Time grading | Only the breaker nearest the fault should open. The feeder relay is set faster than the incomer relay, so a cable fault takes out one storage block and the rest of the station keeps working. The time gap between the curv |
-| `switchgear:vt` | curve | Earth-fault detection (open delta) | In a resistance-earthed network an earth fault shifts the neutral voltage. The open-delta winding of the VT measures it (3U0): 100 V for a solid fault, less when the fault has resistance. This tells the station an earth  |
+| `switchgear:vt` | curve | Ground-fault detection (broken delta) | In a resistance-grounded network a ground fault shifts the neutral voltage. The broken-delta winding of the VTs (three 69.3 V windings in series) measures it (3V0): about 208 V for a solid fault, less when the fault has  |
 
 ## Auxiliary transformer (`aux-transformer`)
 
 | Name | Kind | Parameter | What it does to the grid |
 |---|---|---|---|
 | `aux-transformer/rating` | bars | Rating against auxiliary load | Storage stations use a few % of their power for cooling and control, all day. The auxiliary transformer must carry the peak (hot day, full charging), and every kWh it delivers is energy the station does not sell. |
-| `aux-transformer/impedance` | curve | Impedance | The impedance limits the fault current on the 400 V side. Low impedance gives a stiff voltage when big fans start, but a high fault current for the LV breakers. |
+| `aux-transformer/impedance` | curve | Impedance | The impedance limits the fault current on the 480 V side. Low impedance gives a stiff voltage when big fans start, but a high fault current for the LV breakers. |
 | `aux-transformer:core-windings` | curve | Losses | Small transformers lose a larger share of their power. The no-load losses run 8,760 hours a year whether the station works or not. |
-| `aux-transformer:hv-bushing` | curve | HV fuse | A fault inside this small transformer must be cleared without tripping the whole 35 kV busbar. The HV fuse melts within milliseconds at fault current, but it must survive the inrush when the transformer is switched on (a |
-| `aux-transformer:lv-box` | curve | LV cable voltage drop | The 400 V cables to the cooling units and the PCS fans drop some voltage. Too much drop and big motors fail to start on a hot day, exactly when cooling is needed most. |
+| `aux-transformer:hv-bushing` | curve | HV fuse | A fault inside this small transformer must be cleared without tripping the whole 34.5 kV busbar. The HV fuse melts within milliseconds at fault current, but it must survive the inrush when the transformer is switched on  |
+| `aux-transformer:lv-box` | curve | LV cable voltage drop | The 480 V cables to the cooling units and the PCS fans drop some voltage. Too much drop and big motors fail to start on a hot day, exactly when cooling is needed most. |
 
 ## EMS / SCADA (`ems`)
 
@@ -133,16 +133,16 @@ Each one resolves to a diagram of one of the kinds (`reference/diagrams.md`), so
 | `ems:ems-controller` | curve | Control cycle | The EMS sends new set-points once per cycle. Between updates the station keeps the old value, so while the target ramps the output lags behind as a staircase. A slow cycle makes tracking of the grid operator's signal poo |
 | `ems:ups` | curve | Backup time | If the auxiliary supply is lost (for example in a blackout), the UPS keeps the EMS, the network and the protection running, so the station stays controllable and can help restart the grid (black start). |
 | `ems:scada` | curve | Scan time | SCADA shows the operators what happens and stores the history. If it scans too slowly, short events (a frequency dip, a power swing) are missed or look smaller than they were, and the grid operator gets a wrong picture. |
-| `ems:rtu` | bars | Telecontrol latency | The RTU sends measurements to the grid operator and receives orders (AGC, AVC). Every step adds delay; with a long delay the operator controls the station on old values. |
+| `ems:rtu` | bars | Telecontrol latency | The RTU sends measurements to the grid operator and receives orders (AGC set-points, voltage schedule). Every step adds delay; with a long delay the operator controls the station on old values. |
 | `ems:network` | bars | Network delay | Protection relays send trip and blocking signals to each other over the station network (GOOSE). The network delay adds to the fault clearing time; with a slow or overloaded network the breakers open later and the voltag |
-| `ems:gps` | curve | Time accuracy | Events, fault records and phasor measurements carry a time stamp. A time error of 1 ms equals 18° of a 50 Hz wave, so phasor measurements (PMU) and fault analysis between stations need microsecond accuracy. |
+| `ems:gps` | curve | Time accuracy | Events, fault records and phasor measurements carry a time stamp. A time error of 1 ms equals 21.6° of a 60 Hz wave, so phasor measurements (PMU) and fault analysis between stations need microsecond accuracy. |
 
 ## Grid connection (POI) (`grid`)
 
 | Name | Kind | Parameter | What it does to the grid |
 |---|---|---|---|
 | `grid/strength` | curve | Grid strength (short-circuit power) | A strong grid barely notices the station; a weak grid sees its voltage move when the station changes power. Reactive power moves the voltage about five times more than active power, which is why storage and SVGs control  |
-| `grid/voltage` | curve | Connection voltage | For the same power, a higher voltage means a smaller current, so cables are thinner and losses smaller (losses grow with current²). This is why large stations connect at 110 kV and small ones at 10 or 35 kV. |
+| `grid/voltage` | curve | Connection voltage | For the same power, a higher voltage means a smaller current, so cables are thinner and losses smaller (losses grow with current²). This is why large stations connect at 138 or 230 kV and small ones at 13.8 or 34.5 kV. |
 | `grid:cable-termination` | curve | Cable current rating | The cable from the station to the grid heats up with current. XLPE insulation may run at 90 °C; above that it ages fast. The cable rating, not only the transformer, can limit the power the station exports. |
 | `grid:surge-arrester` | bars | Protection level | Lightning on the overhead line sends a steep voltage wave into the station. The arrester conducts it to earth and limits the voltage to its residual voltage, so cables, transformers and switchgear survive. |
 | `grid:insulators` | bars | Creepage distance | Dust, salt and rain make a conducting film on insulators. If the leakage path is too short, small discharges grow into a flashover and the line trips. The creepage needed depends on the pollution at the site. |
@@ -165,12 +165,12 @@ Each one resolves to a diagram of one of the kinds (`reference/diagrams.md`), so
 | Name | Kind | Parameter | What it does to the grid |
 |---|---|---|---|
 | `hv-bay/breaking-current` | curve | Breaking current | The breaker must interrupt the largest fault current the grid can push at this point. As the grid grows (new lines, new plants), the fault level rises; a breaker that is too small cannot clear a fault, and a wider area m |
-| `hv-bay/ct-ratio` | bars | Rated current and CT ratio | The bay can carry 381 MVA, far more than most storage stations. In practice the current transformers (600 A) set the useful range: metering is accurate up to about 120 % of the CT rating. |
+| `hv-bay/ct-ratio` | bars | Rated current and CT ratio | The bay can carry 478 MVA, far more than most storage stations. In practice the current transformers (600 A) set the useful range: metering is accurate up to about 120 % of the CT rating. |
 | `hv-bay:arrester` | bars | Protection level | Arresters next to the transformer limit lightning and switching surges. The closer they are, the better they protect, because the wave reflects and grows along the conductor. |
 | `hv-bay:tx-disconnector` | curve | Short-time withstand | The disconnector gives a visible gap for safe work on the transformer. It does not break current, but it must carry the fault current until the breaker opens, without the contacts welding or the blade jumping open. |
 | `hv-bay:breaker` | curve | DC component at contact parting | A fault current starts with a DC offset that dies away with the network time constant (about 45 ms). The earlier the contacts part, the larger the offset the breaker must interrupt, and the harder its job. This is why br |
 | `hv-bay:mechanism` | bars | Auto-reclose dead time | Most faults on overhead lines are brief (lightning, a bird). The breaker opens, waits, and closes again; if the fault is gone, the line is back in a fraction of a second. The air in the arc path needs time to recover, so |
-| `hv-bay:ct` | curve | Accuracy limit | High-voltage faults carry large currents with a long DC offset, which pushes CT cores into saturation. Protection cores are chosen with a high accuracy limit (here 30 ×) so that distance and differential relays see the t |
+| `hv-bay:ct` | curve | Accuracy limit | High-voltage faults carry large currents with a long DC offset, which pushes CT cores into saturation. Protection cores are chosen with a high C rating (here C800, the highest) so that distance and differential relays se |
 | `hv-bay:line-disconnector` | bars | Creepage distance | Outdoor insulators of the disconnector are wet and dirty for much of the year. Enough creepage stops surface discharges from growing into a flashover that trips the line. |
 | `hv-bay:cvt` | curve | Transient response | A capacitor voltage transformer measures the line voltage with a capacitor divider. After a close-in fault its output does not drop at once but rings for a few cycles; a bigger capacitance rings less. Fast distance relay |
 | `hv-bay:conductors` | curve | Conductor temperature | The bay conductors heat up with current. Hot aluminium sags and loses strength; above about 80 °C clearances to the ground shrink and the conductor ages. |
@@ -225,7 +225,7 @@ Each one resolves to a diagram of one of the kinds (`reference/diagrams.md`), so
 | `gis:mechanism` | bars | Rated operating sequence | The spring mechanism stores the energy for one closing and one more opening, so after a trip the breaker can reclose and open again without waiting for the motor. Then the motor recharges the closing spring in about 15 s |
 | `gis:ct` | curve | Accuracy limit | The ring cores sit around the conductor outside the gas. Protection cores must stay accurate during a fault with a DC offset, when the current is many times the rating; above the accuracy limit the core saturates and the |
 | `gis:feeder-disconnector` | curve | Induced current in the earthing switch | When a line is earthed for work while its neighbour on the same towers stays in service, the live circuit induces a current in the earthed one. The earthing switch must make and break this current. The fast earthing swit |
-| `gis:vt` | curve | Accuracy class | The inductive voltage transformer gives the meter and the relays a copy of the busbar or line voltage (100/√3 V). Its error depends on the burden (the devices connected): too many meters and relays on one winding push it |
+| `gis:vt` | curve | Accuracy class | The inductive voltage transformer gives the meter and the relays a copy of the busbar or line voltage (120 V, or 69.3 V line to neutral). Its error depends on the burden (the devices connected): too many meters and relay |
 | `gis:arrester` | bars | Protection level | Lightning surges come in from the overhead line. An arrester at the entry of the GIS (gas-insulated or outdoor) limits them; inside the GIS the surge impedance is low and the distances short, so one arrester protects a l |
 | `gis:outlet` | bars | Creepage distance | The SF6/air bushing is where the gas insulation ends and the outdoor air begins. Its silicone sheds get wet and dirty; enough creepage stops surface discharges from growing into a flashover. |
 | `gis:gas-monitoring` | curve | Temperature compensation | The pressure of a closed gas volume falls in the cold and rises in the sun, even though no gas is lost. A density monitor corrects the reading to 20 °C, so it gives an alarm only when gas has really leaked. A plain press |

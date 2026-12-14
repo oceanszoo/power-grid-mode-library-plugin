@@ -1,5 +1,5 @@
 import { defineEquipment } from '../../core/registry.js';
-import { fmt, fmtVoltage, SQRT3, umOf, bilOf } from '../../core/units.js';
+import { fmt, fmtVoltage, SQRT3, umOf, bilOf, vtRatio } from '../../core/units.js';
 import { sf6Pole, breakerDrive, ctHead, cvtColumn, hvDisconnector, arresterOnSupport, kiosk, drawParts } from '../subparts.js';
 
 /**
@@ -18,7 +18,7 @@ export default defineEquipment({
   open: true,
   description: 'The outdoor high-voltage bay between the main transformer and the grid line: an SF6 circuit breaker that can switch and clear faults, disconnectors with earthing switches for a visible gap, current and voltage transformers for protection and metering, and surge arresters.',
   params: {
-    voltage: { default: 110000, min: 35000, max: 550000, unit: 'V', label: 'Rated voltage' },
+    voltage: { default: 138000, min: 34500, max: 550000, unit: 'V', label: 'Rated voltage' },
     ratedCurrent: { default: 2000, options: [1250, 2000, 3150, 4000], unit: 'A', label: 'Breaker rated current' },
     breakingKA: { default: 40, options: [31.5, 40, 50, 63], unit: 'kA', label: 'Breaking current' },
     ctPrimary: { default: 600, min: 50, max: 5000, unit: 'A', label: 'CT primary current' },
@@ -68,7 +68,7 @@ export default defineEquipment({
     ['Reactive power Q', fmt(s.Q || 0, 3) + ' Mvar'],
     ['Voltage', s.energized === false ? '0 kV' : fmtVoltage(p.voltage)],
   ],
-  rated: (p) => [['Voltage', fmtVoltage(p.voltage)], ['Breaker', `${p.ratedCurrent} A, ${p.breakingKA} kA, SF6`], ['CT ratio', `${p.ctPrimary}/1 A`]],
+  rated: (p) => [['Voltage', fmtVoltage(p.voltage)], ['Breaker', `${p.ratedCurrent} A, ${p.breakingKA} kA, SF6`], ['CT ratio', `${p.ctPrimary}/5 A`]],
   parts: (p) => partsOf(p),
   build: {
     high(ctx, p) { drawParts(ctx, p, partsOf(p)); },
@@ -98,11 +98,11 @@ function partsOf(p) {
   const bil = bilOf(um);
   const k = (s) => Math.min(1.2, amps(s, p) / p.ratedCurrent);
   const disc = () => [
-    ['Rated voltage', 'Um ' + umk + ' kV, BIL ' + bil + ' kV'],
+    ['Rated voltage', 'max. ' + umk + ' kV, BIL ' + bil + ' kV'],
     ['Rated current', p.ratedCurrent + ' A'],
     ['Short-time current', p.breakingKA + ' kA for 3 s'],
     ['Type', 'double-side break (centre break), horizontal'],
-    ['Drive', 'motor, 220 V DC, with manual crank and interlocks'],
+    ['Drive', 'motor, 125 V DC, with manual crank and interlocks'],
   ];
   return [
     {
@@ -138,12 +138,12 @@ function partsOf(p) {
       build: (ctx) => sf6Pole(ctx, p.hs, p.hi),
       live: (s, q, inst, station) => [['State', breakerState(inst, station)], ['Current', cur(s)], ['Loading', fmt(k(s) * 100, 0) + ' % of ' + p.ratedCurrent + ' A'], ['SF6 pressure (20 °C)', '0.60 MPa (alarm 0.55, lock-out 0.50)'], ['Contact wear (model)', '3 % of life'], ['Opening time', '≈ 30 ms']],
       specs: () => [
-        ['Rated voltage', 'Um ' + umk + ' kV, BIL ' + bil + ' kV'],
+        ['Rated voltage', 'max. ' + umk + ' kV, BIL ' + bil + ' kV'],
         ['Rated current', p.ratedCurrent + ' A'],
         ['Breaking current', p.breakingKA + ' kA (short circuit)'],
         ['Interrupter', 'self-blast SF6, one break per pole'],
         ['Operating sequence', 'O – 0.3 s – CO – 3 min – CO'],
-        ['Break time', '≤ 3 cycles (60 ms at 50 Hz)'],
+        ['Break time', '≤ 3 cycles (50 ms at 60 Hz)'],
       ],
     },
     {
@@ -156,22 +156,22 @@ function partsOf(p) {
       specs: () => [
         ['Type', 'spring mechanism, motor charged'],
         ['Spring charging time', '< 15 s'],
-        ['Supply', '220 V DC motor and coils'],
+        ['Supply', '125 V DC motor and coils'],
         ['Coils', '1 closing, 2 trip coils (separate circuits)'],
         ['Mechanical life', '10 000 operations'],
       ],
     },
     {
       id: 'ct', name: 'Current transformers', group: 'measurement', path: 1,
-      description: `Oil-filled current transformers: the line conductor passes through the head on top. Several secondary cores give ${p.ctPrimary}/1 A copies of the current: protection cores (5P30) for the relays and an accurate core (0.2S) for the revenue meter.`,
+      description: `Oil-filled current transformers: the line conductor passes through the head on top. Several secondary cores give ${p.ctPrimary}/5 A copies of the current: protection cores (C800) for the relays and an accurate core (0.2S) for the revenue meter.`,
       at: phaseAt(p.xs[3]), labels: PH, size: [0.7, p.tops[3], 0.5],
       explode: zs.map(() => [0.6, 0.9, 0]),
       build: (ctx) => ctHead(ctx, p.hs, p.hct),
-      live: (s) => [['Primary current', cur(s)], ['Ratio', `${p.ctPrimary}/1 A`], ['Secondary current', fmt(amps(s, p) / p.ctPrimary, 3) + ' A'], ['Loading', fmt((amps(s, p) / p.ctPrimary) * 100, 0) + ' % of the rated primary'], ['Cores', '5P30 (protection), 0.2S (metering)']],
+      live: (s) => [['Primary current', cur(s)], ['Ratio', `${p.ctPrimary}/5 A`], ['Secondary current', fmt((5 * amps(s, p)) / p.ctPrimary, 3) + ' A'], ['Loading', fmt((amps(s, p) / p.ctPrimary) * 100, 0) + ' % of the rated primary'], ['Cores', '5P30 (protection), 0.2S (metering)']],
       specs: () => [
-        ['Ratio', `${p.ctPrimary}/1 A (several secondary cores)`],
-        ['Protection cores', '3 × 5P30, 15 VA'],
-        ['Metering core', '0.2S, 10 VA (revenue meter)'],
+        ['Ratio', `${p.ctPrimary}/5 A (several secondary cores)`],
+        ['Protection cores', '3 × C800 (IEEE C57.13)'],
+        ['Metering core', '0.3 B-0.5 (revenue meter)'],
         ['Insulation', 'oil and paper, Um ' + umk + ' kV, BIL ' + bil + ' kV'],
         ['Short-time current', p.breakingKA + ' kA for 3 s'],
       ],
@@ -187,15 +187,15 @@ function partsOf(p) {
     },
     {
       id: 'cvt', name: 'Capacitor voltage transformers', group: 'measurement', path: 5,
-      description: `A capacitor divider in the porcelain column and an electromagnetic unit in the base turn ${ue} into ${fmt(100 / SQRT3, 1)} V for protection, metering and synchronising. The same capacitor can carry carrier signals on the line.`,
+      description: `A capacitor divider in the porcelain column and an electromagnetic unit in the base turn ${ue} into ${fmt(120 / SQRT3, 1)} V for protection, metering and synchronising. The same capacitor can carry carrier signals on the line.`,
       at: phaseAt(p.xs[5]), labels: PH, size: [0.6, p.tops[5], 0.5],
       explode: zs.map(() => [1.2, 0, 0]),
       build: (ctx) => cvtColumn(ctx, p.hs - 0.3, p.hcv),
-      live: (s, q, inst, station) => [['Primary (phase to earth)', s.energized === false ? '0 kV' : ue], ['Secondary', fmt(s.energized === false ? 0 : 100 / SQRT3, 1) + ' V'], ['Frequency', station ? fmt(station.sim.f, 3) + ' Hz' : '—'], ['Accuracy', '0.2 / 3P']],
+      live: (s, q, inst, station) => [['Primary (phase to earth)', s.energized === false ? '0 kV' : ue], ['Secondary', fmt(s.energized === false ? 0 : 120 / SQRT3, 1) + ' V'], ['Frequency', station ? fmt(station.sim.f, 3) + ' Hz' : '—'], ['Accuracy', '0.2 / 3P']],
       specs: () => [
-        ['Ratio', fmt(p.voltage / 1000, 0) + '/√3 / 0.1/√3 kV'],
+        ['Ratio', vtRatio(p.voltage)],
         ['Capacitance (model)', fmt(kv > 200 ? 5000 : 10000, 0) + ' pF'],
-        ['Accuracy', '0.2 (metering), 3P (protection)'],
+        ['Accuracy', '0.3 (metering), 1.2 (protection), IEEE C57.13'],
         ['Carrier coupling', 'yes: line signals 40–500 kHz'],
       ],
     },
@@ -241,7 +241,7 @@ function partsOf(p) {
       live: (s, q, inst, station) => [['Control', 'remote'], ['Breaker', breakerState(inst, station)], ['Disconnectors', 'closed, earthing switches open'], ['Interlocks', 'healthy'], ['Heater', 'auto']],
       specs: () => [
         ['Functions', 'local / remote control, interlocks, position indication'],
-        ['Supply', '220 V DC control, 230 V AC heaters and lights'],
+        ['Supply', '125 V DC control, 120 V AC heaters and lights'],
         ['Enclosure', 'stainless steel, IP55'],
         ['Wiring', 'CT and VT terminals with test links'],
       ],

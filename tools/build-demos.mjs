@@ -25,9 +25,9 @@ const report = [];
 
 // whole stations
 const stations = [
-  { file: 'sample-lecture.html', title: 'Inside a 20 MW / 40 MWh storage station', spec: { powerMW: 20, energyMWh: 40, gridKV: 110, svgMvar: 5, architecture: 'pcs-string' }, text: 'The full lecture: batteries, PCS, double-split step-up transformers, 35 kV switchgear, grounding transformer with an earth fault, 110 kV switchyard bay, SVG, protection, DC system, EMS and grid services.' },
-  { file: 'large-station.html', title: 'A 100 MW / 200 MWh storage station at 220 kV with GIS', spec: { powerMW: 100, energyMWh: 200, gridKV: 220, svgMvar: 20, hvSwitchgear: 'gis', mainSplit: true }, text: 'A large site: 20 medium-voltage skids and 40 battery containers, a split-winding main transformer feeding two 35 kV busbar sections in their switch rooms, a 220 kV gas-insulated switchgear (GIS) in a see-through hall and a 20 Mvar SVG.' },
-  { file: 'dc-coupled-station.html', title: 'A DC-coupled 10 MW / 20 MWh station', spec: { powerMW: 10, energyMWh: 20, gridKV: 110, architecture: 'dc-coupled' }, text: 'Battery containers feed DC combiner cabinets, two PCS units convert to AC, then the same 35 kV and 110 kV grid side.' },
+  { file: 'sample-lecture.html', title: 'Inside a 20 MW / 40 MWh storage station', spec: { powerMW: 20, energyMWh: 40, gridKV: 138, svgMvar: 5, architecture: 'pcs-string' }, text: 'The full lecture: batteries, PCS, double-split step-up transformers, 34.5 kV switchgear, grounding transformer with a ground fault, 138 kV switchyard bay, SVG, protection, DC system, EMS and grid services.' },
+  { file: 'large-station.html', title: 'A 100 MW / 200 MWh storage station at 230 kV with GIS', spec: { powerMW: 100, energyMWh: 200, gridKV: 230, svgMvar: 20, hvSwitchgear: 'gis', mainSplit: true }, text: 'A large site: 20 medium-voltage skids and 40 battery containers, a split-winding main transformer feeding two 34.5 kV busbar sections in their switch rooms, a 230 kV gas-insulated switchgear (GIS) in a see-through hall and a 20 Mvar SVG.' },
+  { file: 'dc-coupled-station.html', title: 'A DC-coupled 10 MW / 20 MWh station', spec: { powerMW: 10, energyMWh: 20, gridKV: 138, architecture: 'dc-coupled' }, text: 'Battery containers feed DC combiner cabinets, two PCS units convert to AC, then the same 34.5 kV and 138 kV grid side.' },
 ];
 const stationCards = [];
 for (const s of stations) {
@@ -158,7 +158,7 @@ ${card({ href: 'diagram-page.html', title: pageSrc.title, text: 'A page of diagr
 </div>
 
 <h2>Whole stations</h2>
-<p class="sub">Each deck was made from one line of text, such as "20 MW / 40 MWh at 110 kV".</p>
+<p class="sub">Each deck was made from one line of text, such as "20 MW / 40 MWh at 138 kV".</p>
 <div class="grid">
 ${stationCards.map((c, i) => card(c).replace('class="card"', i === 0 ? 'class="card big"' : 'class="card"')).join('\n')}
 </div>

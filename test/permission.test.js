@@ -105,14 +105,14 @@ test('CLI: an agent (no terminal) is blocked with exit code 3 until power-grid r
 
 test('MCP: the server asks the user through a form (elicitation) and opens the gate on the answer', async () => {
   const asked = [];
-  const h = createMcpHandler({ outDir: tmpDir('mcp-form'), gate: 'on', request: async (method, params) => { asked.push({ method, params }); return { action: 'accept', content: { next: params.requestedSchema.properties.next.enum[1], note: 'translate to Chinese' } }; } });
+  const h = createMcpHandler({ outDir: tmpDir('mcp-form'), gate: 'on', request: async (method, params) => { asked.push({ method, params }); return { action: 'accept', content: { next: params.requestedSchema.properties.next.enum[1], note: 'translate to Spanish' } }; } });
   await h({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: { elicitation: {} } } });
   const res = await h({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'pgl_equipment_intro', arguments: { type: 'ems' } } });
   const out = JSON.parse(res.result.content[0].text);
   assert.equal(asked.length, 1);
   assert.equal(asked[0].method, 'elicitation/create');
   assert.match(asked[0].params.message, /intro check → PASS/);
-  assert.equal(out.user_answer, 'Change something (I will say what): translate to Chinese');
+  assert.equal(out.user_answer, 'Change something (I will say what): translate to Spanish');
   assert.equal(out.permission.status, 'answered');
   const next = await h({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'pgl_equipment_intro', arguments: { type: 'pcs' } } });
   assert.equal(next.result.isError, false);

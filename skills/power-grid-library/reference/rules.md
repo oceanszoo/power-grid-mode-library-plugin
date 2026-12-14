@@ -32,7 +32,7 @@ After the self-check an agent must **stop, show the report to the user and ask f
 | P1 | One grid connection, and every power device is connected to it (no islands) | Equipment that cannot reach the grid carries no power. |
 | P2 | Every battery is connected to a PCS, and every PCS has a battery | A PCS without a battery (except an SVG) cannot store energy; a battery without a PCS cannot reach the AC side. |
 | P3 | Order on every power path: battery → (DC combiner) → PCS → transformer → switchgear → … → grid, DC only before the PCS | Each battery has exactly one PCS on its way to the grid. Everything before the PCS is DC, everything after it is AC. |
-| P4 | Voltage changes only inside a transformer, and rises toward the grid | A bus or a cable never changes the voltage. On the way from the PCS to the grid the voltage goes up (for example 0.69 kV → 35 kV → 110 kV). |
+| P4 | Voltage changes only inside a transformer, and rises toward the grid | A bus or a cable never changes the voltage. On the way from the PCS to the grid the voltage goes up (for example 0.69 kV → 34.5 kV → 138 kV). |
 | P5 | A circuit breaker between every PCS (and SVG) and the grid | Every converter can be switched off and protected: a switchgear panel or a switchyard bay breaker is on its way to the grid. |
 | P6 | Transformers are not overloaded by the PCS below them *(warning)* | The rated power of the PCS fed through a transformer should not exceed its MVA rating. |
 | P7 | No closed loops (a loop needs a normally-open point) *(warning)* | Storage stations are radial networks. |
@@ -42,7 +42,7 @@ After the self-check an agent must **stop, show the report to the user and ask f
 | Rule | What is checked | Why |
 |---|---|---|
 | G1 | One EMS with a data link to every PCS *(warning)* | The EMS sends the set-points; a PCS without a link only follows the station set-point. |
-| G2 | The MV network is grounded (a delta MV winding needs a grounding transformer) | When every MV winding is delta (for example YNd11 main transformer and Dyn11 unit transformers), the MV system has no neutral: a grounding transformer with a neutral resistor gives it one. |
+| G2 | The MV network is grounded (a delta MV winding needs a grounding transformer) | When every MV winding is delta (for example YNd1 main transformer and Dyn1 unit transformers), the MV system has no neutral: a grounding transformer with a neutral resistor gives it one. |
 
 ### Simulation, slides and rendering
 

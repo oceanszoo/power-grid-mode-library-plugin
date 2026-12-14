@@ -240,7 +240,7 @@ test('split-winding transformers: impedances, each half loaded on its own, split
   const L = big.layout;
   const bm = new StationModel(L);
   assert.equal(bm.get('MT').params.lvWindings, 2);
-  assert.equal(bm.get('MT').params.vectorGroup, 'YNd11d11');
+  assert.equal(bm.get('MT').params.vectorGroup, 'YNd1d1');
   for (const [h, sw] of [['lv1', 'SWGA'], ['lv2', 'SWGB']]) assert.ok(L.connections.some((c) => c.from === `${sw}.line` && c.to === `MT.${h}`), `${sw} → MT.${h}`);
   for (const id of ['GTA', 'GTB', 'SRA', 'SRB']) assert.ok(L.equipment.some((e) => e.id === id), id);
   const bs = new Simulator(bm);
@@ -308,14 +308,16 @@ test('GIS instead of an outdoor bay, and see-through buildings around indoor equ
 });
 
 test('switchyard bay, grounding, protection and DC system are designed and work', () => {
-  const { layout } = designStation({ powerMW: 20, energyMWh: 40, gridKV: 110, svgMvar: 5, architecture: 'pcs-string' });
+  const { layout } = designStation({ powerMW: 20, energyMWh: 40, gridKV: 138, svgMvar: 5, architecture: 'pcs-string' });
   const types = new Set(layout.equipment.map((e) => e.type));
   for (const t of ['hv-bay', 'grounding-transformer', 'protection-panels', 'dc-system']) assert.ok(types.has(t), `designed station has ${t}`);
-  const mt = layout.equipment.find((e) => e.type === 'transformer' && e.params?.hvVoltage === 110000);
-  assert.equal(mt?.params?.vectorGroup, 'YNd11');
-  const small = designStation({ powerMW: 5, energyMWh: 10, gridKV: 35 }).layout;
-  assert.ok(!small.equipment.some((e) => e.type === 'hv-bay' || e.type === 'grounding-transformer'), 'no HV bay or GT without a main transformer');
-  const off = designStation({ powerMW: 20, gridKV: 110, hvBay: false, grounding: 'none', protection: false, dcSystem: false }).layout;
+  const mt = layout.equipment.find((e) => e.type === 'transformer' && e.params?.hvVoltage === 138000);
+  assert.equal(mt?.params?.vectorGroup, 'YNd1');
+  for (const gridKV of [34.5, 35, 13.8]) {
+    const small = designStation({ powerMW: 5, energyMWh: 10, gridKV }).layout;
+    assert.ok(!small.equipment.some((e) => e.type === 'hv-bay' || e.type === 'grounding-transformer' || e.params?.hvVoltage > 40500), `no HV bay, GT or main transformer on a ${gridKV} kV grid`);
+  }
+  const off = designStation({ powerMW: 20, gridKV: 138, hvBay: false, grounding: 'none', protection: false, dcSystem: false }).layout;
   assert.ok(!off.equipment.some((e) => ['hv-bay', 'grounding-transformer', 'protection-panels', 'dc-system'].includes(e.type)), 'extras can be turned off');
 
   const sim = new Simulator(new StationModel(layout));

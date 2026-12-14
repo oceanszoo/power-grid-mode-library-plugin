@@ -1,5 +1,5 @@
 import { defineEquipment } from '../../core/registry.js';
-import { fmt, fmtVoltage, SQRT3, umOf, bilOf } from '../../core/units.js';
+import { fmt, fmtVoltage, SQRT3, umOf, bilOf, vtRatio } from '../../core/units.js';
 import { gisModule, gisJoint, gisCover, cylAB, densityMonitor, gisDrive, sf6AirBushing, drawParts } from '../subparts.js';
 
 /**
@@ -21,7 +21,7 @@ export default defineEquipment({
   role: 'bus',
   description: 'The high-voltage switchyard packed into earthed metal tubes filled with SF6 gas: busbar, circuit breakers, three-position disconnector and earthing switches, current and voltage transformers and surge arresters sit in sealed gas compartments, in about a tenth of the space of an outdoor bay. It stands indoors in a GIS hall; SF6-to-air bushings or cables connect it to the main transformer and the grid line.',
   params: {
-    voltage: { default: 110000, min: 60000, max: 550000, unit: 'V', label: 'Rated voltage' },
+    voltage: { default: 138000, min: 60000, max: 550000, unit: 'V', label: 'Rated voltage' },
     busbars: { default: 'single', options: ['single', 'double'], label: 'Busbars (double adds a bus coupler bay)' },
     transformerBays: { default: 1, options: [1, 2], label: 'Transformer bays' },
     lineBays: { default: 1, options: [1, 2], label: 'Line bays' },
@@ -56,7 +56,7 @@ export default defineEquipment({
     ['SF6 (breakers)', '0.60 MPa at 20 °C, healthy'],
   ],
   rated: (p) => [
-    ['Voltage', fmtVoltage(p.voltage) + ` (Um ${fmt(umOf(p.voltage) / 1000, 1)} kV)`],
+    ['Voltage', fmtVoltage(p.voltage) + ` (max. ${fmt(umOf(p.voltage) / 1000, 1)} kV)`],
     ['Breakers', `${p.ratedCurrent} A, ${p.breakingKA} kA, SF6`],
     ['Bays', p.bays.map((b) => b.name).join(', ')],
     ['Busbar', (p.busbars === 'double' ? 'double busbar' : 'single busbar') + (p.single ? ', one tube per phase' : ', three phases in one tube')],
@@ -208,12 +208,12 @@ function partsOf(p, see) {
   const vts = [...p.bays.filter((b) => b.kind === 'pt').map((b) => ({ b, bus: b.bus })), ...frontOf('vt')];
   const arresters = frontOf('arrester');
   const swSpecs = (fes) => [
-    ['Rated voltage', 'Um ' + umk + ' kV, BIL ' + bil + ' kV'],
+    ['Rated voltage', 'max. ' + umk + ' kV, BIL ' + bil + ' kV'],
     ['Rated current', p.ratedCurrent + ' A'],
     ['Short-time current', p.breakingKA + ' kA for 3 s'],
     ['Type', 'three-position switch: closed / open / earthed'],
     ...(fes ? [['Fast earthing switch', 'make-proof, closes onto ' + p.breakingKA + ' kA peak-rated']] : []),
-    ['Drive', 'motor 220 V DC, interlocked with the breaker'],
+    ['Drive', 'motor 125 V DC, interlocked with the breaker'],
   ];
   return [
     {
@@ -243,7 +243,7 @@ function partsOf(p, see) {
       },
       live: (s) => [['Voltage', kvs(s)], ['Current (through the busbar)', fmt(busAmps(s, p), 1) + ' A'], ['Loading', fmt((busAmps(s, p) / p.ratedCurrent) * 100, 0) + ' % of ' + p.ratedCurrent + ' A'], ['SF6', sf6(false)], ['Enclosure temperature (model)', fmt(25 + 15 * (busAmps(s, p) / p.ratedCurrent) ** 2, 0) + ' °C']],
       specs: () => [
-        ['Rated voltage', 'Um ' + umk + ' kV, BIL ' + bil + ' kV'],
+        ['Rated voltage', 'max. ' + umk + ' kV, BIL ' + bil + ' kV'],
         ['Rated current', p.ratedCurrent + ' A'],
         ['Short-time current', p.breakingKA + ' kA for 3 s'],
         ['Enclosure', enclosure + ', aluminium, earthed'],
@@ -344,12 +344,12 @@ function partsOf(p, see) {
         return [['State', state(inst, station, b.port)], ['Current', fmt(bayAmps(s, p, b.port), 1) + ' A'], ['Loading', fmt(fill(s, b) * 100, 0) + ' % of ' + p.ratedCurrent + ' A'], ['SF6', sf6(true)], ['Contact wear (model)', '2 % of life'], ['Opening time', '≈ 30 ms']];
       },
       specs: () => [
-        ['Rated voltage', 'Um ' + umk + ' kV, BIL ' + bil + ' kV'],
+        ['Rated voltage', 'max. ' + umk + ' kV, BIL ' + bil + ' kV'],
         ['Rated current', p.ratedCurrent + ' A'],
         ['Breaking current', p.breakingKA + ' kA (short circuit)'],
         ['Interrupter', 'self-blast SF6, one break per pole' + (p.single ? ', one tank per phase' : ', three poles in one tank')],
         ['Operating sequence', 'O – 0.3 s – CO – 3 min – CO'],
-        ['Break time', '≤ 3 cycles (60 ms at 50 Hz)'],
+        ['Break time', '≤ 3 cycles (50 ms at 60 Hz)'],
       ],
     },
     {
@@ -392,14 +392,14 @@ function partsOf(p, see) {
       specs: () => [
         ['Type', 'spring mechanism, motor charged'],
         ['Spring charging time', '< 15 s'],
-        ['Supply', '220 V DC motor and coils'],
+        ['Supply', '125 V DC motor and coils'],
         ['Coils', '1 closing, 2 trip coils (separate circuits)'],
         ['Mechanical life', '10 000 operations (class M2)'],
       ],
     },
     {
       id: 'ct', name: 'Current transformers', group: 'measurement',
-      description: `Ring-core current transformers around the conductor next to the breaker: the conductor is the one-turn primary, each ring core has its own secondary winding. They give ${p.ctPrimary}/1 A copies of the bay current to the protection relays (5P30 cores) and to the meter (0.2S core). The cores sit outside the gas, so they never need SF6 work.`,
+      description: `Ring-core current transformers around the conductor next to the breaker: the conductor is the one-turn primary, each ring core has its own secondary winding. They give ${p.ctPrimary}/5 A copies of the bay current to the protection relays (5P30 cores) and to the meter (0.2S core). The cores sit outside the gas, so they never need SF6 work.`,
       at: at(breakerBays), labels: breakerBays.map((b) => (b.kind === 'coupler' ? 'Bus coupler' : 'Bay ' + b.name)),
       size: [2 * p.rd * 1.3, 2 * p.rd * 1.3, p.Lct],
       view: [1, 0.4, 0.45],
@@ -429,12 +429,12 @@ function partsOf(p, see) {
       live: (s, q, inst, station, i) => {
         const b = breakerBays[i];
         const I = b.port ? bayAmps(s, p, b.port) : 0;
-        return [['Primary current', fmt(I, 1) + ' A'], ['Ratio', `${p.ctPrimary}/1 A`], ['Secondary current', fmt(I / p.ctPrimary, 3) + ' A'], ['Loading', fmt((I / p.ctPrimary) * 100, 0) + ' % of the rated primary'], ['Cores', '3 × 5P30 (protection), 1 × 0.2S (metering)']];
+        return [['Primary current', fmt(I, 1) + ' A'], ['Ratio', `${p.ctPrimary}/5 A`], ['Secondary current', fmt((5 * I) / p.ctPrimary, 3) + ' A'], ['Loading', fmt((I / p.ctPrimary) * 100, 0) + ' % of the rated primary'], ['Cores', '3 × 5P30 (protection), 1 × 0.2S (metering)']];
       },
       specs: () => [
-        ['Ratio', `${p.ctPrimary}/1 A, ring cores outside the gas`],
-        ['Protection cores', '3 × 5P30, 15 VA'],
-        ['Metering core', '0.2S, 10 VA (revenue meter)'],
+        ['Ratio', `${p.ctPrimary}/5 A, ring cores outside the gas`],
+        ['Protection cores', '3 × C800 (IEEE C57.13)'],
+        ['Metering core', '0.3 B-0.5 (revenue meter)'],
         ['Short-time current', p.breakingKA + ' kA for 3 s'],
       ],
     },
@@ -517,11 +517,11 @@ function partsOf(p, see) {
       live: (s, q, inst, station, i) => {
         const v = vts[i];
         const on = s.energized !== false;
-        return [['Primary (phase to earth)', on ? ue : '0 kV'], ['Secondary', fmt(on ? 100 / SQRT3 : 0, 1) + ' V'], ['Frequency', station ? fmt(station.sim.f, 3) + ' Hz' : '—'], ['Used by', v.b.kind === 'pt' ? 'busbar protection, synchronising' : 'distance protection, meter'], ['Accuracy', '0.2 / 3P']];
+        return [['Primary (phase to earth)', on ? ue : '0 kV'], ['Secondary', fmt(on ? 120 / SQRT3 : 0, 1) + ' V'], ['Frequency', station ? fmt(station.sim.f, 3) + ' Hz' : '—'], ['Used by', v.b.kind === 'pt' ? 'busbar protection, synchronising' : 'distance protection, meter'], ['Accuracy', '0.2 / 3P']];
       },
       specs: () => [
-        ['Ratio', `${fmt(p.voltage / 1000, 0)}/√3 / 0.1/√3 / 0.1 kV`],
-        ['Accuracy', '0.2 (metering), 3P (protection)'],
+        ['Ratio', vtRatio(p.voltage)],
+        ['Accuracy', '0.3 (metering), 1.2 (protection), IEEE C57.13'],
         ['Rated burden', '30 VA per winding'],
         ['Insulation', 'SF6, own gas compartment'],
       ],
@@ -597,7 +597,7 @@ function partsOf(p, see) {
       live: (s, q, inst, station, i) => [['Current', fmt(bayAmps(s, p, power[i].port), 1) + ' A'], ['Cable', power[i].kind === 'tx' ? 'to the main transformer' : 'to the grid line'], ['Partial discharge (model)', '< 5 pC'], ['Cable temperature (model)', fmt(30 + 30 * (bayAmps(s, p, power[i].port) / p.ratedCurrent) ** 2, 0) + ' °C']],
       specs: () => [
         ['Type', 'plug-in (dry) cable termination, IEC 62271-209'],
-        ['Rated voltage', 'Um ' + umk + ' kV'],
+        ['Rated voltage', 'max. ' + umk + ' kV'],
         ['Cable', 'XLPE, ' + (p.ratedCurrent >= 2000 ? '1200' : '800') + ' mm² copper'],
         ['Screen', 'earthed to the GIS enclosure'],
       ],
@@ -654,7 +654,7 @@ function partsOf(p, see) {
         ['Bushing', 'composite (silicone sheds), SF6 inside'],
         ['Creepage distance', fmt((25 * um) / 1000, 0) + ' mm (25 mm/kV, pollution class III)'],
         ['Rated current', p.ratedCurrent + ' A'],
-        ['Rated voltage', 'Um ' + umk + ' kV, BIL ' + bil + ' kV'],
+        ['Rated voltage', 'max. ' + umk + ' kV, BIL ' + bil + ' kV'],
       ],
     },
     {
@@ -731,7 +731,7 @@ function partsOf(p, see) {
       },
       specs: () => [
         ['Functions', 'local control, interlocking, position indication, gas alarms'],
-        ['Supply', '220 V DC control, 230 V AC heaters and lights'],
+        ['Supply', '125 V DC control, 120 V AC heaters and lights'],
         ['Wiring', 'CT and VT terminals with test links, fibre to the protection'],
         ['Enclosure', 'steel, IP42, indoor'],
       ],

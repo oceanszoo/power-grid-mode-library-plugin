@@ -5,7 +5,7 @@ import { core3, winding, resistorCage, transformerBushing } from '../subparts.js
 
 /**
  * Grounding (earthing) transformer with a neutral resistor, for a MV system
- * fed from a delta winding (main transformer YNd11). The zig-zag winding makes
+ * fed from a delta winding (main transformer YNd1). The zig-zag winding makes
  * an artificial neutral point; the resistor limits the earth-fault current to
  * a few hundred amperes so that the feeder relays can find and trip the fault.
  * Connected to its own panel of the MV switchgear (port "gnd").
@@ -17,7 +17,7 @@ export default defineEquipment({
   role: 'load',
   description: 'A zig-zag transformer that makes a neutral point for the MV system (the main transformer MV winding is delta and has none), and a resistor between that neutral and earth. In an earth fault the resistor limits the current to a known value, so the feeder relay trips only the faulty cable and the overvoltage stays low.',
   params: {
-    voltage: { default: 35000, min: 6000, max: 52000, unit: 'V', label: 'System voltage' },
+    voltage: { default: 34500, min: 6000, max: 52000, unit: 'V', label: 'System voltage' },
     faultCurrentA: { default: 400, min: 50, max: 2000, unit: 'A', label: 'Earth-fault current (resistor)' },
     ratingSeconds: { default: 10, options: [5, 10, 30], unit: 's', label: 'Resistor time rating' },
     ratedKVA: { default: 500, min: 50, max: 5000, unit: 'kVA', label: 'Continuous rating' },
@@ -151,7 +151,7 @@ function partsOf(p) {
         ['Continuous rating', fmt(p.ratedKVA, 0) + ' kVA, ' + fmt(In, 1) + ' A'],
         ['Neutral current rating', p.faultCurrentA + ' A for ' + p.ratingSeconds + ' s'],
         ['Zero-sequence impedance (model)', fmt(p.ohm * 0.05, 1) + ' Ω per phase'],
-        ['Insulation', 'Um ' + umk + ' kV, BIL ' + bilOf(um) + ' kV'],
+        ['Insulation', 'max. ' + umk + ' kV, BIL ' + bilOf(um) + ' kV'],
       ],
     },
     {
@@ -162,7 +162,7 @@ function partsOf(p) {
       build: (ctx) => transformerBushing(ctx, p.hvH, 0.06 * rk, 0.12 * rk, Math.max(4, Math.round(p.hvH * 9)), 'porcelainBrown'),
       live: (st, q, inst, station, i) => [['Voltage to earth', st.energized === false ? '0 kV' : fmtVoltage(Ue)], ['Current', fmt(flowing(inst, station) ? fault(inst, station).current / 3 : 0, 1) + ' A']],
       specs: () => [
-        ['Rated voltage', 'Um ' + umk + ' kV'],
+        ['Rated voltage', 'max. ' + umk + ' kV'],
         ['Rated current', '250 A'],
         ['Type', 'porcelain, solid stem'],
       ],
@@ -175,7 +175,7 @@ function partsOf(p) {
       build: (ctx) => transformerBushing(ctx, nb.h, 0.04, 0.08, 3, 'porcelainBrown'),
       live: (st, q, inst, station) => [['Neutral voltage', flowing(inst, station) ? fmt((fault(inst, station).current * p.ohm) / 1000, 1) + ' kV' : '≈ 0 kV'], ['Neutral current', fmt(neutralA(inst, station), 1) + ' A'], ['State', flowing(inst, station) ? 'carrying the earth-fault current' : 'at earth potential']],
       specs: () => [
-        ['Rated voltage', 'Um ' + umk + ' kV (the neutral can rise to the phase voltage)'],
+        ['Rated voltage', 'max. ' + umk + ' kV (the neutral can rise to the phase voltage)'],
         ['Rated current', p.faultCurrentA + ' A for ' + p.ratingSeconds + ' s'],
         ['Connection', 'cable to the neutral resistor through the CT'],
       ],
@@ -186,10 +186,10 @@ function partsOf(p) {
       at: ctAt(p), size: [0.3, 0.5, 0.25],
       explode: [-0.4, 0.5, 0.6],
       build: (ctx) => neutralCT(ctx),
-      live: (st, q, inst, station) => [['Ratio', ctP + '/1 A'], ['Primary current', fmt(neutralA(inst, station), 1) + ' A'], ['Secondary current', fmt(neutralA(inst, station) / ctP, 3) + ' A'], ['Backup relay (51N)', neutralA(inst, station) > 0 ? 'picked up, trips after 2.0 s' : 'no pick-up'], ['Backup trip', 'after 2.0 s']],
+      live: (st, q, inst, station) => [['Ratio', ctP + '/5 A'], ['Primary current', fmt(neutralA(inst, station), 1) + ' A'], ['Secondary current', fmt((5 * neutralA(inst, station)) / ctP, 3) + ' A'], ['Backup relay (51N)', neutralA(inst, station) > 0 ? 'picked up, trips after 2.0 s' : 'no pick-up'], ['Backup trip', 'after 2.0 s']],
       specs: () => [
-        ['Ratio', ctP + '/1 A'],
-        ['Core', '5P10, 10 VA'],
+        ['Ratio', ctP + '/5 A'],
+        ['Core', 'C200 (IEEE C57.13)'],
         ['Relay', 'neutral overcurrent 51N, 2.0 s (backup for the feeder relays)'],
         ['Type', 'ring core, low-voltage insulated (the cable carries the insulation)'],
       ],

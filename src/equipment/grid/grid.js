@@ -16,8 +16,8 @@ export default defineEquipment({
   role: 'grid',
   description: 'The point of interconnection with the utility grid. The revenue meter and the grid operator measure the station power here.',
   params: {
-    voltage: { default: 35000, min: 400, max: 765000, unit: 'V', label: 'Grid voltage' },
-    frequency: { default: 50, options: [50, 60], unit: 'Hz', label: 'Frequency' },
+    voltage: { default: 34500, min: 400, max: 765000, unit: 'V', label: 'Grid voltage' },
+    frequency: { default: 60, options: [60, 50], unit: 'Hz', label: 'Frequency' },
     scMVA: { default: 500, min: 10, max: 100000, unit: 'MVA', label: 'Short-circuit power' },
     style: { default: 'auto', options: ['auto', 'pole', 'gantry'], label: 'Style' },
     span: { default: 19, min: 0, max: 80, unit: 'm', label: 'Line span to the next tower (0 = no tower)' },
@@ -131,13 +131,13 @@ function partsOf(p) {
       ['Reactive power', fmt(s.Q || 0, 3) + ' Mvar'],
       ['Exported / imported', mark(s, station) ? fmt(station.sim.energy.exportedMWh || 0, 3) + ' / ' + fmt(station.sim.energy.importedMWh || 0, 3) + ' MWh' : '—'],
       ['Frequency', station ? fmt(station.sim.f, 3) + ' Hz' : '—'],
-      ['Accuracy class', '0.2S'],
+      ['Accuracy class', '0.2 (ANSI C12.20)'],
     ],
     specs: () => [
-      ['Accuracy', 'class 0.2S (active), 2 (reactive)'],
-      ['Inputs', '3 × CT …/1 A, 3 × VT …/100 V'],
+      ['Accuracy', 'ANSI C12.20 class 0.2 (active and reactive)'],
+      ['Inputs', '3 × CT …/5 A, 3 × VT …/120 V'],
       ['Registers', 'import and export, kWh and kvarh, 15-minute profile'],
-      ['Communication', 'to the grid operator (IEC 104 / DL/T 645)'],
+      ['Communication', 'to the grid operator and the ISO (DNP3)'],
     ],
   };
   if (p.st === 'pole') {
@@ -150,7 +150,7 @@ function partsOf(p) {
         build: (ctx) => cableTermination(ctx, 0.32),
         live: (s) => [['Current', amps(s)], ['Voltage to earth', ue], ['Cable loading', fmt((Math.abs(s.I || 0) / 500) * 100, 0) + ' % of 500 A']],
         specs: () => [
-          ['Rated voltage', 'Um ' + umk + ' kV, BIL ' + bil + ' kV'],
+          ['Rated voltage', 'max. ' + umk + ' kV, BIL ' + bil + ' kV'],
           ['Cable (model)', '1 × 300 mm² XLPE, aluminium, per phase'],
           ['Type', 'outdoor, cold-shrink, silicone sheds'],
           ['Creepage distance', creep],
@@ -179,7 +179,7 @@ function partsOf(p) {
         live: (s) => [['Voltage to earth', ue], ['Line current', amps(s)], ['Leakage current (model)', '< 0.1 mA (dry)']],
         specs: () => [
           ['Type', 'porcelain post insulator, 6 sheds'],
-          ['Rated voltage', 'Um ' + umk + ' kV'],
+          ['Rated voltage', 'max. ' + umk + ' kV'],
           ['Creepage distance', creep],
           ['Bending strength', '12.5 kN'],
         ],
@@ -204,7 +204,7 @@ function partsOf(p) {
       build: (ctx) => disconnector(ctx, 1.4, dh),
       live: (s) => [['State', 'closed'], ['Earthing blade', 'open'], ['Current', amps(s)], ['Rule', 'open only without load']],
       specs: () => [
-        ['Rated voltage', 'Um ' + umk + ' kV, BIL ' + bil + ' kV'],
+        ['Rated voltage', 'max. ' + umk + ' kV, BIL ' + bil + ' kV'],
         ['Rated current', Ir + ' A'],
         ['Short-time current', fmt(Math.min(63, Math.ceil(Isc / 1000)), 0) + ' kA for 3 s'],
         ['Earthing switch', 'yes, interlocked with the main blade'],
@@ -236,7 +236,7 @@ function partsOf(p) {
       live: (s) => [['Voltage to earth', ue], ['Voltage per disc (model)', fmt(p.voltage / Math.sqrt(3) / n / 1000, 1) + ' kV'], ['Line current', amps(s)]],
       specs: () => [
         ['Discs', `${n} × toughened glass, cap and pin`],
-        ['Rated voltage', 'Um ' + umk + ' kV'],
+        ['Rated voltage', 'max. ' + umk + ' kV'],
         ['Creepage distance', fmt(n * 320, 0) + ' mm (' + n + ' × 320 mm)'],
         ['Mechanical rating', '70 kN per disc'],
       ],

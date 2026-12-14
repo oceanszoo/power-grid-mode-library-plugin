@@ -1,5 +1,5 @@
 import { defineEquipment } from '../../core/registry.js';
-import { fmt, fmtVoltage, SQRT3 } from '../../core/units.js';
+import { fmt, fmtVoltage, SQRT3, HZ } from '../../core/units.js';
 import { relayPanel } from '../subparts.js';
 
 /**
@@ -17,7 +17,7 @@ export default defineEquipment({
   description: 'The secondary equipment: protection relays for the grid line, the main transformer and the MV busbar, a fault recorder, the revenue meters at the grid connection and the dispatch link (AGC / AVC, PMU). They read current and voltage transformers and decide in milliseconds which breaker must open.',
   params: {
     transformer: { default: true, options: [true, false], label: 'Main transformer protection panel' },
-    lineVoltage: { default: 110000, min: 400, max: 765000, unit: 'V', label: 'Grid line voltage' },
+    lineVoltage: { default: 138000, min: 400, max: 765000, unit: 'V', label: 'Grid line voltage' },
   },
   derive: (p) => {
     const panels = ['line-protection', ...(p.transformer ? ['transformer-protection'] : []), 'busbar-protection', 'fault-recorder', 'metering', 'dispatch'];
@@ -40,7 +40,7 @@ export default defineEquipment({
       ['Time sync', 'GPS, ±1 µs'],
     ];
   },
-  rated: (p) => [['Panels', p.panels.length + ' × 800 mm'], ['Auxiliary supply', '220 V DC']],
+  rated: (p) => [['Panels', p.panels.length + ' × 800 mm'], ['Auxiliary supply', '125 V DC']],
   parts: (p) => partsOf(p),
   build: {
     high(ctx, p) { draw(ctx, p); },
@@ -69,7 +69,7 @@ const DEVICE_NAMES = {
   'transformer-protection': ['Differential relay (87T)', 'Backup overcurrent (50/51, 51N)', 'Non-electrical trips (Buchholz, temperature)', 'Tap-changer voltage regulator (90)'],
   'busbar-protection': ['Busbar differential (87B)', 'Earth-fault selection (51N per feeder)', 'Breaker failure (50BF)'],
   'fault-recorder': ['Fault recorder unit (96 channels)', 'Hard disk and GPS time input'],
-  metering: ['Main meter (0.2S)', 'Check meter (0.2S)', 'Meter data terminal', 'Power quality analyser'],
+  metering: ['Main meter (class 0.2)', 'Check meter (class 0.2)', 'Meter data terminal', 'Power quality analyser'],
   dispatch: ['AGC / AVC controller', 'PMU (synchrophasors)', 'Dispatch data router'],
 };
 
@@ -161,9 +161,9 @@ function partsOf(p) {
     },
     metering: {
       name: 'Revenue metering', group: 'measurement', path: 4,
-      description: 'The billing meters of the station: a main and a check meter, class 0.2S, fed by the metering cores of the CTs and VTs at the grid connection. They count the energy exported and imported; the station is paid by these numbers.',
+      description: 'The billing meters of the station: a main and a check meter, ANSI C12.20 class 0.2, fed by the metering cores of the CTs and VTs at the grid connection. They count the energy exported and imported; the station is paid by these numbers.',
       specs: () => [
-        ['Meters', 'main + check, class 0.2S'],
+        ['Meters', 'main + check, ANSI C12.20 class 0.2'],
         ['Inputs', 'metering cores of the CTs and VTs at the grid connection'],
         ['Data', '15-minute load profile to the grid operator'],
         ['Seals', 'sealed by the grid operator'],
@@ -176,7 +176,7 @@ function partsOf(p) {
     },
     dispatch: {
       name: 'Dispatch: AGC / AVC and PMU', group: 'communication', path: 5,
-      description: 'The link to the grid dispatch centre. AGC (automatic generation control) sends the power target, AVC (automatic voltage control) sends the reactive power or voltage target, and the PMU reports synchronised voltage and frequency 50 times per second.',
+      description: 'The link to the grid dispatch centre. AGC (automatic generation control) sends the power target, AVC (automatic voltage control) sends the reactive power or voltage target, and the PMU reports synchronised voltage and frequency 60 times per second.',
       specs: () => [
         ['AGC', 'power target from dispatch, every 4 s'],
         ['AVC', 'reactive power / voltage target'],
@@ -186,7 +186,7 @@ function partsOf(p) {
       live: (s, q, inst, station) => {
         const sim = station?.sim;
         const { grid } = find(station);
-        return [['AGC power target', fmt(sim?.Ptarget || 0, 2) + ' MW'], ['Measured at the grid', fmt(grid?.state.P || 0, 2) + ' MW'], ['AVC target', 'Q = ' + fmt(sim?.control.qMvar || 0, 2) + ' Mvar'], ['PMU frequency', fmt(sim?.f || 50, 3) + ' Hz']];
+        return [['AGC power target', fmt(sim?.Ptarget || 0, 2) + ' MW'], ['Measured at the grid', fmt(grid?.state.P || 0, 2) + ' MW'], ['AVC target', 'Q = ' + fmt(sim?.control.qMvar || 0, 2) + ' Mvar'], ['PMU frequency', fmt(sim?.f || HZ, 3) + ' Hz']];
       },
     },
   };
