@@ -148,21 +148,21 @@ function partsOf(p) {
         at: zs.map((z) => [-0.35, p.h - 1.25, z * 0.25]), labels: PH, size: [0.12, 0.32, 0.12],
         explode: zs.map((z) => [-0.8, 0, z * 0.3]),
         build: (ctx) => cableTermination(ctx, 0.32),
-        live: (s) => [['Current', amps(s)], ['Voltage to earth', ue], ['Cable loading', fmt((Math.abs(s.I || 0) / 500) * 100, 0) + ' % of 500 A']],
+        live: (s) => [['Current', amps(s)], ['Voltage to ground', ue], ['Cable loading', fmt((Math.abs(s.I || 0) / 500) * 100, 0) + ' % of 500 A']],
         specs: () => [
           ['Rated voltage', 'max. ' + umk + ' kV, BIL ' + bil + ' kV'],
-          ['Cable (model)', '1 × 300 mm² XLPE, aluminium, per phase'],
+          ['Cable (model)', '1 × 300 mm² XLPE, aluminum, per phase'],
           ['Type', 'outdoor, cold-shrink, silicone sheds'],
           ['Creepage distance', creep],
         ],
       },
       {
         id: 'surge-arrester', name: 'Surge arresters', group: 'protection',
-        description: 'Metal-oxide arresters between each phase and earth. They do nothing at normal voltage, but conduct a lightning or switching surge to earth before it can damage the cable and the switchgear.',
+        description: 'Metal-oxide arresters between each phase and ground. They do nothing at normal voltage, but conduct a lightning or switching surge to ground before it can damage the cable and the switchgear.',
         at: zs.map((z) => [0.32, p.h - 2.0, z * 0.3]), labels: PH, size: [0.25, 0.7, 0.2],
         explode: zs.map((z) => [0.9, 0, z * 0.3]),
         build: (ctx) => { ctx.box(0.34, 0.05, 0.05, 'steel', -0.17, 0.02, 0); surgeArrester(ctx, 0.7); },
-        live: () => [['Voltage across (phase to earth)', ue], ['Leakage current (model)', '0.3 mA'], ['Surges counted', '0']],
+        live: () => [['Voltage across (phase to ground)', ue], ['Leakage current (model)', '0.3 mA'], ['Surges counted', '0']],
         specs: () => [
           ['Rated voltage Ur (model)', fmt(((kv * 1.38) / Math.sqrt(3)) * 1.25, 1) + ' kV'],
           ['Continuous voltage Uc (model)', fmt(((kv * 1.1) / Math.sqrt(3)) * 1.05, 1) + ' kV'],
@@ -172,11 +172,11 @@ function partsOf(p) {
       },
       {
         id: 'insulators', name: 'Line insulators', group: 'conductor', path: 2,
-        description: 'Post insulators on the cross-arm hold the three line conductors and keep them away from the earthed pole.',
+        description: 'Post insulators on the cross-arm hold the three line conductors and keep them away from the grounded pole.',
         at: zs.map((z) => [0, p.h - 0.3, z]), labels: PH, size: [0.18, 0.55, 0.18],
         explode: zs.map((z) => [0, 0.8, z * 0.2]),
         build: (ctx) => postInsulator(ctx, 0.55, 0.03, 0.09, 6),
-        live: (s) => [['Voltage to earth', ue], ['Line current', amps(s)], ['Leakage current (model)', '< 0.1 mA (dry)']],
+        live: (s) => [['Voltage to ground', ue], ['Line current', amps(s)], ['Leakage current (model)', '< 0.1 mA (dry)']],
         specs: () => [
           ['Type', 'porcelain post insulator, 6 sheds'],
           ['Rated voltage', 'max. ' + umk + ' kV'],
@@ -198,28 +198,28 @@ function partsOf(p) {
   return [
     {
       id: 'disconnector', name: 'Line disconnectors', group: 'switching', path: 1,
-      description: 'Open-air disconnectors with earthing blades. They give a visible open gap to isolate the line for maintenance. They are opened only after the breaker has interrupted the current.',
+      description: 'Open-air disconnectors with grounding blades. They give a visible open gap to isolate the line for maintenance. They are opened only after the breaker has interrupted the current.',
       at: zs.map((z) => [-2.2, 0, z]), rot: 90, labels: PH, size: [0.3, dh, 1.6],
       explode: zs.map((z) => [-1.5, 0, z * 0.2]),
       build: (ctx) => disconnector(ctx, 1.4, dh),
-      live: (s) => [['State', 'closed'], ['Earthing blade', 'open'], ['Current', amps(s)], ['Rule', 'open only without load']],
+      live: (s) => [['State', 'closed'], ['Grounding blade', 'open'], ['Current', amps(s)], ['Rule', 'open only without load']],
       specs: () => [
         ['Rated voltage', 'max. ' + umk + ' kV, BIL ' + bil + ' kV'],
         ['Rated current', Ir + ' A'],
         ['Short-time current', fmt(Math.min(63, Math.ceil(Isc / 1000)), 0) + ' kA for 3 s'],
-        ['Earthing switch', 'yes, interlocked with the main blade'],
+        ['Grounding switch', 'yes, interlocked with the main blade'],
       ],
     },
     {
       id: 'surge-arrester', name: 'Surge arresters', group: 'protection',
-      description: 'Metal-oxide arresters between each phase and earth at the line entry. They conduct lightning and switching surges to earth and protect the station equipment.',
+      description: 'Metal-oxide arresters between each phase and ground at the line entry. They conduct lightning and switching surges to ground and protect the station equipment.',
       at: zs.map((z) => [-1.0, 0, z]), labels: PH, size: [0.3, 2.0 + 0.05 * n, 0.3],
       explode: zs.map((z) => [-0.6, 0, z * 0.3]),
       build: (ctx) => {
         ctx.box(0.16, 2.0, 0.16, 'galvanized', 0, 1.0, 0);
         ctx.within(ctx.group(0, 2.0, 0), () => surgeArrester(ctx, 0.25 * n));
       },
-      live: () => [['Voltage across (phase to earth)', ue], ['Leakage current (model)', '0.5 mA'], ['Surges counted', '0']],
+      live: () => [['Voltage across (phase to ground)', ue], ['Leakage current (model)', '0.5 mA'], ['Surges counted', '0']],
       specs: () => [
         ['Rated voltage Ur (model)', fmt(((kv * 1.1) / Math.sqrt(3)) * 1.25, 0) + ' kV'],
         ['Nominal discharge current', '10 kA (8/20 µs)'],
@@ -233,7 +233,7 @@ function partsOf(p) {
       at: zs.map((z) => [0, p.h - n * 0.15 - 0.3, z]), labels: PH, size: [0.24, n * 0.15, 0.24],
       explode: zs.map((z) => [0, 0, z * 0.25]),
       build: (ctx) => insulatorDiscString(ctx, n * 0.15, n),
-      live: (s) => [['Voltage to earth', ue], ['Voltage per disc (model)', fmt(p.voltage / Math.sqrt(3) / n / 1000, 1) + ' kV'], ['Line current', amps(s)]],
+      live: (s) => [['Voltage to ground', ue], ['Voltage per disc (model)', fmt(p.voltage / Math.sqrt(3) / n / 1000, 1) + ' kV'], ['Line current', amps(s)]],
       specs: () => [
         ['Discs', `${n} × toughened glass, cap and pin`],
         ['Rated voltage', 'max. ' + umk + ' kV'],

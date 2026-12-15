@@ -327,7 +327,7 @@ test('switchyard bay, grounding, protection and DC system are designed and work'
   run(sim, 5);
   sim.triggerEarthFault({ tripAfter: 0 });
   const ef = sim.earthFault;
-  assert.ok(ef && ef.gt && ef.current === 400, 'earth fault limited to 400 A by the resistor');
+  assert.ok(ef && ef.gt && ef.current === 400, 'ground fault limited to 400 A by the resistor');
   run(sim, 0.2);
   assert.ok(ef.tripped, 'feeder relay trips');
   assert.equal(sim.isBreakerClosed(ef.id, ef.port), false);
@@ -336,10 +336,10 @@ test('switchyard bay, grounding, protection and DC system are designed and work'
   assert.equal(sim.isBreakerClosed(ef.id, ef.port), true, 'the breaker closes again');
 
   const deck = defaultDeck(layout);
-  assert.ok(deck.slides.some((s) => s.event === 'earth-fault'), 'the lecture has an earth-fault slide');
+  assert.ok(deck.slides.some((s) => s.event === 'earth-fault'), 'the lecture has a ground-fault slide');
   assert.deepEqual(checkDeck(deck, layout), []);
   const bad = { ...deck, slides: [{ title: 'x', event: 'earth-fault' }] };
-  assert.ok(checkDeck(bad, off).some((m) => /earth/i.test(m)), 'earth-fault needs a grounded MV neutral');
+  assert.ok(checkDeck(bad, off).some((m) => /ground/i.test(m)), 'ground-fault needs a grounded MV neutral');
 });
 
 test('US default: the main transformer MV neutral is grounded through a reactor, and a ground fault works', () => {

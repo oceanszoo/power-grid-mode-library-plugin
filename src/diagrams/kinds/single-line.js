@@ -1,13 +1,13 @@
 /** Single-line diagram: the electrical connections with standard symbols. */
 import { defineDiagram, K, ACTION } from '../registry.js';
 
-const LEVEL = { type: 'string', enum: K.LEVELS, description: 'Voltage level and colour: dc, lv (AC ≤ 1 kV), mv (1–52 kV), hv (> 52 kV), data (control).' };
+const LEVEL = { type: 'string', enum: K.LEVELS, description: 'Voltage level and color: dc, lv (AC ≤ 1 kV), mv (1–52 kV), hv (> 52 kV), data (control).' };
 const STATE = { type: 'string', enum: ['open', 'closed'], description: 'Starting state of a breaker or switch (default closed).' };
 export const singleLineDiagram = defineDiagram({
   kind: 'single-line',
   name: 'Single-line diagram',
   category: 'electrical',
-  description: `The electrical connections with standard symbols (${K.SYMBOLS.join(', ')}), wires coloured by voltage level, breakers that open and close, the parts that lose voltage greyed out, and moving dashes where power flows. In a lecture "from": "station" draws the lecture's own station (grid at the top, batteries at the bottom); a click on a unit flies the 3D model to it, a click on a breaker opens it in the model, and the model's state (open breakers, charge / discharge) shows in the diagram. Or give "nodes" and "links" for any scheme (a double busbar, a ring main, a protection zone): the layout is automatic (a tree from the first node), "at": [column, row] places a node by hand.`,
+  description: `The electrical connections with standard symbols (${K.SYMBOLS.join(', ')}), wires colored by voltage level, breakers that open and close, the parts that lose voltage greyed out, and moving dashes where power flows. In a lecture "from": "station" draws the lecture's own station (grid at the top, batteries at the bottom); a click on a unit flies the 3D model to it, a click on a breaker opens it in the model, and the model's state (open breakers, charge / discharge) shows in the diagram. Or give "nodes" and "links" for any scheme (a double busbar, a ring main, a protection zone): the layout is automatic (a tree from the first node), "at": [column, row] places a node by hand.`,
   fields: {
     from: { type: 'string', enum: ['station'], description: 'Lectures: draw the station of the lecture (no nodes or links needed).' },
     max: { type: 'number', description: 'With from: "station": like branches shown per busbar before "+N more" (default 2).' },

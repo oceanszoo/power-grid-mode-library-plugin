@@ -4,9 +4,9 @@ import { transformerBody } from '../parts.js';
 import { core3, winding, resistorCage, transformerBushing } from '../subparts.js';
 
 /**
- * Grounding (earthing) transformer with a neutral resistor, for a MV system
+ * Grounding transformer with a neutral resistor, for a MV system
  * fed from a delta winding (main transformer YNd1). The zig-zag winding makes
- * an artificial neutral point; the resistor limits the earth-fault current to
+ * an artificial neutral point; the resistor limits the ground-fault current to
  * a few hundred amperes so that the feeder relays can find and trip the fault.
  * Connected to its own panel of the MV switchgear (port "gnd").
  */
@@ -15,10 +15,10 @@ export default defineEquipment({
   name: 'Grounding transformer and neutral resistor',
   category: 'protection',
   role: 'load',
-  description: 'A zig-zag transformer that makes a neutral point for the MV system (the main transformer MV winding is delta and has none), and a resistor between that neutral and earth. In an earth fault the resistor limits the current to a known value, so the feeder relay trips only the faulty cable and the overvoltage stays low.',
+  description: 'A zig-zag transformer that makes a neutral point for the MV system (the main transformer MV winding is delta and has none), and a resistor between that neutral and ground. In a ground fault the resistor limits the current to a known value, so the feeder relay trips only the faulty cable and the overvoltage stays low.',
   params: {
     voltage: { default: 34500, min: 6000, max: 52000, unit: 'V', label: 'System voltage' },
-    faultCurrentA: { default: 400, min: 50, max: 2000, unit: 'A', label: 'Earth-fault current (resistor)' },
+    faultCurrentA: { default: 400, min: 50, max: 2000, unit: 'A', label: 'Ground-fault current (resistor)' },
     ratingSeconds: { default: 10, options: [5, 10, 30], unit: 's', label: 'Resistor time rating' },
     ratedKVA: { default: 500, min: 50, max: 5000, unit: 'kVA', label: 'Continuous rating' },
   },
@@ -41,7 +41,7 @@ export default defineEquipment({
     ['System grounding', 'low-resistance'],
     ['Supply', s.energized === false ? 'No voltage' : 'On (' + fmtVoltage(p.voltage) + ')'],
   ],
-  rated: (p) => [['Voltage', fmtVoltage(p.voltage)], ['Earth-fault current', p.faultCurrentA + ' A for ' + p.ratingSeconds + ' s'], ['Resistor', fmt(p.ohm, 1) + ' Ω'], ['Winding', 'ZN (zig-zag)']],
+  rated: (p) => [['Voltage', fmtVoltage(p.voltage)], ['Ground-fault current', p.faultCurrentA + ' A for ' + p.ratingSeconds + ' s'], ['Resistor', fmt(p.ohm, 1) + ' Ω'], ['Winding', 'ZN (zig-zag)']],
   parts: (p) => partsOf(p),
   build: {
     high(ctx, p) { draw(ctx, p); },
@@ -50,7 +50,7 @@ export default defineEquipment({
   },
 });
 
-/** Earth fault seen by this grounding transformer (or null). */
+/** Ground fault seen by this grounding transformer (or null). */
 function faultOf(inst, station) {
   const ef = station?.sim.earthFault;
   return ef && inst && ef.gt === inst.id ? ef : null;
@@ -62,8 +62,8 @@ function neutralA(inst, station) {
 }
 function stateText(inst, station) {
   const ef = faultOf(inst, station);
-  if (!ef) return 'normal: no earth fault';
-  return ef.tripped ? `fault cleared: ${ef.id}.${ef.port} tripped` : `EARTH FAULT on ${ef.id}.${ef.port} (phase ${ef.phase})`;
+  if (!ef) return 'normal: no ground fault';
+  return ef.tripped ? `fault cleared: ${ef.id}.${ef.port} tripped` : `GROUND FAULT on ${ef.id}.${ef.port} (phase ${ef.phase})`;
 }
 
 function draw(ctx, p) {
@@ -132,7 +132,7 @@ function partsOf(p) {
   return [
     {
       id: 'core-windings', view: [1, 0.6, 0.35], name: 'Zig-zag core and windings', group: 'magnetic', path: 1,
-      description: 'Each limb carries two half-windings of two different phases, wound in opposite directions. Normal three-phase currents cancel in each limb, so only a tiny magnetising current flows. An earth fault current is the same in all three phases (zero sequence): it does not cancel, flows easily and returns to the faulty phase.',
+      description: 'Each limb carries two half-windings of two different phases, wound in opposite directions. Normal three-phase currents cancel in each limb, so only a tiny magnetising current flows. A ground fault current is the same in all three phases (zero sequence): it does not cancel, flows easily and returns to the faulty phase.',
       at: [0, y0 + 0.08 * s, 0], size: [0.44 * s, coreH, 0.9 * s + 0.36 * s],
       explode: [0, 0, 0],
       build: (ctx) => {
@@ -160,7 +160,7 @@ function partsOf(p) {
       at: [-0.6 * s, 0, 0.6 * s].map((z) => [0.35 * s, y0 + p.H, z]), labels: PH, size: [0.24 * rk, p.hvH, 0.24 * rk],
       explode: [0, 0.6 * s, 0],
       build: (ctx) => transformerBushing(ctx, p.hvH, 0.06 * rk, 0.12 * rk, Math.max(4, Math.round(p.hvH * 9)), 'porcelainBrown'),
-      live: (st, q, inst, station, i) => [['Voltage to earth', st.energized === false ? '0 kV' : fmtVoltage(Ue)], ['Current', fmt(flowing(inst, station) ? fault(inst, station).current / 3 : 0, 1) + ' A']],
+      live: (st, q, inst, station, i) => [['Voltage to ground', st.energized === false ? '0 kV' : fmtVoltage(Ue)], ['Current', fmt(flowing(inst, station) ? fault(inst, station).current / 3 : 0, 1) + ' A']],
       specs: () => [
         ['Rated voltage', 'max. ' + umk + ' kV'],
         ['Rated current', '250 A'],
@@ -169,11 +169,11 @@ function partsOf(p) {
     },
     {
       id: 'neutral-bushing', name: 'Neutral bushing', group: 'conductor', path: 2,
-      description: 'The star point of the zig-zag winding comes out here. Normally it sits at earth potential; in an earth fault it rises to the phase voltage minus the drop in the winding.',
+      description: 'The star point of the zig-zag winding comes out here. Normally it sits at ground potential; in a ground fault it rises to the phase voltage minus the drop in the winding.',
       at: [nb.x, nb.y, nb.z], size: [0.16, nb.h, 0.16],
       explode: [0, 0.6 * s, 0],
       build: (ctx) => transformerBushing(ctx, nb.h, 0.04, 0.08, 3, 'porcelainBrown'),
-      live: (st, q, inst, station) => [['Neutral voltage', flowing(inst, station) ? fmt((fault(inst, station).current * p.ohm) / 1000, 1) + ' kV' : '≈ 0 kV'], ['Neutral current', fmt(neutralA(inst, station), 1) + ' A'], ['State', flowing(inst, station) ? 'carrying the earth-fault current' : 'at earth potential']],
+      live: (st, q, inst, station) => [['Neutral voltage', flowing(inst, station) ? fmt((fault(inst, station).current * p.ohm) / 1000, 1) + ' kV' : '≈ 0 kV'], ['Neutral current', fmt(neutralA(inst, station), 1) + ' A'], ['State', flowing(inst, station) ? 'carrying the ground-fault current' : 'at ground potential']],
       specs: () => [
         ['Rated voltage', 'max. ' + umk + ' kV (the neutral can rise to the phase voltage)'],
         ['Rated current', p.faultCurrentA + ' A for ' + p.ratingSeconds + ' s'],
@@ -182,11 +182,11 @@ function partsOf(p) {
     },
     {
       id: 'neutral-ct', name: 'Neutral current transformer', group: 'measurement', path: 3,
-      description: 'Measures the current from the neutral to earth. Its relay is the backup: if a feeder relay fails to clear an earth fault, it trips the grounding panel and then the main transformer MV breaker.',
+      description: 'Measures the current from the neutral to ground. Its relay is the backup: if a feeder relay fails to clear a ground fault, it trips the grounding panel and then the main transformer MV breaker.',
       at: ctAt(p), size: [0.3, 0.5, 0.25],
       explode: [-0.4, 0.5, 0.6],
       build: (ctx) => neutralCT(ctx),
-      live: (st, q, inst, station) => [['Ratio', ctP + '/5 A'], ['Primary current', fmt(neutralA(inst, station), 1) + ' A'], ['Secondary current', fmt((5 * neutralA(inst, station)) / ctP, 3) + ' A'], ['Backup relay (51N)', neutralA(inst, station) > 0 ? 'picked up, trips after 2.0 s' : 'no pick-up'], ['Backup trip', 'after 2.0 s']],
+      live: (st, q, inst, station) => [['Ratio', ctP + '/5 A'], ['Primary current', fmt(neutralA(inst, station), 1) + ' A'], ['Secondary current', fmt((5 * neutralA(inst, station)) / ctP, 3) + ' A'], ['Backup relay (51N)', neutralA(inst, station) >= 40 ? 'picked up, trips after 2.0 s' : 'no pick-up (pick-up 40 A)'], ['Backup trip', 'after 2.0 s']],
       specs: () => [
         ['Ratio', ctP + '/5 A'],
         ['Core', 'C200 (IEEE C57.13)'],
@@ -196,7 +196,7 @@ function partsOf(p) {
     },
     {
       id: 'resistor', name: 'Neutral resistor (NGR)', group: 'protection', path: 4,
-      description: `Stainless-steel resistor grids in a ventilated cage, ${fmt(p.ohm, 1)} Ω between the neutral and earth. They limit the earth-fault current to ${p.faultCurrentA} A: enough for the relays to detect, small enough to keep damage and overvoltage low. The fault energy heats the grids for a few seconds.`,
+      description: `Stainless-steel resistor grids in a ventilated cage, ${fmt(p.ohm, 1)} Ω between the neutral and ground. They limit the ground-fault current to ${p.faultCurrentA} A: enough for the relays to detect, small enough to keep damage and overvoltage low. The fault energy heats the grids for a few seconds.`,
       at: [p.rx, 0.12, 0], size: [0.9, 1.85, 1.1],
       explode: [-1.0, 0, 0],
       build: (ctx) => resistorCage(ctx, 0.9, 1.25, 1.1),

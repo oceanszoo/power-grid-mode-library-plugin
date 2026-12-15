@@ -1,5 +1,5 @@
 import { defineEquipment } from '../../core/registry.js';
-import { fmt, fmtVoltage, SQRT3, stdAmps, umOf, bilOf, HZ } from '../../core/units.js';
+import { fmt, fmtVoltage, SQRT3, stdAmps, umOf, bilOf, HZ, GAL } from '../../core/units.js';
 import { transformerBody } from '../parts.js';
 import { core3, winding, tapChanger, radiatorBank, conservator, fanUnit, transformerBushing, resistorCage } from '../subparts.js';
 
@@ -241,7 +241,7 @@ function groundingReactor(ctx) {
   for (const [x, z] of [[-0.3, 0], [0.15, -0.26], [0.15, 0.26]]) ctx.bushing(0.5, 0.04, 0.08, 4, 'insulatorGrey', x, 0.4, z);
   ctx.cyl(0.45, 0.45, 0.95, 'dark', 0, 1.38, 0, { seg: 32 });
   if (!ctx.low) {
-    // cooling ducts between the coil layers, aluminium spiders, terminals
+    // cooling ducts between the coil layers, aluminum spiders, terminals
     for (const y of [1.08, 1.38, 1.68]) ctx.cyl(0.455, 0.455, 0.03, 'epoxy', 0, y, 0, { seg: 32 });
     for (const a of [0, Math.PI / 3, (2 * Math.PI) / 3]) {
       ctx.box(0.95, 0.04, 0.06, 'aluminium', 0, 1.88, 0, { ry: a });
@@ -254,7 +254,7 @@ function groundingReactor(ctx) {
     ctx.cyl(0.08, 0.08, 0.07, 'black', 0.62, 0.6, 0, { seg: 16 });
     ctx.box(0.03, 0.006, 0.5, 'earthGreen', 0.62, 0.004, 0.25);
   }
-  ctx.mark('Air-core reactor coil (aluminium conductor in epoxy)', 0, 1.38, 0.46);
+  ctx.mark('Air-core reactor coil (aluminum conductor in epoxy)', 0, 1.38, 0.46);
   ctx.mark('Post insulators', -0.3, 0.6, 0.06);
   ctx.mark('Top terminal (cable from the X0 bushing)', 0, GR_TOP, 0.3);
   ctx.mark('Ring CT on the ground lead (51N)', 0.62, 0.6, 0.08);
@@ -446,7 +446,7 @@ function partsOf(p) {
       explode: limbs.map(() => [0, 1.6 * s, 0]),
       build: (ctx) => transformerBushing(ctx, hvH, 0.06 * rk, 0.12 * rk, Math.max(4, Math.round(hvH * 9)), 'porcelainBrown', { oil: condenser }),
       live: (st, q) => [
-        ['Voltage to earth', fmtVoltage(q.hvVoltage / SQRT3)],
+        ['Voltage to ground', fmtVoltage(q.hvVoltage / SQRT3)],
         ['Current', fmt(hvAmps(st, q), 1) + ' A'],
         ['Loading', fmt((hvAmps(st, q) / stdAmps(R.Ihv * 1.2)) * 100, 0) + ' %'],
         ...(condenser ? [['Oil level', 'normal'], ['Capacitance C1 (model)', '420 pF (no change)']] : []),
@@ -467,7 +467,7 @@ function partsOf(p) {
       build: (ctx) => transformerBushing(ctx, lvH, 0.06 * rk, 0.1 * rk, 2, 'porcelainWhite'),
       live: (st, q, inst, station, i) => [
         ['Current', fmt(split && st.halves ? (st.halves[i < 3 ? 0 : 1].S * 1e6) / (SQRT3 * q.lvVoltage) : lvAmps(st, q) / (split ? 2 : 1), 0) + ' A' + (split ? ` (half ${i < 3 ? 1 : 2})` : '')],
-        ['Voltage to earth', fmtVoltage(q.lvVoltage / SQRT3)],
+        ['Voltage to ground', fmtVoltage(q.lvVoltage / SQRT3)],
         ['Terminal temperature (model)', fmt(35 + 35 * k(st) * k(st), 0) + ' °C'],
       ],
       specs: () => [
@@ -510,11 +510,11 @@ function partsOf(p) {
         ['Oil level (model)', fmt(45 + 30 * Math.min(1, (oilTop(st) - 25) / 60), 0) + ' %'],
         ['Buchholz relay', 'no gas (normal)'],
         ['Breather silica gel', 'orange (dry)'],
-        ['Oil expansion now (model)', fmt(R.oilT * 1000 * 0.0008 * (oilTop(st) - 20), 0) + ' litres'],
+        ['Oil expansion now (model)', fmt(((R.oilT * 1000) / 0.88) * 0.00075 * (oilTop(st) - 20) * GAL, 0) + ' gal'],
       ],
       specs: () => [
-        ['Oil in the transformer (model)', fmt(R.oilT, 1) + ' t mineral oil'],
-        ['Conservator volume (model)', fmt(R.oilT * 100, 0) + ' litres (about 10 %)'],
+        ['Oil in the transformer (model)', fmt(R.oilT, 1) + ' t mineral oil (' + fmt(((R.oilT * 1000) / 0.88) * GAL, 0) + ' gal)'],
+        ['Conservator volume (model)', fmt(((R.oilT * 1000) / 0.88) * 0.1 * GAL, 0) + ' gal (about 10 %)'],
         ['Buchholz relay', 'two floats: alarm (slow gas), trip (oil surge)'],
         ['Breather', 'silica gel, orange when dry, green when wet'],
       ],

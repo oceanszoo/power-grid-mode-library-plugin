@@ -5,7 +5,7 @@
  *   dist/lecture-template.html             empty lecture file that asks for JSON (for chat-only models)
  *   plugin/tools.openai.json               function definitions, OpenAI style
  *   plugin/tools.anthropic.json            tool definitions, Claude API
- *   skills/power-grid-library/reference/catalog.md   equipment catalogue for the skill
+ *   skills/power-grid-library/reference/catalog.md   equipment catalog for the skill
  *   skills/power-grid-library/reference/rules.md     the station rules that the self-check tests
  *   skills/power-grid-library/reference/components.md  the page component library and the action vocabulary
  *   skills/power-grid-diagrams/reference/diagrams.md   the diagram kinds (fields, formulas, examples)

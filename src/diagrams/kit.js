@@ -266,7 +266,7 @@ export function diagramKit() {
     return mctx.measureText(String(str)).width;
   };
   const text = (x, y, s, o = {}) => `<text x="${f1(x)}" y="${f1(y)}"${o.anchor ? ` text-anchor="${o.anchor}"` : ''} class="${o.cls || 'tl'}"${o.color ? ` style="fill:${C(o.color)}"` : ''}>${esc(s)}</text>`;
-  /** A direct label in ink with a short line in the series colour before it (identity is never colour alone). */
+  /** A direct label in ink with a short line in the series color before it (identity is never color alone). */
   const keyLabel = (x, y, s, color, o = {}) => {
     const w = tw(s, 14, 700);
     const x0 = o.anchor === 'end' ? x - w - 20 : x;
@@ -598,7 +598,7 @@ export function diagramKit() {
       if (step * (W / T) > 5) dots += `<circle cx="${f1(sx(ms))}" cy="${f1(sy(sig(ms)))}" r="3" class="dot" style="fill:var(--lv)"/>`;
     }
     s += `<path d="${q}" class="ln" style="stroke:var(--lv)"/>` + dots;
-    s += text(W - P.r - 4, P.t + 12, 'grey: the real wave · blue: what the recorder stores', { anchor: 'end', cls: 'tm' });
+    s += text(W - P.r - 4, P.t + 12, 'gray: the real wave · blue: what the recorder stores', { anchor: 'end', cls: 'tm' });
     return { svg: s, h: H };
   }
 
@@ -1096,7 +1096,7 @@ export function diagramKit() {
     };
     const half = (n) => (n.symbol === 'bus' ? 0 : n.symbol === 'breaker' || n.symbol === 'ct' ? 9 : n.symbol === 'disconnector' || n.symbol === 'switch' || n.symbol === 'load' ? 14 : n.symbol === 'transformer' ? 21 : n.symbol === 'grounding' ? 17 : n.symbol === 'grid' ? 13 : 17);
     const halfW = (n) => (n.symbol === 'grid' ? 26 : half(n)); // half width (labels stand right of it)
-    // busbars span their neighbours
+    // busbars span their neighbors
     const span = new Map();
     for (const n of nodes) {
       if (n.symbol !== 'bus') continue;

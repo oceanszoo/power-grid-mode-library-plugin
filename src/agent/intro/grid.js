@@ -2,7 +2,7 @@
  * Intro page content for the grid module: transformers, switchgear, grid connection,
  * switchyard bay, GIS, grounding, protection, auxiliary and control systems, buildings.
  */
-import { fmt, stdAmps, umOf, bilOf, HZ } from '../../core/units.js';
+import { fmt, stdAmps, umOf, bilOf, HZ, GAL } from '../../core/units.js';
 import { transformerRatings, splitImpedances, mvNeutral } from '../../equipment/grid/transformer.js';
 import { gasKg } from '../../equipment/grid/gis.js';
 import { dcCells } from '../../equipment/grid/dc-system.js';
@@ -183,7 +183,7 @@ export const GRID_INTRO = {
             readouts: [{ l: 'Best tap', f: `'tap '+(min(5,max(1,round((x/${N(hvKV)}-1)/0.025)+3)))`, d: 0 }],
           })),
         'hv-bushing': entry('Insulation level', `Um ${fmt(T.umHV / 1000, 1)} kV, BIL ${T.bilHV} kV`,
-          'The bushing takes the HV conductor through the earthed tank lid. Lightning surges on the line can reach many times the normal voltage; the surge arresters cut them down, and the bushing insulation (BIL) must withstand what is left with a safety margin.',
+          'The bushing takes the HV conductor through the grounded tank lid. Lightning surges on the line can reach many times the normal voltage; the surge arresters cut them down, and the bushing insulation (BIL) must withstand what is left with a safety margin.',
           'Keep the BIL at least 20 % above the arrester protection level.',
           insulationBars({ Um: T.umHV / 1000, bil: T.bilHV, ures: big ? (hvKV * 2.4) : ((1.38 * hvKV * 1.25) / SQ3) * 2.6 })),
         'lv-bushing': entry('Rated current', `${stdAmps(T.Ilv * 1.25)} A`,
@@ -219,7 +219,7 @@ export const GRID_INTRO = {
               { l: 'Top oil, fans on', f: `30+${topOil('x/130', R, 0.9, 55)}`, d: 0, u: '°C', warn: 't>90' },
             ],
           })),
-        conservator: entry('Oil volume', `${fmt(T.oilT, 1)} t of oil`,
+        conservator: entry('Oil volume', `${fmt(T.oilT, 1)} t of oil (${fmt(((T.oilT * 1000) / 0.88) * GAL, 0)} gal)`,
           'Oil expands when it warms up. The conservator gives it room, so the tank stays full at all temperatures. Its Buchholz relay catches gas from an internal fault and trips the transformer within about 0.1 s, before an arc can burst the tank; the station then leaves the grid.',
           'Mineral oil expands about 0.075 % per °C.',
           curve({
@@ -229,7 +229,7 @@ export const GRID_INTRO = {
             lines: [{ f: `40+100*${N((T.oilT * 1000) / 0.88)}*0.00075*(t-20)/${N((T.oilT * 1000) / 0.88 * 0.1)}`, label: 'oil level', color: 'dis' }],
             hmarks: [{ v: 100, label: 'high level', color: 'bad' }, { v: 0, label: 'low level alarm', color: 'bad' }],
             readouts: [
-              { l: 'Oil volume change from 20 °C', f: `${N((T.oilT * 1000) / 0.88)}*0.00075*(x-20)`, d: 0, u: 'litres' },
+              { l: 'Oil volume change from 20 °C', f: `${N(((T.oilT * 1000) / 0.88) * GAL)}*0.00075*(x-20)`, d: 0, u: 'gal' },
               { l: 'Conservator level', f: `40+100*${N((T.oilT * 1000) / 0.88)}*0.00075*(x-20)/${N((T.oilT * 1000) / 0.88 * 0.1)}`, d: 0, u: '%', warn: 't>100||t<0' },
             ],
           })),
@@ -298,7 +298,7 @@ export const GRID_INTRO = {
           withstandCurve({ Ik: ka, tk: 4, value: 20 })),
         vcb: entry('Fault clearing time', 'relay ~20 ms + breaker ~50 ms (3 cycles)',
           'Until the breaker opens, everyone near the fault sees a deep voltage dip. Storage units and wind or solar plants must ride through it; if the fault lasts longer than the grid code curve allows, they trip and the grid loses their power too.',
-          'Fast clearing keeps the dip short, so neighbouring units stay connected.',
+          'Fast clearing keeps the dip short, so neighboring units stay connected.',
           lvrtCurve({ value: 0.12 })),
         ct: entry('Accuracy limit', `${stdAmps(p.feederCurrent)}/5 A, C400`,
           'Relays see the grid only through current transformers. A protection CT must stay accurate up to its accuracy limit (here 20 × rated); above that the core saturates, the secondary current is too small, and a relay may trip late or not at all.',
@@ -306,7 +306,7 @@ export const GRID_INTRO = {
           ctCurve({ ratio: `${stdAmps(p.feederCurrent)} A`, alf: 20, rated: stdAmps(p.feederCurrent) })),
         relay: entry('Time grading', 'feeder TMS 0.1, incomer TMS 0.3',
           'Only the breaker nearest the fault should open. The feeder relay is set faster than the incomer relay, so a cable fault takes out one storage block and the rest of the station keeps working. The time gap between the curves is the grading margin.',
-          'Keep at least 0.3 s between neighbouring relays at every fault current.',
+          'Keep at least 0.3 s between neighboring relays at every fault current.',
           tcc({
             title: 'Feeder and incomer relays (IEC standard inverse)',
             x: { label: 'Fault current', unit: '× pickup', min: 1.2, max: 30, step: 0.1, log: true, value: 8, d: 1 },
@@ -489,7 +489,7 @@ export const GRID_INTRO = {
       role: `The point of interconnection: where the station meets the ${fmtV(p.voltage)} network. The strength of the grid here (${fmt(p.scMVA, 0)} MVA short-circuit power) decides how much the station's power moves the voltage, and the meter here decides what the station is paid.`,
       main: [
         entry('Grid strength (short-circuit power)', `${fmt(p.scMVA, 0)} MVA`,
-          'A strong grid barely notices the station; a weak grid sees its voltage move when the station changes power. Reactive power moves the voltage about five times more than active power, which is why storage and SVGs control voltage with Q.',
+          'A strong grid barely notices the station; a weak grid sees its voltage move when the station changes power. Reactive power moves the voltage about five times more than active power, which is why storage and STATCOMs control voltage with Q.',
           'Short-circuit ratio SCR = grid short-circuit power ÷ station power. Below 3 the grid is weak.',
           curve({
             title: 'Voltage change caused by a 10 MW or 10 Mvar step',
@@ -525,12 +525,12 @@ export const GRID_INTRO = {
           })),
       ],
       parts: {
-        'cable-termination': entry('Cable current rating', '300 mm² XLPE aluminium',
+        'cable-termination': entry('Cable current rating', '300 mm² XLPE aluminum',
           'The cable from the station to the grid heats up with current. XLPE insulation may run at 90 °C; above that it ages fast. The cable rating, not only the transformer, can limit the power the station exports.',
           'Conductor temperature ≈ ground + rise × (current ÷ rated)².',
           thermalCurve({ title: 'Cable conductor temperature against current', In: 480, rise: 65, amb: 25, limit: 90, label: 'Current', limitLabel: 'XLPE limit 90 °C' })),
         'surge-arrester': entry('Protection level', `Ur ${fmt(ur, 1)} kV`,
-          'Lightning on the overhead line sends a steep voltage wave into the station. The arrester conducts it to earth and limits the voltage to its residual voltage, so cables, transformers and switchgear survive.',
+          'Lightning on the overhead line sends a steep voltage wave into the station. The arrester conducts it to ground and limits the voltage to its residual voltage, so cables, transformers and switchgear survive.',
           'BIL margin above the arrester residual voltage ≥ 20 %.',
           insulationBars({ Um: um / 1000, bil, ures: ur * 2.6 })),
         insulators: entry('Creepage distance', `${fmt((25 * um) / 1000, 0)} mm`,
@@ -573,7 +573,7 @@ export const GRID_INTRO = {
       role: `Gives or absorbs reactive power (±${fmt(p.ratedMvar, 1)} Mvar) within milliseconds to hold the grid voltage, and makes the station meet the power factor and voltage rules at the connection point.`,
       main: [
         entry('Reactive power rating', `±${fmt(p.ratedMvar, 1)} Mvar`,
-          'Reactive power moves the voltage: giving Q raises it, absorbing Q lowers it. The rating sets how far the SVG can push the voltage, and the grid strength sets how much one Mvar moves it.',
+          'Reactive power moves the voltage: giving Q raises it, absorbing Q lowers it. The rating sets how far the STATCOM can push the voltage, and the grid strength sets how much one Mvar moves it.',
           `Voltage change ≈ Q ÷ grid short-circuit power (here ${Ssc} MVA as an example).`,
           curve({
             title: `Voltage change against reactive power (grid ${Ssc} MVA)`,
@@ -586,7 +586,7 @@ export const GRID_INTRO = {
             ],
           })),
         entry('Voltage control slope', '3 %',
-          'In voltage control the SVG gives more Q the lower the voltage is. The slope says how much: a small slope holds the voltage tightly but the SVG reaches its limit early; a larger slope shares the work with other plants.',
+          'In voltage control the STATCOM gives more Q the lower the voltage is. The slope says how much: a small slope holds the voltage tightly but the STATCOM reaches its limit early; a larger slope shares the work with other plants.',
           'Q = −(U − U_ref) ÷ slope × Q_rated, limited to ±Q_rated.',
           curve({
             title: 'Reactive power against grid voltage',
@@ -602,7 +602,7 @@ export const GRID_INTRO = {
       ],
       parts: {
         controller: entry('Response time', '< 10 ms',
-          'The controller measures the voltage and changes the reactive current within one cycle. After a fault, a fast SVG pulls the voltage back up before motors stall and before other converters trip.',
+          'The controller measures the voltage and changes the reactive current within one cycle. After a fault, a fast STATCOM pulls the voltage back up before motors stall and before other converters trip.',
           'Time to 90 % ≈ 2.3 × time constant.',
           curve({
             title: 'Reactive power after a voltage step',
@@ -613,7 +613,7 @@ export const GRID_INTRO = {
             readouts: [{ l: 'Time to 90 %', f: '2+2.3*x', d: 0, u: 'ms', warn: 't>30' }],
           })),
         'power-modules': entry('Cells per phase', `${cells} + 1 spare (${cellV} V each)`,
-          'Each phase is a chain of H-bridge cells in series: together they reach the grid voltage. If a cell fails it is bypassed; the spare keeps enough voltage for full output, so the SVG stays in service.',
+          'Each phase is a chain of H-bridge cells in series: together they reach the grid voltage. If a cell fails it is bypassed; the spare keeps enough voltage for full output, so the STATCOM stays in service.',
           'Chain voltage = working cells × cell voltage; it must stay above the grid peak voltage.',
           bars({
             title: 'Chain voltage against failed cells',
@@ -627,7 +627,7 @@ export const GRID_INTRO = {
             readouts: [{ l: 'Full output still possible?', f: `(${cells + 1}-x)*${N(cellV)}>=${N(need * 1.05)}?'yes':'no: reduced output'`, warn: `(${cells + 1}-x)*${N(cellV)}<${N(need * 1.05)}` }],
           })),
         cooling: entry('Air flow', `${fmt(p.ratedMvar * 10, 0)} kW of heat at full output`,
-          'The cells lose about 1 % of the reactive power as heat. The fans must carry it away; on a hot day or with a failed fan the SVG must reduce its output.',
+          'The cells lose about 1 % of the reactive power as heat. The fans must carry it away; on a hot day or with a failed fan the STATCOM must reduce its output.',
           'Air temperature rise = heat ÷ (air density × heat capacity × air flow).',
           curve({
             title: 'Air temperature rise against fan speed',
@@ -638,11 +638,11 @@ export const GRID_INTRO = {
             readouts: [{ l: 'Air temperature rise', f: `${N(p.ratedMvar * 10e3)}/(1.2*1005*${N((p.ratedMvar * 10 * 199) / 3600)}*x/100)`, d: 1, u: 'K', warn: 't>20' }],
           })),
         reactor: entry('Reactor impedance', `${fmt((X * 1000) / (2 * Math.PI * HZ), 1)} mH (0.15 pu)`,
-          'The SVG makes reactive power by pushing its own voltage above or below the grid voltage across the reactor. The reactor turns that voltage difference into reactive current and smooths the switching ripple.',
+          'The STATCOM makes reactive power by pushing its own voltage above or below the grid voltage across the reactor. The reactor turns that voltage difference into reactive current and smooths the switching ripple.',
           'Q = U_grid × (U_svg − U_grid) ÷ X.',
           curve({
-            title: 'Reactive power against the SVG output voltage',
-            x: { label: 'SVG voltage', unit: 'pu of grid', min: 0.84, max: 1.16, step: 0.005, value: 1.08, d: 3 },
+            title: 'Reactive power against the STATCOM output voltage',
+            x: { label: 'STATCOM voltage', unit: 'pu of grid', min: 0.84, max: 1.16, step: 0.005, value: 1.08, d: 3 },
             y: { label: 'Reactive power', unit: 'Mvar' },
             lines: [{ f: `${N((kv * kv) / X)}*(t-1)`, label: 'reactive power', color: 'mv' }],
             readouts: [
@@ -745,15 +745,15 @@ export const GRID_INTRO = {
             readouts: [{ l: 'Error 10 ms after the fault', f: '100*0.6*(5000/x)*exp(-10/8)', d: 0, u: '%', warn: 't>10' }],
           })),
         conductors: entry('Conductor temperature', `${Math.ceil(p.ratedCurrent / 850)} × 400 mm² ACSR`,
-          'The bay conductors heat up with current. Hot aluminium sags and loses strength; above about 80 °C clearances to the ground shrink and the conductor ages.',
+          'The bay conductors heat up with current. Hot aluminum sags and loses strength; above about 80 °C clearances to the ground shrink and the conductor ages.',
           'Rise ∝ current²; sun and still air make it worse.',
           thermalCurve({ title: 'Conductor temperature against current', In: p.ratedCurrent, rise: 45, amb: 35, limit: 80, limitLabel: 'limit 80 °C' })),
         'control-cabinet': entry('Switching sequence', 'interlocked',
-          'To take the bay out for work the operator follows a fixed order: breaker, then disconnectors, then earthing switches. Interlocks block any wrong step (a disconnector cannot open under load). Motor drive times decide how fast the bay can be isolated or put back.',
-          'Breaker first, disconnectors next, earthing last; back in the reverse order.',
+          'To take the bay out for work the operator follows a fixed order: breaker, then disconnectors, then grounding switches. Interlocks block any wrong step (a disconnector cannot open under load). Motor drive times decide how fast the bay can be isolated or put back.',
+          'Breaker first, disconnectors next, grounding last; back in the reverse order.',
           timeline({
             title: 'Taking the bay out of service',
-            steps: [['open breaker', 0.1, 'dc'], ['open line disconnector', 12, 'hv'], ['open transformer disconnector', 12, 'hv'], ['close earthing switches', 10, 'data']],
+            steps: [['open breaker', 0.1, 'dc'], ['open line disconnector', 12, 'hv'], ['open transformer disconnector', 12, 'hv'], ['close grounding switches', 10, 'data']],
             adj: 1,
             unit: 's',
             d: 1,
@@ -770,13 +770,13 @@ export const GRID_INTRO = {
     const mc = (p.faultCurrentA ** 2 * R * p.ratingSeconds) / 760;
     return {
       node: 'grounding',
-      role: `Gives the ${fmtV(p.voltage)} network a neutral point (the step-up transformers are delta on this side) and earths it through a ${fmt(R, 1)} Ω resistor. An earth fault then gives a controlled ${p.faultCurrentA} A that the relays can find, with no dangerous overvoltages.`,
+      role: `Gives the ${fmtV(p.voltage)} network a neutral point (the step-up transformers are delta on this side) and grounds it through a ${fmt(R, 1)} Ω resistor. A ground fault then gives a controlled ${p.faultCurrentA} A that the relays can find, with no dangerous overvoltages.`,
       main: [
-        entry('Earth-fault current', `${p.faultCurrentA} A (${fmt(R, 1)} Ω)`,
+        entry('Ground-fault current', `${p.faultCurrentA} A (${fmt(R, 1)} Ω)`,
           'A small resistor gives a large fault current: easy to detect, but more damage at the fault. A large resistor limits damage but must still give more current than the cable capacitance (here about 30 A) or arcing faults can cause high overvoltages.',
           'Resistor current should be at least the capacitive current of the network, usually 1–2 × more.',
           curve({
-            title: 'Earth-fault current against resistor value',
+            title: 'Ground-fault current against resistor value',
             x: { label: 'Neutral resistor', unit: 'Ω', min: 5, max: 1000, step: 1, log: true, value: Math.round(R), d: 0 },
             y: { label: 'Fault current', unit: 'A', log: true, min: 10, max: 5000 },
             lines: [
@@ -794,7 +794,7 @@ export const GRID_INTRO = {
           'The resistor only has to carry the fault current until the protection clears the fault. The feeder relay should act first; the neutral relay is the backup. The rating time leaves room for both, with margin.',
           'Feeder relay < neutral backup relay < resistor rating time.',
           timeline({
-            title: 'Who clears an earth fault, and when',
+            title: 'Who clears a ground fault, and when',
             steps: [['feeder relay + breaker', 0.5, 'lv'], ['grading margin', 0.4, 'mute'], ['backup 51N + breaker', 0.1, 'dis']],
             adj: 0,
             unit: 's',
@@ -806,22 +806,22 @@ export const GRID_INTRO = {
       ],
       parts: {
         'core-windings': entry('Zig-zag winding', `${p.ratedKVA} kVA`,
-          'The zig-zag winding has a high impedance for normal (balanced) currents, so it takes almost no current in service. For an earth fault (zero-sequence current) its impedance is low, and the fault current splits equally into its three phases.',
-          'Each phase carries one third of the earth-fault current.',
+          'The zig-zag winding has a high impedance for normal (balanced) currents, so it takes almost no current in service. For a ground fault (zero-sequence current) its impedance is low, and the fault current splits equally into its three phases.',
+          'Each phase carries one third of the ground-fault current.',
           bars({
-            title: 'Current in each winding phase during an earth fault',
-            x: { label: 'Earth-fault current', unit: 'A', min: 50, max: 1500, step: 10, value: p.faultCurrentA, d: 0 },
+            title: 'Current in each winding phase during a ground fault',
+            x: { label: 'Ground-fault current', unit: 'A', min: 50, max: 1500, step: 10, value: p.faultCurrentA, d: 0 },
             unit: 'A',
             items: ['A', 'B', 'C'].map((ph) => ({ label: `Phase ${ph}`, f: 'x/3', color: 'mv' })),
             limits: [{ v: N(p.faultCurrentA / 3), label: 'short-time rating', color: 'dis' }],
             readouts: [{ l: 'Per phase', f: 'x/3', d: 0, u: 'A', warn: `t>${N(p.faultCurrentA / 3)}` }],
           })),
         'hv-bushing': entry('Creepage distance', `${fmt((25 * umOf(p.voltage)) / 1000, 0)} mm`,
-          'During an earth fault the healthy phases rise to line voltage, so the bushings are stressed more than in normal service. Clean, long creepage paths keep them from flashing over.',
+          'During a ground fault the healthy phases rise to line voltage, so the bushings are stressed more than in normal service. Clean, long creepage paths keep them from flashing over.',
           'Creepage = Um × specific creepage of the pollution class.',
           creepageBars({ Um: umOf(p.voltage) / 1000, have: (25 * umOf(p.voltage)) / 1000 })),
         'neutral-bushing': entry('Neutral voltage during a fault', `up to ${fmt(Uph / 1000, 1)} kV`,
-          'In normal service the neutral is near earth potential. During an earth fault the neutral point rises toward the phase voltage; how far depends on the fault resistance. The neutral bushing and cable are insulated for the full phase voltage.',
+          'In normal service the neutral is near ground potential. During a ground fault the neutral point rises toward the phase voltage; how far depends on the fault resistance. The neutral bushing and cable are insulated for the full phase voltage.',
           'Neutral voltage ≈ phase voltage × R_N ÷ (R_N + R_fault).',
           curve({
             title: 'Neutral voltage against fault resistance',
@@ -874,13 +874,13 @@ export const GRID_INTRO = {
         entry('Fault clearing time', 'main protection < 30 ms + breaker 50 ms (3 cycles)',
           'The faster a fault is cleared, the shorter the voltage dip that every customer and every power plant nearby sees, and the less damage at the fault. Fast clearing keeps generators in step and inverter plants connected.',
           'Total clearing time = relay time + breaker time.',
-          lvrtCurve({ value: 0.09, where: 'neighbouring storage and wind plants' })),
+          lvrtCurve({ value: 0.09, where: 'neighboring storage and wind plants' })),
         entry('Breaker failure backup', '50BF after 150 ms',
-          'If a breaker fails to open, the breaker-failure function trips all the neighbouring breakers. The delay must be long enough to be sure the breaker has failed, but short enough to clear the fault before the system loses stability.',
-          'Total = relay + breaker failure delay + neighbour breakers.',
+          'If a breaker fails to open, the breaker-failure function trips all the neighboring breakers. The delay must be long enough to be sure the breaker has failed, but short enough to clear the fault before the system loses stability.',
+          'Total = relay + breaker failure delay + neighbor breakers.',
           timeline({
             title: 'Clearing a fault when the breaker fails to open',
-            steps: [['relay', 20, 'lv'], ['breaker should open', 60, 'dc'], ['50BF delay', 150, 'dis'], ['neighbours open', 60, 'bad']],
+            steps: [['relay', 20, 'lv'], ['breaker should open', 60, 'dc'], ['50BF delay', 150, 'dis'], ['neighbors open', 60, 'bad']],
             adj: 2,
             x: { label: 'Breaker failure delay', unit: 'ms', min: 80, max: 400, step: 5, value: 150, d: 0 },
             limit: 300,
@@ -1029,10 +1029,10 @@ export const GRID_INTRO = {
             ],
           })),
         'insulation-monitor': entry('Alarm setting', '25 kΩ (pre-warning 100 kΩ)',
-          'The DC system is not earthed, so a single earth fault does no harm. But a second one can connect a trip coil to the supply through earth and open a breaker by itself. The insulation monitor finds the first fault while it is still harmless.',
-          'Find and fix the first earth fault before a second one appears.',
+          'The DC system is not grounded, so a single ground fault does no harm. But a second one can connect a trip coil to the supply through ground and open a breaker by itself. The insulation monitor finds the first fault while it is still harmless.',
+          'Find and fix the first ground fault before a second one appears.',
           curve({
-            title: 'Current through a trip-coil input with an earth fault',
+            title: 'Current through a trip-coil input with a ground fault',
             x: { label: 'Insulation resistance', unit: 'kΩ', min: 1, max: 1000, step: 1, log: true, value: 50, d: 0 },
             y: { label: 'Current into the coil input', unit: 'mA', log: true, min: 0.05, max: 200 },
             lines: [{ f: `${p.voltage}/(t+2)`, label: 'stray current', color: 'dc' }],
@@ -1059,14 +1059,14 @@ export const GRID_INTRO = {
     const ais = `${N(2.2 + 0.06 * kv)}*${N(30 + 0.15 * kv)}`;
     const gis = `${N(depth)}*(x*${N(p.bw)}+${N(ends)})`;
     const kg = gasKg(p);
-    const vph = (um / SQ3) * Math.SQRT2 / 1000; // kV peak phase-to-earth
+    const vph = (um / SQ3) * Math.SQRT2 / 1000; // kV peak phase-to-ground
     const icPerKm = ((p.voltage / SQ3) * 2 * Math.PI * HZ * 0.2e-6); // A per km, XLPE about 0.2 µF/km
     return {
       node: 'hv-bay',
-      role: `The ${fmtV(p.voltage)} switchyard packed into earthed metal tubes filled with SF6 gas, standing indoors in a GIS hall. It does the same job as an outdoor bay (busbar, disconnectors, circuit breakers, current and voltage transformers, surge arresters) between the main transformer and the grid line, in about a tenth of the space, safe from rain, dust and salt.`,
+      role: `The ${fmtV(p.voltage)} switchyard packed into grounded metal tubes filled with SF6 gas, standing indoors in a GIS hall. It does the same job as an outdoor bay (busbar, disconnectors, circuit breakers, current and voltage transformers, surge arresters) between the main transformer and the grid line, in about a tenth of the space, safe from rain, dust and salt.`,
       main: [
         entry('Space against an outdoor bay', `${fmt(hallArea, 0)} m² hall for ${nb} bays`,
-          'In SF6 the insulation distances shrink from metres to centimetres, so a whole bay fits in a row of tubes a little more than one metre wide. This is why GIS is chosen in cities, on small sites, near the coast or in polluted areas, even though the equipment costs more than an outdoor switchyard.',
+          'In SF6 the insulation distances shrink from meters to centimeters, so a whole bay fits in a row of tubes a little more than one meter wide. This is why GIS is chosen in cities, on small sites, near the coast or in polluted areas, even though the equipment costs more than an outdoor switchyard.',
           'A GIS needs about 5 to 15 % of the area of an outdoor switchyard of the same voltage.',
           bars({
             title: 'Area needed against the number of bays',
@@ -1115,7 +1115,7 @@ export const GRID_INTRO = {
       ],
       parts: {
         busbar: entry('Conductor temperature', `${p.ratedCurrent} A, contacts ≤ 105 °C`,
-          'Current heats the aluminium conductor and its plug-in contacts. Inside a closed tube the heat can only leave through the gas and the enclosure, so the temperature limits of the contacts (105 °C for silver-plated contacts in SF6) and of the enclosure (touchable, 70 °C) set the rated current.',
+          'Current heats the aluminum conductor and its plug-in contacts. Inside a closed tube the heat can only leave through the gas and the enclosure, so the temperature limits of the contacts (105 °C for silver-plated contacts in SF6) and of the enclosure (touchable, 70 °C) set the rated current.',
           'Temperature rise ∝ current²; the rating assumes 40 °C room air.',
           thermalCurve({ title: 'Contact temperature against busbar current', In: p.ratedCurrent, rise: 50, amb: 40, limit: 105, limitLabel: 'contacts in SF6 105 °C' })),
         'bus-disconnector': entry('Very fast transients (VFTO)', 'up to about 2.5 pu',
@@ -1158,18 +1158,18 @@ export const GRID_INTRO = {
           'The ring cores sit around the conductor outside the gas. Protection cores must stay accurate during a fault with a DC offset, when the current is many times the rating; above the accuracy limit the core saturates and the relay sees too little current.',
           'C800 (IEEE C57.13): at most 10 % error up to 20 × rated current with up to 800 V at the terminals.',
           ctCurve({ ratio: `${p.ctPrimary} A`, alf: 20, rated: p.ctPrimary })),
-        'feeder-disconnector': entry('Induced current in the earthing switch', 'class B: about 80 A',
-          'When a line is earthed for work while its neighbour on the same towers stays in service, the live circuit induces a current in the earthed one. The earthing switch must make and break this current. The fast earthing switch can also close onto a live conductor without damage.',
+        'feeder-disconnector': entry('Induced current in the grounding switch', 'class B: about 80 A',
+          'When a line is grounded for work while its neighbor on the same towers stays in service, the live circuit induces a current in the grounded one. The grounding switch must make and break this current. The fast grounding switch can also close onto a live conductor without damage.',
           'Induced current ≈ 5 to 10 % of the current in the parallel line; class B is chosen for double-circuit lines.',
           curve({
-            title: 'Current induced in the earthed line',
+            title: 'Current induced in the grounded line',
             x: { label: 'Current in the parallel line', unit: 'A', min: 100, max: 4000, step: 10, value: 1000, d: 0 },
             y: { label: 'Induced current', unit: 'A', min: 0 },
             lines: [{ f: '0.06*t', label: 'induced current', color: 'hv' }],
             hmarks: [{ v: 50, label: 'class A about 50 A', color: 'mute' }, { v: 80, label: 'class B about 80 A', color: 'dis' }],
             readouts: [
               { l: 'Induced current', f: '0.06*x', d: 0, u: 'A', warn: 't>80' },
-              { l: 'Earthing switch needed', f: "0.06*x<=50?'class A is enough':0.06*x<=80?'class B':'special design'", warn: '0.06*x>80' },
+              { l: 'Grounding switch needed', f: "0.06*x<=50?'class A is enough':0.06*x<=80?'class B':'special design'", warn: '0.06*x>80' },
             ],
           })),
         vt: entry('Accuracy class', '0.3 for revenue metering, 1.2 for protection (IEEE C57.13)',
@@ -1228,12 +1228,12 @@ export const GRID_INTRO = {
               { l: 'A plain gauge would', f: "0.7*(x+273)/293-0.1<0.55?'give a false alarm':'stay quiet'", warn: '0.7*(x+273)/293-0.1<0.55' },
             ],
           })),
-        lcc: entry('Interlocking', 'breaker → disconnectors → earthing',
-          'The local control cubicle shows the bay on a mimic diagram and lets the operator switch it on site. Its interlocks allow only the safe order: a disconnector never opens under load, and an earthing switch never closes onto a live conductor. Three-position switches cannot be in "connected" and "earthed" at the same time.',
-          'Breaker first, disconnectors next, earthing last; back in the reverse order.',
+        lcc: entry('Interlocking', 'breaker → disconnectors → grounding',
+          'The local control cubicle shows the bay on a mimic diagram and lets the operator switch it on site. Its interlocks allow only the safe order: a disconnector never opens under load, and a grounding switch never closes onto a live conductor. Three-position switches cannot be in "connected" and "grounded" at the same time.',
+          'Breaker first, disconnectors next, grounding last; back in the reverse order.',
           timeline({
             title: 'Taking a GIS bay out of service',
-            steps: [['open breaker', 0.05, 'dc'], ['open busbar disconnector', 4, 'hv'], ['open feeder disconnector', 4, 'hv'], ['check no voltage', 2, 'mute'], ['close earthing switches', 4, 'data']],
+            steps: [['open breaker', 0.05, 'dc'], ['open busbar disconnector', 4, 'hv'], ['open feeder disconnector', 4, 'hv'], ['check no voltage', 2, 'mute'], ['close grounding switches', 4, 'data']],
             adj: 1,
             unit: 's',
             d: 1,
@@ -1246,7 +1246,7 @@ export const GRID_INTRO = {
   building: (p) => {
     const crane = craneT(p);
     const V = p.volume;
-    const Ie = 0.15 * p.faultKA * 1000; // part of the fault current that returns through the earth
+    const Ie = 0.15 * p.faultKA * 1000; // part of the fault current that returns through the ground
     const roomText = {
       'gis-hall': 'the GIS',
       'switch-room': 'the MV switchgear',
@@ -1256,7 +1256,7 @@ export const GRID_INTRO = {
     const dp = `0.24*${N(p.faultKA)}*t/${N(V)}`;
     return {
       node,
-      role: `A see-through ${p.u.name.toLowerCase()} around ${roomText}. Indoors the equipment is safe from rain, dust, salt and sun, and the room stays inside the temperature range of its ratings. The building is part of the electrical design: it has an earthing ring for every metal part, cable trenches and trays${p.crane ? ', and a crane to lift heavy modules' : ''}.`,
+      role: `A see-through ${p.u.name.toLowerCase()} around ${roomText}. Indoors the equipment is safe from rain, dust, salt and sun, and the room stays inside the temperature range of its ratings. The building is part of the electrical design: it has a grounding ring for every metal part, cable trenches and trays${p.crane ? ', and a crane to lift heavy modules' : ''}.`,
       main: [
         entry('Room temperature and current rating', 'kept between 5 and 40 °C',
           `The ratings of ${roomText} assume at most 40 °C air around it. In a hotter room the same current makes the contacts and conductors hotter than allowed, so the equipment must carry less, or it ages faster. Heat from the losses inside must leave the room.`,
@@ -1272,12 +1272,12 @@ export const GRID_INTRO = {
               { l: 'Allowed current', f: '100*sqrt((105-x)/65)', d: 0, u: '% of rated', warn: 't<100' },
             ],
           })),
-        entry('Earthing conductor size', `copper ${p.bar[0]} × ${p.bar[1]} mm (${p.barMM2} mm²)`,
-          'The earthing ring must carry the earth-fault current until the protection clears it, without melting or loosening its joints. The heat has no time to leave, so the copper cross-section is set by the current and the time.',
+        entry('Grounding conductor size', `copper ${p.bar[0]} × ${p.bar[1]} mm (${p.barMM2} mm²)`,
+          'The grounding ring must carry the ground-fault current until the protection clears it, without melting or loosening its joints. The heat has no time to leave, so the copper cross-section is set by the current and the time.',
           'Copper: cross-section = I × √t ÷ 143 (mm², A, s), for 250 °C at the end of the fault.',
           curve({
-            title: 'Copper needed against the earth-fault current (1 s)',
-            x: { label: 'Earth-fault current', unit: 'kA', min: 5, max: 80, step: 0.5, value: p.faultKA, d: 1 },
+            title: 'Copper needed against the ground-fault current (1 s)',
+            x: { label: 'Ground-fault current', unit: 'kA', min: 5, max: 80, step: 0.5, value: p.faultKA, d: 1 },
             y: { label: 'Copper cross-section', unit: 'mm²', min: 0 },
             lines: [{ f: 't*1000/143', label: 'needed for 1 s', color: 'dc' }, { f: 't*1000*sqrt(3)/143', label: 'needed for 3 s', color: 'bad', dash: true }],
             hmarks: [{ v: p.barMM2, label: `ring ${p.barMM2} mm²`, color: 'data' }],
@@ -1302,18 +1302,18 @@ export const GRID_INTRO = {
               { l: 'Pressure rise', f: dp.replace(/\bt\b/g, 'x'), d: 2, u: 'kPa', warn: 't>1' },
             ],
           })),
-        earthing: entry('Touch voltage', 'below about 680 V for a 0.5 s fault (IEEE 80, crushed rock)',
-          'During an earth fault part of the current flows into the soil and raises the whole earth grid against remote earth. The ring and the bonds keep every metal part in the room at almost the same voltage as the floor, so a person touching an enclosure feels only a small part of that rise.',
+        'earthing': entry('Touch voltage', 'below about 680 V for a 0.5 s fault (IEEE 80, crushed rock)',
+          'During a ground fault part of the current flows into the soil and raises the whole ground grid against remote ground. The ring and the bonds keep every metal part in the room at almost the same voltage as the floor, so a person touching an enclosure feels only a small part of that rise.',
           'Touch voltage ≈ 10 % of the ground potential rise with a dense mesh; IEEE 80 allows (1000 + 1.5 × Cs × ρs) × 0.116 ÷ √t ≈ 680 V for a 50 kg person, 0.5 s, on 3000 Ω·m crushed rock.',
           curve({
-            title: 'Touch voltage against the earth resistance of the station',
-            x: { label: 'Earth resistance of the station', unit: 'Ω', min: 0.05, max: 2, step: 0.01, log: true, value: 0.3, d: 2 },
+            title: 'Touch voltage against the ground resistance of the station',
+            x: { label: 'Ground resistance of the station', unit: 'Ω', min: 0.05, max: 2, step: 0.01, log: true, value: 0.3, d: 2 },
             y: { label: 'Touch voltage', unit: 'V', min: 0 },
             lines: [{ f: `0.1*${N(Ie)}*t`, label: 'touch voltage', color: 'bad' }],
             hmarks: [{ v: 680, label: 'allowed 680 V (IEEE 80, 0.5 s)', color: 'dis' }],
             readouts: [
-              { l: 'Current into the earth', f: N(Ie), d: 0, u: 'A' },
-              { l: 'Earth potential rise', f: `${N(Ie)}*x`, d: 0, u: 'V' },
+              { l: 'Current into the ground', f: N(Ie), d: 0, u: 'A' },
+              { l: 'Ground potential rise', f: `${N(Ie)}*x`, d: 0, u: 'V' },
               { l: 'Touch voltage', f: `0.1*${N(Ie)}*x`, d: 0, u: 'V', warn: 't>680' },
             ],
           })),
@@ -1331,7 +1331,7 @@ export const GRID_INTRO = {
             ],
           })),
         crane: entry('Crane capacity', `${crane} t`,
-          'The heaviest piece to lift is a breaker or a busbar module filled with gas. The crane must lift it with a margin, and the hall must be high enough for the hook to lift a module over its neighbours.',
+          'The heaviest piece to lift is a breaker or a busbar module filled with gas. The crane must lift it with a margin, and the hall must be high enough for the hook to lift a module over its neighbors.',
           'Heaviest module ≈ 0.8 t + 12 kg per kV (a rough guide; the maker gives the real mass).',
           bars({
             title: 'Heaviest GIS module against crane capacity',

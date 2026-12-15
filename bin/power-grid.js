@@ -84,7 +84,7 @@ Permission gate
   themselves. A person at a terminal is never blocked. PGL_PERMISSION_GATE=on|strict|off.
 
 Examples
-  power-grid lecture "20 MW / 40 MWh storage station, 138 kV grid, with a 5 Mvar SVG" -o lecture.html
+  power-grid lecture "20 MW / 40 MWh storage station, 138 kV grid, with a 5 Mvar STATCOM" -o lecture.html
   power-grid design --power 100 --energy 400 --grid-kv 230 -o big.json && power-grid export big.json
   power-grid equipment pcs -o pcs-lecture.html          (one device and its sub-devices)
   power-grid equipment transformer --params '{"ratedMVA":50,"hvVoltage":138000,"lvVoltage":34500}'

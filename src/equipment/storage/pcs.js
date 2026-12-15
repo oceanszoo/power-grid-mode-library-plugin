@@ -209,7 +209,7 @@ function partsOf(p) {
         ['IGBT modules', `${6 * R.par} × ${R.vces} V / ${R.modA} A`],
         ['Rated AC current', fmt(R.Iac, 0) + ' A rms'],
         ['Switching frequency', '3 kHz (PWM)'],
-        ['Cooling', 'forced air through aluminium heat sinks'],
+        ['Cooling', 'forced air through aluminum heat sinks'],
       ],
     },
     {

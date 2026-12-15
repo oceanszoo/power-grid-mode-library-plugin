@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>power-grid-library · 5 · Equipment catalogue</title>
+<title>power-grid-library · 5 · Equipment catalog</title>
 <style>
 html,body{margin:0;height:100%;background:#10171b;font:15px/1.4 Barlow,"Segoe UI",Arial,sans-serif;color:#e8eef1}
 #stage{position:absolute;inset:0 340px 0 0}
@@ -30,8 +30,8 @@ table{width:100%;border-collapse:collapse;font-size:13px}td{padding:2px 4px;bord
 <div id="stage"></div>
 <aside id="side">
   <a class="back" href="../demo/index.html">← Back to the demo</a>
-  <h1>Equipment catalogue</h1>
-  <p style="margin:0;font-size:13px;color:#9fb0b9">Every built-in type with its ports. Port colours: <span class="dot" style="background:#ff8a3d"></span>DC <span class="dot" style="background:#2fbaff"></span>LV AC <span class="dot" style="background:#b08cff"></span>MV AC <span class="dot" style="background:#ff6b8b"></span>HV AC <span class="dot" style="background:#4ee08a"></span>data</p>
+  <h1>Equipment catalog</h1>
+  <p style="margin:0;font-size:13px;color:#9fb0b9">Every built-in type with its ports. Port colors: <span class="dot" style="background:#ff8a3d"></span>DC <span class="dot" style="background:#2fbaff"></span>LV AC <span class="dot" style="background:#b08cff"></span>MV AC <span class="dot" style="background:#ff6b8b"></span>HV AC <span class="dot" style="background:#4ee08a"></span>data</p>
   <div id="lod" role="group" aria-label="Level of detail"><button data-l="high" aria-pressed="true">High</button><button data-l="medium">Medium</button><button data-l="low">Low</button><button data-l="auto">Auto</button></div>
   <div id="types"></div>
   <div id="detail"></div>
@@ -50,7 +50,7 @@ const equipment = types.map((t) => {
   return e;
 });
 const viewer = new Viewer(document.getElementById('stage'));
-const station = new Station({ name: 'Catalogue', equipment, connections: [], control: { autoLink: false } }, { lod: 'high', flow: false, site: false, nameplates: false });
+const station = new Station({ name: 'Catalog', equipment, connections: [], control: { autoLink: false } }, { lod: 'high', flow: false, site: false, nameplates: false });
 viewer.add(station);
 window.viewer = viewer; window.station = station;
 

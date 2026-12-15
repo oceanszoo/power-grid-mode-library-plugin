@@ -140,7 +140,7 @@ function partsOf(p) {
         }
         ctx.mark('LV bushings (copper stems)', xs[0], bh * 0.75, 0.03);
         ctx.mark('Cable lugs', xs[1], bh * 0.45, 0.05);
-        ctx.mark('Phase marking (L1, L2, L3)', xs[2], bh * 0.3, 0.05);
+        ctx.mark('Phase marking (A, B, C)', xs[2], bh * 0.3, 0.05);
         ctx.mark('Neutral bar (N)', 0, bh * 0.15, 0.06);
         ctx.mark('Cable glands', xs[0], 0.02, 0.05);
         ctx.mark('LV cables to the auxiliary board', xs[1], -0.25 * s, 0.03);
@@ -153,7 +153,7 @@ function partsOf(p) {
       ],
       specs: () => [
         ['Rated current', stdAmps(IlvR) + ' A'],
-        ['System', 'TN-S: L1, L2, L3, N and PE'],
+        ['System', 'solidly grounded wye: A, B, C, N, ground'],
         ['Cables (model)', '4 × ' + (IlvR > 600 ? '2 × 240' : IlvR > 300 ? '240' : '120') + ' mm² copper per phase group'],
         ['Feeds', 'battery cooling, PCS fans, BMS / EMS, lighting'],
       ],

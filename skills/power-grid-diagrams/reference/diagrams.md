@@ -32,7 +32,7 @@ Readouts: `{ "l": "label", "f": "formula", "d": decimals, "u": "unit", "warn": "
 
 Live values (`follow`, readouts `live`, trends): `P` power at the grid (MW), `Q` reactive power (Mvar), `S` apparent power (MVA), `pf` power factor, `soc` state of charge (%), `energy` stored energy (MWh), `frequency` grid frequency (Hz), `target` target from the ems (MW), `losses` all losses (kW), `load` load (% of rated power), `hour` simulated clock (h).
 
-Colours: `lv`, `mv`, `hv`, `dc`, `data`, `dis`, `chg`, `bad`, `ok`, `mute`, `ink`, `acc` or `#rrggbb`. Voltage levels: `dc` orange, `lv` cyan (AC ≤ 1 kV), `mv` violet (1–52 kV), `hv` pink (> 52 kV), `data` green.
+Colors: `lv`, `mv`, `hv`, `dc`, `data`, `dis`, `chg`, `bad`, `ok`, `mute`, `ink`, `acc` or `#rrggbb`. Voltage levels: `dc` orange, `lv` cyan (AC ≤ 1 kV), `mv` violet (1–52 kV), `hv` pink (> 52 kV), `data` green.
 
 ## Kinds
 
@@ -113,7 +113,7 @@ The grid frequency after the loss of a power plant (swing equation with a govern
 
 ### `wave`: Sampled wave
 
-A 60 / 50 Hz wave with harmonics and an optional switching spike (grey), and the samples a recorder or a relay stores of it at the slider's sampling rate (blue). For sampling, aliasing, harmonics and fault recorders.
+A 60 / 50 Hz wave with harmonics and an optional switching spike (gray), and the samples a recorder or a relay stores of it at the slider's sampling rate (blue). For sampling, aliasing, harmonics and fault recorders.
 
 | Field | Meaning |
 |---|---|
@@ -180,7 +180,7 @@ Lectures only: the live values of the running station over the last seconds, lik
 
 ### `single-line`: Single-line diagram
 
-The electrical connections with standard symbols (grid, generator, transformer, breaker, disconnector, switch, battery, converter, svg, load, grounding, reactor, resistor, ct, meter, relay, box, bus), wires coloured by voltage level, breakers that open and close, the parts that lose voltage greyed out, and moving dashes where power flows. In a lecture "from": "station" draws the lecture's own station (grid at the top, batteries at the bottom); a click on a unit flies the 3D model to it, a click on a breaker opens it in the model, and the model's state (open breakers, charge / discharge) shows in the diagram. Or give "nodes" and "links" for any scheme (a double busbar, a ring main, a protection zone): the layout is automatic (a tree from the first node), "at": [column, row] places a node by hand.
+The electrical connections with standard symbols (grid, generator, transformer, breaker, disconnector, switch, battery, converter, svg, load, grounding, reactor, resistor, ct, meter, relay, box, bus), wires colored by voltage level, breakers that open and close, the parts that lose voltage greyed out, and moving dashes where power flows. In a lecture "from": "station" draws the lecture's own station (grid at the top, batteries at the bottom); a click on a unit flies the 3D model to it, a click on a breaker opens it in the model, and the model's state (open breakers, charge / discharge) shows in the diagram. Or give "nodes" and "links" for any scheme (a double busbar, a ring main, a protection zone): the layout is automatic (a tree from the first node), "at": [column, row] places a node by hand.
 
 | Field | Meaning |
 |---|---|

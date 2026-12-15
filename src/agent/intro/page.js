@@ -70,7 +70,7 @@ const NODES = {
   'main-tx': [680, 150, 'Main', 'transformer'],
   'hv-bay': [800, 150, 'HV bay / GIS', 'breaker'],
   grid: [925, 150, 'Grid', 'connection'],
-  svg: [470, 262, 'SVG', 'reactive power'],
+  svg: [470, 262, 'STATCOM', 'reactive power'],
   aux: [590, 262, 'Auxiliary', 'transformer'],
   grounding: [710, 262, 'Grounding', 'transformer'],
   ems: [250, 40, 'EMS / SCADA', 'control'],
@@ -195,7 +195,7 @@ export function introIndex(opts = {}) {
   return head(title, desc)
     + `<header class="top"><div class="wrap"><b>power-grid-library · equipment intros</b><span style="margin-left:auto"></span>${THEME_BTN}</div></header>`
     + `<main><div class="wrap"><section class="hero" style="border-top:0;grid-template-columns:minmax(0,1fr)"><div><p class="kick">Battery energy storage station · electrical side</p><h1>How each piece of equipment shapes the grid</h1><p class="lede">${list.length} pieces of equipment of a battery storage station. Each page explains the main parameters and the key parameter of every sub-device, with diagrams you can move.</p></div></section>`
-    + `<section><h2>The station on one line</h2><p>Click a box to open its page. Orange boxes have a page; the colours of the lines show the voltage level.</p><div class="sl-wrap">${singleLineSVG(list.map((d) => INTRO[d.type](resolveParams(d, {}), d).node).flat(), { links: true })}</div></section>`
+    + `<section><h2>The station on one line</h2><p>Click a box to open its page. Orange boxes have a page; the colors of the lines show the voltage level.</p><div class="sl-wrap">${singleLineSVG(list.map((d) => INTRO[d.type](resolveParams(d, {}), d).node).flat(), { links: true })}</div></section>`
     + `<section><h2>All equipment</h2><p>In the order of the power path, from the battery to the grid, then the equipment that supports it.</p>`
     + `<div class="idx">${cards}</div></section><section class="foot"><p>Made with power-grid-library ${esc(VERSION)}.</p></section></div></main><script>${THEME_JS}</script></body></html>`;
 }

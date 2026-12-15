@@ -27,7 +27,7 @@ html,body{margin:0;height:100%;background:#10171b;font:15px/1.45 Barlow,"Segoe U
 <script type="module">
 import { Viewer, Station, fmt } from 'power-grid-library';
 
-// One "block" = 2 battery containers + 1 MV power station (2 PCS + transformer + RMU).
+// One "block" = 2 battery containers + 1 MV power station (2 PCS + transformer + MV switchgear).
 // The template is written once; "repeat" places it on a grid of 10 columns.
 // Each row holds 2 feeders of 5 blocks: block 1 → 2 → … → 5 → switchgear.
 function siteLayout(blocks) {

@@ -41,11 +41,11 @@ export const MAIN_NAMES = Object.freeze({
   grid: { 'Grid strength (short-circuit power)': 'strength', 'Connection voltage': 'voltage' },
   svg: { 'Reactive power rating': 'rating', 'Voltage control slope': 'slope' },
   'aux-transformer': { 'Rating against auxiliary load': 'rating', Impedance: 'impedance' },
-  'grounding-transformer': { 'Earth-fault current': 'fault-current', 'Rating time': 'rating-time' },
+  'grounding-transformer': { 'Ground-fault current': 'fault-current', 'Rating time': 'rating-time' },
   'protection-panels': { 'Fault clearing time': 'clearing-time', 'Breaker failure backup': 'breaker-failure' },
   'dc-system': { 'Battery capacity': 'capacity', 'End-of-discharge voltage': 'end-voltage' },
   ems: { 'Response time': 'response-time', 'Frequency droop': 'droop' },
-  building: { 'Room temperature and current rating': 'temperature', 'Earthing conductor size': 'earthing-conductor' },
+  building: { 'Room temperature and current rating': 'temperature', 'Grounding conductor size': 'earthing-conductor' },
 });
 const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
@@ -82,9 +82,9 @@ defineTopicDiagram({
   id: 'station/single-line',
   topic: 'station',
   name: 'The station on one line',
-  description: 'The single-line diagram of the lecture\'s own station: grid at the top, batteries at the bottom, wires coloured by voltage level. Its breakers open and close the breakers of the 3D model; a click on a unit flies the model to it.',
+  description: 'The single-line diagram of the lecture\'s own station: grid at the top, batteries at the bottom, wires colored by voltage level. Its breakers open and close the breakers of the 3D model; a click on a unit flies the model to it.',
   station: 'needs',
-  build: () => ({ kind: 'single-line', title: 'The station on one line', from: 'station', note: 'Grey lines carry no voltage. Squares are breakers: click one to switch it.' }),
+  build: () => ({ kind: 'single-line', title: 'The station on one line', from: 'station', note: 'Gray lines carry no voltage. Squares are breakers: click one to switch it.' }),
 });
 
 defineTopicDiagram({

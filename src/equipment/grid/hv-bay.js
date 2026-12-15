@@ -5,8 +5,8 @@ import { sf6Pole, breakerDrive, ctHead, cvtColumn, hvDisconnector, arresterOnSup
 /**
  * High-voltage switchyard bay (outdoor, air-insulated): the line–transformer
  * bay between the main transformer and the grid line. From the transformer
- * side: surge arresters, disconnector with earthing switch, SF6 circuit
- * breaker, current transformers, line disconnector with earthing switch and
+ * side: surge arresters, disconnector with grounding switch, SF6 circuit
+ * breaker, current transformers, line disconnector with grounding switch and
  * capacitor voltage transformers. Ports: "tx" (to the main transformer, with
  * the breaker) and "line" (to the grid line gantry).
  */
@@ -16,7 +16,7 @@ export default defineEquipment({
   category: 'switching',
   role: 'bus',
   open: true,
-  description: 'The outdoor high-voltage bay between the main transformer and the grid line: an SF6 circuit breaker that can switch and clear faults, disconnectors with earthing switches for a visible gap, current and voltage transformers for protection and metering, and surge arresters.',
+  description: 'The outdoor high-voltage bay between the main transformer and the grid line: an SF6 circuit breaker that can switch and clear faults, disconnectors with grounding switches for a visible gap, current and voltage transformers for protection and metering, and surge arresters.',
   params: {
     voltage: { default: 138000, min: 34500, max: 550000, unit: 'V', label: 'Rated voltage' },
     ratedCurrent: { default: 2000, options: [1250, 2000, 3150, 4000], unit: 'A', label: 'Breaker rated current' },
@@ -101,17 +101,17 @@ function partsOf(p) {
     ['Rated voltage', 'max. ' + umk + ' kV, BIL ' + bil + ' kV'],
     ['Rated current', p.ratedCurrent + ' A'],
     ['Short-time current', p.breakingKA + ' kA for 3 s'],
-    ['Type', 'double-side break (centre break), horizontal'],
+    ['Type', 'double-side break (center break), horizontal'],
     ['Drive', 'motor, 125 V DC, with manual crank and interlocks'],
   ];
   return [
     {
       id: 'arrester', name: 'Surge arresters', group: 'protection',
-      description: 'Metal-oxide arresters next to the main transformer, one per phase. At normal voltage they are insulators; a lightning or switching surge makes them conduct to earth, so the surge never reaches the transformer windings. The counter at the base records each operation.',
+      description: 'Metal-oxide arresters next to the main transformer, one per phase. At normal voltage they are insulators; a lightning or switching surge makes them conduct to ground, so the surge never reaches the transformer windings. The counter at the base records each operation.',
       at: phaseAt(p.xs[0]), labels: PH, size: [0.5, p.tops[0], 0.5],
       explode: zs.map((z) => [-1.2, 0, z * 0.2]),
       build: (ctx) => arresterOnSupport(ctx, p.hs, p.ha),
-      live: (s) => [['Voltage across (phase to earth)', s.energized === false ? '0 kV' : ue], ['Leakage current (model)', '0.4 mA (resistive 0.08 mA)'], ['Operations counted', '0']],
+      live: (s) => [['Voltage across (phase to ground)', s.energized === false ? '0 kV' : ue], ['Leakage current (model)', '0.4 mA (resistive 0.08 mA)'], ['Operations counted', '0']],
       specs: () => [
         ['Rated voltage Ur', fmt(kv * 0.93, 0) + ' kV'],
         ['Continuous voltage Uc', fmt(kv * 0.73, 0) + ' kV'],
@@ -121,12 +121,12 @@ function partsOf(p) {
       ],
     },
     {
-      id: 'tx-disconnector', name: 'Transformer disconnector and earthing switch', group: 'switching', path: 3,
-      description: 'Two rotating post insulators carry a blade: when they turn, the blade swings open and leaves a visible air gap. It may only move when the breaker is open (interlock). The red earthing blade connects the transformer side to earth for safe maintenance.',
+      id: 'tx-disconnector', name: 'Transformer disconnector and grounding switch', group: 'switching', path: 3,
+      description: 'Two rotating post insulators carry a blade: when they turn, the blade swings open and leaves a visible air gap. It may only move when the breaker is open (interlock). The red grounding blade connects the transformer side to ground for safe maintenance.',
       at: phaseAt(p.xs[1]), labels: PH, size: [p.span + 0.5, p.tops[1], 0.5],
       explode: zs.map(() => [0, 0.9, 0]),
       build: (ctx) => hvDisconnector(ctx, p.hs, p.span, p.hp, { earth: 'left' }),
-      live: (s, q, inst, station) => [['Disconnector', 'closed'], ['Earthing switch', 'open'], ['Interlock', closed(inst, station) ? 'locked: the breaker is closed' : 'free: the breaker is open'], ['Current', cur(s)], ['Contact temperature (model)', fmt(30 + 30 * k(s) * k(s), 0) + ' °C']],
+      live: (s, q, inst, station) => [['Disconnector', 'closed'], ['Grounding switch', 'open'], ['Interlock', closed(inst, station) ? 'locked: the breaker is closed' : 'free: the breaker is open'], ['Current', cur(s)], ['Contact temperature (model)', fmt(30 + 30 * k(s) * k(s), 0) + ' °C']],
       specs: disc,
     },
     {
@@ -163,11 +163,11 @@ function partsOf(p) {
     },
     {
       id: 'ct', name: 'Current transformers', group: 'measurement', path: 1,
-      description: `Oil-filled current transformers: the line conductor passes through the head on top. Several secondary cores give ${p.ctPrimary}/5 A copies of the current: protection cores (C800) for the relays and an accurate core (0.2S) for the revenue meter.`,
+      description: `Oil-filled current transformers: the line conductor passes through the head on top. Several secondary cores give ${p.ctPrimary}/5 A copies of the current: protection cores (C800) for the relays and an accurate core (IEEE C57.13 metering class 0.3B-1.8) for the revenue meter.`,
       at: phaseAt(p.xs[3]), labels: PH, size: [0.7, p.tops[3], 0.5],
       explode: zs.map(() => [0.6, 0.9, 0]),
       build: (ctx) => ctHead(ctx, p.hs, p.hct),
-      live: (s) => [['Primary current', cur(s)], ['Ratio', `${p.ctPrimary}/5 A`], ['Secondary current', fmt((5 * amps(s, p)) / p.ctPrimary, 3) + ' A'], ['Loading', fmt((amps(s, p) / p.ctPrimary) * 100, 0) + ' % of the rated primary'], ['Cores', '5P30 (protection), 0.2S (metering)']],
+      live: (s) => [['Primary current', cur(s)], ['Ratio', `${p.ctPrimary}/5 A`], ['Secondary current', fmt((5 * amps(s, p)) / p.ctPrimary, 3) + ' A'], ['Loading', fmt((amps(s, p) / p.ctPrimary) * 100, 0) + ' % of the rated primary'], ['Cores', 'C800 (protection), 0.3B-1.8 (metering)']],
       specs: () => [
         ['Ratio', `${p.ctPrimary}/5 A (several secondary cores)`],
         ['Protection cores', '3 × C800 (IEEE C57.13)'],
@@ -177,12 +177,12 @@ function partsOf(p) {
       ],
     },
     {
-      id: 'line-disconnector', name: 'Line disconnector and earthing switch', group: 'switching', path: 4,
-      description: 'Isolates the bay from the line with a visible gap. Its earthing switch earths the line side before anyone works on the line; it is interlocked with the breaker and with the voltage on the line.',
+      id: 'line-disconnector', name: 'Line disconnector and grounding switch', group: 'switching', path: 4,
+      description: 'Isolates the bay from the line with a visible gap. Its grounding switch grounds the line side before anyone works on the line; it is interlocked with the breaker and with the voltage on the line.',
       at: phaseAt(p.xs[4]), labels: PH, size: [p.span + 0.5, p.tops[4], 0.5],
       explode: zs.map(() => [0, 0.9, 0]),
       build: (ctx) => hvDisconnector(ctx, p.hs, p.span, p.hp, { earth: 'right' }),
-      live: (s, q, inst, station) => [['Disconnector', 'closed'], ['Earthing switch', 'open'], ['Line voltage', s.energized === false ? '0 kV' : fmtVoltage(p.voltage)], ['Current', cur(s)], ['Contact temperature (model)', fmt(30 + 30 * k(s) * k(s), 0) + ' °C']],
+      live: (s, q, inst, station) => [['Disconnector', 'closed'], ['Grounding switch', 'open'], ['Line voltage', s.energized === false ? '0 kV' : fmtVoltage(p.voltage)], ['Current', cur(s)], ['Contact temperature (model)', fmt(30 + 30 * k(s) * k(s), 0) + ' °C']],
       specs: disc,
     },
     {
@@ -191,7 +191,7 @@ function partsOf(p) {
       at: phaseAt(p.xs[5]), labels: PH, size: [0.6, p.tops[5], 0.5],
       explode: zs.map(() => [1.2, 0, 0]),
       build: (ctx) => cvtColumn(ctx, p.hs - 0.3, p.hcv),
-      live: (s, q, inst, station) => [['Primary (phase to earth)', s.energized === false ? '0 kV' : ue], ['Secondary', fmt(s.energized === false ? 0 : 120 / SQRT3, 1) + ' V'], ['Frequency', station ? fmt(station.sim.f, 3) + ' Hz' : '—'], ['Accuracy', '0.2 / 3P']],
+      live: (s, q, inst, station) => [['Primary (phase to ground)', s.energized === false ? '0 kV' : ue], ['Secondary', fmt(s.energized === false ? 0 : 120 / SQRT3, 1) + ' V'], ['Frequency', station ? fmt(station.sim.f, 3) + ' Hz' : '—'], ['Accuracy', '0.2 / 3P']],
       specs: () => [
         ['Ratio', vtRatio(p.voltage)],
         ['Capacitance (model)', fmt(kv > 200 ? 5000 : 10000, 0) + ' pF'],
@@ -201,7 +201,7 @@ function partsOf(p) {
     },
     {
       id: 'conductors', name: 'Bay conductors', group: 'conductor',
-      description: 'Aluminium conductors join the devices of each phase, high above the ground for safety. The whole bay current flows through them.',
+      description: 'Aluminum conductors join the devices of each phase, high above the ground for safety. The whole bay current flows through them.',
       at: [0, 0, 0], size: [p.L - 1.6, 0.4, 2 * p.ph + 0.2],
       explode: [0, 1.6, 0],
       build: (ctx) => {
@@ -218,7 +218,7 @@ function partsOf(p) {
           if (!ctx.low) p.xs.forEach((x, i) => ctx.box(0.1, 0.05, 0.08, 'aluminium', x, p.tops[i] + 0.1, z));
         }
         const zl = zs[0];
-        ctx.mark('Aluminium conductor (one per phase)', (p.xs[0] + p.xs[1]) / 2, Math.min(p.tops[0], p.tops[1]) + 0.08, zl);
+        ctx.mark('Aluminum conductor (one per phase)', (p.xs[0] + p.xs[1]) / 2, Math.min(p.tops[0], p.tops[1]) + 0.08, zl);
         ctx.mark('Terminal clamp (bolted)', p.xs[2], p.tops[2] + 0.13, zl);
         ctx.mark('Line entry (from the overhead line)', p.xs[0] - 0.9, p.tops[0] + 0.42, zl * 0.4);
         ctx.mark('Exit to the station busbar', p.xs[5] + 0.9, p.tops[5] + 0.32, zs[zs.length - 1] * 0.4);
@@ -226,7 +226,7 @@ function partsOf(p) {
       },
       live: (s) => [['Current per phase', cur(s)], ['P / Q', fmt(s.P || 0, 2) + ' MW / ' + fmt(s.Q || 0, 2) + ' Mvar'], ['Conductor temperature (model)', fmt(30 + 40 * k(s) * k(s), 0) + ' °C (limit 80 °C)']],
       specs: () => [
-        ['Conductor', Math.ceil(p.ratedCurrent / 850) > 1 ? `${Math.ceil(p.ratedCurrent / 850)} × 400 mm² aluminium, steel reinforced (bundle, about 850 A each)` : '1 × 400 mm² aluminium, steel reinforced (about 850 A)'],
+        ['Conductor', Math.ceil(p.ratedCurrent / 850) > 1 ? `${Math.ceil(p.ratedCurrent / 850)} × 400 mm² aluminum, steel reinforced (bundle, about 850 A each)` : '1 × 400 mm² aluminum, steel reinforced (about 850 A)'],
         ['Rated current', p.ratedCurrent + ' A'],
         ['Phase spacing', fmt(p.ph, 1) + ' m'],
         ['Height above ground', fmt(Math.min(...p.tops), 1) + ' m and more (safety clearance)'],
@@ -238,7 +238,7 @@ function partsOf(p) {
       at: [p.xs[2], 0, zc], size: [0.8, 1.7, 0.5],
       explode: [0, 0, -1.0],
       build: (ctx) => kiosk(ctx, 0.8, 1.5, 0.5),
-      live: (s, q, inst, station) => [['Control', 'remote'], ['Breaker', breakerState(inst, station)], ['Disconnectors', 'closed, earthing switches open'], ['Interlocks', 'healthy'], ['Heater', 'auto']],
+      live: (s, q, inst, station) => [['Control', 'remote'], ['Breaker', breakerState(inst, station)], ['Disconnectors', 'closed, grounding switches open'], ['Interlocks', 'healthy'], ['Heater', 'auto']],
       specs: () => [
         ['Functions', 'local / remote control, interlocks, position indication'],
         ['Supply', '125 V DC control, 120 V AC heaters and lights'],

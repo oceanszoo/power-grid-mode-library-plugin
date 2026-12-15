@@ -18,7 +18,7 @@ const LOOK = {
   'mv-skid': { symbol: 'converter', name: 'MV skid' },
   'battery-container': { symbol: 'battery', name: 'Battery' },
   'dc-combiner': { symbol: 'bus', name: 'DC combiner' },
-  svg: { symbol: 'svg', name: 'SVG' },
+  svg: { symbol: 'svg', name: 'STATCOM' },
   'aux-transformer': { symbol: 'transformer', name: 'Auxiliary' },
   'grounding-transformer': { symbol: 'grounding', name: 'Grounding' },
   ems: { symbol: 'relay', name: 'EMS' },

@@ -23,7 +23,7 @@ const kinds = new Map();
 /* ---------- field specs shared by the kinds ---------- */
 
 export const FORMULA = (description) => ({ type: 'formula', description: `${description} A number, or a formula of x (slider value) and t (horizontal value) such as "0.5*x**2+3" (functions: sqrt, exp, log, log10, min, max, abs, sin, cos, sind, cosd, round, clamp …; no other code).` });
-export const COLOR = { type: 'string', description: `A colour: ${K.COLORS.join(', ')} (voltage levels dc / lv / mv / hv, data green, dis amber, bad red …) or "#rrggbb".` };
+export const COLOR = { type: 'string', description: `A color: ${K.COLORS.join(', ')} (voltage levels dc / lv / mv / hv, data green, dis amber, bad red …) or "#rrggbb".` };
 export const ACTION = { type: 'any', description: 'In a lecture: the action a click on this element runs (a shorthand such as "P1:igbt", "explode:P1", "set:pq=2", "mark:sld:T1", a step object or a list), like a button.' };
 
 export const SLIDER = {

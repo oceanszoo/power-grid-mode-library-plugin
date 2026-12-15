@@ -63,8 +63,8 @@ const ROLE_FILL = { storage: '#ff8a3d', converter: '#2fbaff', transformer: '#b08
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 /**
- * Top view of the station as an SVG string: footprints coloured by role,
- * cables coloured by voltage class, ids, a scale bar and a legend.
+ * Top view of the station as an SVG string: footprints colored by role,
+ * cables colored by voltage class, ids, a scale bar and a legend.
  * @param {object} layout
  * @param {object} [o] { width: 1200, labels: true }
  */

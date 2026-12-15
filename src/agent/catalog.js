@@ -1,5 +1,5 @@
 /**
- * Machine-readable catalogue of the registered equipment types, for AI agents
+ * Machine-readable catalog of the registered equipment types, for AI agents
  * and documentation. Works in Node and in browsers (no three.js needed).
  */
 import { listEquipmentTypes, getEquipmentType, resolveParams, resolveParts } from '../core/registry.js';
@@ -53,7 +53,7 @@ export function catalog(type) {
   return listEquipmentTypes().map(one);
 }
 
-/** The catalogue as a Markdown reference (used to generate the skill files). */
+/** The catalog as a Markdown reference (used to generate the skill files). */
 export function catalogMarkdown() {
   const rows = catalog().map((t) => {
     const params = Object.entries(t.params).map(([k, s]) => `\`${k}\`=${JSON.stringify(s.default)}${s.unit ? ' ' + s.unit : ''}${s.options ? ' (' + s.options.join('/') + ')' : s.min !== undefined ? ` (${s.min}–${s.max})` : ''}`).join(', ');
@@ -62,5 +62,5 @@ export function catalogMarkdown() {
     const plates = t.parts.filter((x) => x.specs && x.specs.length).map((x) => `  - \`${x.id}\`: ${x.specs.map(([k, v]) => k + ': ' + v).join('; ')}`).join('\n');
     return `### ${t.type}: ${t.name}\n\nRole: \`${t.role}\`. ${t.description}\n\n- Ports (with default parameters): ${ports}\n- Parameters: ${params}${t.breakers.length ? `\n- Breakers: ${t.breakers.map((b) => '`' + b + '`').join(', ')}` : ''}${parts ? `\n- Sub-devices (focus \`ID:part\`, \`ID:part#2\` for one copy): ${parts}` : ''}${plates ? `\n- Rating plates (default parameters):\n${plates}` : ''}\n`;
   });
-  return `# power-grid-library equipment catalogue\n\nGenerated from the registry. Port ids marked "(optional)" may stay free. Port counts that depend on parameters (switchgear feeders f1…fN, MV power station dc1…dcN, combiner in1…inN, transformer lv or lv1+lv2) are shown for the default parameters. Sub-device counts also follow the parameters (racks, panels, inputs).\n\n${rows.join('\n')}`;
+  return `# power-grid-library equipment catalog\n\nGenerated from the registry. Port ids marked "(optional)" may stay free. Port counts that depend on parameters (switchgear feeders f1…fN, MV power station dc1…dcN, combiner in1…inN, transformer lv or lv1+lv2) are shown for the default parameters. Sub-device counts also follow the parameters (racks, panels, inputs).\n\n${rows.join('\n')}`;
 }

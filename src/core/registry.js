@@ -20,13 +20,13 @@ const types = new Map();
 
 export const ROLE_NAMES = Object.freeze([
   'grid', // the point of connection to the utility grid (root of the network)
-  'bus', // joins all its power ports together (switchgear, combiner box, ring main unit)
+  'bus', // joins all its power ports together (switchgear, combiner box, loop-feed MV switchgear)
   'transformer', // changes AC voltage, has losses
   'converter', // PCS / inverter: DC <-> AC, controlled by the EMS
   'storage', // battery: stores energy on its DC port
   'load', // consumes power (auxiliary supply)
   'controller', // EMS / SCADA: data ports only, sends set-points
-  'passive', // no electrical behaviour (fence, building, decoration)
+  'passive', // no electrical behavior (fence, building, decoration)
 ]);
 
 export const LEVELS = Object.freeze(['high', 'medium', 'low']);
@@ -126,12 +126,12 @@ export function resolveParams(def, given = {}, defaults = {}, problems = []) {
   return Object.freeze(p);
 }
 
-/** Size [x, y, z] in metres for resolved params. */
+/** Size [x, y, z] in meters for resolved params. */
 export function typeSize(def, p) {
   return typeof def.size === 'function' ? def.size(p) : def.size;
 }
 
-/** Local centre [x, y, z] of the bounding box (default: above the origin). */
+/** Local center [x, y, z] of the bounding box (default: above the origin). */
 export function typeCenter(def, p, size = typeSize(def, p)) {
   if (!def.center) return [0, size[1] / 2, 0];
   return typeof def.center === 'function' ? def.center(p) : def.center;
@@ -140,7 +140,7 @@ export function typeCenter(def, p, size = typeSize(def, p)) {
 export const PART_GROUPS = Object.freeze(['storage', 'conversion', 'switching', 'protection', 'measurement', 'control', 'cooling', 'magnetic', 'conductor', 'structure', 'communication']);
 
 /**
- * Sub-devices of a type for resolved params, normalised:
+ * Sub-devices of a type for resolved params, normalized:
  * [{ id, name, group, description, size, copies: [{ at, rot, label, breaker, explode }], explode, view, path, breaker, build, live, specs }]
  *
  * In a definition, parts(p) returns entries like
@@ -150,10 +150,10 @@ export const PART_GROUPS = Object.freeze(['storage', 'conversion', 'switching', 
  *     breaker: 'ac' (or one breaker port per copy),
  *     build(ctx, p, i) { … }, live(state, p, instance, station, i) { return [[k, v], …]; },
  *     specs(p, i) { return [[k, v], …]; } }
- * "at" is the bottom centre of each copy in the equipment's local frame; build
- * draws one copy around its own origin (bottom centre, front towards +z).
- * "explode" is how far (metres, equipment frame) the copy moves in the
- * exploded view; without it the viewer pushes the copy away from the centre.
+ * "at" is the bottom center of each copy in the equipment's local frame; build
+ * draws one copy around its own origin (bottom center, front towards +z).
+ * "explode" is how far (meters, equipment frame) the copy moves in the
+ * exploded view; without it the viewer pushes the copy away from the center.
  * "path" orders the parts along the power path (1 = first), 0 = not on it.
  * "view" is an optional camera direction [x, y, z] (equipment frame) for a
  * close-up; the default looks at the front of the copy from a little above.

@@ -7,7 +7,7 @@ import { drawParts } from '../subparts.js';
  * switch room or the control room (EMS, protection panels, DC system).
  * Steel frame, glass walls and roof, so the equipment inside stays visible;
  * clicks go through the glass to the equipment inside (enclosure: true).
- * Length along x, width along z, origin on the floor at the centre.
+ * Length along x, width along z, origin on the floor at the center.
  * No electrical ports: the equipment inside keeps its own connections.
  */
 const USES = {
@@ -23,14 +23,14 @@ export default defineEquipment({
   role: 'passive',
   open: true,
   enclosure: true,
-  description: 'A transparent house around indoor equipment: the GIS hall, the MV switch room or the control room with the protection panels, the DC system and the EMS. Indoors the equipment is safe from rain, dust, salt and sun; the building has an earthing ring for every metal part, cable trenches and trays, and in a GIS hall a crane to lift the gas compartments. The glass walls are a drawing aid: the equipment inside stays visible.',
+  description: 'A transparent house around indoor equipment: the GIS hall, the MV switch room or the control room with the protection panels, the DC system and the EMS. Indoors the equipment is safe from rain, dust, salt and sun; the building has a grounding ring for every metal part, cable trenches and trays, and in a GIS hall a crane to lift the gas compartments. The glass walls are a drawing aid: the equipment inside stays visible.',
   params: {
     use: { default: 'switch-room', options: ['gis-hall', 'switch-room', 'control-room'], label: 'Use' },
     length: { default: 12, min: 3, max: 150, unit: 'm', label: 'Length (x)' },
     width: { default: 8, min: 3, max: 80, unit: 'm', label: 'Width (z)' },
     height: { default: 5, min: 2.8, max: 25, unit: 'm', label: 'Height' },
     crane: { default: 'auto', options: ['auto', true, false], label: 'Overhead crane (auto: in a GIS hall)' },
-    faultKA: { default: 31.5, min: 5, max: 80, unit: 'kA', label: 'Earth-fault current of the equipment inside' },
+    faultKA: { default: 31.5, min: 5, max: 80, unit: 'kA', label: 'Ground-fault current of the equipment inside' },
   },
   derive: (p) => {
     const u = USES[p.use];
@@ -52,7 +52,7 @@ export default defineEquipment({
     ['Equipment inside', insideOf(inst, station).join(', ') || '—'],
     ['Floor area', fmt(p.length * p.width, 0) + ' m²'],
     ['Room temperature (model)', '24 °C (equipment rated for 40 °C)'],
-    ['Earthing ring', `copper ${p.bar[0]} × ${p.bar[1]} mm, bonded to the earth grid`],
+    ['Grounding ring', `copper ${p.bar[0]} × ${p.bar[1]} mm, bonded to the ground grid`],
   ],
   rated: (p) => [['Use', p.u.name], ['Size', `${fmt(p.length, 1)} × ${fmt(p.width, 1)} m, ${fmt(p.height, 1)} m high`], ['Crane', p.crane ? `${craneT(p)} t overhead crane` : 'none']],
   parts: (p) => partsOf(p),
@@ -148,8 +148,8 @@ function partsOf(p) {
       ],
     },
     {
-      id: 'earthing', name: 'Earthing ring and bonding', group: 'protection',
-      description: `A copper flat bar (${p.bar[0]} × ${p.bar[1]} mm) runs around the room just above the floor and goes down to the station earth grid at every corner. Every enclosure, cabinet, cable screen and the steel frame is bonded to it, so a fault inside a device cannot raise any metal part to a dangerous touch voltage, and the ${fmt(p.faultKA, 1)} kA fault current has a short way back to its source.`,
+      id: 'earthing', name: 'Grounding ring and bonding', group: 'protection',
+      description: `A copper flat bar (${p.bar[0]} × ${p.bar[1]} mm) runs around the room just above the floor and goes down to the station ground grid at every corner. Every enclosure, cabinet, cable screen and the steel frame is bonded to it, so a fault inside a device cannot raise any metal part to a dangerous touch voltage, and the ${fmt(p.faultKA, 1)} kA fault current has a short way back to its source.`,
       at: [0, 0, 0], size: [L - 0.3, 0.5, W - 0.3],
       explode: [0, 0.8, 0],
       build: (ctx) => {
@@ -163,19 +163,19 @@ function partsOf(p) {
           ctx.box(along ? Math.abs(b[0] - a[0]) : t * 3, w * 2, along ? t * 3 : Math.abs(b[2] - a[2]), 'copper', (a[0] + b[0]) / 2, y, (a[2] + b[2]) / 2);
         }
         for (const [x, , z] of pts.slice(0, 4)) {
-          ctx.box(0.03, y + 0.4, 0.03, 'copper', x, (y - 0.4) / 2, z); // down conductor to the earth grid
+          ctx.box(0.03, y + 0.4, 0.03, 'copper', x, (y - 0.4) / 2, z); // down conductor to the ground grid
           if (!ctx.low) ctx.box(0.12, 0.08, 0.06, 'earthGreen', x, y + 0.1, z);
         }
         if (!ctx.low) {
           for (let x = -L / 2 + 1; x < L / 2 - 0.5; x += 1.5) for (const z of [-W / 2 + 0.12, W / 2 - 0.12]) ctx.box(0.04, 0.12, 0.1, 'steel', x, y, z);
           for (let x = -L / 2 + 2; x < L / 2 - 1; x += 3) ctx.box(0.03, 0.12, 0.25, 'copper', x, 0.08, -W / 2 + 0.32); // bonding tails into the room
         }
-        ctx.mark('Earthing ring (copper flat bar)', 0, y + 0.05, -W / 2 + 0.2);
+        ctx.mark('Grounding ring (copper flat bar)', 0, y + 0.05, -W / 2 + 0.2);
         ctx.mark('Test link at the corner', -L / 2 + 0.2, y + 0.1, -W / 2 + 0.2);
-        ctx.mark('Down conductor to the station earth grid', L / 2 - 0.2, 0.05, W / 2 - 0.2);
+        ctx.mark('Down conductor to the station ground grid', L / 2 - 0.2, 0.05, W / 2 - 0.2);
         ctx.mark('Bonding tail to the equipment', -L / 2 + 2, 0.12, -W / 2 + 0.4);
       },
-      live: () => [['Ring', `copper ${p.bar[0]} × ${p.bar[1]} mm (${p.barMM2} mm²)`], ['Connections to the earth grid', '4 (one per corner)'], ['Earth resistance (model)', '0.3 Ω'], ['Touch voltage at a fault (model)', '< 100 V']],
+      live: () => [['Ring', `copper ${p.bar[0]} × ${p.bar[1]} mm (${p.barMM2} mm²)`], ['Connections to the ground grid', '4 (one per corner)'], ['Ground resistance (model)', '0.3 Ω'], ['Touch voltage at a fault (model)', '< 100 V']],
       specs: () => [
         ['Conductor', `copper flat bar ${p.bar[0]} × ${p.bar[1]} mm = ${p.barMM2} mm²`],
         ['Fault current', `${fmt(p.faultKA, 1)} kA for 1 s`],
@@ -185,7 +185,7 @@ function partsOf(p) {
     },
     {
       id: 'cable-trench', name: 'Cable trench and cable trays', group: 'conductor',
-      description: 'Power and control cables reach the equipment through a covered trench in the floor and along trays on the wall: the high-voltage cables, the CT and VT circuits to the protection panels, trip and close circuits from the DC system, and fibres to the EMS. Fire stops seal every wall passage.',
+      description: 'Power and control cables reach the equipment through a covered trench in the floor and along trays on the wall: the high-voltage cables, the CT and VT circuits to the protection panels, trip and close circuits from the DC system, and fibers to the EMS. Fire stops seal every wall passage.',
       at: [0, 0, 0], size: [L - 0.4, H * 0.6, 1.2],
       explode: [0, 0.6, 0.8],
       build: (ctx) => {
@@ -216,7 +216,7 @@ function partsOf(p) {
         ctx.mark('Cable ladder on the wall', 0, yl + 0.05, zl);
         ctx.mark('Fire stop at the wall passage', -L / 2 + 0.05, yl, zl);
       },
-      live: () => [['Cables', 'power, CT / VT, trip circuits, fibres'], ['Trench', 'covered, dry'], ['Fire stops', 'intact']],
+      live: () => [['Cables', 'power, CT / VT, trip circuits, fibers'], ['Trench', 'covered, dry'], ['Fire stops', 'intact']],
       specs: () => [
         ['Trench', '0.8 m wide, chequer-plate covers'],
         ['Trays', 'hot-dip galvanized ladder, 400 mm'],
@@ -227,8 +227,8 @@ function partsOf(p) {
   ];
   if (p.crane) {
     list.push({
-      id: 'crane', name: 'Overhead travelling crane', group: 'structure',
-      description: `A ${craneT(p)} t crane runs on rails along the hall. GIS modules are delivered filled with gas and bolted together in the hall; the crane lifts a breaker or a busbar module out for repair without touching the neighbouring bays. The hall height is set by the hook height the crane needs above the GIS.`,
+      id: 'crane', name: 'Overhead traveling crane', group: 'structure',
+      description: `A ${craneT(p)} t crane runs on rails along the hall. GIS modules are delivered filled with gas and bolted together in the hall; the crane lifts a breaker or a busbar module out for repair without touching the neighboring bays. The hall height is set by the hook height the crane needs above the GIS.`,
       at: [0, 0, 0], size: [L, 1.2, W],
       explode: [0, 1.2, 0],
       build: (ctx) => {

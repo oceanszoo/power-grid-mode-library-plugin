@@ -3,7 +3,7 @@
  * enough; `import 'power-grid-library'` does it for you.
  *
  * Modules (one folder each, more will follow: solar, wind, substation …):
- *   grid/     transformers, switchgear, grid connection, auxiliary supply, EMS, SVG
+ *   grid/     transformers, switchgear, grid connection, auxiliary supply, EMS, STATCOM
  *   storage/  battery containers, PCS, DC combiners, MV power stations
  */
 import { gridEquipment } from './grid/index.js';

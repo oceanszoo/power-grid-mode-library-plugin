@@ -1,7 +1,7 @@
 {
   "format": "power-grid-library/station@1",
   "name": "Utility station: 100 MW / 200 MWh",
-  "description": "20 power blocks, each with 2 battery containers and one MV power station (2 × 2.5 MW PCS, transformer, RMU). Five blocks are chained on each 34.5 kV feeder. A 34.5 kV switchgear, a 120 MVA main transformer 34.5/138 kV, an SVG for reactive power, the EMS and a 138 kV grid gantry.",
+  "description": "20 power blocks, each with 2 battery containers and one MV power station (2 × 2.5 MW PCS, transformer, MV switchgear). Five blocks are chained on each 34.5 kV feeder. A 34.5 kV switchgear, a 120 MVA main transformer 34.5/138 kV, an SVG for reactive power, the EMS and a 138 kV grid gantry.",
   "vars": { "cols": 5, "rows": 4 },
   "templates": {
     "block": {

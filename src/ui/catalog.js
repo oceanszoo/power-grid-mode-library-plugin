@@ -1,5 +1,5 @@
 /**
- * Machine-readable catalogue of the page component library, for AI agents and
+ * Machine-readable catalog of the page component library, for AI agents and
  * the docs (skills/power-grid-library/reference/components.md).
  */
 import { listComponents, getComponent, LAYOUTS, COMMON_FIELDS } from './registry.js';
@@ -59,7 +59,7 @@ export function componentCatalog(type) {
   };
 }
 
-/** The catalogue as Markdown (reference/components.md). */
+/** The catalog as Markdown (reference/components.md). */
 export function componentsMarkdown() {
   const L = [];
   L.push('# Page component library', '');

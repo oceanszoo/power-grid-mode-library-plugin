@@ -1,5 +1,5 @@
 /**
- * Styles of a diagram figure (lectures and diagram pages). The colours come
+ * Styles of a diagram figure (lectures and diagram pages). The colors come
  * from the page: --lv --mv --hv --dc --data --dis --bad --ok --mute --ink
  * --line --panel2 (the palette of the lecture deck).
  */

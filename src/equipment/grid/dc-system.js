@@ -137,7 +137,7 @@ function partsOf(p) {
       description: 'Miniature circuit breakers for every DC circuit: protection relays, breaker trip and close coils, the EMS and SCADA, communication and emergency lighting. Trip circuits come from two separate feeders, so one blown circuit cannot stop a breaker from tripping.',
       at: at(3), rot: -90, size: [0.78, 2.26, 0.6], explode: [-1.2, 0, 0],
       build: (ctx) => {
-        relayPanel(ctx, 0.78, 2.26, 0.6, { devices: 5, screen: 0, names: ['Bus monitor (V, A, earth fault)', 'Trip circuit feeders A and B', 'Close coil and motor feeders', 'EMS, SCADA and telecom feeders', 'Emergency lighting feeder'] });
+        relayPanel(ctx, 0.78, 2.26, 0.6, { devices: 5, screen: 0, names: ['Bus monitor (V, A, ground fault)', 'Trip circuit feeders A and B', 'Close coil and motor feeders', 'EMS, SCADA and telecom feeders', 'Emergency lighting feeder'] });
         if (!ctx.low) {
           ctx.box(0.6, 0.03, 0.04, 'red', 0, 2.08, 0.32);
           ctx.box(0.6, 0.03, 0.04, 'dark', 0, 2.02, 0.32);
@@ -155,7 +155,7 @@ function partsOf(p) {
     },
     {
       id: 'insulation-monitor', name: 'Insulation monitor', group: 'measurement',
-      description: 'The DC system is not earthed. This device measures the insulation of the + and − poles to earth all the time; a first earth fault only gives an alarm, so it can be found before a second one causes a false trip.',
+      description: 'The DC system is not grounded. This device measures the insulation of the + and − poles to ground all the time; a first ground fault only gives an alarm, so it can be found before a second one causes a false trip.',
       at: [-0.37, 0.16 + 1.55, zOf(p, 3) - 0.2], rot: -90, size: [0.22, 0.16, 0.06], explode: [-0.9, 0.4, 0],
       build: (ctx) => {
         ctx.rbox(0.22, 0.16, 0.05, 'dark', 0, 0.08, 0, { r: 0.006 });
@@ -169,15 +169,15 @@ function partsOf(p) {
         }
         ctx.mark('Insulation resistance display', 0, 0.105, 0.035);
         ctx.mark('Alarm LEDs (pre-warning, alarm)', -0.04, 0.05, 0.035);
-        ctx.mark('Connections to +, − and earth', -0.035, 0.17, 0.01);
+        ctx.mark('Connections to +, − and ground', -0.035, 0.17, 0.01);
       },
-      live: (s, q, inst, station) => [['R(+) to earth', '> 999 kΩ'], ['R(−) to earth', '> 999 kΩ'], ['Pre-warning below', '100 kΩ'], ['Alarm below', '25 kΩ'], ['Bus voltage', fmt(busV(p, station), 1) + ' V'], ['State', 'healthy']],
+      live: (s, q, inst, station) => [['R(+) to ground', '> 999 kΩ'], ['R(−) to ground', '> 999 kΩ'], ['Pre-warning below', '100 kΩ'], ['Alarm below', '25 kΩ'], ['Bus voltage', fmt(busV(p, station), 1) + ' V'], ['State', 'healthy']],
       specs: () => [
-        ['Method', 'low-frequency test signal between the poles and earth'],
+        ['Method', 'low-frequency test signal between the poles and ground'],
         ['Range', '1 kΩ … 10 MΩ'],
         ['Settings', 'pre-warning 100 kΩ, alarm 25 kΩ'],
         ['Fault location', 'clip-on sensors on each feeder find the faulty circuit'],
-        ['System voltage', `${p.voltage} V DC, IT (unearthed)`],
+        ['System voltage', `${p.voltage} V DC, IT (ungrounded)`],
       ],
     },
   ];

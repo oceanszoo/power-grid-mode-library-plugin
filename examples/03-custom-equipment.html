@@ -37,7 +37,7 @@ defineEquipment({
     voltage: { default: 34500, min: 4160, max: 40500, unit: 'V', label: 'Rated voltage' },
     current: { default: 630, min: 200, max: 1250, unit: 'A', label: 'Rated current' },
   },
-  size: [1.6, 1.9, 1.1], // x, y, z in metres (origin at the ground, in the middle)
+  size: [1.6, 1.9, 1.1], // x, y, z in meters (origin at the ground, in the middle)
   ports: (p) => [
     // position is local; normal is the side the cable leaves from
     { id: 'ring1', kind: 'ac', voltage: p.voltage, ratedCurrent: p.current, position: [-0.5, 0.2, 0.6], normal: [0, 0, 1], label: 'Ring cable 1' },

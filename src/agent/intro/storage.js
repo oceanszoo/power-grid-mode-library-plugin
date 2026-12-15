@@ -270,7 +270,7 @@ export const STORAGE_INTRO = {
     const maxChain = Math.floor(p.rmuCurrent / Imv);
     return {
       node: ['pcs', 'transformer'],
-      role: `${p.pcsCount} PCS units, a ${fmt(p.ratedMVA, 2)} MVA transformer and a ring main unit on one skid: battery DC in, ${N(p.mvVoltage / 1000)} kV AC out. Several skids are chained on one cable through their RMUs.`,
+      role: `${p.pcsCount} PCS units, a ${fmt(p.ratedMVA, 2)} MVA transformer and loop-feed MV switchgear on one skid: battery DC in, ${N(p.mvVoltage / 1000)} kV AC out. Several skids are chained on one cable through their RMUs.`,
       main: [
         entry('Rating of the skid', `${fmt(p.pMaxMW, 2)} MW / ${fmt(p.ratedMVA, 2)} MVA`,
           'Like one big PCS, the skid can give active and reactive power inside a circle. The transformer is sized a bit above the MW rating so the station can still support the grid voltage at full power.',
@@ -307,18 +307,18 @@ export const STORAGE_INTRO = {
           `The skid transformer limits the fault current that the ${N(p.mvVoltage / 1000)} kV network can push into a PCS fault (and the PCS into a cable fault). A higher uk lowers the fault current but costs voltage drop and reactive power at full load.`,
           'Fault current ≈ rated current ÷ uk.',
           faultCurve({ S: p.ratedMVA / p.pcsCount, U: 0.69, uk, limit: 65, limitLabel: 'AC breaker 65 kA', side: '690 V (one LV winding)' })),
-        rmu: entry('RMU rated current and the cable chain', `${p.rmuCurrent} A`,
-          `Skids are chained: the RMU of the first skid carries the current of every skid behind it. With ${fmt(Imv, 1)} A per skid, up to ${maxChain} skids could share one cable by the RMU rating, but the cable usually sets a lower limit.`,
-          'Current in the first RMU = number of skids × current per skid.',
+        rmu: entry('MV switch rated current and the cable chain', `${p.rmuCurrent} A`,
+          `Skids are chained: the MV switchgear of the first skid carries the current of every skid behind it. With ${fmt(Imv, 1)} A per skid, up to ${maxChain} skids could share one cable by the MV switch rating, but the cable usually sets a lower limit.`,
+          'Current in the first MV switch = number of skids × current per skid.',
           bars({
-            title: 'Current through the first RMU of a chain',
+            title: 'Current through the first MV switch of a chain',
             x: { label: 'Skids on one cable', unit: '', min: 1, max: Math.max(8, maxChain + 2), step: 1, value: 4, d: 0 },
             unit: 'A',
-            items: [{ label: 'Current in the first RMU', f: `x*${N(Imv)}`, color: 'mv' }, { label: 'Current of one skid', f: N(Imv), color: 'lv' }],
-            limits: [{ v: N(p.rmuCurrent), label: `RMU rating ${p.rmuCurrent} A` }],
+            items: [{ label: 'Current in the first MV switch', f: `x*${N(Imv)}`, color: 'mv' }, { label: 'Current of one skid', f: N(Imv), color: 'lv' }],
+            limits: [{ v: N(p.rmuCurrent), label: `MV switch rating ${p.rmuCurrent} A` }],
             readouts: [
               { l: 'Power on this cable', f: `x*${N(p.pMaxMW)}`, d: 1, u: 'MW' },
-              { l: 'Load of the first RMU', f: `100*x*${N(Imv)}/${p.rmuCurrent}`, d: 0, u: '%', warn: 't>100' },
+              { l: 'Load of the first MV switch', f: `100*x*${N(Imv)}/${p.rmuCurrent}`, d: 0, u: '%', warn: 't>100' },
             ],
           })),
       },

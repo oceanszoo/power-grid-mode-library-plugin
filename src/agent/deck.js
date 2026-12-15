@@ -23,13 +23,13 @@ const SLIDE_SCHEMA = {
     focus: { type: 'string', description: '"overview", an equipment id (e.g. "T1", "BLK3/SK"), a type id (e.g. "pcs", "switchgear": the first one of that type), or a sub-device "equipment:part" (e.g. "P1:igbt", "pcs:igbt", "SWG:vcb#2" = copy 2). See pgl_catalog for the parts of each type.' },
     parts: { type: 'string', enum: ['whole', 'inside', 'exploded'], description: 'How the focused equipment is drawn. whole: the normal outside model (default for an equipment focus). inside: see-through shell, sub-devices solid in place (default for a sub-device focus). exploded: the sub-devices move apart.' },
     onlyParts: { type: 'array', items: { type: 'string' }, description: 'With parts inside/exploded: draw only these part ids of the focused equipment, e.g. ["dc-link", "igbt", "lcl-filter"].' },
-    view: { type: 'object', description: 'Exact camera: { "position": [x,y,z], "target": [x,y,z] } in metres. Overrides focus.' },
+    view: { type: 'object', description: 'Exact camera: { "position": [x,y,z], "target": [x,y,z] } in meters. Overrides focus.' },
     mode: { type: 'string', enum: ['charge', 'idle', 'discharge'], description: 'Operating mode while the slide is shown.' },
     strategy: { type: 'string', enum: ['manual', 'time-shift', 'frequency'], description: 'EMS strategy while the slide is shown (default manual).' },
     powerPct: { type: 'number', minimum: 0, maximum: 100, description: 'Power as % of the rated power (default 80).' },
     speed: { type: 'number', description: 'Simulated seconds per real second (default 60; 600 or more shows a day pass).' },
     openBreakers: { type: 'array', items: { type: 'string' }, description: 'Breakers open on this slide, as "ID.port", e.g. "SWG.f1".' },
-    event: { type: 'string', enum: ['frequency-drop', 'earth-fault'], description: 'Something that happens 1.5 s after the slide opens. frequency-drop: the grid frequency dips (use with strategy "frequency"). earth-fault: one phase of the first MV feeder cable touches ground; the fault current returns through the grounded MV neutral (the main transformer\'s neutral grounding reactor, or a grounding transformer and its resistor) and the feeder relay trips the feeder 3 s later (needs a grounded MV neutral).' },
+    event: { type: 'string', enum: ['frequency-drop', 'earth-fault'], description: 'Something that happens 1.5 s after the slide opens. frequency-drop: the grid frequency dips (use with strategy "frequency"). earth-fault (a ground fault): one phase of the first MV feeder cable touches ground; the fault current returns through the grounded MV neutral (the main transformer\'s neutral grounding reactor, or a grounding transformer and its resistor) and the feeder relay trips the feeder 3 s later (needs a grounded MV neutral).' },
     live: { description: '"auto" (default), "station", "equipment", "part" (live values of the focused sub-device), "none", or a list of station values: P, Q, pf, soc, energy, losses, frequency, clock, target.' },
     labels: { type: 'boolean' },
     flow: { type: 'boolean', description: 'Animated power flow on cables.' },
@@ -137,7 +137,7 @@ export function defaultDeck(layout, o = {}) {
     mode: 'discharge',
     flow: true,
     bullets: path,
-    notes: 'Follow the moving dots: their colour is the voltage level. Orange is DC, cyan is low-voltage AC, violet is medium voltage, pink is high voltage. Their speed shows how loaded each cable is.',
+    notes: 'Follow the moving dots: their color is the voltage level. Orange is DC, cyan is low-voltage AC, violet is medium voltage, pink is high voltage. Their speed shows how loaded each cable is.',
   });
 
   if (bat) {
@@ -186,14 +186,14 @@ export function defaultDeck(layout, o = {}) {
   if (conv) {
     const isSkid = conv.type === 'mv-skid';
     slides.push({
-      title: isSkid ? 'MV power station: PCS, transformer and RMU' : 'Power conversion system (PCS)',
+      title: isSkid ? 'MV power station: PCS, transformer and MV switchgear' : 'Power conversion system (PCS)',
       focus: conv.id,
       mode: 'discharge',
       live: 'equipment',
       bullets: isSkid ? [
-        `${conv.params.pcsCount} PCS of ${f(conv.params.pcsMW, 2)} MW, a step-up transformer and a ring main unit on one skid`,
+        `${conv.params.pcsCount} PCS of ${f(conv.params.pcsMW, 2)} MW, a step-up transformer and loop-feed MV switchgear on one skid`,
         `DC in from the containers, ${kv(conv.params.mvVoltage)} AC out`,
-        'Skids are chained on one MV feeder through their RMU (in → out)',
+        'Skids are chained on one MV feeder through their MV switchgear (in → out)',
         `Efficiency PCS + transformer about ${f(conv.params.eta * 100, 1)} %`,
       ] : [
         'Bidirectional: inverter when discharging, rectifier when charging',
@@ -213,7 +213,7 @@ export function defaultDeck(layout, o = {}) {
         bullets: [
           `${conv.params.pcsCount} PCS cabinets: DC from the batteries to low-voltage AC`,
           'Transformer core and windings: low voltage up to ' + kv(conv.params.mvVoltage),
-          'Ring main unit (RMU): MV switch and protection, in and out on the feeder ring',
+          'Loop-feed MV switchgear: MV switch and protection, in and out on the feeder ring',
         ],
         notes: 'The exploded view pulls the skid apart so each sub-device can be seen. Click one to see its own live values.',
       });
@@ -299,7 +299,7 @@ export function defaultDeck(layout, o = {}) {
         openBreakers: [`${swg.id}.${fid}`],
         live: 'station',
         bullets: [
-          `Breaker ${swg.id}.${fid} is open: everything behind it has no voltage (grey lamps)`,
+          `Breaker ${swg.id}.${fid} is open: everything behind it has no voltage (gray lamps)`,
           'The EMS moves the set-point to the PCS that are still connected',
           'The power at the grid drops only if the others reach their limit',
         ],
@@ -319,13 +319,13 @@ export function defaultDeck(layout, o = {}) {
       bullets: [
         mainTx && /^yn/i.test(mainTx.params.vectorGroup) && !mainTx.electrical.mvNeutral ? `The main transformer is ${mainTx.params.vectorGroup}: its ${kv(mvV)} winding is delta and has no neutral point` : `The ${kv(mvV)} system needs a neutral point to be grounded`,
         'The zig-zag winding makes an artificial neutral; it carries almost no current in normal operation',
-        `The neutral resistor (${f(ohm, 1)} Ω) limits an earth fault to ${f(gp.faultCurrentA, 0)} A`,
+        `The neutral resistor (${f(ohm, 1)} Ω) limits a ground fault to ${f(gp.faultCurrentA, 0)} A`,
         'Then the feeder relays can find the faulty cable, and the overvoltage on the healthy phases stays low',
       ],
-      notes: 'Many cables mean a large capacitive earth-fault current. A low-resistance grounding makes the fault current large and known, so the protection is simple and selective.',
+      notes: 'Many cables mean a large capacitive ground-fault current. A low-resistance grounding makes the fault current large and known, so the protection is simple and selective.',
     });
     slides.push({
-      title: 'An earth fault on a feeder cable',
+      title: 'A ground fault on a feeder cable',
       focus: gt.id,
       parts: 'inside',
       onlyParts: ['core-windings', 'neutral-bushing', 'neutral-ct', 'resistor'],
@@ -334,8 +334,8 @@ export function defaultDeck(layout, o = {}) {
       flow: false,
       live: 'equipment',
       bullets: [
-        'After 1.5 s one phase of the first feeder cable touches earth',
-        `The fault current returns through the earth, the resistor and the zig-zag winding: ${f(gp.faultCurrentA, 0)} A`,
+        'After 1.5 s one phase of the first feeder cable touches ground',
+        `The fault current returns through the ground, the resistor and the zig-zag winding: ${f(gp.faultCurrentA, 0)} A`,
         'The feeder relay sees the zero-sequence current (51N) and trips only that feeder',
         'Slowed down to 3 s so we can watch: the real relay acts in 0.3 to 1 s',
       ],
@@ -399,7 +399,7 @@ export function defaultDeck(layout, o = {}) {
       bullets: [
         'From the transformer to the line: surge arresters, disconnector, SF6 circuit breaker, current transformers, line disconnector, voltage transformers',
         `The breaker switches the whole station: ${hvb.params.ratedCurrent} A, breaks up to ${f(hvb.params.breakingKA, 1)} kA`,
-        'Disconnectors give a visible gap and earthing switches make the equipment safe for work; interlocks keep the order right',
+        'Disconnectors give a visible gap and grounding switches make the equipment safe for work; interlocks keep the order right',
         'CTs and CVTs give current and voltage to the protection and the revenue meters',
       ],
       notes: 'Air-insulated: every device stands in the open on its steel support. In cities the same functions are often packed into gas-insulated switchgear (GIS).',
@@ -425,7 +425,7 @@ export function defaultDeck(layout, o = {}) {
       parts: 'inside',
       live: 'equipment',
       bullets: [
-        'The whole switchyard in earthed metal tubes filled with SF6: busbar, breakers, three-position switches, CTs, VTs and arresters',
+        'The whole switchyard in grounded metal tubes filled with SF6: busbar, breakers, three-position switches, CTs, VTs and arresters',
         `${gisU.params.bays.length} bays: ${gisU.params.bays.map((b) => b.name).join(', ')}; ${gisU.params.single ? 'one tube per phase' : 'three phases in one tube'}`,
         `The breakers switch the whole station: ${gisU.params.ratedCurrent} A, break up to ${f(gisU.params.breakingKA, 1)} kA`,
         gisU.params.outlet === 'cable' ? 'Cables enter from below through plug-in cable sealing ends' : 'Gas-insulated ducts lead through the wall to SF6/air bushings outside',
@@ -460,7 +460,7 @@ export function defaultDeck(layout, o = {}) {
   }
   if (svg) {
     slides.push({
-      title: 'SVG / STATCOM',
+      title: 'STATCOM (reactive power)',
       focus: svg.id,
       live: 'equipment',
       bullets: [`${f(svg.params.ratedMvar, 1)} Mvar of fast reactive power`, 'Holds the voltage and the power factor at the grid connection', 'No energy storage needed: it only exchanges reactive power'],
@@ -483,10 +483,10 @@ export function defaultDeck(layout, o = {}) {
       live: 'equipment',
       bullets: [
         'Line protection (distance, line differential) and main transformer differential protection',
-        `${kv(mvV)} busbar protection and the feeder earth-fault relays`,
+        `${kv(mvV)} busbar protection and the feeder ground-fault relays`,
         'A fault recorder keeps the waveforms of every fault',
         'Revenue meters (ANSI C12.20 class 0.2) count the energy exported and imported',
-        'AGC / AVC and the PMU link the station to the grid dispatch centre',
+        'AGC, the voltage schedule and the PMU link the station to the grid operator (ISO / RTO)',
       ],
       notes: 'These panels read the CTs and VTs we saw in the switchgear and the switchyard. They decide which breaker opens, and they measure what the station is paid for.',
     });
@@ -502,7 +502,7 @@ export function defaultDeck(layout, o = {}) {
         'It feeds the relays, the breaker trip and close coils and the control systems',
         'Without DC, no breaker could trip: the most important supply in the station',
       ],
-      notes: 'The DC system is unearthed; the insulation monitor gives an alarm on the first earth fault.',
+      notes: 'The DC system is ungrounded; the insulation monitor gives an alarm on the first ground fault.',
     });
     if (swg && swg.breakers.has('aux') && (swg.links.get('aux') || []).length) {
       slides.push({

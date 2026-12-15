@@ -179,7 +179,7 @@ export class Simulator {
     return true;
   }
 
-  /** Ends an earth fault and closes the feeder breaker it tripped. */
+  /** Ends a ground fault and closes the feeder breaker it tripped. */
   clearEarthFault() {
     const ef = this.earthFault;
     if (ef && ef.tripped) this.setBreaker(ef.id, ef.port, true);
@@ -543,7 +543,7 @@ export class Simulator {
       }
     }
     const ef = this.earthFault;
-    if (ef) alarms.push({ level: 'alarm', ids: [ef.id, ef.gt], message: ef.tripped ? `Earth fault on ${ef.id}.${ef.port} cleared: the feeder breaker tripped` : `Earth fault on ${ef.id}.${ef.port}: ${Math.round(ef.current)} A in ${ef.where || 'the neutral resistor'}` });
+    if (ef) alarms.push({ level: 'alarm', ids: [ef.id, ef.gt], message: ef.tripped ? `Ground fault on ${ef.id}.${ef.port} cleared: the feeder breaker tripped` : `Ground fault on ${ef.id}.${ef.port}: ${Math.round(ef.current)} A in ${ef.where || 'the neutral resistor'}` });
     for (const k of this.openPorts) alarms.push({ level: 'note', ids: [k.split('.')[0]], message: `Breaker ${k} is open` });
     const off = this.model.byRole('converter').filter((c) => !c.state.energized).length;
     if (off) alarms.push({ level: 'note', ids: [], message: `${off} PCS without grid voltage` });

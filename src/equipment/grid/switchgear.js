@@ -58,7 +58,7 @@ export default defineEquipment({
       const f = s.ports?.[x.id];
       const closed = station ? station.sim.isBreakerClosed(inst.id, x.id) : true;
       const ef = station?.sim.earthFault;
-      const trip = ef && ef.id === inst?.id && ef.port === x.id ? (ef.tripped ? ' · tripped (earth fault)' : ' · EARTH FAULT') : '';
+      const trip = ef && ef.id === inst?.id && ef.port === x.id ? (ef.tripped ? ' · tripped (ground fault)' : ' · GROUND FAULT') : '';
       rows.push([`Panel ${x.name}`, (closed ? 'closed' : 'OPEN') + (f ? ` · ${fmt(Math.abs(f.I), 1)} A` : '') + trip]);
     }
     return rows;
@@ -149,7 +149,7 @@ function partsOf(p) {
         ['Rated current', p.busbarCurrent + ' A'],
         ['Copper per phase', bars],
         ['Short-time withstand', '31.5 kA for 4 s, peak 80 kA'],
-        ['Phase colours', 'yellow, green, red (A, B, C)'],
+        ['Phase marking', 'A, B, C tags: brown, orange, yellow'],
       ],
     },
     {
@@ -210,21 +210,21 @@ function partsOf(p) {
     },
     {
       id: 'relay', name: 'Protection relay', group: 'protection',
-      description: 'Numerical relay in the low-voltage compartment of each panel. It reads the CTs (and VTs), and trips the breaker on overcurrent (50/51), earth fault (50N/51N) or other faults within tens of milliseconds.',
+      description: 'Numerical relay in the low-voltage compartment of each panel. It reads the CTs (and VTs), and trips the breaker on overcurrent (50/51), ground fault (50N/51N) or other faults within tens of milliseconds.',
       at: p.panels.map((x, i) => [-1.0, 2.32, zOf(p, i) - w * 0.14]), rot: -90, labels: p.panels.map((x) => 'Relay ' + x.name),
       size: [Math.min(0.32, w * 0.32), 0.26, 0.18],
       explode: p.panels.map(() => [-1.0, 0.5, 0]),
       build: (ctx) => relayUnit(ctx, Math.min(0.32, w * 0.32), 0.26, 0.18),
       live: (s, q, inst, station, i) => {
         const x = p.panels[i];
-        if (x.kind === 'pt') return [['Function', 'Bus voltage, under / over voltage (27/59)'], ['Bus voltage', s.energized === false ? '0 kV' : fmtVoltage(p.voltage)], ['Zero-sequence voltage (59N)', ef(station) && !ef(station).tripped ? 'PICK-UP: earth fault on the bus' : '≈ 0 V']];
+        if (x.kind === 'pt') return [['Function', 'Bus voltage, under / over voltage (27/59)'], ['Bus voltage', s.energized === false ? '0 kV' : fmtVoltage(p.voltage)], ['Zero-sequence voltage (59N)', ef(station) && !ef(station).tripped ? 'PICK-UP: ground fault on the bus' : '≈ 0 V']];
         const c = closed(inst, station, x);
         const e = ef(station);
         const mine = e && inst && e.id === inst.id && e.port === x.id;
-        const status = mine ? (e.tripped ? 'TRIPPED by earth fault (51N)' : `EARTH FAULT: I0 = ${fmt(e.current, 0)} A, trip in ${fmt(Math.max(0, e.tripAfter - e.t), 1)} s`) : c ? 'healthy, breaker closed' : 'breaker OPEN';
+        const status = mine ? (e.tripped ? 'TRIPPED by ground fault (51N)' : `GROUND FAULT: I0 = ${fmt(e.current, 0)} A, trip in ${fmt(Math.max(0, e.tripAfter - e.t), 1)} s`) : c ? 'healthy, breaker closed' : 'breaker OPEN';
         const fn = x.id === 'gnd' ? '50/51, neutral overcurrent (51N, backup)' : x.kind === 'line' ? '50/51, 50N/51N, 87L (line)' : '50/51, 50N/51N';
         const I = c ? amps(s, x) : 0;
-        return [['Functions', fn], ['Measured current', fmt(I, 1) + ' A'], ['Overcurrent pick-up', fmt(rated(x) * 1.2, 0) + ' A'], ['Earth-fault pick-up (51N)', '40 A'], ['Status', status]];
+        return [['Functions', fn], ['Measured current', fmt(I, 1) + ' A'], ['Overcurrent pick-up', fmt(rated(x) * 1.2, 0) + ' A'], ['Ground-fault pick-up (51N)', '40 A'], ['Status', status]];
       },
       specs: (q, i) => {
         const x = p.panels[i] || p.panels[0];
@@ -260,7 +260,7 @@ function partsOf(p) {
         ['Accuracy', '0.3 (metering), 1.2 (protection), IEEE C57.13'],
         ['Burden', '30 VA per winding'],
         ['HV fuses', '0.5 A, current-limiting'],
-        ['Open-delta winding', 'detects earth faults (3U0)'],
+        ['Open-delta winding', 'detects ground faults (3U0)'],
       ],
     });
   }

@@ -7,9 +7,9 @@ const m4 = () => new THREE.Matrix4();
 
 /**
  * Oil transformer body: tank, cover, radiators, HV and LV bushings, conservator.
- * Local origin on the ground at the centre. Returns key heights and bushing positions.
+ * Local origin on the ground at the center. Returns key heights and bushing positions.
  * @param {import('../three/Builder.js').Builder} ctx
- * @param {object} o { s (scale), hvKV, lvGroups: number[] (z centres), hvZ, padY, small, tankMat }
+ * @param {object} o { s (scale), hvKV, lvGroups: number[] (z centers), hvZ, padY, small, tankMat }
  */
 export function transformerBody(ctx, o) {
   const s = o.s;
@@ -67,7 +67,7 @@ export function transformerBody(ctx, o) {
       lvPos.push([-0.3 * s, top + lvH, z]);
     }
     if (ctx.high) {
-      // tap changer handle box, thermometer box, drain valve, earthing pads, lifting lugs
+      // tap changer handle box, thermometer box, drain valve, grounding pads, lifting lugs
       ctx.rbox(0.25 * s, 0.3 * s, 0.05, 'dark', W / 2 + 0.03, y0 + H * 0.75, -D / 2 + 0.25 * s);
       ctx.rbox(0.2 * s, 0.25 * s, 0.06, 'dark', -W / 2 - 0.03, y0 + H * 0.7, D / 2 - 0.3 * s);
       ctx.cyl(0.04, 0.04, 0.12, 'steel', -W / 2 - 0.06, y0 + 0.15, -D / 2 + 0.3 * s, { rz: Math.PI / 2, seg: 12 });

@@ -27,7 +27,7 @@ export const LAYOUTS = Object.freeze({
   split: { name: 'Split', description: 'Model area on the left, text panel on the right (default).', panel: 'right column', stage: 'left' },
   full: { name: 'Full model', description: 'The model area fills the slide; the text panel is a card at the top left.', panel: 'card, top left', stage: 'whole slide' },
   title: { name: 'Title', description: 'Big title over the model area (first slide).', panel: 'bottom band', stage: 'whole slide' },
-  text: { name: 'Text only', description: 'Text in the middle, the model area dimmed behind it.', panel: 'centre', stage: 'dimmed' },
+  text: { name: 'Text only', description: 'Text in the middle, the model area dimmed behind it.', panel: 'center', stage: 'dimmed' },
   explore: { name: 'Explore', description: 'The model area with a control card (power, EMS strategy, labels, events) at the top right.', panel: 'card, top right', stage: 'whole slide' },
   diagram: { name: 'Diagram', description: 'A board of diagrams fills the left (the diagram blocks and the blocks with at: "stage"); the live 3D model is a window at the top right, the text panel below it.', panel: 'right column, below the model', stage: 'window, top right', board: 'left' },
 });

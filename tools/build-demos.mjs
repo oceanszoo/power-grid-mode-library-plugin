@@ -25,7 +25,7 @@ const report = [];
 
 // whole stations
 const stations = [
-  { file: 'sample-lecture.html', title: 'Inside a 20 MW / 40 MWh storage station', spec: { powerMW: 20, energyMWh: 40, gridKV: 138, svgMvar: 5, architecture: 'pcs-string' }, text: 'The full lecture: batteries, PCS, double-split step-up transformers, 34.5 kV switchgear, grounding transformer with a ground fault, 138 kV switchyard bay, SVG, protection, DC system, EMS and grid services.' },
+  { file: 'sample-lecture.html', title: 'Inside a 20 MW / 40 MWh storage station', spec: { powerMW: 20, energyMWh: 40, gridKV: 138, svgMvar: 5, architecture: 'pcs-string' }, text: 'The full lecture: batteries, PCS, double-split step-up transformers, 34.5 kV switchgear, a main transformer with a neutral grounding reactor and a ground fault, 138 kV switchyard bay, STATCOM, protection, DC system, EMS and grid services.' },
   { file: 'large-station.html', title: 'A 100 MW / 200 MWh storage station at 230 kV with GIS', spec: { powerMW: 100, energyMWh: 200, gridKV: 230, svgMvar: 20, hvSwitchgear: 'gis', mainSplit: true }, text: 'A large site: 20 medium-voltage skids and 40 battery containers, a split-winding main transformer feeding two 34.5 kV busbar sections in their switch rooms, a 230 kV gas-insulated switchgear (GIS) in a see-through hall and a 20 Mvar SVG.' },
   { file: 'dc-coupled-station.html', title: 'A DC-coupled 10 MW / 20 MWh station', spec: { powerMW: 10, energyMWh: 20, gridKV: 138, architecture: 'dc-coupled' }, text: 'Battery containers feed DC combiner cabinets, two PCS units convert to AC, then the same 34.5 kV and 138 kV grid side.' },
 ];
@@ -82,7 +82,7 @@ const dgPageCheck = checkDiagramPage(dgPage.html);
 if (!dgPageCheck.ok) throw new Error(`diagram-page.html: ${dgPageCheck.issues.join('; ')}`);
 fs.writeFileSync(path.join(out, 'diagram-page.html'), dgPage.html);
 report.push(`diagram-page.html: ${dgPage.diagrams} diagrams, ${(Buffer.byteLength(dgPage.html) / 1024).toFixed(0)} KB, works offline`);
-// the catalogue of the diagram library: every ready-made diagram that works without a station
+// the catalog of the diagram library: every ready-made diagram that works without a station
 const dgLib = readyDiagramsPage({ version: VERSION });
 const dgLibCheck = checkDiagramPage(dgLib.html);
 if (!dgLibCheck.ok) throw new Error(`diagram-library.html: ${dgLibCheck.issues.join('; ')}`);
@@ -146,7 +146,7 @@ code{background:#1d2a31;padding:1px 6px;border-radius:5px;font-size:14px}
 <h2>Interactive page: text, buttons and the model</h2>
 <p class="sub">The page is built from units of the page component library (text boxes, lists, button rows, captions, live values, step lists). Click a word, a button or a step and the model changes; click the model and the matching words light up.</p>
 <div class="grid">
-${card({ href: 'interactive-demo.html', title: demoSrc.deck.title, text: 'Explode the PCS, follow the power through it, charge and discharge the IGBT bridge, turn the transformer, walk from cell to grid step by step, open a feeder, start an earth fault, set the state of charge.', meta: `${demo.slides} slides · ${demoCount.links} links · ${demoCount.buttons} buttons · ${demoCount.steps} click steps`, thumb: 'interactive-demo.jpg' }).replace('class="card"', 'class="card big"')}
+${card({ href: 'interactive-demo.html', title: demoSrc.deck.title, text: 'Explode the PCS, follow the power through it, charge and discharge the IGBT bridge, turn the transformer, walk from cell to grid step by step, open a feeder, start a ground fault, set the state of charge.', meta: `${demo.slides} slides · ${demoCount.links} links · ${demoCount.buttons} buttons · ${demoCount.steps} click steps`, thumb: 'interactive-demo.jpg' }).replace('class="card"', 'class="card big"')}
 </div>
 
 <h2>Diagrams</h2>
@@ -182,7 +182,7 @@ ${list.map(card).join('\n')}
 ${examples.map((e) => `<li><a href="${esc(e.href)}">${esc(e.title)}</a></li>`).join('\n')}
 </ul>
 
-<footer>power-grid-library ${VERSION} · MIT licence · <a href="https://github.com/oceanszoo/power-grid-mode-library-plugin">source on GitHub</a> · rebuilt with <code>node tools/build-demos.mjs</code></footer>
+<footer>power-grid-library ${VERSION} · MIT license · <a href="https://github.com/oceanszoo/power-grid-mode-library-plugin">source on GitHub</a> · rebuilt with <code>node tools/build-demos.mjs</code></footer>
 </main>
 </body>
 </html>

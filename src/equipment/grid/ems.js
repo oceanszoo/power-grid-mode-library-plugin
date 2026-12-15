@@ -107,7 +107,7 @@ function partsOf(p) {
         ['Hardware', 'industrial controller, 1 + 1 redundant'],
         ['Control cycle', '200 ms (fast frequency response: 20 ms)'],
         ['Strategies', 'peak shaving, time shift, frequency support, schedule, AGC'],
-        ['Interfaces', 'IEC 61850 / Modbus TCP to PCS and BMS, IEC 104 to dispatch'],
+        ['Interfaces', 'Modbus TCP to PCS and BMS, DNP3 to the grid operator'],
       ],
     },
     {
@@ -133,14 +133,14 @@ function partsOf(p) {
   if (n >= 2) {
     out.push({
       id: 'scada', name: 'SCADA server and HMI', group: 'control',
-      description: 'Collects every measured value, state and alarm in the station, stores the history and shows it to the operators on the HMI screens. It also talks to the grid operator’s dispatch centre.',
+      description: 'Collects every measured value, state and alarm in the station, stores the history and shows it to the operators on the HMI screens. It also talks to the grid operator’s dispatch center.',
       at: [0, 0.2, zc(1)], rot: -90, size: [W, 1.8, 0.6],
       explode: [-1.0, 0, 0.3],
       build: (ctx) => electronicsCabinet(ctx, W, 1.8, 0.6, { rows: 7, names: ['Power distribution', 'Storage array (history)', 'SCADA server A', 'SCADA server B (standby)', 'Front-end processor', 'KVM switch', 'Patch panel'] }),
       live: (s, q, inst, station) => {
         if (!station) return [];
         const sum = station.sim.summary;
-        return [['Equipment monitored', String(station.model.equipment.size)], ['Data points (model)', String(station.model.equipment.size * 40)], ['Average SOC', fmt(sum.soc * 100, 1) + ' %'], ['Active alarms', station.sim.earthFault ? '1 (earth fault)' : '0']];
+        return [['Equipment monitored', String(station.model.equipment.size)], ['Data points (model)', String(station.model.equipment.size * 40)], ['Average SOC', fmt(sum.soc * 100, 1) + ' %'], ['Active alarms', station.sim.earthFault ? '1 (ground fault)' : '0']];
       },
       specs: () => [
         ['Servers', '2, hot standby'],
@@ -155,13 +155,13 @@ function partsOf(p) {
     for (let i = 2; i < n; i++) extra.push(i);
     out.push({
       id: 'rtu', name: 'Telecontrol and metering', group: 'communication',
-      description: 'Remote terminal units, energy meters and protocol gateways (IEC 61850, IEC 104, Modbus) for the grid operator and the plant owner.',
+      description: 'Remote terminal units, energy meters and protocol gateways (DNP3, IEC 61850, Modbus) for the grid operator and the plant owner.',
       at: extra.map((i) => [0, 0.2, zc(i)]), rot: -90, labels: extra.map((i) => 'Cabinet ' + (i + 1)), size: [W, 1.8, 0.6],
       explode: extra.map(() => [-1.0, 0, 0.6]),
-      build: (ctx) => electronicsCabinet(ctx, W, 1.8, 0.6, { rows: 6, moduleMat: 'dark', names: ['Power supply', 'Remote terminal unit (RTU)', 'Protocol gateway (IEC 104)', 'Energy meters', 'Dispatch data network router', 'Encryption device'] }),
-      live: (s, q, inst, station) => [['Protocols', 'IEC 61850, IEC 104, Modbus TCP'], ['Link to dispatch', station ? 'connected' : '—'], ['Messages per second (model)', station ? '420' : '0']],
+      build: (ctx) => electronicsCabinet(ctx, W, 1.8, 0.6, { rows: 6, moduleMat: 'dark', names: ['Power supply', 'Remote terminal unit (RTU)', 'Protocol gateway (DNP3)', 'Energy meters', 'Dispatch data network router', 'Firewall (NERC CIP perimeter)'] }),
+      live: (s, q, inst, station) => [['Protocols', 'DNP3, IEC 61850, Modbus TCP'], ['Link to dispatch', station ? 'connected' : '—'], ['Messages per second (model)', station ? '420' : '0']],
       specs: () => [
-        ['Protocols', 'IEC 61850, IEC 60870-5-104, Modbus TCP'],
+        ['Protocols', 'DNP3 (IEEE 1815), IEC 61850, Modbus TCP'],
         ['Channels', '2 independent links to dispatch (main + backup)'],
         ['Security', 'encryption device, one-way zone separation'],
       ],
@@ -169,7 +169,7 @@ function partsOf(p) {
   }
   out.push({
     id: 'network', name: 'Station network switch', group: 'communication',
-    description: 'Ethernet switches and firewall: the data links to every PCS, BMS and relay meet here (often on fibre in a ring, so one broken cable does not stop control).',
+    description: 'Ethernet switches and firewall: the data links to every PCS, BMS and relay meet here (often on fiber in a ring, so one broken cable does not stop control).',
     at: [0, 2.06, zc(n - 1)], rot: -90, size: [0.6, 0.09, 0.4],
     explode: [-1.0, 0.8, 0],
     build: (ctx) => networkBox(ctx, 0.6, 0.09, 0.4),
@@ -180,7 +180,7 @@ function partsOf(p) {
       return [['Devices on the network', String(dev)], ['Traffic (model)', fmt(dev * 0.35, 1) + ' Mbit/s'], ['Ring', 'closed, redundant'], ['Link state', 'all links up']];
     },
     specs: () => [
-      ['Ports', '24 × copper (RJ45), 4 × fibre (SFP)'],
+      ['Ports', '24 × copper (RJ45), 4 × fiber (SFP)'],
       ['Topology', 'redundant ring (RSTP / PRP)'],
       ['Standard', 'IEC 61850-3 substation grade'],
       ['Firewall', 'separates the station from the dispatch network'],

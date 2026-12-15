@@ -76,7 +76,7 @@ export class EquipmentInstance {
     return { min: [m[0] - hx, m[1] - sy / 2, m[2] - hz], max: [m[0] + hx, m[1] + sy / 2, m[2] + hz] };
   }
 
-  /** World centre of the bounding box and the radius of its bounding sphere. */
+  /** World center of the bounding box and the radius of its bounding sphere. */
   sphere() {
     return { center: this.toWorld(this.center), radius: Math.hypot(...this.size) / 2 };
   }

@@ -119,7 +119,7 @@ export class CableRenderer {
   }
 }
 
-/** A path shifted sideways (in the horizontal plane) by d metres. */
+/** A path shifted sideways (in the horizontal plane) by d meters. */
 export function offsetPath(pts, d) {
   const out = [];
   for (let i = 0; i < pts.length; i++) {

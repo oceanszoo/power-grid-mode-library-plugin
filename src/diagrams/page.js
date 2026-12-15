@@ -64,7 +64,7 @@ export const DIAGRAM_PAGE_SCHEMA = {
           title: { type: 'string' },
           text: { type: 'string', description: 'Text beside the diagram; [words](set:<id>=<value>) moves a slider, [words](mark:<id>:<part>) marks a part.' },
           diagram: { type: 'object', description: 'A ready-made diagram { "use": "<name>", "params": { … } } (pgl_diagram_library), or a diagram spec { "kind": … } (pgl_diagrams).' },
-          group: { type: 'string', description: 'A heading over this section and the next ones with the same group (a catalogue of many diagrams).' },
+          group: { type: 'string', description: 'A heading over this section and the next ones with the same group (a catalog of many diagrams).' },
           note: { type: 'string', description: 'A small note under the section.' },
         },
         required: ['title'],
@@ -307,7 +307,7 @@ export const EXAMPLE_PAGE = Object.freeze({
 });
 
 /**
- * The catalogue of the diagram library as one diagram page: every ready-made diagram
+ * The catalog of the diagram library as one diagram page: every ready-made diagram
  * that works without a station (equipment diagrams with the default ratings, topics),
  * grouped by equipment type, each with what it shows and its name for "use".
  * @param {{ version?: string, type?: string }} [o]

@@ -26,7 +26,7 @@ Each one resolves to a diagram of one of the kinds (`reference/diagrams.md`), so
 
 | Name | Kind | Where | What it shows |
 |---|---|---|---|
-| `station/single-line` | single-line | lectures only (live station) | The single-line diagram of the lecture's own station: grid at the top, batteries at the bottom, wires coloured by voltage level. Its breakers open and close the breakers of the 3D model; a click on a unit flies the model to it. |
+| `station/single-line` | single-line | lectures only (live station) | The single-line diagram of the lecture's own station: grid at the top, batteries at the bottom, wires colored by voltage level. Its breakers open and close the breakers of the 3D model; a click on a unit flies the model to it. |
 | `station/pq` | pq | lectures and pages | The P-Q capability circle of all the station's inverters together, with the reactive power left at the slider's active power and, in a lecture, the live operating point. |
 | `station/power` | trend | lectures only (live station) | A live trend of the power the station gives to the grid (+) or takes from it (−), with the EMS target. Changes as soon as the mode or the power changes. |
 | `station/duration` | curve | lectures only (live station) | How long a full battery lasts at each power, with a slider that sets the station's power and the live power and state of charge under it: drag it and the station follows. |
@@ -64,7 +64,7 @@ Each one resolves to a diagram of one of the kinds (`reference/diagrams.md`), so
 | `pcs:controller` | curve | Reactive current during a voltage dip | When a fault makes the grid voltage dip, the controller must stay connected and inject reactive current to hold the voltage up. The factor K sets how much reactive current per volt of dip; a higher K helps the grid more  |
 | `pcs:cooling` | curve | Cooling and ambient temperature | All PCS losses become heat that the fans must carry away. On a hot day the air is warmer, so the PCS must reduce its current to protect the IGBTs: the station can then give less power to the grid exactly when demand for  |
 
-## MV power station (PCS + transformer + RMU) (`mv-skid`)
+## MV power station (PCS + transformer + MV switchgear) (`mv-skid`)
 
 | Name | Kind | Parameter | What it does to the grid |
 |---|---|---|---|
@@ -72,7 +72,7 @@ Each one resolves to a diagram of one of the kinds (`reference/diagrams.md`), so
 | `mv-skid/efficiency` | curve | Efficiency PCS + transformer | Every MWh that goes into the battery and comes back passes the PCS and the transformer twice. The transformer iron losses are there 24 hours a day, even when the station idles. |
 | `mv-skid:pcs` | curve | DC voltage window | Each PCS must make 690 V AC from the battery voltage. When the battery is nearly empty its voltage is low, so the PCS needs more current for the same power and may have to limit power. |
 | `mv-skid:transformer` | curve | Short-circuit impedance uk | The skid transformer limits the fault current that the 34.5 kV network can push into a PCS fault (and the PCS into a cable fault). A higher uk lowers the fault current but costs voltage drop and reactive power at full lo |
-| `mv-skid:rmu` | bars | RMU rated current and the cable chain | Skids are chained: the RMU of the first skid carries the current of every skid behind it. With 92.0 A per skid, up to 6 skids could share one cable by the RMU rating, but the cable usually sets a lower limit. |
+| `mv-skid:rmu` | bars | MV switch rated current and the cable chain | Skids are chained: the MV switchgear of the first skid carries the current of every skid behind it. With 92.0 A per skid, up to 6 skids could share one cable by the MV switch rating, but the cable usually sets a lower li |
 
 ## DC combiner cabinet (`dc-combiner`)
 
@@ -96,7 +96,7 @@ Each one resolves to a diagram of one of the kinds (`reference/diagrams.md`), so
 | `transformer:lv-winding` | curve | Split factor Kf | The LV winding is split into two halves, one above the other, each with its own PCS. Both halves face the same HV winding, so each one sees the grid through a normal impedance, but they are only loosely coupled to each o |
 | `transformer:hv-winding` | curve | Load losses | The HV winding links the station to the 34.5 kV network. Its turns ratio to the LV winding fixes the voltage ratio, its insulation (BIL 150 kV) must survive lightning surges from the network, and its resistance gives abo |
 | `transformer:tap-changer` | bars | Tap range | The grid voltage is not always the same. The tap changer adds or removes HV turns so the PCS side stays near 690 V. This off-circuit tap changer may only be moved with the transformer switched off, so its position is cho |
-| `transformer:hv-bushing` | bars | Insulation level | The bushing takes the HV conductor through the earthed tank lid. Lightning surges on the line can reach many times the normal voltage; the surge arresters cut them down, and the bushing insulation (BIL) must withstand wh |
+| `transformer:hv-bushing` | bars | Insulation level | The bushing takes the HV conductor through the grounded tank lid. Lightning surges on the line can reach many times the normal voltage; the surge arresters cut them down, and the bushing insulation (BIL) must withstand w |
 | `transformer:lv-bushing` | curve | Rated current | The LV bushings carry the full PCS current. Every bolted joint has a small contact resistance; at thousands of amperes even a few micro-ohms make real heat, and a loose joint can overheat and fail. |
 | `transformer:radiators` | curve | Cooling | Radiators carry the heat of the losses to the air. With fans (ONAF) the same transformer can carry about 25–30 % more power, because the heat leaves faster. A hot day or blocked radiators means less power for the grid. |
 | `transformer:conservator` | curve | Oil volume | Oil expands when it warms up. The conservator gives it room, so the tank stays full at all temperatures. Its Buchholz relay catches gas from an internal fault and trips the transformer within about 0.1 s, before an arc c |
@@ -142,24 +142,24 @@ Each one resolves to a diagram of one of the kinds (`reference/diagrams.md`), so
 
 | Name | Kind | Parameter | What it does to the grid |
 |---|---|---|---|
-| `grid/strength` | curve | Grid strength (short-circuit power) | A strong grid barely notices the station; a weak grid sees its voltage move when the station changes power. Reactive power moves the voltage about five times more than active power, which is why storage and SVGs control  |
+| `grid/strength` | curve | Grid strength (short-circuit power) | A strong grid barely notices the station; a weak grid sees its voltage move when the station changes power. Reactive power moves the voltage about five times more than active power, which is why storage and STATCOMs cont |
 | `grid/voltage` | curve | Connection voltage | For the same power, a higher voltage means a smaller current, so cables are thinner and losses smaller (losses grow with current²). This is why large stations connect at 138 or 230 kV and small ones at 13.8 or 34.5 kV. |
 | `grid:cable-termination` | curve | Cable current rating | The cable from the station to the grid heats up with current. XLPE insulation may run at 90 °C; above that it ages fast. The cable rating, not only the transformer, can limit the power the station exports. |
-| `grid:surge-arrester` | bars | Protection level | Lightning on the overhead line sends a steep voltage wave into the station. The arrester conducts it to earth and limits the voltage to its residual voltage, so cables, transformers and switchgear survive. |
+| `grid:surge-arrester` | bars | Protection level | Lightning on the overhead line sends a steep voltage wave into the station. The arrester conducts it to ground and limits the voltage to its residual voltage, so cables, transformers and switchgear survive. |
 | `grid:insulators` | bars | Creepage distance | Dust, salt and rain make a conducting film on insulators. If the leakage path is too short, small discharges grow into a flashover and the line trips. The creepage needed depends on the pollution at the site. |
 | `grid:disconnector` | curve | Short-time withstand | The disconnector gives a visible open point for safe work. It never breaks load current, but it must survive the full fault current until the breaker clears it. |
 | `grid:meter` | curve | Accuracy class | The meter counts every MWh the station exports and imports, and that is what the station is paid for. A small error over a year is a lot of energy. |
 
-## SVG / STATCOM (reactive power) (`svg`)
+## STATCOM (reactive power) (`svg`)
 
 | Name | Kind | Parameter | What it does to the grid |
 |---|---|---|---|
-| `svg/rating` | curve | Reactive power rating | Reactive power moves the voltage: giving Q raises it, absorbing Q lowers it. The rating sets how far the SVG can push the voltage, and the grid strength sets how much one Mvar moves it. |
-| `svg/slope` | curve | Voltage control slope | In voltage control the SVG gives more Q the lower the voltage is. The slope says how much: a small slope holds the voltage tightly but the SVG reaches its limit early; a larger slope shares the work with other plants. |
-| `svg:controller` | curve | Response time | The controller measures the voltage and changes the reactive current within one cycle. After a fault, a fast SVG pulls the voltage back up before motors stall and before other converters trip. |
-| `svg:power-modules` | bars | Cells per phase | Each phase is a chain of H-bridge cells in series: together they reach the grid voltage. If a cell fails it is bypassed; the spare keeps enough voltage for full output, so the SVG stays in service. |
-| `svg:cooling` | curve | Air flow | The cells lose about 1 % of the reactive power as heat. The fans must carry it away; on a hot day or with a failed fan the SVG must reduce its output. |
-| `svg:reactor` | curve | Reactor impedance | The SVG makes reactive power by pushing its own voltage above or below the grid voltage across the reactor. The reactor turns that voltage difference into reactive current and smooths the switching ripple. |
+| `svg/rating` | curve | Reactive power rating | Reactive power moves the voltage: giving Q raises it, absorbing Q lowers it. The rating sets how far the STATCOM can push the voltage, and the grid strength sets how much one Mvar moves it. |
+| `svg/slope` | curve | Voltage control slope | In voltage control the STATCOM gives more Q the lower the voltage is. The slope says how much: a small slope holds the voltage tightly but the STATCOM reaches its limit early; a larger slope shares the work with other pl |
+| `svg:controller` | curve | Response time | The controller measures the voltage and changes the reactive current within one cycle. After a fault, a fast STATCOM pulls the voltage back up before motors stall and before other converters trip. |
+| `svg:power-modules` | bars | Cells per phase | Each phase is a chain of H-bridge cells in series: together they reach the grid voltage. If a cell fails it is bypassed; the spare keeps enough voltage for full output, so the STATCOM stays in service. |
+| `svg:cooling` | curve | Air flow | The cells lose about 1 % of the reactive power as heat. The fans must carry it away; on a hot day or with a failed fan the STATCOM must reduce its output. |
+| `svg:reactor` | curve | Reactor impedance | The STATCOM makes reactive power by pushing its own voltage above or below the grid voltage across the reactor. The reactor turns that voltage difference into reactive current and smooths the switching ripple. |
 
 ## HV switchyard bay (`hv-bay`)
 
@@ -174,18 +174,18 @@ Each one resolves to a diagram of one of the kinds (`reference/diagrams.md`), so
 | `hv-bay:ct` | curve | Accuracy limit | High-voltage faults carry large currents with a long DC offset, which pushes CT cores into saturation. Protection cores are chosen with a high C rating (here C800, the highest) so that distance and differential relays se |
 | `hv-bay:line-disconnector` | bars | Creepage distance | Outdoor insulators of the disconnector are wet and dirty for much of the year. Enough creepage stops surface discharges from growing into a flashover that trips the line. |
 | `hv-bay:cvt` | curve | Transient response | A capacitor voltage transformer measures the line voltage with a capacitor divider. After a close-in fault its output does not drop at once but rings for a few cycles; a bigger capacitance rings less. Fast distance relay |
-| `hv-bay:conductors` | curve | Conductor temperature | The bay conductors heat up with current. Hot aluminium sags and loses strength; above about 80 °C clearances to the ground shrink and the conductor ages. |
-| `hv-bay:control-cabinet` | bars | Switching sequence | To take the bay out for work the operator follows a fixed order: breaker, then disconnectors, then earthing switches. Interlocks block any wrong step (a disconnector cannot open under load). Motor drive times decide how  |
+| `hv-bay:conductors` | curve | Conductor temperature | The bay conductors heat up with current. Hot aluminum sags and loses strength; above about 80 °C clearances to the ground shrink and the conductor ages. |
+| `hv-bay:control-cabinet` | bars | Switching sequence | To take the bay out for work the operator follows a fixed order: breaker, then disconnectors, then grounding switches. Interlocks block any wrong step (a disconnector cannot open under load). Motor drive times decide how |
 
 ## Grounding transformer and neutral resistor (`grounding-transformer`)
 
 | Name | Kind | Parameter | What it does to the grid |
 |---|---|---|---|
-| `grounding-transformer/fault-current` | curve | Earth-fault current | A small resistor gives a large fault current: easy to detect, but more damage at the fault. A large resistor limits damage but must still give more current than the cable capacitance (here about 30 A) or arcing faults ca |
+| `grounding-transformer/fault-current` | curve | Ground-fault current | A small resistor gives a large fault current: easy to detect, but more damage at the fault. A large resistor limits damage but must still give more current than the cable capacitance (here about 30 A) or arcing faults ca |
 | `grounding-transformer/rating-time` | bars | Rating time | The resistor only has to carry the fault current until the protection clears the fault. The feeder relay should act first; the neutral relay is the backup. The rating time leaves room for both, with margin. |
-| `grounding-transformer:core-windings` | bars | Zig-zag winding | The zig-zag winding has a high impedance for normal (balanced) currents, so it takes almost no current in service. For an earth fault (zero-sequence current) its impedance is low, and the fault current splits equally int |
-| `grounding-transformer:hv-bushing` | bars | Creepage distance | During an earth fault the healthy phases rise to line voltage, so the bushings are stressed more than in normal service. Clean, long creepage paths keep them from flashing over. |
-| `grounding-transformer:neutral-bushing` | curve | Neutral voltage during a fault | In normal service the neutral is near earth potential. During an earth fault the neutral point rises toward the phase voltage; how far depends on the fault resistance. The neutral bushing and cable are insulated for the  |
+| `grounding-transformer:core-windings` | bars | Zig-zag winding | The zig-zag winding has a high impedance for normal (balanced) currents, so it takes almost no current in service. For a ground fault (zero-sequence current) its impedance is low, and the fault current splits equally int |
+| `grounding-transformer:hv-bushing` | bars | Creepage distance | During a ground fault the healthy phases rise to line voltage, so the bushings are stressed more than in normal service. Clean, long creepage paths keep them from flashing over. |
+| `grounding-transformer:neutral-bushing` | curve | Neutral voltage during a fault | In normal service the neutral is near ground potential. During a ground fault the neutral point rises toward the phase voltage; how far depends on the fault resistance. The neutral bushing and cable are insulated for the |
 | `grounding-transformer:neutral-ct` | curve | Relay sensitivity | Faults through high resistance (a tree, dry soil) give a small current. The neutral CT and relay must still see it; the setting decides the highest fault resistance that is still detected. |
 | `grounding-transformer:resistor` | curve | Energy rating | All the fault energy goes into the resistor grids as heat. The longer the fault lasts, the hotter they get; stainless steel may reach 760 °C rise, after which the resistor needs time to cool before the next fault. |
 
@@ -194,7 +194,7 @@ Each one resolves to a diagram of one of the kinds (`reference/diagrams.md`), so
 | Name | Kind | Parameter | What it does to the grid |
 |---|---|---|---|
 | `protection-panels/clearing-time` | curve | Fault clearing time | The faster a fault is cleared, the shorter the voltage dip that every customer and every power plant nearby sees, and the less damage at the fault. Fast clearing keeps generators in step and inverter plants connected. |
-| `protection-panels/breaker-failure` | bars | Breaker failure backup | If a breaker fails to open, the breaker-failure function trips all the neighbouring breakers. The delay must be long enough to be sure the breaker has failed, but short enough to clear the fault before the system loses s |
+| `protection-panels/breaker-failure` | bars | Breaker failure backup | If a breaker fails to open, the breaker-failure function trips all the neighboring breakers. The delay must be long enough to be sure the breaker has failed, but short enough to clear the fault before the system loses st |
 | `protection-panels:line-protection` | curve | Distance zones | The distance relay measures the impedance to the fault and so knows roughly where the fault is. Faults close to this end are cleared at once (zone 1); faults near the far end, or beyond it, wait a little so the relay at  |
 | `protection-panels:transformer-protection` | curve | Differential stability | The differential relay compares the current into and out of the transformer. Inside faults give a difference and trip at once; for outside faults the two currents should match, but tap position and CT errors make a small |
 | `protection-panels:busbar-protection` | bars | Breaker failure delay | The busbar protection trips every breaker on a faulty bus section at once, and backs up any breaker that fails. A good setting clears the bus fault before the voltage dip spreads. |
@@ -211,34 +211,34 @@ Each one resolves to a diagram of one of the kinds (`reference/diagrams.md`), so
 | `dc-system:chargers` | bars | N+1 redundancy | The chargers feed the DC loads and recharge the battery after an outage. One spare module means a module can fail (or be replaced) without the DC system running on its battery. |
 | `dc-system:battery` | curve | Battery room temperature | Lead-acid batteries age faster when warm. A battery that is older than expected may not last through a blackout, and nobody notices until the day it is needed. Battery rooms are kept cool and the battery is tested regula |
 | `dc-system:dc-feeders` | curve | Selectivity | A short circuit in one DC circuit must open only that circuit's breaker, not the battery fuse, or every relay and trip coil in the station loses its supply at once. At very high currents the fuse can be faster than the b |
-| `dc-system:insulation-monitor` | curve | Alarm setting | The DC system is not earthed, so a single earth fault does no harm. But a second one can connect a trip coil to the supply through earth and open a breaker by itself. The insulation monitor finds the first fault while it |
+| `dc-system:insulation-monitor` | curve | Alarm setting | The DC system is not grounded, so a single ground fault does no harm. But a second one can connect a trip coil to the supply through ground and open a breaker by itself. The insulation monitor finds the first fault while |
 
 ## Gas-insulated switchgear (GIS) (`gis`)
 
 | Name | Kind | Parameter | What it does to the grid |
 |---|---|---|---|
-| `gis/footprint` | bars | Space against an outdoor bay | In SF6 the insulation distances shrink from metres to centimetres, so a whole bay fits in a row of tubes a little more than one metre wide. This is why GIS is chosen in cities, on small sites, near the coast or in pollut |
+| `gis/footprint` | bars | Space against an outdoor bay | In SF6 the insulation distances shrink from meters to centimeters, so a whole bay fits in a row of tubes a little more than one meter wide. This is why GIS is chosen in cities, on small sites, near the coast or in pollut |
 | `gis/breaking-current` | curve | Breaking current | Every breaker of the GIS must interrupt the largest fault current the grid can push into this node. The fault level rises when new lines and plants are added; a GIS is hard to upgrade later, so it is bought with a margin |
 | `gis/gas-density` | curve | SF6 gas density | The gas is the insulation and, in the breaker, the arc-quenching medium. If it leaks, the insulation gets weaker; the density monitors give an alarm first and then block the breaker before it could fail to break a fault. |
-| `gis:busbar` | curve | Conductor temperature | Current heats the aluminium conductor and its plug-in contacts. Inside a closed tube the heat can only leave through the gas and the enclosure, so the temperature limits of the contacts (105 °C for silver-plated contacts |
+| `gis:busbar` | curve | Conductor temperature | Current heats the aluminum conductor and its plug-in contacts. Inside a closed tube the heat can only leave through the gas and the enclosure, so the temperature limits of the contacts (105 °C for silver-plated contacts  |
 | `gis:bus-disconnector` | curve | Very fast transients (VFTO) | A disconnector moves slowly, so while it opens or closes small charges spark across the gap many times. In the short, low-loss tubes of a GIS each spark starts a voltage wave that rises in a few nanoseconds. These very f |
 | `gis:breaker` | bars | Fault clearing time | A fault must be cleared before nearby generators lose step and before the arc burns through an enclosure. The time is the sum of the relay, the opening of the breaker and the arcing until the current passes zero. The SF6 |
 | `gis:mechanism` | bars | Rated operating sequence | The spring mechanism stores the energy for one closing and one more opening, so after a trip the breaker can reclose and open again without waiting for the motor. Then the motor recharges the closing spring in about 15 s |
 | `gis:ct` | curve | Accuracy limit | The ring cores sit around the conductor outside the gas. Protection cores must stay accurate during a fault with a DC offset, when the current is many times the rating; above the accuracy limit the core saturates and the |
-| `gis:feeder-disconnector` | curve | Induced current in the earthing switch | When a line is earthed for work while its neighbour on the same towers stays in service, the live circuit induces a current in the earthed one. The earthing switch must make and break this current. The fast earthing swit |
+| `gis:feeder-disconnector` | curve | Induced current in the grounding switch | When a line is grounded for work while its neighbor on the same towers stays in service, the live circuit induces a current in the grounded one. The grounding switch must make and break this current. The fast grounding s |
 | `gis:vt` | curve | Accuracy class | The inductive voltage transformer gives the meter and the relays a copy of the busbar or line voltage (120 V, or 69.3 V line to neutral). Its error depends on the burden (the devices connected): too many meters and relay |
 | `gis:arrester` | bars | Protection level | Lightning surges come in from the overhead line. An arrester at the entry of the GIS (gas-insulated or outdoor) limits them; inside the GIS the surge impedance is low and the distances short, so one arrester protects a l |
 | `gis:outlet` | bars | Creepage distance | The SF6/air bushing is where the gas insulation ends and the outdoor air begins. Its silicone sheds get wet and dirty; enough creepage stops surface discharges from growing into a flashover. |
 | `gis:gas-monitoring` | curve | Temperature compensation | The pressure of a closed gas volume falls in the cold and rises in the sun, even though no gas is lost. A density monitor corrects the reading to 20 °C, so it gives an alarm only when gas has really leaked. A plain press |
-| `gis:lcc` | bars | Interlocking | The local control cubicle shows the bay on a mimic diagram and lets the operator switch it on site. Its interlocks allow only the safe order: a disconnector never opens under load, and an earthing switch never closes ont |
+| `gis:lcc` | bars | Interlocking | The local control cubicle shows the bay on a mimic diagram and lets the operator switch it on site. Its interlocks allow only the safe order: a disconnector never opens under load, and a grounding switch never closes ont |
 
 ## Equipment building (see-through) (`building`)
 
 | Name | Kind | Parameter | What it does to the grid |
 |---|---|---|---|
 | `building/temperature` | curve | Room temperature and current rating | The ratings of the MV switchgear assume at most 40 °C air around it. In a hotter room the same current makes the contacts and conductors hotter than allowed, so the equipment must carry less, or it ages faster. Heat from |
-| `building/earthing-conductor` | curve | Earthing conductor size | The earthing ring must carry the earth-fault current until the protection clears it, without melting or loosening its joints. The heat has no time to leave, so the copper cross-section is set by the current and the time. |
+| `building/earthing-conductor` | curve | Grounding conductor size | The grounding ring must carry the ground-fault current until the protection clears it, without melting or loosening its joints. The heat has no time to leave, so the copper cross-section is set by the current and the tim |
 | `building:structure` | curve | Pressure from an internal arc | If an arc burns inside a switchgear panel or a GIS enclosure, it heats the gas and the hot gas is let out into the room through relief flaps or discs. The pressure in the room rises with the arc energy and falls with the |
-| `building:earthing` | curve | Touch voltage | During an earth fault part of the current flows into the soil and raises the whole earth grid against remote earth. The ring and the bonds keep every metal part in the room at almost the same voltage as the floor, so a p |
+| `building:earthing` | curve | Touch voltage | During a ground fault part of the current flows into the soil and raises the whole ground grid against remote ground. The ring and the bonds keep every metal part in the room at almost the same voltage as the floor, so a |
 | `building:cable-trench` | curve | Cables side by side | Cables lying next to each other on a tray or in a trench heat each other. Each one must carry less current than it could alone, or its insulation gets too hot and ages fast. |
-| `building:crane` | bars | Crane capacity | The heaviest piece to lift is a breaker or a busbar module filled with gas. The crane must lift it with a margin, and the hall must be high enough for the hook to lift a module over its neighbours. |
+| `building:crane` | bars | Crane capacity | The heaviest piece to lift is a breaker or a busbar module filled with gas. The crane must lift it with a margin, and the hall must be high enough for the hook to lift a module over its neighbors. |

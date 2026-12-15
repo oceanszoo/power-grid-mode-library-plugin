@@ -155,7 +155,7 @@ function partsOf(p) {
       },
       specs: () => [
         ['Rating', `${swA} A, ${fuseV} V DC`],
-        ['Utilisation category', 'DC-21B (switches load current)'],
+        ['Utilization category', 'DC-21B (switches load current)'],
         ['Making capacity', '2 × rated current'],
         ['Operation', 'rotary handle, padlockable in OFF, with auxiliary contacts'],
         ['Mechanical life', '10 000 operations'],
