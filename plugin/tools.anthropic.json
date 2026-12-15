@@ -148,10 +148,11 @@
               "type": "string",
               "enum": [
                 "auto",
+                "neutral",
                 "resistor",
                 "none"
               ],
-              "description": "MV system grounding. resistor: a grounding (zig-zag) transformer with a neutral resistor on its own switchgear panel, needed because the main transformer MV winding is delta. auto (default): resistor when there is a main transformer."
+              "description": "MV system grounding. neutral: the main transformer is a grounded wye-wye with a buried delta tertiary (YNyn0d1) and its MV star point (X0) is grounded through a neutral grounding reactor sized to keep the system effectively grounded (North American practice at storage and renewable plants). resistor: the main transformer MV winding is delta (YNd1) and a grounding (zig-zag) transformer with a 400 A neutral resistor sits on its own switchgear panel. auto (default): neutral when there is a main transformer, resistor with a split main transformer (each half needs its own neutral)."
             },
             "protection": {
               "type": "boolean",
@@ -370,10 +371,11 @@
           "type": "string",
           "enum": [
             "auto",
+            "neutral",
             "resistor",
             "none"
           ],
-          "description": "MV system grounding. resistor: a grounding (zig-zag) transformer with a neutral resistor on its own switchgear panel, needed because the main transformer MV winding is delta. auto (default): resistor when there is a main transformer."
+          "description": "MV system grounding. neutral: the main transformer is a grounded wye-wye with a buried delta tertiary (YNyn0d1) and its MV star point (X0) is grounded through a neutral grounding reactor sized to keep the system effectively grounded (North American practice at storage and renewable plants). resistor: the main transformer MV winding is delta (YNd1) and a grounding (zig-zag) transformer with a 400 A neutral resistor sits on its own switchgear panel. auto (default): neutral when there is a main transformer, resistor with a split main transformer (each half needs its own neutral)."
         },
         "protection": {
           "type": "boolean",
@@ -1010,10 +1012,11 @@
               "type": "string",
               "enum": [
                 "auto",
+                "neutral",
                 "resistor",
                 "none"
               ],
-              "description": "MV system grounding. resistor: a grounding (zig-zag) transformer with a neutral resistor on its own switchgear panel, needed because the main transformer MV winding is delta. auto (default): resistor when there is a main transformer."
+              "description": "MV system grounding. neutral: the main transformer is a grounded wye-wye with a buried delta tertiary (YNyn0d1) and its MV star point (X0) is grounded through a neutral grounding reactor sized to keep the system effectively grounded (North American practice at storage and renewable plants). resistor: the main transformer MV winding is delta (YNd1) and a grounding (zig-zag) transformer with a 400 A neutral resistor sits on its own switchgear panel. auto (default): neutral when there is a main transformer, resistor with a split main transformer (each half needs its own neutral)."
             },
             "protection": {
               "type": "boolean",

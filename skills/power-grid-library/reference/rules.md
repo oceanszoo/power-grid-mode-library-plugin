@@ -42,7 +42,7 @@ After the self-check an agent must **stop, show the report to the user and ask f
 | Rule | What is checked | Why |
 |---|---|---|
 | G1 | One EMS with a data link to every PCS *(warning)* | The EMS sends the set-points; a PCS without a link only follows the station set-point. |
-| G2 | The MV network is grounded (a delta MV winding needs a grounding transformer) | When every MV winding is delta (for example YNd1 main transformer and Dyn1 unit transformers), the MV system has no neutral: a grounding transformer with a neutral resistor gives it one. |
+| G2 | The MV network is grounded (a neutral reactor at the main transformer, or a grounding transformer) | The MV collection system needs a grounded neutral; the PCS cannot provide one. US practice: a grounded wye-wye main transformer with a buried delta tertiary (YNyn0d1) and a neutral grounding reactor at its MV star point (X0), sized to keep the system effectively grounded. When every MV winding is delta (for example a YNd1 main transformer and Dyn1 unit transformers), a grounding (zig-zag) transformer with a neutral resistor gives the system a neutral. |
 
 ### Simulation, slides and rendering
 

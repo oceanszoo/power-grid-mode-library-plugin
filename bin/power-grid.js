@@ -50,7 +50,7 @@ Design options
   --pcs MW  --containers n  --chemistry LFP|NMC|NaIon  --svg Mvar  --hz 60|50  --name "Name"  --spec '{json}'
   --no-hv-bay  --gis (gas-insulated HV switchgear in a hall instead of an outdoor bay)  --no-buildings
   --split-main (main transformer with a split MV winding: two MV busbar sections)
-  --grounding auto|resistor|none  --no-grounding  --no-protection  --no-dc
+  --grounding auto|neutral|resistor|none  --no-grounding  --no-protection  --no-dc
 
 Interactive pages (dispatching engine)
   Slides are assembled from the page component library (power-grid components): text boxes, lists,

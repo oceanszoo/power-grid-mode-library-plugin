@@ -7,7 +7,7 @@ Generated from the registry. Port ids marked "(optional)" may stay free. Port co
 Role: `transformer`. Changes the AC voltage: the PCS output (for example 690 V) goes up to the collection voltage (for example 34.5 kV). Losses: no-load (iron) losses all the time, load (copper) losses that grow with the square of the load.
 
 - Ports (with default parameters): `lv1` AC 690 V, `lv2` AC 690 V, `hv` AC 34.5 kV
-- Parameters: `ratedMVA`=5.5 MVA (0.05–1000), `hvVoltage`=34500 V (1000–765000), `lvVoltage`=690 V (200–400000), `lvWindings`=2 (1/2), `uk`=0.07 (0.03–0.2), `splitFactor`=3.5 (1–4), `vectorGroup`="Dyn1", `cooling`="ONAN" (ONAN/ONAF/OFAF), `noLoadKW`=0 kW (0–500), `loadLossKW`=0 kW (0–5000)
+- Parameters: `ratedMVA`=5.5 MVA (0.05–1000), `hvVoltage`=34500 V (1000–765000), `lvVoltage`=690 V (200–400000), `lvWindings`=2 (1/2), `uk`=0.07 (0.03–0.2), `splitFactor`=3.5 (1–4), `vectorGroup`="Dyn1", `lvNeutral`="none" (none/reactor/resistor), `ngrOhms`=0 Ω (0–500), `cooling`="ONAN" (ONAN/ONAF/OFAF), `noLoadKW`=0 kW (0–500), `loadLossKW`=0 kW (0–5000)
 - Sub-devices (focus `ID:part`, `ID:part#2` for one copy): `core` Magnetic core, `lv-winding` ×3 LV windings (double split) (power path 1), `hv-winding` ×3 HV winding (power path 2), `tap-changer` Off-circuit tap changer, `hv-bushing` ×3 HV bushings (power path 3), `lv-bushing` ×6 LV bushings, `radiators` ×2 Radiators, `conservator` Conservator and Buchholz relay
 - Rating plates (default parameters):
   - `core`: Construction: three-limb core, step-lap mitred joints; Steel: grain-oriented silicon steel, 0.27 mm sheets; Flux density at rated voltage: 1.7 T; No-load losses: 4.4 kW; Core mass (model): 3.4 t

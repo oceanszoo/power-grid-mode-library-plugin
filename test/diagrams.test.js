@@ -215,7 +215,7 @@ test('diagram library: a ready-made diagram for every main parameter and sub-dev
   const list = listReadyDiagrams();
   assert.equal(list.length, ids.length);
   assert.ok(list.every((x) => x.name && x.kind && x.description), 'documented');
-  assert.equal(listReadyDiagrams({ type: 'transformer' }).length, 12);
+  assert.equal(listReadyDiagrams({ type: 'transformer' }).length, 13); // with mv-neutral (the main transformer's neutral grounding reactor)
   const md = readyDiagramsMarkdown();
   for (const id of ['transformer/losses', 'pcs:igbt', 'station/pq']) assert.ok(md.includes(`\`${id}\``), id);
 });
@@ -295,7 +295,7 @@ test('tool and CLI: pgl_diagram_library lists, filters and fills in; it stays op
   assert.ok(tb.run('pgl_diagram_library', {}).count, 'reading the library is allowed');
   const c = cli('diagram-library', 'transformer');
   assert.equal(c.status, 0, c.stderr);
-  assert.equal(JSON.parse(c.stdout).count, 12);
+  assert.equal(JSON.parse(c.stdout).count, 13);
   fs.writeFileSync(path.join(tmp, 'layout-lib.json'), JSON.stringify(demoLayout()));
   const one2 = JSON.parse(cli('diagram-library', 'pcs:igbt', '--layout', 'layout-lib.json', '--of', 'P2').stdout);
   assert.match(one2.diagram.title, /^P2:/);

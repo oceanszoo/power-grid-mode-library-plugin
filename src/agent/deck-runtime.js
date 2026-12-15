@@ -38,7 +38,7 @@ export function stationCheck(model, rawLayout) {
   const short = failed.length ? `Self-check: ${failed.length} of ${tests.length} station rules failed (${failed.map((t) => t.id).join(', ')}).` : text;
   return { ok: !failed.length, ...c, tests, text, short };
 }
-export const VERSION = '0.13.0';
+export const VERSION = '0.13.1';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const KINDS = ['title', 'split', 'full', 'text', 'explore', 'diagram'];
@@ -670,7 +670,7 @@ export function mountDeck(host, data, o = {}) {
         <label><input type="checkbox" data-k="labels" checked> Labels</label>
         <label><input type="checkbox" data-k="flow" checked> Power flow</label>
         <button class="pgl-btn" data-k="event" type="button">Frequency drop</button>
-        ${ctl.station.model.equipment && [...ctl.station.model.equipment.values()].some((e) => e.type === 'grounding-transformer') ? '<button class="pgl-btn" data-k="fault" type="button">Earth fault</button>' : ''}
+        ${ctl.station.model.equipment && ctl.station.model.mvNeutrals().length ? '<button class="pgl-btn" data-k="fault" type="button">Earth fault</button>' : ''}
       </div>
     </div>`;
   }

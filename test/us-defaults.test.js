@@ -23,7 +23,13 @@ test('North American defaults: 60 Hz, ANSI voltage classes, ANSI vector groups',
   const mt = big.layout.equipment.find((e) => e.type === 'transformer' && e.params?.hvVoltage === 138000);
   assert.ok(mt, 'a 138 kV main transformer');
   assert.equal(mt.params.lvVoltage, 34500);
-  assert.equal(mt.params.vectorGroup, 'YNd1');
+  // North American practice: grounded wye-wye with a buried delta tertiary, MV neutral through a reactor
+  assert.equal(mt.params.vectorGroup, 'YNyn0d1');
+  assert.equal(mt.params.lvNeutral, 'reactor');
+  // the delta MV winding with a zig-zag grounding transformer stays as an option
+  const zz = designStation({ powerMW: 100, energyMWh: 200, grounding: 'resistor' }).layout.equipment;
+  assert.equal(zz.find((e) => e.id === 'MT').params.vectorGroup, 'YNd1');
+  assert.ok(zz.some((e) => e.type === 'grounding-transformer'));
   assert.equal(designStation({ powerMW: 300, energyMWh: 600 }).layout.equipment.some((e) => e.params?.hvVoltage === 230000), true);
   // the simulation runs at the grid's frequency: 60 Hz by default, 50 Hz as an option
   const sim = new Simulator(new StationModel(small));

@@ -1067,6 +1067,8 @@ export function diagramKit() {
     svg: (c) => `<rect x="-17" y="-17" width="34" height="34" rx="3" class="sym" style="stroke:${c}"/><path d="M-10 0q5 -10 10 0t10 0" class="sym thin" style="stroke:${c}"/><path d="M-10 11H10" class="sym thin" style="stroke:${c}"/>`,
     load: (c) => `<path d="M0 -14V2M-9 2L0 14L9 2Z" class="sym" style="stroke:${c}"/>`,
     grounding: (c) => `<circle cy="-4" r="13" class="sym" style="stroke:${c}"/><path d="M-6 -10H6L-6 2H6" class="sym thin" style="stroke:${c}"/><path d="M0 9V14M-9 14H9M-5 18H5M-2 22H2" class="sym thin" style="stroke:${c}"/>`,
+    reactor: (c) => `<path d="M0 -17V-12" class="sym thin" style="stroke:${c}"/><path d="M0 -12a4.5 4.5 0 0 1 0 9a4.5 4.5 0 0 1 0 9a4.5 4.5 0 0 1 0 9" class="sym" style="stroke:${c}"/><path d="M0 15V17M-9 17H9M-5 21H5M-2 25H2" class="sym thin" style="stroke:${c}"/>`,
+    resistor: (c) => `<path d="M0 -17V-12L6 -9L-6 -3L6 3L-6 9L0 12V17M-9 17H9M-5 21H5M-2 25H2" class="sym thin" style="stroke:${c}"/>`,
     ct: (c) => `<circle r="8" class="sym" style="stroke:${c}"/><path d="M0 -14V14" class="sym thin" style="stroke:${c}"/>`,
     meter: (c) => `<circle r="12" class="sym" style="stroke:${c}"/><path d="M-5 4L0 -5L5 4" class="sym thin" style="stroke:${c}"/>`,
     relay: (c) => `<rect x="-17" y="-12" width="34" height="24" rx="5" class="sym" style="stroke:${c};stroke-dasharray:4 3"/>`,

@@ -100,7 +100,8 @@ Each one resolves to a diagram of one of the kinds (`reference/diagrams.md`), so
 | `transformer:lv-bushing` | curve | Rated current | The LV bushings carry the full PCS current. Every bolted joint has a small contact resistance; at thousands of amperes even a few micro-ohms make real heat, and a loose joint can overheat and fail. |
 | `transformer:radiators` | curve | Cooling | Radiators carry the heat of the losses to the air. With fans (ONAF) the same transformer can carry about 25–30 % more power, because the heat leaves faster. A hot day or blocked radiators means less power for the grid. |
 | `transformer:conservator` | curve | Oil volume | Oil expands when it warms up. The conservator gives it room, so the tank stays full at all temperatures. Its Buchholz relay catches gas from an internal fault and trips the transformer within about 0.1 s, before an arc c |
-| `transformer:neutral-device` | curve | Neutral earthing | Earthing the HV star point keeps the healthy phases close to normal voltage during an earth fault (an "effectively earthed" network), so the insulation can be smaller and the protection sees a clear fault current. The ra |
+| `transformer:neutral-device` | curve | Neutral grounding | Grounding the HV star point keeps the healthy phases close to normal voltage during a ground fault (an "effectively grounded" network, the rule on US transmission systems), so the insulation and arresters can be smaller  |
+| `transformer:mv-neutral` | curve | Neutral grounding reactor | The 34.5 kV collection system is grounded at the main transformer's star point (X0) through a reactor: the usual North American design for storage and renewable plants, because the PCS cannot ground the system. A larger  |
 
 ## MV switchgear (`switchgear`)
 

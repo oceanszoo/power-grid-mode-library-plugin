@@ -114,6 +114,13 @@ export function stationSingleLine(station, o = {}) {
   const place = (id) => {
     const e = m.get(id);
     nodes.push(nodeOf(e));
+    const ngr = e.type === 'transformer' ? e.electrical.mvNeutral : null;
+    if (ngr) {
+      // the MV star point (X0) grounded through a neutral reactor or resistor: a branch of its own
+      const nid = `${e.id}.X0`;
+      nodes.push({ id: nid, symbol: ngr.kind, label: 'NGR', sub: `${ngr.kind === 'reactor' ? 'Neutral reactor' : 'Neutral resistor'} · ${ngr.ohms < 10 ? ngr.ohms.toFixed(2) : ngr.ohms.toFixed(1)} Ω`, level: vclass(e.params.lvVoltage), ref: `${e.id}:mv-neutral` });
+      links.push({ id: nid, from: e.id, to: nid, level: vclass(e.params.lvVoltage) });
+    }
     // children grouped by what hangs below them
     const groups = new Map();
     for (const k of kids.get(id)) {

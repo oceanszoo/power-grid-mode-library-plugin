@@ -157,29 +157,28 @@
         "notes": "The breaker buttons toggle: press once to open, again to close."
       },
       {
-        "title": "Earth fault on a 34.5 kV cable",
-        "focus": "GT",
-        "parts": "inside",
+        "title": "Ground fault on a 34.5 kV cable",
+        "focus": "MT:mv-neutral",
         "mode": "discharge",
-        "live": "equipment",
+        "live": "part",
         "bullets": [
-          "The [grounding transformer](GT) gives the 34.5 kV network a neutral point",
-          "The [neutral resistor](GT:resistor) limits the earth-fault current",
+          "The main transformer's [neutral grounding reactor](MT:mv-neutral) grounds the 34.5 kV network at its star point",
+          "It limits the ground-fault current and keeps the healthy phases below 1.39 × normal",
           "The [feeder relay](SWG:relay#1) trips the faulty feeder about 3 s later"
         ],
         "actions": {
           "fault": [
-            { "event": "earth-fault", "pulse": "GT:resistor", "say": "Earth fault on feeder 1: the current flows back through the neutral resistor." },
+            { "event": "earth-fault", "pulse": "MT:mv-neutral", "say": "Ground fault on feeder 1: the current flows back through the neutral reactor." },
             { "wait": 3.6 },
             { "focus": "SWG:relay#1", "say": "The feeder relay has tripped feeder 1. [Close it again](clear)." }
           ],
-          "clear": [ { "close": "SWG.f1", "focus": "GT", "parts": "inside", "say": "Feeder 1 is closed again." } ]
+          "clear": [ { "close": "SWG.f1", "focus": "MT:mv-neutral", "say": "Feeder 1 is closed again." } ]
         },
         "blocks": [
-          { "type": "buttons", "title": "Event", "toggle": false, "items": [ { "label": "Start an earth fault", "do": "fault" }, { "label": "Clear it", "do": "clear" } ] },
+          { "type": "buttons", "title": "Event", "toggle": false, "items": [ { "label": "Start a ground fault", "do": "fault" }, { "label": "Clear it", "do": "clear" } ] },
           { "type": "caption" }
         ],
-        "notes": "The fault starts on the first feeder cable. Watch the grounding transformer's card, then the relay."
+        "notes": "The fault starts on the first feeder cable. Watch the neutral current in the reactor's card, then the relay."
       },
       {
         "title": "State of charge",

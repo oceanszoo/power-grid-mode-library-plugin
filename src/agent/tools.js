@@ -66,7 +66,7 @@ const STATION_FOR = {
   'hv-bay': { powerMW: 20, energyMWh: 40, gridKV: 138 },
   gis: { powerMW: 20, energyMWh: 40, gridKV: 138, hvSwitchgear: 'gis' },
   building: { powerMW: 20, energyMWh: 40, gridKV: 138, hvSwitchgear: 'gis' },
-  'grounding-transformer': { powerMW: 10, energyMWh: 20, gridKV: 138 },
+  'grounding-transformer': { powerMW: 10, energyMWh: 20, gridKV: 138, grounding: 'resistor' },
   'protection-panels': { powerMW: 10, energyMWh: 20, gridKV: 138 },
   'dc-system': { powerMW: 10, energyMWh: 20, gridKV: 138 },
 };

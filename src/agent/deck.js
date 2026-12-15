@@ -29,7 +29,7 @@ const SLIDE_SCHEMA = {
     powerPct: { type: 'number', minimum: 0, maximum: 100, description: 'Power as % of the rated power (default 80).' },
     speed: { type: 'number', description: 'Simulated seconds per real second (default 60; 600 or more shows a day pass).' },
     openBreakers: { type: 'array', items: { type: 'string' }, description: 'Breakers open on this slide, as "ID.port", e.g. "SWG.f1".' },
-    event: { type: 'string', enum: ['frequency-drop', 'earth-fault'], description: 'Something that happens 1.5 s after the slide opens. frequency-drop: the grid frequency dips (use with strategy "frequency"). earth-fault: one phase of the first MV feeder cable touches earth; the fault current flows through the grounding transformer and its neutral resistor and the feeder relay trips the feeder 3 s later (needs a grounding-transformer).' },
+    event: { type: 'string', enum: ['frequency-drop', 'earth-fault'], description: 'Something that happens 1.5 s after the slide opens. frequency-drop: the grid frequency dips (use with strategy "frequency"). earth-fault: one phase of the first MV feeder cable touches ground; the fault current returns through the grounded MV neutral (the main transformer\'s neutral grounding reactor, or a grounding transformer and its resistor) and the feeder relay trips the feeder 3 s later (needs a grounded MV neutral).' },
     live: { description: '"auto" (default), "station", "equipment", "part" (live values of the focused sub-device), "none", or a list of station values: P, Q, pf, soc, energy, losses, frequency, clock, target.' },
     labels: { type: 'boolean' },
     flow: { type: 'boolean', description: 'Animated power flow on cables.' },
@@ -317,7 +317,7 @@ export function defaultDeck(layout, o = {}) {
       flow: false,
       live: 'equipment',
       bullets: [
-        mainTx && /^yn/i.test(mainTx.params.vectorGroup) ? `The main transformer is ${mainTx.params.vectorGroup}: its ${kv(mvV)} winding is delta and has no neutral point` : `The ${kv(mvV)} system needs a neutral point to be earthed`,
+        mainTx && /^yn/i.test(mainTx.params.vectorGroup) && !mainTx.electrical.mvNeutral ? `The main transformer is ${mainTx.params.vectorGroup}: its ${kv(mvV)} winding is delta and has no neutral point` : `The ${kv(mvV)} system needs a neutral point to be grounded`,
         'The zig-zag winding makes an artificial neutral; it carries almost no current in normal operation',
         `The neutral resistor (${f(ohm, 1)} Ω) limits an earth fault to ${f(gp.faultCurrentA, 0)} A`,
         'Then the feeder relays can find the faulty cable, and the overvoltage on the healthy phases stays low',
@@ -342,6 +342,39 @@ export function defaultDeck(layout, o = {}) {
       notes: 'Watch the neutral current and the state in the live values. After the trip the current is zero again and one feeder is off; the EMS moves its power to the other PCS. The next slide closes the breaker again.',
     });
   }
+  const mvN = !gt && mainTx ? mainTx.electrical.mvNeutral : null;
+  if (mvN) {
+    const If = mvN.If >= 1000 ? `${f(mvN.If / 1000, 1)} kA` : `${f(mvN.If, 0)} A`;
+    slides.push({
+      title: `Grounding the ${kv(mvV)} system at the main transformer`,
+      focus: `${mainTx.id}:mv-neutral`,
+      live: 'part',
+      bullets: [
+        `The main transformer is ${mainTx.params.vectorGroup}: a grounded wye on both sides${mvN.tertiary ? ', with a buried delta tertiary inside the tank' : ''}`,
+        `Its ${kv(mvV)} star point (X0) goes to ground through a neutral grounding ${mvN.kind} of ${f(mvN.ohms, mvN.ohms < 10 ? 2 : 1)} Ω`,
+        mvN.effective
+          ? `A ground fault draws about ${If}, and the healthy phases rise only to ${f(mvN.factor, 2)} × normal: effectively grounded (X0/X1 ${f(mvN.x0x1, 1)} ≤ 3)`
+          : `A ground fault draws only ${If}, but the healthy phases rise to ${f(mvN.factor, 2)} × normal: not effectively grounded`,
+        'The PCS cannot ground the system; without this neutral, a ground fault could not be found and the voltage would rise to the full line-to-line value',
+      ],
+      notes: 'This is the usual North American design for storage and renewable plants. The reactor is sized so that the system stays effectively grounded (healthy phases below about 1.39 times normal), while the fault current stays low enough for the cable shields. A zig-zag grounding transformer on the switchgear does the same job when the main transformer MV winding is delta.',
+    });
+    slides.push({
+      title: 'A ground fault on a feeder cable',
+      focus: `${mainTx.id}:mv-neutral`,
+      event: 'earth-fault',
+      mode: 'discharge',
+      flow: false,
+      live: 'part',
+      bullets: [
+        'After 1.5 s one phase of the first feeder cable touches ground',
+        `The fault current returns through the ground grid, the neutral ${mvN.kind} and the MV winding: about ${If}`,
+        'The feeder relay sees the residual current (51N) and trips only that feeder',
+        'Slowed down to 3 s so we can watch: the real relay acts in a few cycles to about 1 s',
+      ],
+      notes: 'Watch the neutral current and the state in the live values. After the trip the current is zero again and one feeder is off; the EMS moves its power to the other PCS. The next slide closes the breaker again.',
+    });
+  }
   if (mainTx) {
     slides.push({
       title: 'Main transformer',
@@ -352,7 +385,7 @@ export function defaultDeck(layout, o = {}) {
         `${f(mainTx.params.ratedMVA, 1)} MVA, ${kv(mainTx.params.hvVoltage)} / ${kv(mainTx.params.lvVoltage)}${mainTx.params.lvWindings === 2 ? ` / ${kv(mainTx.params.lvVoltage)}: a split MV winding for two busbar sections` : ''}`,
         `Impedance ${f(mainTx.params.uk * 100, 1)} %, cooling ${mainTx.params.cooling}`,
         mainTx.params.hvVoltage > 52000 || mainTx.params.ratedMVA >= 20 ? 'On-load tap changer: adjusts the ratio under load to hold the MV voltage' : 'Off-circuit tap changer: the ratio is set once for the local grid',
-        /^yn/i.test(mainTx.params.vectorGroup) ? `${mainTx.params.vectorGroup}: the HV neutral is earthed through the neutral grounding device beside the tank` : 'Connects the collection system to the grid voltage',
+        /^yn/i.test(mainTx.params.vectorGroup) ? `${mainTx.params.vectorGroup}: the HV neutral (H0) is solidly grounded through a neutral CT beside the tank` : 'Connects the collection system to the grid voltage',
       ],
       notes: 'The exploded view lifts the HV windings off the core and the bushings off the tank. The largest single piece of equipment and often the critical path in a project.',
     });
@@ -604,7 +637,7 @@ export function checkDeck(deck, layout, o = {}) {
     if (s.kind && !['title', 'split', 'full', 'text', 'explore', 'diagram'].includes(s.kind)) out.push(`${n}: unknown kind "${s.kind}".`);
     if (s.kind === 'diagram' && !(Array.isArray(s.blocks) && s.blocks.some((b) => b && b.type === 'diagram'))) out.push(`${n}: a "diagram" slide needs at least one diagram block ({ "type": "diagram", "diagram": { "kind": … } }).`);
     if (s.event != null && !['frequency-drop', 'earth-fault'].includes(s.event)) out.push(`${n}: unknown event "${s.event}". Use frequency-drop or earth-fault.`);
-    if (s.event === 'earth-fault' && !types.has('grounding-transformer')) out.push(`${n}: event "earth-fault" needs a grounding-transformer in the station (design spec grounding: "resistor").`);
+    if (s.event === 'earth-fault' && !m.mvNeutrals().length) out.push(`${n}: event "earth-fault" needs a grounded MV neutral in the station (design spec grounding: "neutral" or "resistor").`);
   });
   if (o.interactions !== false) out.push(...checkComponents(deck), ...checkInteractions(deck, m));
   return out;

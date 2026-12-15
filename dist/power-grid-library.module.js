@@ -1,4 +1,4 @@
-/*! power-grid-library 0.13.0 | MIT License */
+/*! power-grid-library 0.13.1 | MIT License */
 var __defProp = Object.defineProperty;
 var __export = (target, all) => {
   for (var name in all)
@@ -1512,7 +1512,9 @@ var transformer_default = defineEquipment({
     lvWindings: { default: 2, options: [1, 2], label: "LV windings (2 = double split)" },
     uk: { default: 0.07, min: 0.03, max: 0.2, label: "Short-circuit impedance uk (HV to both LV halves together)" },
     splitFactor: { default: 3.5, min: 1, max: 4, label: "Split factor Kf (double split: impedance between the LV halves \xF7 uk; 3.5 for halves one above the other)" },
-    vectorGroup: { default: "Dyn1", label: "Vector group (ANSI: the LV side lags the HV side by 30\xB0, Dyn1 / YNd1)" },
+    vectorGroup: { default: "Dyn1", label: "Vector group (ANSI: the LV side lags the HV side by 30\xB0, Dyn1 / YNd1; YNyn0d1 = grounded wye-wye with a buried delta tertiary)" },
+    lvNeutral: { default: "none", options: ["none", "reactor", "resistor"], label: "MV neutral (X0) grounding of a grounded-wye LV winding: neutral grounding reactor (US practice at storage and renewable plants) or resistor" },
+    ngrOhms: { default: 0, min: 0, max: 500, unit: "\u03A9", label: "Neutral reactor or resistor (0 = auto: a reactor keeps the MV system effectively grounded, X0/X1 = 2.5; a resistor limits a ground fault to 400 A)" },
     cooling: { default: "ONAN", options: ["ONAN", "ONAF", "OFAF"], label: "Cooling" },
     noLoadKW: { default: 0, min: 0, max: 500, unit: "kW", label: "No-load loss (0 = typical)" },
     loadLossKW: { default: 0, min: 0, max: 5e3, unit: "kW", label: "Load loss at rated power (0 = typical)" }
@@ -1521,7 +1523,7 @@ var transformer_default = defineEquipment({
     const s = Math.max(0.45, Math.min(4, Math.cbrt(p.ratedMVA / 5.5)));
     return { s, hvH: 0.35 + p.hvVoltage / 1e3 * 0.015 };
   },
-  size: (p) => [3 * p.s, 0.2 + 1.7 * p.s + Math.max(0.75 * p.s + 0.2 * p.s, p.hvH), 3.6 * p.s],
+  size: (p) => [3 * p.s, 0.2 + 1.7 * p.s + Math.max(0.75 * p.s + 0.2 * p.s, p.hvH), padDepth(p)],
   center: (p) => [0, (0.2 + 1.7 * p.s + Math.max(0.95 * p.s, p.hvH)) / 2, 0],
   ports: (p) => lvGroups(p).map((zc, i, all) => ({
     id: all.length > 1 ? "lv" + (i + 1) : "lv",
@@ -1561,7 +1563,9 @@ var transformer_default = defineEquipment({
     ["Voltages", fmtVoltage(p.hvVoltage) + " / " + fmtVoltage(p.lvVoltage) + (p.lvWindings === 2 ? " (double split)" : "")],
     ["Vector group", p.vectorGroup],
     ["uk", fmt(p.uk * 100, 1) + " %"],
-    ...p.lvWindings === 2 ? [["Split windings", splitText(p)]] : []
+    ...p.lvWindings === 2 ? [["Split windings", splitText(p)]] : [],
+    ...windingsOf(p).tertiary ? [["Tertiary", "buried delta (stabilizing, not brought out)"]] : [],
+    ...mvNeutral(p) ? [["MV neutral (X0)", neutralText(mvNeutral(p))]] : []
   ],
   parts: (p) => partsOf(p),
   build: {
@@ -1583,8 +1587,47 @@ function elecOf(p) {
     loadLossKW: p.loadLossKW || p.ratedMVA * 1e3 * 75e-4 * Math.pow(p.ratedMVA / 5.5, -0.15),
     uk: p.uk,
     i0: 5e-3,
-    split: p.lvWindings === 2 ? splitImpedances(p) : null
+    split: p.lvWindings === 2 ? splitImpedances(p) : null,
+    mvNeutral: mvNeutral(p)
   };
+}
+function windingsOf(p) {
+  const g = String(p.vectorGroup || "Dyn1").match(/[A-Z]+|[a-z]+/g) || ["D", "yn"];
+  const lv = g[1] || "yn";
+  return { hv: g[0], lv, lvGrounded: /^yn/.test(lv), tertiary: p.lvWindings !== 2 && g.length >= 3 && g[2] === "d" };
+}
+function mvNeutral(p) {
+  const kind = p.lvNeutral;
+  const w = windingsOf(p);
+  if (!(kind === "reactor" || kind === "resistor") || p.lvWindings === 2 || !(p.lvVoltage >= 1e3) || !w.lvGrounded) return null;
+  const Vph = p.lvVoltage / SQRT3;
+  const X1 = p.uk * p.lvVoltage * p.lvVoltage / (p.ratedMVA * 1e6);
+  const X0 = (w.tertiary ? 0.85 : 1) * X1;
+  const auto = kind === "reactor" ? (2.5 * X1 - X0) / 3 : Vph / 400;
+  const ohms = p.ngrOhms > 0 ? p.ngrOhms : auto;
+  const R0 = kind === "resistor" ? 3 * ohms : 0;
+  const X0t = X0 + (kind === "reactor" ? 3 * ohms : 0);
+  const den = Math.hypot(R0, 2 * X1 + X0t);
+  const re = -1.5 * R0 + 0.866 * X0t + 1.732 * X1;
+  const im = -0.866 * R0 - 1.5 * X0t;
+  return {
+    kind,
+    tertiary: w.tertiary,
+    ohms,
+    X1,
+    X0,
+    Vph,
+    If: 3 * Vph / den,
+    I3: Vph / X1,
+    x0x1: X0t / X1,
+    r0x1: R0 / X1,
+    factor: Math.hypot(re, im) / den,
+    effective: X0t / X1 <= 3 && R0 / X1 <= 1,
+    seconds: 10
+  };
+}
+function neutralText(n2) {
+  return `${n2.kind} ${fmt(n2.ohms, n2.ohms < 10 ? 2 : 1)} \u03A9, ${n2.If >= 1e3 ? fmt(n2.If / 1e3, 1) + " kA" : fmt(n2.If, 0) + " A"} for ${n2.seconds} s, ${n2.effective ? "effectively grounded" : "not effectively grounded"}`;
 }
 function splitImpedances(p) {
   const kf = p.lvWindings === 2 ? p.splitFactor ?? 3.5 : 0;
@@ -1600,20 +1643,29 @@ function halvesText(s, p) {
   const h = s.halves || [{ S: (s.S || 0) / 2 }, { S: (s.S || 0) / 2 }];
   return h.map((x) => fmt(x.S, 2)).join(" / ") + " MVA (" + h.map((x) => fmt(x.S / (p.ratedMVA / 2) * 100, 0)).join(" / ") + " %)";
 }
+function padDepth(p) {
+  return mvNeutral(p) ? Math.max(3.6 * p.s, 2.6 * p.s + 2.9) : 3.6 * p.s;
+}
 function lvGroups(p) {
   return p.lvWindings === 2 ? [-0.62 * p.s, 0.62 * p.s] : [0];
 }
 function draw(ctx, p) {
   const s = p.s;
-  ctx.pad(3 * s, 3.6 * s, 0.2);
+  ctx.pad(3 * s, padDepth(p), 0.2);
   const b = transformerBody(ctx, { s, hvKV: p.hvVoltage / 1e3, lvGroups: lvGroups(p) });
   ctx.plate([`${fmt(p.ratedMVA, p.ratedMVA < 10 ? 1 : 0)} MVA  ${fmtVoltage(p.hvVoltage)}/${fmtVoltage(p.lvVoltage)}`, `${p.vectorGroup}  uk ${fmt(p.uk * 100, 1)} %  ${p.cooling}`], 0.62, 0.2, b.W / 2 + 0.02, 0.2 + b.H * 0.45, 0.3 * s, Math.PI / 2);
   if (ctx.high) ctx.sign(b.W / 2 + 0.02, 0.2 + b.H * 0.45, -0.3 * s, Math.PI / 2, 0.2);
   const n2 = neutralOf(p);
   if (n2) {
     ctx.bushing(n2.hb, 0.05, 0.1, Math.max(3, Math.round(n2.hb * 8)), "porcelainBrown", ...n2.bushing);
-    ctx.within(ctx.group(...n2.device), () => neutralDevice(ctx));
-    if (!ctx.low) ctx.pipe([[n2.bushing[0], n2.bushing[1] + n2.hb, n2.bushing[2]], [n2.bushing[0] + 0.2, n2.bushing[1] + n2.hb + 0.1, n2.bushing[2] - 0.1], [n2.device[0], n2.device[1] + 2.05, n2.device[2]]], 0.02, "wire");
+    ctx.within(ctx.group(...n2.device), () => neutralGround(ctx));
+    if (!ctx.low) ctx.pipe([[n2.bushing[0], n2.bushing[1] + n2.hb, n2.bushing[2]], [n2.bushing[0] + 0.2, n2.bushing[1] + n2.hb + 0.1, n2.bushing[2] - 0.1], [n2.device[0], n2.device[1] + NG_TOP, n2.device[2]]], 0.02, "wire");
+  }
+  const m = mvNeutralOf(p);
+  if (m) {
+    ctx.bushing(m.hb, 0.04, 0.08, 3, "porcelainBrown", ...m.bushing);
+    ctx.within(ctx.group(...m.device), () => m.kind === "reactor" ? groundingReactor(ctx) : resistorCage(ctx, 0.9, 1.25, 1.1));
+    if (!ctx.low) ctx.pipe([[m.bushing[0], m.bushing[1] + m.hb, m.bushing[2]], [m.bushing[0], m.bushing[1] + m.hb + 0.15, m.device[2] + 0.3], [m.device[0], m.device[1] + m.top + 0.15, m.device[2] + 0.3], [m.device[0], m.device[1] + m.top, m.device[2]]], 0.025, "wire");
   }
 }
 function neutralOf(p) {
@@ -1622,29 +1674,56 @@ function neutralOf(p) {
   const top = 0.2 + 1.7 * s;
   return { hb: 0.35 + p.hvVoltage / 1e3 * 5e-3, bushing: [0.35 * s, top, -1 * s], device: [0.7 * s + 0.6 * s, 0.2, -1.3 * s - 0.35 * s] };
 }
-function neutralDevice(ctx) {
-  for (const x of [-0.42, 0.42]) ctx.box(0.08, 1.1, 0.08, "galvanized", x, 0.55, 0);
-  ctx.box(1, 0.08, 0.4, "galvanized", 0, 1.14, 0);
-  ctx.bushing(0.6, 0.04, 0.08, 4, "insulatorGrey", -0.3, 1.18, 0);
-  ctx.box(0.04, 0.5, 0.04, "copper", -0.3, 2, 0.08);
-  ctx.box(0.2, 0.3, 0.16, "cabinet", -0.3, 0.75, 0.15);
-  ctx.bushing(0.45, 0.03, 0.07, 3, "insulatorGrey", 0.08, 1.18, 0);
-  ctx.box(0.25, 0.025, 0.025, "steel", 0.08, 1.7, 0);
-  ctx.box(0.025, 0.25, 0.025, "steel", 0.2, 1.82, 0);
-  ctx.within(ctx.group(0.36, 1.18, 0), () => ctx.quiet(() => surgeArrester(ctx, 0.75)));
-  if (!ctx.low) {
-    ctx.pipe([[-0.3, 2.25, 0.08], [-0.3, 2.4, 0.08], [0.36, 2.4, 0]], 0.012, "wire");
-    ctx.box(0.03, 1.1, 6e-3, "earthGreen", 0.42, 0.55, 0.05);
-    ctx.box(0.02, 0.4, 0.02, "steel", -0.3, 1, 0.15);
-    ctx.box(0.08, 0.1, 0.05, "dark", 0.48, 1.38, 0);
-  }
-  ctx.mark("Neutral disconnector (earths the star point)", -0.3, 1.9, 0.1);
-  ctx.mark("Disconnector drive", -0.3, 0.75, 0.23);
-  ctx.mark("Rod gap (spark gap)", 0.16, 1.75, 0.03);
-  ctx.mark("Neutral surge arrester", 0.36, 1.6, 0.09);
-  ctx.mark("Earthing conductor", 0.42, 0.4, 0.06);
-  ctx.mark("Steel frame", -0.42, 0.5, 0.05);
+function mvNeutralOf(p) {
+  const n2 = mvNeutral(p);
+  if (!n2) return null;
+  const s = p.s;
+  return { kind: n2.kind, hb: 0.3, bushing: [-0.3 * s, 0.2 + 1.7 * s, -0.55 * s], device: [-0.75 * s - 0.55, 0.2, -1.3 * s - 0.75], top: n2.kind === "reactor" ? GR_TOP : 2.2 };
 }
+var NG_TOP = 1.55;
+var GR_TOP = 1.95;
+function neutralGround(ctx) {
+  ctx.box(0.5, 0.06, 0.4, "galvanized", 0, 0.03, 0);
+  ctx.box(0.1, NG_TOP - 0.1, 0.1, "galvanized", -0.12, (NG_TOP - 0.1) / 2 + 0.06, 0);
+  ctx.box(0.03, NG_TOP - 0.05, 0.03, "copper", 0.05, (NG_TOP - 0.05) / 2 + 0.06, 0);
+  ctx.cyl(0.11, 0.11, 0.1, "dark", 0.05, 1.1, 0, { seg: 20 });
+  ctx.box(0.26, 0.32, 0.16, "cabinet", -0.12, 0.7, 0.13);
+  if (!ctx.low) {
+    ctx.box(8e-3, 0.36, 8e-3, "black", -0.02, 0.92, 0.06);
+    ctx.box(0.16, 0.04, 0.1, "copper", 0.12, 0.08, 0);
+    ctx.box(0.03, 6e-3, 0.6, "earthGreen", 0.12, 4e-3, 0.3);
+  }
+  ctx.mark("Neutral conductor (H0 to the ground grid)", 0.05, 1.4, 0.02);
+  ctx.mark("Neutral CT (51N and 87N relays)", 0.05, 1.1, 0.11);
+  ctx.mark("CT terminal box", -0.12, 0.7, 0.21);
+  ctx.mark("Ground grid connection", 0.12, 0.08, 0.05);
+  ctx.mark("Steel support", -0.12, 0.4, 0.05);
+}
+function groundingReactor(ctx) {
+  ctx.box(1, 0.08, 1, "galvanized", 0, 0.36, 0);
+  for (const [x, z] of [[-0.42, -0.42], [0.42, -0.42], [-0.42, 0.42], [0.42, 0.42]]) ctx.box(0.08, 0.36, 0.08, "galvanized", x, 0.18, z);
+  for (const [x, z] of [[-0.3, 0], [0.15, -0.26], [0.15, 0.26]]) ctx.bushing(0.5, 0.04, 0.08, 4, "insulatorGrey", x, 0.4, z);
+  ctx.cyl(0.45, 0.45, 0.95, "dark", 0, 1.38, 0, { seg: 32 });
+  if (!ctx.low) {
+    for (const y of [1.08, 1.38, 1.68]) ctx.cyl(0.455, 0.455, 0.03, "epoxy", 0, y, 0, { seg: 32 });
+    for (const a of [0, Math.PI / 3, 2 * Math.PI / 3]) {
+      ctx.box(0.95, 0.04, 0.06, "aluminium", 0, 1.88, 0, { ry: a });
+      ctx.box(0.95, 0.04, 0.06, "aluminium", 0, 0.9, 0, { ry: a });
+    }
+    ctx.box(0.12, 0.05, 0.08, "aluminium", 0, GR_TOP - 0.02, 0.3);
+    ctx.box(0.12, 0.05, 0.08, "aluminium", 0.48, 0.92, 0);
+    ctx.pipe([[0.52, 0.92, 0], [0.62, 0.92, 0], [0.62, 0.06, 0]], 0.018, "copper");
+    ctx.cyl(0.08, 0.08, 0.07, "black", 0.62, 0.6, 0, { seg: 16 });
+    ctx.box(0.03, 6e-3, 0.5, "earthGreen", 0.62, 4e-3, 0.25);
+  }
+  ctx.mark("Air-core reactor coil (aluminium conductor in epoxy)", 0, 1.38, 0.46);
+  ctx.mark("Post insulators", -0.3, 0.6, 0.06);
+  ctx.mark("Top terminal (cable from the X0 bushing)", 0, GR_TOP, 0.3);
+  ctx.mark("Ring CT on the ground lead (51N)", 0.62, 0.6, 0.08);
+  ctx.mark("Ground connection to the station grid", 0.62, 0.06, 0.1);
+  ctx.mark("Steel frame", 0.42, 0.18, 0.46);
+}
+var ctOf = (a) => [100, 150, 200, 300, 400, 600, 800, 1e3, 1200, 1500, 2e3, 3e3, 4e3, 5e3].find((x) => x >= a) || 5e3;
 var PHASES = ["Phase A", "Phase B", "Phase C"];
 var k = (s) => Math.max(0, s.loading || 0);
 var hvAmps = (s, p) => (s.S || 0) * 1e6 / (SQRT3 * p.hvVoltage);
@@ -1715,6 +1794,7 @@ function partsOf(p) {
   const nFin = Math.round(24 * s);
   const tapStep = oltc ? 0.0125 : 0.025;
   const wTemp = (st, extra) => oilTop(st) + extra * Math.pow(k(st), 1.6);
+  const mvN = mvNeutral(p);
   return [
     {
       id: "core",
@@ -1935,20 +2015,49 @@ function partsOf(p) {
     },
     ...neutralOf(p) ? [{
       id: "neutral-device",
-      name: "HV neutral grounding device",
+      name: "HV neutral ground (H0)",
       group: "protection",
-      description: `The star point of the ${fmtVoltage(p.hvVoltage)} winding (${p.vectorGroup}) comes out through the small bushing on the cover and goes to this device. The disconnector earths the neutral when the grid dispatch asks for it; when it is open, the rod gap and the surge arrester protect the neutral insulation from overvoltage. The MV winding is delta: the MV side needs its own grounding transformer.`,
+      description: `The star point of the ${fmtVoltage(p.hvVoltage)} winding (${p.vectorGroup}) comes out through the H0 bushing on the cover and is solidly grounded: a copper conductor runs through a neutral CT to the station ground grid. US transmission systems are effectively grounded, so the healthy phases stay below about 1.4 times normal voltage during a ground fault and the insulation and arresters can be smaller. The neutral CT feeds the ground overcurrent (51N) and restricted ground-fault (87N) relays.` + (mvN ? ` The ${fmtVoltage(p.lvVoltage)} winding is a grounded wye too: its X0 neutral goes to the neutral grounding ${mvN.kind} on the other side of the tank${mvN.tertiary ? ", and a buried delta tertiary inside the tank gives the zero-sequence currents a path" : ""}.` : R.lvStar ? "" : ` The ${fmtVoltage(p.lvVoltage)} winding is delta and has no neutral: the MV side needs its own grounding transformer.`),
       at: [neutralOf(p).device],
-      size: [1, 2.1, 0.45],
+      size: [0.5, NG_TOP, 0.4],
       explode: [0.8, 0, -0.8],
       view: [0.8, 0.5, -1],
-      build: (ctx) => neutralDevice(ctx),
-      live: (st) => [["Neutral disconnector", "closed (neutral earthed)"], ["Neutral current", on(st) ? "\u2248 0 A (balanced load)" : "0 A"], ["Rod gap", "not sparked"], ["Arrester counter", "0"]],
+      build: (ctx) => neutralGround(ctx),
+      live: (st) => [["Neutral connection", "solidly grounded"], ["Neutral current", on(st) ? "\u2248 0 A (balanced load)" : "0 A"], ["Neutral voltage", "\u2248 0 V"], ["51N / 87N relays", "no pick-up"]],
       specs: () => [
-        ["Neutral insulation", p.hvVoltage > 2e5 ? "graded, max. 121 kV" : "graded, max. 72.5 kV"],
-        ["Neutral arrester", "Ur " + (p.hvVoltage > 2e5 ? 144 : 72) + " kV"],
-        ["Rod gap", fmt(p.hvVoltage > 2e5 ? 285 : 120, 0) + " mm"],
-        ["Disconnector", "630 A, motor or manual drive"]
+        ["Grounding", "solid (effectively grounded transmission system)"],
+        ["H0 bushing (model)", p.hvVoltage > 2e5 ? "34.5 kV class, BIL 200 kV (reduced neutral insulation)" : "25 kV class, BIL 150 kV (reduced neutral insulation)"],
+        ["Neutral CT", ctOf(R.Ihv) + "/5 A, C400 (IEEE C57.13)"],
+        ["Ground conductors", "2 \xD7 4/0 AWG copper to the ground grid"]
+      ]
+    }] : [],
+    ...mvN ? [{
+      id: "mv-neutral",
+      name: mvN.kind === "reactor" ? "MV neutral grounding reactor (NGR)" : "MV neutral grounding resistor (NGR)",
+      group: "protection",
+      path: 4,
+      description: `The star point (X0) of the ${fmtVoltage(p.lvVoltage)} winding comes out through a small bushing on the cover and goes to the ground grid through this ${mvN.kind}, ${fmt(mvN.ohms, mvN.ohms < 10 ? 2 : 1)} \u03A9. ` + (mvN.kind === "reactor" ? `This is the usual North American design for storage and renewable plants: the main transformer is a grounded wye-wye${mvN.tertiary ? " with a buried delta tertiary" : ""}, and the reactor limits a ground fault on the collection cables to about ${fmt(mvN.If / 1e3, 1)} kA while the system stays effectively grounded (X0/X1 ${fmt(mvN.x0x1, 1)} \u2264 3): the healthy phases rise only to ${fmt(mvN.factor, 2)} times normal, below the 1.39 limit, so the cables, arresters and PCS see a small overvoltage. The inverters cannot ground the system themselves.` : `The resistor limits a ground fault to ${fmt(mvN.If, 0)} A: little damage at the fault, but the system is no longer effectively grounded and the healthy phases rise to ${fmt(mvN.factor, 2)} times normal, so the arresters and cables must be rated for the full line-to-line voltage.`),
+      at: [mvNeutralOf(p).device],
+      size: mvN.kind === "reactor" ? [1.3, GR_TOP + 0.1, 1] : [0.9, 2.2, 1.1],
+      explode: [-0.8, 0, -0.8],
+      view: [-0.8, 0.5, -1],
+      build: (ctx) => mvN.kind === "reactor" ? groundingReactor(ctx) : resistorCage(ctx, 0.9, 1.25, 1.1),
+      live: (st, q, inst, station) => {
+        const ef = station?.sim.earthFault;
+        const I = ef && inst && ef.gt === inst.id && !ef.tripped ? ef.current : 0;
+        return [
+          ["Neutral current", I ? fmt(I, 0) + " A (ground fault)" : on(st) ? "\u2248 0 A (balanced system)" : "0 A"],
+          ["Neutral voltage", I ? fmt(I * mvN.ohms / 1e3, 1) + " kV" : "\u2248 0 kV"],
+          ["State", ef && inst && ef.gt === inst.id ? ef.tripped ? `fault cleared: ${ef.id}.${ef.port} tripped` : `GROUND FAULT on ${ef.id}.${ef.port} (phase ${ef.phase})` : "normal: no ground fault"],
+          ["Healthy phases in a fault", fmt(mvN.factor, 2) + " \xD7 normal (" + (mvN.effective ? "effectively grounded" : "not effectively grounded") + ")"]
+        ];
+      },
+      specs: () => [
+        ["Type", mvN.kind === "reactor" ? "dry-type air-core reactor, outdoor" : "stainless-steel grid resistor, outdoor cage"],
+        ["Impedance", fmt(mvN.ohms, mvN.ohms < 10 ? 2 : 1) + " \u03A9" + (p.ngrOhms > 0 ? "" : mvN.kind === "reactor" ? " (sized for X0/X1 = 2.5)" : " (sized for 400 A)")],
+        ["Ground-fault current (strong grid)", (mvN.If >= 1e3 ? fmt(mvN.If / 1e3, 1) + " kA" : fmt(mvN.If, 0) + " A") + " for " + mvN.seconds + " s"],
+        ["System grounding", `X0/X1 ${fmt(mvN.x0x1, 1)}, R0/X1 ${fmt(mvN.r0x1, 1)}: ${mvN.effective ? "effectively grounded (IEEE C62.92.1)" : "not effectively grounded"}`],
+        ["Ground-lead CT", ctOf(Math.max(200, mvN.If / 10)) + "/5 A, " + (mvN.If > 2e3 ? "C400" : "C200") + " (51N backup for the feeder relays)"]
       ]
     }] : []
   ];
@@ -6934,6 +7043,13 @@ var Connection = class {
   }
 };
 var StationModel = class {
+  /**
+   * Equipment that grounds the MV system: grounding transformers, and transformers whose MV
+   * star point (X0) is grounded through a neutral reactor or resistor. A ground fault needs one.
+   */
+  mvNeutrals() {
+    return [...this.equipment.values()].filter((e) => e.type === "grounding-transformer" || e.type === "transformer" && e.electrical.mvNeutral);
+  }
   constructor(layout, options = {}) {
     const expanded = layout && layout.expanded === true ? layout : expandLayout(layout);
     this.layout = expanded;
@@ -7357,7 +7473,7 @@ var DESIGN_SPEC_SCHEMA = Object.freeze({
     hvSwitchgear: { type: "string", enum: ["ais", "gis"], description: "Kind of HV switchgear. ais (default): an outdoor air-insulated switchyard bay (SF6 breaker, disconnectors, CTs, CVTs, arresters on steel supports). gis: gas-insulated switchgear (busbar, breakers, three-position switches, CTs, VTs, arresters in SF6-filled tubes) in a GIS hall, with SF6/air bushings outside. Use gis for cities, small sites, salty or dusty air, or when the user asks for GIS." },
     mainSplit: { type: "boolean", description: "Main transformer with a double-split MV winding (for example 230/34.5/34.5 kV): each half feeds its own MV switchgear (busbar section A and B) with its own grounding transformer. The halves are loosely coupled, so the MV fault current is lower and a fault on one section hardly disturbs the other. For stations with power blocks (mv-skid, above 20 MW). Default false." },
     buildings: { type: "boolean", description: "Draw see-through buildings around the indoor equipment: the GIS hall, the MV switch room and the control room (EMS, protection panels, DC system). Default true." },
-    grounding: { type: "string", enum: ["auto", "resistor", "none"], description: "MV system grounding. resistor: a grounding (zig-zag) transformer with a neutral resistor on its own switchgear panel, needed because the main transformer MV winding is delta. auto (default): resistor when there is a main transformer." },
+    grounding: { type: "string", enum: ["auto", "neutral", "resistor", "none"], description: "MV system grounding. neutral: the main transformer is a grounded wye-wye with a buried delta tertiary (YNyn0d1) and its MV star point (X0) is grounded through a neutral grounding reactor sized to keep the system effectively grounded (North American practice at storage and renewable plants). resistor: the main transformer MV winding is delta (YNd1) and a grounding (zig-zag) transformer with a 400 A neutral resistor sits on its own switchgear panel. auto (default): neutral when there is a main transformer, resistor with a split main transformer (each half needs its own neutral)." },
     protection: { type: "boolean", description: "Add the protection, metering and dispatch panels. Default true." },
     dcSystem: { type: "boolean", description: "Add the station DC power system (chargers, battery, DC feeders) for relays and breaker coils. Default true." },
     fence: { type: "boolean", description: "Draw a fence around the site. Default true from 20 MW." },
@@ -7429,7 +7545,12 @@ function normalizeSpec(input = {}) {
   delete s.gis;
   s.buildings = s.buildings !== false;
   s.mainSplit = hasMT && s.mainSplit === true;
-  s.grounding = hasMT && s.mvKV >= 6 ? s.grounding === "none" ? "none" : "resistor" : "none";
+  const askedGnd = s.grounding;
+  if (!hasMT) s.grounding = "none";
+  else if (askedGnd === "none") s.grounding = "none";
+  else if ((askedGnd === "resistor" || s.mainSplit) && s.mvKV >= 6) s.grounding = "resistor";
+  else s.grounding = "neutral";
+  if (askedGnd === "neutral" && s.grounding !== "neutral") notes.push('A split main transformer has two MV neutrals: each busbar section gets its own grounding transformer (grounding "resistor").');
   s.protection = s.protection !== false;
   s.dcSystem = s.dcSystem !== false;
   return { spec: s, notes };
@@ -7502,8 +7623,9 @@ function mainTx(s, mva, split = false) {
     hvVoltage: s.gridKV * 1e3,
     lvVoltage: s.mvKV * 1e3,
     lvWindings: split ? 2 : 1,
-    vectorGroup: (s.gridKV > 52 ? "YNd1" : "Dyn1") + (split ? "d1" : ""),
-    // ANSI C57.12.00: the LV side lags the HV side by 30°
+    // ANSI C57.12.00: the LV side lags the HV side by 30° (YNd1, Dyn1); YNyn0d1 = grounded wye-wye with a buried delta tertiary
+    vectorGroup: s.grounding === "neutral" && !split ? s.gridKV > 52 ? "YNyn0d1" : "Dyn1" : (s.gridKV > 52 ? "YNd1" : "Dyn1") + (split ? "d1" : ""),
+    ...s.grounding === "neutral" && !split ? { lvNeutral: "reactor" } : {},
     uk: ratedMVA <= 20 ? 0.08 : ratedMVA <= 63 ? 0.105 : ratedMVA <= 180 ? 0.12 : 0.14,
     cooling: ratedMVA <= 40 ? "ONAN" : "ONAF"
   });
@@ -7778,6 +7900,7 @@ function addBuildings(s, equipment) {
 function extrasText(s) {
   const x = [];
   if (s.grounding === "resistor") x.push("a grounding transformer with a neutral resistor");
+  if (s.grounding === "neutral") x.push(`a neutral grounding reactor at the main transformer's ${fmtN(s.mvKV)} kV star point`);
   if (s.protection) x.push("protection and metering panels");
   if (s.dcSystem) x.push("a station DC system");
   return x.length ? ", " + x.join(", ") : "";
@@ -7913,7 +8036,7 @@ var STATION_RULES = Object.freeze([
   { id: "P6", group: "path", title: "Transformers are not overloaded by the PCS below them", codes: [], warnCodes: ["transformer-overload"], explain: "The rated power of the PCS fed through a transformer should not exceed its MVA rating." },
   { id: "P7", group: "path", title: "No closed loops (a loop needs a normally-open point)", codes: [], warnCodes: ["loop"], explain: "Storage stations are radial networks." },
   { id: "G1", group: "control", title: "One EMS with a data link to every PCS", codes: [], warnCodes: ["no-ems", "multi-ems", "not-controlled"], explain: "The EMS sends the set-points; a PCS without a link only follows the station set-point." },
-  { id: "G2", group: "control", title: "The MV network is grounded (a delta MV winding needs a grounding transformer)", codes: [], explain: "When every MV winding is delta (for example YNd1 main transformer and Dyn1 unit transformers), the MV system has no neutral: a grounding transformer with a neutral resistor gives it one." }
+  { id: "G2", group: "control", title: "The MV network is grounded (a neutral reactor at the main transformer, or a grounding transformer)", codes: [], explain: "The MV collection system needs a grounded neutral; the PCS cannot provide one. US practice: a grounded wye-wye main transformer with a buried delta tertiary (YNyn0d1) and a neutral grounding reactor at its MV star point (X0), sized to keep the system effectively grounded. When every MV winding is delta (for example a YNd1 main transformer and Dyn1 unit transformers), a grounding (zig-zag) transformer with a neutral resistor gives the system a neutral." }
 ]);
 var LAYOUT_FIELDS = Object.freeze({
   top: ["$schema", "format", "name", "description", "vars", "defaults", "templates", "equipment", "connections", "control", "site", "generator"],
@@ -8107,9 +8230,17 @@ function runStationRules(model, o = {}) {
     const mvTx = tx.filter((t) => t.params.hvVoltage >= mvLo && t.params.hvVoltage <= mvHi || t.params.lvVoltage >= mvLo && t.params.lvVoltage <= mvHi);
     const grounded = mvTx.filter((t) => mvWindingGrounded(t, mvLo, mvHi));
     const gts = eq.filter((e) => e.type === "grounding-transformer" && topo.energized.has(e));
+    const ngr = main.filter((t) => t.electrical.mvNeutral && topo.energized.has(t));
     if (gts.length) results.get("G2").details.push(`Grounding transformer ${gts.map((g) => g.id).join(", ")} with ${gts.map((g) => `${g.params.faultCurrentA} A`).join(", ")} neutral resistor`);
-    else if (grounded.length) results.get("G2").details.push(`Grounded star point: ${grounded.map((t) => `${t.id} (${t.params.vectorGroup})`).join(", ")}`);
-    else hit("G2", "warn", `Every MV winding is delta (${main.map((t) => `${t.id} ${t.params.vectorGroup}`).join(", ")}) and there is no grounding transformer: an earth fault cannot be found or limited.`);
+    if (ngr.length) {
+      results.get("G2").details.push(...ngr.map((t) => {
+        const n2 = t.electrical.mvNeutral;
+        const If = n2.If >= 1e3 ? `${(n2.If / 1e3).toFixed(1)} kA` : `${Math.round(n2.If)} A`;
+        return `${t.id} (${t.params.vectorGroup}): MV neutral grounded through a ${n2.ohms.toFixed(2)} \u03A9 ${n2.kind}, ground fault ${If}, X0/X1 ${n2.x0x1.toFixed(1)}: ${n2.effective ? "effectively grounded" : "not effectively grounded, healthy phases up to " + n2.factor.toFixed(2) + " pu"}`;
+      }));
+    }
+    if (!gts.length && !ngr.length && grounded.length) results.get("G2").details.push(`Grounded star point: ${grounded.map((t) => `${t.id} (${t.params.vectorGroup})`).join(", ")}`);
+    else if (!gts.length && !ngr.length) hit("G2", "warn", `Every MV winding is delta (${main.map((t) => `${t.id} ${t.params.vectorGroup}`).join(", ")}) and there is no grounding transformer: an earth fault cannot be found or limited.`);
   }
   const conns = model.connections.filter((c) => c.valid);
   const note = (id, text) => {
@@ -8246,25 +8377,46 @@ var Simulator = class {
     for (const s of this.model.byRole("storage")) if (!id || s.id === id) s.state.soc = clamp(soc, 0, 1);
   }
   /**
-   * Starts a single-phase earth fault on a MV feeder cable. Needs a grounding
-   * transformer on the switchgear: the fault current flows back through its
-   * neutral resistor, the feeder relay (51N) sees it and trips the feeder
+   * The equipment that grounds the MV system and the switchgear it feeds: a grounding
+   * transformer on its switchgear panel, or a main transformer whose MV star point (X0)
+   * is grounded through a neutral reactor or resistor (transformer param lvNeutral).
+   * @returns {null|{gt: object, swg: object, current: number, where: string}}
+   */
+  neutralSource() {
+    const eq = [...this.model.equipment.values()];
+    const other = (inst, c) => c.from.inst === inst ? c.to.inst : c.from.inst;
+    for (const g of eq) {
+      if (g.type !== "grounding-transformer" || !g.state.energized) continue;
+      const c = this.model.connections.find((x) => x.valid && x.kind !== "data" && (x.from.inst === g || x.to.inst === g));
+      if (c) return { gt: g, swg: other(g, c), current: g.electrical.faultCurrentA || 400, where: "the neutral resistor" };
+    }
+    for (const t of eq) {
+      const n2 = t.type === "transformer" && t.state.energized ? t.electrical.mvNeutral : null;
+      if (!n2) continue;
+      const c = (t.links.get("lv") || []).find((x) => x.valid);
+      const swg = c ? other(t, c) : null;
+      if (swg && swg.type === "switchgear") return { gt: t, swg, current: n2.If, where: `the neutral ${n2.kind} of ${t.id}` };
+    }
+    return null;
+  }
+  /**
+   * Starts a single-phase ground fault on a MV feeder cable. Needs a grounded MV
+   * neutral (see neutralSource): the fault current flows back through the neutral
+   * resistor or reactor, the feeder relay (51N) sees it and trips the feeder
    * breaker after o.tripAfter real seconds (default 3, slowed down to watch).
-   * Returns false when the station has no energised grounding transformer.
+   * Returns false when the MV system has no energised neutral to ground.
    */
   triggerEarthFault(o = {}) {
-    const gt = [...this.model.equipment.values()].find((g) => g.type === "grounding-transformer" && g.state.energized);
-    if (!gt) return false;
-    const c = this.model.connections.find((x) => x.valid && x.kind !== "data" && (x.from.inst === gt || x.to.inst === gt));
-    if (!c) return false;
-    const swg = c.from.inst === gt ? c.to.inst : c.from.inst;
+    const src = this.neutralSource();
+    if (!src) return false;
+    const { gt, swg } = src;
     const feeders = [...swg.ports.keys()].filter((k2) => /^f\d+$/.test(k2) && (swg.links.get(k2) || []).length && this.isBreakerClosed(swg.id, k2));
     const port = o.port && swg.ports.has(o.port) ? o.port : feeders[0];
     if (!port) return false;
     this.clearEarthFault();
     this.faultRecords = (this.faultRecords || 0) + 1;
-    this.earthFault = { id: swg.id, port, gt: gt.id, phase: o.phase || "A", t: 0, start: nowMs(), tripAfter: o.tripAfter ?? 3, tripped: false, current: gt.electrical.faultCurrentA || 400 };
-    gt.state.status = "fault";
+    this.earthFault = { id: swg.id, port, gt: gt.id, phase: o.phase || "A", t: 0, start: nowMs(), tripAfter: o.tripAfter ?? 3, tripped: false, current: src.current, where: src.where };
+    if (gt.type === "grounding-transformer") gt.state.status = "fault";
     return true;
   }
   /** Ends an earth fault and closes the feeder breaker it tripped. */
@@ -8273,7 +8425,7 @@ var Simulator = class {
     if (ef && ef.tripped) this.setBreaker(ef.id, ef.port, true);
     if (ef) {
       const gt = this.model.get(ef.gt);
-      if (gt) gt.state.status = "ok";
+      if (gt && gt.type === "grounding-transformer") gt.state.status = "ok";
     }
     this.earthFault = null;
   }
@@ -8285,7 +8437,7 @@ var Simulator = class {
       ef.tripped = true;
       ef.trippedAt = this.time;
       const gt = this.model.get(ef.gt);
-      if (gt) gt.state.status = "ok";
+      if (gt && gt.type === "grounding-transformer") gt.state.status = "ok";
       this.setBreaker(ef.id, ef.port, false);
     }
   }
@@ -8643,7 +8795,7 @@ var Simulator = class {
       }
     }
     const ef = this.earthFault;
-    if (ef) alarms.push({ level: "alarm", ids: [ef.id, ef.gt], message: ef.tripped ? `Earth fault on ${ef.id}.${ef.port} cleared: the feeder breaker tripped` : `Earth fault on ${ef.id}.${ef.port}: ${Math.round(ef.current)} A in the neutral resistor` });
+    if (ef) alarms.push({ level: "alarm", ids: [ef.id, ef.gt], message: ef.tripped ? `Earth fault on ${ef.id}.${ef.port} cleared: the feeder breaker tripped` : `Earth fault on ${ef.id}.${ef.port}: ${Math.round(ef.current)} A in ${ef.where || "the neutral resistor"}` });
     for (const k2 of this.openPorts) alarms.push({ level: "note", ids: [k2.split(".")[0]], message: `Breaker ${k2} is open` });
     const off = this.model.byRole("converter").filter((c) => !c.state.energized).length;
     if (off) alarms.push({ level: "note", ids: [], message: `${off} PCS without grid voltage` });
@@ -12298,6 +12450,8 @@ function diagramKit() {
     svg: (c) => `<rect x="-17" y="-17" width="34" height="34" rx="3" class="sym" style="stroke:${c}"/><path d="M-10 0q5 -10 10 0t10 0" class="sym thin" style="stroke:${c}"/><path d="M-10 11H10" class="sym thin" style="stroke:${c}"/>`,
     load: (c) => `<path d="M0 -14V2M-9 2L0 14L9 2Z" class="sym" style="stroke:${c}"/>`,
     grounding: (c) => `<circle cy="-4" r="13" class="sym" style="stroke:${c}"/><path d="M-6 -10H6L-6 2H6" class="sym thin" style="stroke:${c}"/><path d="M0 9V14M-9 14H9M-5 18H5M-2 22H2" class="sym thin" style="stroke:${c}"/>`,
+    reactor: (c) => `<path d="M0 -17V-12" class="sym thin" style="stroke:${c}"/><path d="M0 -12a4.5 4.5 0 0 1 0 9a4.5 4.5 0 0 1 0 9a4.5 4.5 0 0 1 0 9" class="sym" style="stroke:${c}"/><path d="M0 15V17M-9 17H9M-5 21H5M-2 25H2" class="sym thin" style="stroke:${c}"/>`,
+    resistor: (c) => `<path d="M0 -17V-12L6 -9L-6 -3L6 3L-6 9L0 12V17M-9 17H9M-5 21H5M-2 25H2" class="sym thin" style="stroke:${c}"/>`,
     ct: (c) => `<circle r="8" class="sym" style="stroke:${c}"/><path d="M0 -14V14" class="sym thin" style="stroke:${c}"/>`,
     meter: (c) => `<circle r="12" class="sym" style="stroke:${c}"/><path d="M-5 4L0 -5L5 4" class="sym thin" style="stroke:${c}"/>`,
     relay: (c) => `<rect x="-17" y="-12" width="34" height="24" rx="5" class="sym" style="stroke:${c};stroke-dasharray:4 3"/>`,
@@ -13330,7 +13484,7 @@ var singleLineDiagram = defineDiagram({
         type: "object",
         properties: {
           id: { type: "string" },
-          symbol: { type: "string", enum: K.SYMBOLS, description: "grid, generator, transformer, breaker, disconnector, switch, battery, converter (PCS, inverter), svg, load, grounding, ct, meter, relay, box, bus (a busbar spanning its branches)." },
+          symbol: { type: "string", enum: K.SYMBOLS, description: "grid, generator, transformer, breaker, disconnector, switch, battery, converter (PCS, inverter), svg, load, grounding (zig-zag grounding transformer), reactor and resistor (a neutral grounding reactor or resistor to ground), ct, meter, relay, box, bus (a busbar spanning its branches)." },
           label: { type: "string", description: 'Short name, e.g. "T1".' },
           sub: { type: "string", description: 'Second line, e.g. "34.5/0.69 kV \xB7 6.3 MVA".' },
           level: LEVEL,
@@ -14195,6 +14349,35 @@ var STORAGE_INTRO = {
 // src/agent/intro/grid.js
 var topOil = (K2, R, n2 = 0.8, rise = 55) => `${N(rise)}*((1+${N(R)}*(${K2})**2)/(1+${N(R)}))**${n2}`;
 var hotSpot = (K2, R, n2, rise) => `(30+${topOil(K2, R, n2, rise)}+23*(${K2})**1.6)`;
+function ngrEntry(n2, lvKV) {
+  const X1 = N(n2.X1);
+  const X0 = N(n2.X0);
+  const V = N(n2.Vph / 1e3);
+  const reactor = n2.kind === "reactor";
+  const den = (v) => reactor ? `(${N(2 * n2.X1 + n2.X0)}+3*${v})` : `sqrt(9*${v}*${v}+${N((2 * n2.X1 + n2.X0) ** 2)})`;
+  const factor = (v) => reactor ? `sqrt(3)*sqrt(((${X0}+3*${v})/${X1})**2+(${X0}+3*${v})/${X1}+1)/((${X0}+3*${v})/${X1}+2)` : `sqrt((-4.5*${v}+${N(0.866 * n2.X0 + 1.732 * n2.X1)})**2+(-2.598*${v}-${N(1.5 * n2.X0)})**2)/${den(v)}`;
+  const max = reactor ? Math.max(2, Math.ceil(n2.X1 * 4)) : Math.ceil(n2.Vph / 150 / 10) * 10;
+  const If = n2.If >= 1e3 ? `${fmt(n2.If / 1e3, 1)} kA` : `${fmt(n2.If, 0)} A`;
+  return entry(
+    reactor ? "Neutral grounding reactor" : "Neutral grounding resistor",
+    `${fmt(n2.ohms, n2.ohms < 10 ? 2 : 1)} \u03A9: ${If}, healthy phases ${fmt(n2.factor, 2)} \xD7 normal`,
+    reactor ? `The ${fmt(lvKV, 1)} kV collection system is grounded at the main transformer's star point (X0) through a reactor: the usual North American design for storage and renewable plants, because the PCS cannot ground the system. A larger reactor lowers the ground-fault current (smaller cable shields, less damage), but the healthy phases rise higher; above X0/X1 = 3 the system is no longer effectively grounded and the arresters and PCS see a large overvoltage.` : `A resistor at the star point (X0) limits a ground fault to a few hundred amperes: little damage at the fault, but the healthy phases rise almost to the line-to-line voltage, so the arresters and cables must be rated for it.`,
+    "Effectively grounded (IEEE C62.92.1) when X0/X1 \u2264 3 and R0/X1 \u2264 1: the healthy phases stay below about 1.39 \xD7 normal.",
+    curve({
+      title: `Healthy-phase voltage during a ground fault against the neutral ${n2.kind}`,
+      x: { label: reactor ? "Neutral reactor" : "Neutral resistor", unit: "\u03A9", min: 0, max, step: reactor ? 0.01 : 0.5, value: Number(n2.ohms.toFixed(2)), d: 2 },
+      y: { label: "Healthy-phase voltage", unit: "\xD7 normal", min: 1, max: 1.8 },
+      lines: [{ f: factor("t"), label: "healthy phases", color: "mv" }],
+      hmarks: [{ v: 1.39, label: "1.39: effectively grounded limit", color: "dis" }],
+      readouts: [
+        { l: "Ground-fault current", f: `3*${V}/${den("x")}`, d: 2, u: "kA" },
+        ...reactor ? [{ l: "X0/X1", f: `(${X0}+3*x)/${X1}`, d: 2, warn: "t>3" }] : [{ l: "R0/X1", f: `3*x/${X1}`, d: 1, warn: "t>1" }],
+        { l: "Healthy phases", f: factor("x"), d: 2, u: "\xD7 normal", warn: "t>1.39" },
+        { l: "Healthy-phase voltage", f: `${factor("x")}*${V}`, d: 1, u: "kV" }
+      ]
+    })
+  );
+}
 var GRID_INTRO = {
   transformer: (p) => {
     const T2 = transformerRatings(p);
@@ -14210,6 +14393,7 @@ var GRID_INTRO = {
     const ukF = split ? Z.half : p.uk;
     const ikLV = p.ratedMVA / (SQ3 * lvKV * ukF);
     const halfWhat = big ? "busbar section" : "PCS";
+    const MN = mvNeutral(p) || mvNeutral({ ...p, ratedMVA: 100, hvVoltage: 138e3, lvVoltage: 34500, lvWindings: 1, uk: 0.12, vectorGroup: "YNyn0d1", lvNeutral: "reactor", ngrOhms: 0 });
     return {
       node: big ? "main-tx" : "transformer",
       role: `Steps the voltage from ${fmtV(p.lvVoltage)} to ${fmtV(p.hvVoltage)} (${fmt(p.ratedMVA, 1)} MVA). Higher voltage means less current for the same power, so the cables and the network carry the station's power with small losses. Its impedance also sets how much fault current flows and how much the voltage drops.`,
@@ -14409,22 +14593,23 @@ var GRID_INTRO = {
           })
         ),
         "neutral-device": entry(
-          "Neutral earthing",
-          `${fmtV(p.hvVoltage)} star point earthed`,
-          'Earthing the HV star point keeps the healthy phases close to normal voltage during an earth fault (an "effectively earthed" network), so the insulation can be smaller and the protection sees a clear fault current. The ratio X0/X1 of the network decides how high the healthy phases rise.',
-          "Effectively earthed when X0/X1 \u2264 3: healthy phases stay below 1.4 \xD7 normal.",
+          "Neutral grounding",
+          `${fmtV(p.hvVoltage)} star point (H0) solidly grounded`,
+          'Grounding the HV star point keeps the healthy phases close to normal voltage during a ground fault (an "effectively grounded" network, the rule on US transmission systems), so the insulation and arresters can be smaller and the protection sees a clear fault current. The ratio X0/X1 of the network decides how high the healthy phases rise.',
+          "Effectively grounded when X0/X1 \u2264 3 (IEEE C62.92.1): healthy phases stay below about 1.4 \xD7 normal.",
           curve({
-            title: "Voltage of the healthy phases during an earth fault",
+            title: "Voltage of the healthy phases during a ground fault",
             x: { label: "Network ratio X0/X1", unit: "", min: 0.5, max: 20, step: 0.1, value: 2, d: 1 },
-            y: { label: "Earth-fault factor", unit: "\xD7 normal", min: 0.9, max: 1.8 },
-            lines: [{ f: "sqrt(3)*sqrt(t*t+t+1)/(t+2)", label: "earth-fault factor", color: "hv" }],
-            hmarks: [{ v: 1.4, label: "1.4: effectively earthed limit", color: "dis" }],
+            y: { label: "Ground-fault factor", unit: "\xD7 normal", min: 0.9, max: 1.8 },
+            lines: [{ f: "sqrt(3)*sqrt(t*t+t+1)/(t+2)", label: "ground-fault factor", color: "hv" }],
+            hmarks: [{ v: 1.4, label: "1.4: effectively grounded limit", color: "dis" }],
             readouts: [
-              { l: "Earth-fault factor", f: "sqrt(3)*sqrt(x*x+x+1)/(x+2)", d: 2, warn: "t>1.4" },
+              { l: "Ground-fault factor", f: "sqrt(3)*sqrt(x*x+x+1)/(x+2)", d: 2, warn: "t>1.4" },
               { l: "Healthy-phase voltage", f: `sqrt(3)*sqrt(x*x+x+1)/(x+2)*${N(hvKV / SQ3)}`, d: 1, u: "kV" }
             ]
           })
-        )
+        ),
+        "mv-neutral": ngrEntry(MN, MN.Vph * SQ3 / 1e3)
       }
     };
   },
@@ -16287,6 +16472,12 @@ function stationSingleLine(station, o = {}) {
   const place = (id) => {
     const e = m.get(id);
     nodes.push(nodeOf(e));
+    const ngr = e.type === "transformer" ? e.electrical.mvNeutral : null;
+    if (ngr) {
+      const nid = `${e.id}.X0`;
+      nodes.push({ id: nid, symbol: ngr.kind, label: "NGR", sub: `${ngr.kind === "reactor" ? "Neutral reactor" : "Neutral resistor"} \xB7 ${ngr.ohms < 10 ? ngr.ohms.toFixed(2) : ngr.ohms.toFixed(1)} \u03A9`, level: vclass(e.params.lvVoltage), ref: `${e.id}:mv-neutral` });
+      links.push({ id: nid, from: e.id, to: nid, level: vclass(e.params.lvVoltage) });
+    }
     const groups = /* @__PURE__ */ new Map();
     for (const k2 of kids.get(id)) {
       const s = sig(k2);
@@ -17056,7 +17247,7 @@ Use it as { "use": "${x.id}" }${x.type ? ' (in a lecture add "of": "<unit>")' : 
 }
 
 // src/core/version.js
-var VERSION = "0.13.0";
+var VERSION = "0.13.1";
 export {
   Builder,
   CHEMISTRIES,

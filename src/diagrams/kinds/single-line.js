@@ -19,7 +19,7 @@ export const singleLineDiagram = defineDiagram({
         type: 'object',
         properties: {
           id: { type: 'string' },
-          symbol: { type: 'string', enum: K.SYMBOLS, description: 'grid, generator, transformer, breaker, disconnector, switch, battery, converter (PCS, inverter), svg, load, grounding, ct, meter, relay, box, bus (a busbar spanning its branches).' },
+          symbol: { type: 'string', enum: K.SYMBOLS, description: 'grid, generator, transformer, breaker, disconnector, switch, battery, converter (PCS, inverter), svg, load, grounding (zig-zag grounding transformer), reactor and resistor (a neutral grounding reactor or resistor to ground), ct, meter, relay, box, bus (a busbar spanning its branches).' },
           label: { type: 'string', description: 'Short name, e.g. "T1".' },
           sub: { type: 'string', description: 'Second line, e.g. "34.5/0.69 kV · 6.3 MVA".' },
           level: LEVEL,
