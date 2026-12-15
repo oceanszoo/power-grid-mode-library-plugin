@@ -21,7 +21,7 @@ export const RULE_GROUPS = Object.freeze({
 
 /** The rules. `codes` are the model.validate() issue codes that break a rule. */
 export const STATION_RULES = Object.freeze([
-  { id: 'L1', group: 'library', title: 'Every equipment type is a type from the library', codes: ['unknown-type', 'type-error'], explain: 'Only registered types (see the catalogue) may be placed. A type the library does not know has no 3D model, no ports and no electrical model.' },
+  { id: 'L1', group: 'library', title: 'Every equipment type is a type from the library', codes: ['unknown-type', 'type-error'], explain: 'Only registered types (see the catalog) may be placed. A type the library does not know has no 3D model, no ports and no electrical model.' },
   { id: 'L2', group: 'library', title: 'Every equipment id is unique', codes: ['duplicate-id'], explain: 'Connections and slides find equipment by id.' },
   { id: 'L3', group: 'library', title: 'Parameters are known to the type and inside their limits', codes: ['param'], level: 'warn', explain: 'Unknown parameters are ignored and values outside the limits are clipped, so the model may differ from what was asked.' },
   { id: 'L4', group: 'library', title: 'The station holds only library data: no unknown fields, no hand-made objects', codes: ['repeat', 'expr', 'template', 'exception', 'layout'], explain: 'A layout has only the fields of the station format (format, name, description, vars, defaults, templates, equipment, connections, control, site, generator). Geometry is never written by hand: it comes from the equipment type.' },
@@ -33,10 +33,10 @@ export const STATION_RULES = Object.freeze([
   { id: 'C6', group: 'connection', title: 'No dangling ports: every required power port is connected', codes: ['unused-ports'], explain: 'Ports marked optional (spare panels, auxiliary outputs) may stay free.' },
   { id: 'C7', group: 'connection', title: 'Cables are big enough for the current behind them', codes: [], warnCodes: ['cable-small'], explain: 'Missing conductor sizes are chosen automatically; a size given by hand must carry the rated current.' },
   { id: 'P1', group: 'path', title: 'One grid connection, and every power device is connected to it (no islands)', codes: ['no-grid', 'island'], warnCodes: ['multi-grid'], explain: 'Equipment that cannot reach the grid carries no power.' },
-  { id: 'P2', group: 'path', title: 'Every battery is connected to a PCS, and every PCS has a battery', codes: ['battery-unconnected', 'no-battery'], explain: 'A PCS without a battery (except an SVG) cannot store energy; a battery without a PCS cannot reach the AC side.' },
+  { id: 'P2', group: 'path', title: 'Every battery is connected to a PCS, and every PCS has a battery', codes: ['battery-unconnected', 'no-battery'], explain: 'A PCS without a battery (except a STATCOM) cannot store energy; a battery without a PCS cannot reach the AC side.' },
   { id: 'P3', group: 'path', title: 'Order on every power path: battery → (DC combiner) → PCS → transformer → switchgear → … → grid, DC only before the PCS', codes: [], explain: 'Each battery has exactly one PCS on its way to the grid. Everything before the PCS is DC, everything after it is AC.' },
   { id: 'P4', group: 'path', title: 'Voltage changes only inside a transformer, and rises toward the grid', codes: [], explain: 'A bus or a cable never changes the voltage. On the way from the PCS to the grid the voltage goes up (for example 0.69 kV → 34.5 kV → 138 kV).' },
-  { id: 'P5', group: 'path', title: 'A circuit breaker between every PCS (and SVG) and the grid', codes: [], explain: 'Every converter can be switched off and protected: a switchgear panel or a switchyard bay breaker is on its way to the grid.' },
+  { id: 'P5', group: 'path', title: 'A circuit breaker between every PCS (and STATCOM) and the grid', codes: [], explain: 'Every converter can be switched off and protected: a switchgear panel or a switchyard bay breaker is on its way to the grid.' },
   { id: 'P6', group: 'path', title: 'Transformers are not overloaded by the PCS below them', codes: [], warnCodes: ['transformer-overload'], explain: 'The rated power of the PCS fed through a transformer should not exceed its MVA rating.' },
   { id: 'P7', group: 'path', title: 'No closed loops (a loop needs a normally-open point)', codes: [], warnCodes: ['loop'], explain: 'Storage stations are radial networks.' },
   { id: 'G1', group: 'control', title: 'One EMS with a data link to every PCS', codes: [], warnCodes: ['no-ems', 'multi-ems', 'not-controlled'], explain: 'The EMS sends the set-points; a PCS without a link only follows the station set-point.' },
@@ -97,7 +97,7 @@ const portOn = (c, inst) => (c.from.inst === inst ? c.from.port : c.to.port);
 
 /** Where the path turns DC into AC (index into nodes), -1 when it never does. */
 const conversionIndex = (p) => p.conns.findIndex((c, k) => k > 0 && p.conns[k - 1].kind === 'dc' && c.kind === 'ac');
-/** A converter that power only passes through on the AC side (the ring main unit of an MV skid). */
+/** A converter that power only passes through on the AC side (the loop-feed MV switchgear of an MV skid). */
 const passThrough = (p, k) => p.nodes[k].role === 'converter' && k > 0 && k < p.conns.length && p.conns[k - 1].kind === 'ac' && p.conns[k].kind === 'ac';
 
 /** Checks one storage path: order, DC/AC sides, voltage steps. Returns problems for P3 and P4. */
@@ -141,7 +141,7 @@ function checkPath(p) {
 function signature(p) {
   const out = [];
   p.nodes.forEach((n, k) => {
-    const t = passThrough(p, k) ? `(RMU of other ${n.type})` : n.type;
+    const t = passThrough(p, k) ? `(MV switch of other ${n.type})` : n.type;
     if (out[out.length - 1] !== t) out.push(t);
   });
   return out.join(' → ');
@@ -265,7 +265,7 @@ export function runStationRules(model, o = {}) {
       }));
     }
     if (!gts.length && !ngr.length && grounded.length) results.get('G2').details.push(`Grounded star point: ${grounded.map((t) => `${t.id} (${t.params.vectorGroup})`).join(', ')}`);
-    else if (!gts.length && !ngr.length) hit('G2', 'warn', `Every MV winding is delta (${main.map((t) => `${t.id} ${t.params.vectorGroup}`).join(', ')}) and there is no grounding transformer: an earth fault cannot be found or limited.`);
+    else if (!gts.length && !ngr.length) hit('G2', 'warn', `Every MV winding is delta (${main.map((t) => `${t.id} ${t.params.vectorGroup}`).join(', ')}) and there is no grounding transformer: a ground fault cannot be found or limited.`);
   }
 
   // short "pass" notes

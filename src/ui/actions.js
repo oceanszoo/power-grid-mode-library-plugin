@@ -32,7 +32,7 @@ export const STEP_FIELDS = {
   parts: { type: 'string', enum: ['whole', 'inside', 'exploded'], description: 'How the focused equipment is drawn: whole, inside (see-through shell), exploded (sub-devices move apart, animated).' },
   onlyParts: { type: 'array', items: { type: 'string' }, description: 'With inside / exploded: draw only these part ids.' },
   angle: { type: 'string', enum: ['iso', 'front', 'side', 'back', 'top'], description: 'Camera angle on the focus: iso (default), front, side, back or top.' },
-  view: { type: 'object', description: 'Exact camera { "position": [x,y,z], "target": [x,y,z] } in metres.' },
+  view: { type: 'object', description: 'Exact camera { "position": [x,y,z], "target": [x,y,z] } in meters.' },
   highlight: { type: 'string', description: 'Highlight equipment or a sub-device ("P1:igbt") without moving the camera: the others are dimmed and its card shows its live values.' },
   pulse: { type: 'string', description: 'Like highlight, and the yellow selection box blinks for 2 s (draws the eye).' },
   card: { type: 'string', description: 'Show the live-value card of equipment or a sub-device.' },
@@ -566,7 +566,7 @@ export function autoLink(deck, layout, o = {}) {
         s.blocks = [...(s.blocks || []), { type: 'buttons', items: [{ label: 'Follow the power path ▸', do: 'power-path', title: 'The camera visits each sub-device in the order the power flows' }], toggle: false }, { type: 'caption' }];
         added.buttons++;
       } else if (s.event) {
-        s.blocks = [...(s.blocks || []), { type: 'buttons', items: [{ label: s.event === 'earth-fault' ? 'Start the earth fault again' : 'Start the frequency drop again', do: `event:${s.event}` }], toggle: false }];
+        s.blocks = [...(s.blocks || []), { type: 'buttons', items: [{ label: s.event === 'earth-fault' ? 'Start the ground fault again' : 'Start the frequency drop again', do: `event:${s.event}` }], toggle: false }];
         added.buttons++;
       }
     }

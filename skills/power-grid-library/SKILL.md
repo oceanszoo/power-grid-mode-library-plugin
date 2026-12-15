@@ -81,7 +81,7 @@ The tool result says the same in `ask_user` (`next_step_needs_permission: true`)
    | `gridKV` | grid (point of interconnection) voltage, ANSI C84.1 classes | 34.5 kV ≤ 50 MW, 138 kV ≤ 200 MW, else 230 kV |
    | `mvKV` | collection voltage (12.47, 13.8, 24.94, 34.5 kV …) | 34.5 kV |
    | `architecture` | `pcs-string` (small), `mv-skid` (large), `dc-coupled`, `auto` | auto |
-   | `svgMvar` | SVG / STATCOM size | 0 (none) |
+   | `svgMvar` | STATCOM size (Mvar) | 0 (none) |
    | `hvBay` | 138/230 kV switchyard bay (breaker, disconnectors, CTs, CVT, arrester) between the main transformer and the grid | on when the grid is above 52 kV |
    | `hvSwitchgear` | `ais` (outdoor bay) or `gis` (gas-insulated switchgear in a GIS hall, SF6/air bushings outside); the text "GIS" or "gas-insulated" sets it | ais |
    | `mainSplit` | main transformer with a split MV winding (e.g. 230/34.5/34.5 kV): two MV switchgears (sections A and B), one grounding transformer each; stations with power blocks (mv-skid); the text "split winding" sets it | false |
@@ -139,7 +139,7 @@ Sub-device slides show that sub-device's own live values (current, voltage, loss
 - Never place equipment the library does not have, and never add your own meshes, scripts or fields to a layout or a lecture file: the self-check fails them (L1, L4, L5). Ask the user, or add a real equipment type to the library first.
 - After a lecture is written: self-check report to the user, then wait for permission (see above).
 - To edit a layout by hand: `pgl_get_layout` → change it → `pgl_check_layout({ layout })` (gives a new `layout_id`). Equipment types and ports: `pgl_catalog` or `reference/catalog.md`. Layout format: `pgl_schema({ name: "layout" })`.
-- Electrical side only: batteries, BMS, DC combiners, PCS, transformers, switchgear, SVG, auxiliary supply, EMS, grid connection. No HVAC, fire protection or civil works.
+- Electrical side only: batteries, BMS, DC combiners, PCS, transformers, switchgear, STATCOM, auxiliary supply, EMS, grid connection. No HVAC, fire protection or civil works.
 - `mode: "cdn"` makes a small file that needs internet; the default inline file (≈0.9 MB) works everywhere. Prefer inline.
 
 ## Other outputs

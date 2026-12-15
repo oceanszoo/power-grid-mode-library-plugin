@@ -8,7 +8,7 @@
  *     }
  *   }
  *
- * Positions are local to the equipment (origin on the ground at its centre).
+ * Positions are local to the equipment (origin on the ground at its center).
  * Materials are given by name (see materials.js) or as three.js materials.
  * The builder adapts detail to the level: fewer segments at lower levels.
  */

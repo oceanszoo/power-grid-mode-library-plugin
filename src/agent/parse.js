@@ -1,6 +1,6 @@
 /**
  * parseDescription(text): a small rule-based reader that pulls the numbers of
- * a storage station out of plain text ("20 MW / 40 MWh, 138 kV grid, with SVG").
+ * a storage station out of plain text ("20 MW / 40 MWh, 138 kV grid, with a STATCOM").
  * AI agents should read the text themselves and fill the spec; this helper is
  * a fallback for the command line and for weak models. It reads English.
  */
@@ -52,10 +52,10 @@ export function parseDescription(text = '') {
   }
   if ((m = low.match(new RegExp(num + '\\s*mvar')))) {
     spec.svgMvar = toN(m[1]);
-    found.push(`SVG ${spec.svgMvar} Mvar`);
+    found.push(`STATCOM ${spec.svgMvar} Mvar`);
   } else if (/\b(svg|statcom|svc)\b/.test(low)) {
     spec.svgMvar = 'auto';
-    found.push('SVG (size from power)');
+    found.push('STATCOM (size from power)');
   }
   if (/\bnmc\b/.test(low)) spec.chemistry = 'NMC';
   else if (/sodium|na-?ion/.test(low)) spec.chemistry = 'NaIon';

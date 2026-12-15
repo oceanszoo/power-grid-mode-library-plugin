@@ -193,7 +193,7 @@ Step objects use the same fields (several fields in one step apply together):
 | `parts` | How the focused equipment is drawn: whole, inside (see-through shell), exploded (sub-devices move apart, animated). |
 | `onlyParts` | With inside / exploded: draw only these part ids. |
 | `angle` | Camera angle on the focus: iso (default), front, side, back or top. |
-| `view` | Exact camera { "position": [x,y,z], "target": [x,y,z] } in metres. |
+| `view` | Exact camera { "position": [x,y,z], "target": [x,y,z] } in meters. |
 | `highlight` | Highlight equipment or a sub-device ("P1:igbt") without moving the camera: the others are dimmed and its card shows its live values. |
 | `pulse` | Like highlight, and the yellow selection box blinks for 2 s (draws the eye). |
 | `card` | Show the live-value card of equipment or a sub-device. |

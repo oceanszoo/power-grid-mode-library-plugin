@@ -1,11 +1,11 @@
 /**
  * Small 3D models of sub-devices (racks, IGBT stacks, breakers, windings …),
  * shared by the equipment files. Every model is drawn around its own origin:
- * bottom centre, front towards +z. Sizes are in metres.
+ * bottom center, front towards +z. Sizes are in meters.
  *
  * Detail follows the builder level: "low" keeps the main shapes, "medium"
  * adds the pieces you would point at in a lecture (terminals, handles, fuses,
- * sensors), "high" adds small parts (bolts, boards, plates, fibres).
+ * sensors), "high" adds small parts (bolts, boards, plates, fibers).
  * Each model names its pieces with ctx.mark(name, x, y, z): sub-device
  * close-ups show these names as callouts.
  */
@@ -129,7 +129,7 @@ export function electronicsCabinet(ctx, w, h, d, o = {}) {
     if (o.fiber !== false) ctx.box(0.006, top - 0.12, 0.006, 'fiber', w * 0.36, (top + 0.12) / 2, fz - 0.052);
   }
   ctx.mark('Terminal blocks and breakers', -w * 0.15, 0.2, fz - 0.05);
-  if (o.fiber !== false) ctx.mark('Fibre-optic links', w * 0.36, top * 0.6, fz - 0.05);
+  if (o.fiber !== false) ctx.mark('Fiber-optic links', w * 0.36, top * 0.6, fz - 0.05);
   if (o.screen) {
     ctx.rbox(w * 0.7, 0.26, 0.03, 'dark', 0, h - 0.24, fz - 0.06, { r: 0.008 });
     ctx.box(w * 0.62, 0.2, 0.006, 'screen', 0, h - 0.24, fz - 0.042);
@@ -247,10 +247,10 @@ export function igbtStack(ctx, w, h, d, legs = 3) {
   ctx.mark('Laminated DC busbar', -w * 0.38, h * 0.48, -d / 2 + 0.42);
   ctx.mark('Snubber capacitor', x1, h * 0.53, -d / 2 + 0.46);
   ctx.mark('Current sensor (Hall effect)', x2, h * 0.88, zm + 0.04);
-  ctx.mark('Fibre-optic gate signals', xs[0] + lw * 0.27, h * 0.96, zm + 0.06);
+  ctx.mark('Fiber-optic gate signals', xs[0] + lw * 0.27, h * 0.96, zm + 0.06);
 }
 
-/** Three-phase iron-core reactor (LCL filter, SVG connection reactor). */
+/** Three-phase iron-core reactor (LCL filter, STATCOM connection reactor). */
 export function reactor3(ctx, w, h, d, o = {}) {
   ctx.box(w, 0.06, d, 'darkSteel', 0, 0.03, 0);
   const pitch = w / 3;
@@ -469,7 +469,7 @@ export function vtSet(ctx, w, h, d, o = {}) {
   ctx.mark('HV fuse', xs[1], h * 0.75, 0.03);
   ctx.mark('Primary terminal', xs[2], h * 0.9, 0.03);
   ctx.mark('Secondary terminal box (120 V)', xs[1], h * 0.15, d / 2 + 0.02);
-  ctx.mark('Earthing terminal', xs[2] + (w / 3) * 0.3, h * 0.05, d / 2 + 0.02);
+  ctx.mark('Grounding terminal', xs[2] + (w / 3) * 0.3, h * 0.05, d / 2 + 0.02);
 }
 
 /** Three-phase busbar along z (length L), with epoxy supports. */
@@ -495,7 +495,7 @@ export function busbar3(ctx, w, h, L) {
   ctx.mark('Copper bars (phase A, B, C)', xs[0], h * 0.75, z0 + (L / n) * 0.5);
   ctx.mark('Epoxy support insulator', xs[1], h * 0.22, z0);
   ctx.mark('Bolted joint', xs[2], h * 0.6, zj);
-  ctx.mark('Phase colour marking', xs[0], h * 0.5, L / 2 - 0.06);
+  ctx.mark('Phase marking (A, B, C)', xs[0], h * 0.5, L / 2 - 0.06);
 }
 
 /** Three-limb transformer core (laminated steel) with clamps. Limbs along z at -pitch, 0, +pitch. */
@@ -507,7 +507,7 @@ export function core3(ctx, limbW, h, pitch) {
   for (const z of [-pitch, 0, pitch]) ctx.box(limbW, h - 2 * yoke, limbW, 'laminate', 0, h / 2, z);
   if (!ctx.low) {
     for (const y of [yoke / 2, h - yoke / 2]) for (const sx of [-1, 1]) ctx.box(0.03, yoke * 1.1, pitch * 2 + limbW * 1.7, 'dark', sx * (limbW / 2 + 0.02), y, 0);
-    // stepped packets on the limb faces (round-ish cross-section), tie rods, earthing strap, lifting lugs
+    // stepped packets on the limb faces (round-ish cross-section), tie rods, grounding strap, lifting lugs
     for (const z of [-pitch, 0, pitch]) for (const sx of [-1, 1]) ctx.box(limbW * 0.08, h - 2 * yoke, limbW * 0.7, 'laminate', sx * (limbW / 2 + limbW * 0.04), h / 2, z);
     for (const sx of [-1, 1]) for (const z of [-(pitch + limbW * 0.7), -pitch / 2, pitch / 2, pitch + limbW * 0.7]) ctx.cyl(0.008, 0.008, h - yoke, 'steel', sx * (limbW / 2 + 0.035), h / 2, z, { seg: 8 });
     ctx.box(0.004, yoke * 0.9, 0.025, 'copper', limbW / 2 + 0.04, h - yoke / 2, pitch * 0.25);
@@ -517,7 +517,7 @@ export function core3(ctx, limbW, h, pitch) {
   ctx.mark('Upper yoke', limbW / 2 + 0.01, h - yoke / 2, -pitch * 0.5);
   ctx.mark('Core clamp', limbW / 2 + 0.035, yoke / 2, pitch * 0.5);
   ctx.mark('Tie rod', limbW / 2 + 0.035, h * 0.4, pitch / 2);
-  ctx.mark('Core earthing strap', limbW / 2 + 0.045, h - yoke / 2, pitch * 0.25);
+  ctx.mark('Core grounding strap', limbW / 2 + 0.045, h - yoke / 2, pitch * 0.25);
   ctx.mark('Lifting lug', 0, h + 0.08, pitch);
 }
 
@@ -571,7 +571,7 @@ export function radiatorBank(ctx, w, h, L, fins = 16) {
   ctx.mark('Drain plug', 0, h * 0.06 - 0.07, L / 2 - 0.1);
 }
 
-/** Conservator (oil expansion tank) with Buchholz relay and breather, axis along x; cylinder centre at height lift. */
+/** Conservator (oil expansion tank) with Buchholz relay and breather, axis along x; cylinder center at height lift. */
 export function conservator(ctx, r, len, lift = 1.5 * r) {
   ctx.cyl(r, r, len, 'tank', 0, lift, 0, { rz: Math.PI / 2, seg: 24 });
   const sh = Math.max(0.05, lift - r * 0.9);
@@ -653,7 +653,7 @@ export function fuseRow(ctx, w, h, d, n) {
   if (n > 1) ctx.mark('Phase barrier', xs[1] - w / n / 2, h * 0.85, d * 0.45);
 }
 
-/** Network switch / router: a 1U box with copper and fibre ports. */
+/** Network switch / router: a 1U box with copper and fiber ports. */
 export function networkBox(ctx, w, h, d) {
   const fz = d / 2;
   ctx.rbox(w, h, d, 'darkSteel', 0, h / 2, 0, { r: 0.004 });
@@ -670,7 +670,7 @@ export function networkBox(ctx, w, h, d) {
     ctx.pipe([[x, h / 2, fz + 0.005], [x, h / 2, fz + 0.04], [x, -0.03, fz + 0.05]], 0.003, 'fiber');
   }
   ctx.mark('Copper ports (RJ45)', -w * 0.3, h / 2, fz + 0.005);
-  ctx.mark('Fibre ports (station ring)', w * 0.24, h / 2, fz + 0.005);
+  ctx.mark('Fiber ports (station ring)', w * 0.24, h / 2, fz + 0.005);
   ctx.mark('Port status LEDs', -w * 0.42, h * 0.82, fz + 0.004);
   ctx.mark('Dual power supplies', -w * 0.05, h / 2, -d / 2 - 0.02);
 }
@@ -728,11 +728,11 @@ export function surgeArrester(ctx, h) {
   ctx.mark('Metal-oxide varistors (inside the housing)', 0, h * 0.55, 0.09);
   ctx.mark('Line terminal', 0.08, h - 0.02, 0.02);
   ctx.mark('Surge counter', 0.12, 0.2, 0.032);
-  ctx.mark('Earth connection', 0.12, 0.07, 0.025);
+  ctx.mark('Ground connection', 0.12, 0.07, 0.025);
   if (h > 1.4) ctx.mark('Grading ring', 0, h - 0.15, 0.2 + h * 0.03);
 }
 
-/** Line disconnector (two posts and a blade), along z, with an earthing blade. */
+/** Line disconnector (two posts and a blade), along z, with a grounding blade. */
 export function disconnector(ctx, span, h) {
   for (const z of [-span / 2, span / 2]) {
     ctx.box(0.25, 0.06, 0.25, 'galvanized', 0, 0.03, z);
@@ -752,7 +752,7 @@ export function disconnector(ctx, span, h) {
   ctx.mark('Post insulator', 0.09, h * 0.4, -span / 2);
   ctx.mark('Main blade', 0, h * 0.78 + 0.03, 0);
   ctx.mark('Fixed contact', 0.05, h * 0.78, span / 2);
-  ctx.mark('Earthing blade', 0.2, h * 0.3, span / 2);
+  ctx.mark('Grounding blade', 0.2, h * 0.3, span / 2);
   ctx.mark('Operating mechanism', 0.075, 0.15, 0.08);
 }
 
@@ -842,11 +842,11 @@ export function cableTermination(ctx, h) {
   ctx.mark('Composite sheds', 0, h * 0.6, 0.06);
   ctx.mark('Stress cone (field control)', 0, 0.04, 0.037);
   ctx.mark('Cable lug', 0, h + 0.02, 0.012);
-  ctx.mark('Earth screen connection', 0.035, -0.04, 0.005);
+  ctx.mark('Grounded shield connection', 0.035, -0.04, 0.005);
   ctx.mark('MV cable (from the switchgear)', 0, -0.25, 0.031);
 }
 
-/** Air-core reactor on three support insulators (SVG connection reactor). */
+/** Air-core reactor on three support insulators (STATCOM connection reactor). */
 export function airCoreReactor(ctx) {
   const yc = 0.6;
   const hc = 0.9;
@@ -869,7 +869,7 @@ export function airCoreReactor(ctx) {
   }
   if (ctx.high) for (const f of [0.25, 0.5, 0.75]) torus(ctx, 0.362, 0.006, 'darkSteel', 0, yc + hc * f, 0, { rx: Math.PI / 2, ts: 32 });
   if (ctx.low) for (const y of [yc, yc + hc]) ctx.box(0.78, 0.04, 0.06, 'darkSteel', 0, y, 0);
-  ctx.mark('Aluminium winding (epoxy-impregnated)', 0, yc + hc * 0.55, 0.36);
+  ctx.mark('Aluminum winding (epoxy-impregnated)', 0, yc + hc * 0.55, 0.36);
   ctx.mark('Cooling duct between layers', 0, yc + hc + 0.02, 0.28);
   ctx.mark('Spider arms', 0.3, yc + hc, 0.17);
   ctx.mark('Support insulators', 0.19, 0.3, 0.11);
@@ -992,7 +992,7 @@ export function cvtColumn(ctx, hs, hc) {
   return y + 0.3;
 }
 
-/** Centre-break disconnector for one phase on two supports (along x) with an earthing blade. Returns the terminal height. */
+/** Center-break disconnector for one phase on two supports (along x) with a grounding blade. Returns the terminal height. */
 export function hvDisconnector(ctx, hs, span, hp, o = {}) {
   for (const x of [-span / 2, span / 2]) ctx.within(ctx.group(x, 0, 0), () => support(ctx, hs, 0.18));
   ctx.box(span + 0.5, 0.16, 0.16, 'galvanized', 0, hs + 0.08, 0);
@@ -1018,9 +1018,9 @@ export function hvDisconnector(ctx, hs, span, hp, o = {}) {
   }
   if (ctx.high) ctx.row(4, 0.012, 0.08, 0.02, 'copper', -0.03, yb + 0.07, 0, [0.02, 0, 0]);
   ctx.mark('Rotating post insulator', -span / 2, hs + 0.26 + hp * 0.5, 0.12);
-  ctx.mark('Main blade (centre break)', -span / 4, yb + 0.03, 0.04);
+  ctx.mark('Main blade (center break)', -span / 4, yb + 0.03, 0.04);
   ctx.mark('Contact jaw', 0, yb + 0.05, 0.06);
-  if (o.earth !== false) ctx.mark('Earthing blade', ex + Math.sign(ex) * 0.22, hs + 0.26 + hp * 0.45, 0.03);
+  if (o.earth !== false) ctx.mark('Grounding blade', ex + Math.sign(ex) * 0.22, hs + 0.26 + hp * 0.45, 0.03);
   ctx.mark('Motor drive box', 0, 1.0, 0.38);
   ctx.mark('Base frame', span / 4, hs + 0.08, 0.08);
   return yb + 0.04;
@@ -1089,12 +1089,12 @@ export function resistorCage(ctx, w, h, d) {
   ctx.mark('Stainless-steel resistor grids', 0, 0.65 + (h - 0.3) / 3, d * 0.36);
   ctx.mark('Grid insulators', w * 0.43, 0.65, 0.04);
   ctx.mark('Neutral bushing (cable from the transformer)', 0, 0.5 + h + 0.25, 0.07);
-  ctx.mark('Earth terminal', w / 2 - 0.08, 0.5, d / 2 + 0.03);
+  ctx.mark('Ground terminal', w / 2 - 0.08, 0.5, d / 2 + 0.03);
   ctx.mark('Ventilated enclosure', -w / 2, 0.5 + h * 0.7, d * 0.3);
 }
 
 /**
- * Relay or metering panel: grey cabinet with a glass door and devices behind it.
+ * Relay or metering panel: gray cabinet with a glass door and devices behind it.
  * o: { devices, screen: index of the device with a green screen, names: callout per device (from the top) }
  */
 export function relayPanel(ctx, w, h, d, o = {}) {
@@ -1183,7 +1183,7 @@ export function cylAB(ctx, a, b, r, mat, o = {}) {
 }
 
 /**
- * One GIS module: an earthed metal tube from a to b, filled with SF6, with
+ * One GIS module: a grounded metal tube from a to b, filled with SF6, with
  * flanges at both ends. o.see draws the tube see-through with what is inside
  * (o.phases 3: three conductors of a three-phase enclosure, else one), cone
  * spacers at the ends; o.barrier [atA, atB] marks gas-tight barrier insulators

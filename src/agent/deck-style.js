@@ -27,6 +27,7 @@ export const DECK_CSS = `
 .pgl-live table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}
 .pgl-live td{padding:4px 0;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
 .pgl-live td:first-child{text-align:left;color:var(--mute);white-space:normal;padding-right:10px}
+.pgl-live td.pgl-wrap{white-space:normal;width:62%;overflow-wrap:anywhere}
 .pgl-live tr:last-child td{border-bottom:0}
 .pgl-pill{display:inline-block;padding:1px 9px;border-radius:999px;font-size:12px;font-weight:700;border:1px solid currentColor}
 .pgl-pill.ok{color:var(--ok)}.pgl-pill.limit{color:var(--dis)}.pgl-pill.fault{color:var(--bad)}.pgl-pill.off{color:var(--mute)}.pgl-pill.standby{color:var(--lv)}

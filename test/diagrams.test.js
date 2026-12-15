@@ -125,7 +125,7 @@ test('station single-line diagram: every unit and breaker of the station, rating
   assert.ok(d.nodes.length > 8 && d.links.length > 8);
   assert.deepEqual(checkDiagram({ kind: 'single-line', title: 'S', from: 'station' }, { station: layout }).f2, []);
   assert.match(checkDiagram({ kind: 'single-line', title: 'S', from: 'station' }).f2.join() + checkDiagram({ kind: 'single-line', title: 'S', from: 'station' }).f1.join(), /station/);
-  // open breakers grey out what loses voltage
+  // open breakers gray out what loses voltage
   // (live.breakers: true = closed)
   const closed = K.render(d, { live: { breakers: Object.fromEntries([...brk].map((b) => [b, true])) } }, 900).svg;
   const open = K.render(d, { live: { breakers: Object.fromEntries([...brk].map((b) => [b, false])) } }, 900).svg;
@@ -263,7 +263,7 @@ test('ready-made diagrams take the numbers of the unit they name, and fail clear
   assert.match(checkDeckDiagrams(deckOf({ title: 'x', blocks: [{ type: 'diagram', diagram: { use: 'mv-skid/rating' } }] }), small).f2.join(), /has no mv-skid/);
 });
 
-test('diagram pages fill in ready-made diagrams; the catalogue page draws all of them', () => {
+test('diagram pages fill in ready-made diagrams; the catalog page draws all of them', () => {
   const page = { title: 'T', sections: [{ id: 'loss', title: 'Losses', text: '[Rated](set:loss=100), [iron](mark:loss:iron)', diagram: { use: 'transformer/losses', params: { ratedMVA: 20 } } }] };
   assert.deepEqual(checkPageLinks(page), []);
   const r = diagramPage(page);

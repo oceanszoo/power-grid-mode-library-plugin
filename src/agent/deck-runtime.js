@@ -38,7 +38,7 @@ export function stationCheck(model, rawLayout) {
   const short = failed.length ? `Self-check: ${failed.length} of ${tests.length} station rules failed (${failed.map((t) => t.id).join(', ')}).` : text;
   return { ok: !failed.length, ...c, tests, text, short };
 }
-export const VERSION = '0.13.1';
+export const VERSION = '0.13.2';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const KINDS = ['title', 'split', 'full', 'text', 'explore', 'diagram'];
@@ -396,7 +396,7 @@ export function mountDeck(host, data, o = {}) {
       const b = st.parts.boundsOfPart(id, r.part.id, r.index, true);
       const vw = st.viewOfPart(ref);
       if (b && vw) {
-        const pad = Math.max(0.35, b.getSize(new Vector3()).length() * 0.3); // close enough to read the callouts, neighbours (dimmed) still in view
+        const pad = Math.max(0.35, b.getSize(new Vector3()).length() * 0.3); // close enough to read the callouts, neighbors (dimmed) still in view
         box = b;
         view = fitBox(b.clone().expandByScalar(pad), rect, secs, turn(dirOf(vw), angle));
       }
@@ -519,7 +519,7 @@ export function mountDeck(host, data, o = {}) {
     if (mode) c.mode = mode;
     st.setControl(c);
     markMode();
-    st.sim.clearEarthFault?.(); // an earth fault (and its trip) ends with its slide
+    st.sim.clearEarthFault?.(); // a ground fault (and its trip) ends with its slide
     // breakers
     const want = new Set((s.openBreakers || []).filter((b) => String(b).includes('.')));
     for (const b of opened) if (!want.has(b)) { const [id, p] = b.split('.'); st.setBreaker(id, p, true); }
@@ -670,7 +670,7 @@ export function mountDeck(host, data, o = {}) {
         <label><input type="checkbox" data-k="labels" checked> Labels</label>
         <label><input type="checkbox" data-k="flow" checked> Power flow</label>
         <button class="pgl-btn" data-k="event" type="button">Frequency drop</button>
-        ${ctl.station.model.equipment && ctl.station.model.mvNeutrals().length ? '<button class="pgl-btn" data-k="fault" type="button">Earth fault</button>' : ''}
+        ${ctl.station.model.equipment && ctl.station.model.mvNeutrals().length ? '<button class="pgl-btn" data-k="fault" type="button">Ground fault</button>' : ''}
       </div>
     </div>`;
   }
@@ -726,7 +726,8 @@ export function mountDeck(host, data, o = {}) {
     return rows;
   }
 
-  const table = (rows) => `<table>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table>`;
+  // long values (a rating-plate sentence) wrap inside the panel instead of pushing it wider
+  const table = (rows) => `<table>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td${String(v).length > 24 ? ' class="pgl-wrap"' : ''}>${esc(v)}</td></tr>`).join('')}</table>`;
 
   const PART_MODE_TEXT = { whole: 'Whole', inside: 'Inside', exploded: 'Exploded' };
 
@@ -972,7 +973,7 @@ export function mountDeck(host, data, o = {}) {
     if (open) want.add(b);
     else {
       want.delete(b);
-      // opened by a relay (earth fault trip), not by the slide: close it and end the fault
+      // opened by a relay (ground fault trip), not by the slide: close it and end the fault
       if (isOpen && !opened.has(b)) {
         const ef = st.sim.earthFault;
         if (ef && ef.id === id && ef.port === port) st.sim.clearEarthFault();
@@ -1330,7 +1331,7 @@ export function mountDeck(host, data, o = {}) {
     root.classList.add('is-empty');
     el.innerHTML = `<div>
       <h1>Power grid lecture</h1>
-      <p>This file has no station yet. Paste the JSON an AI agent made with power-grid-library ({ "layout", "deck" }, a layout, or a design spec), or one line such as "20 MW / 40 MWh, 138 kV, with SVG".</p>
+      <p>This file has no station yet. Paste the JSON an AI agent made with power-grid-library ({ "layout", "deck" }, a layout, or a design spec), or one line such as "20 MW / 40 MWh, 138 kV, with a STATCOM".</p>
       <textarea spellcheck="false" aria-label="Station JSON or description" style="width:100%;min-height:200px;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px">{ "powerMW": 20, "energyMWh": 40, "gridKV": 110, "svgMvar": 5 }</textarea>
       <div class="pgl-row"><button class="pgl-btn" type="button">Build the lecture</button><span class="pgl-msg"></span></div>
     </div>`;

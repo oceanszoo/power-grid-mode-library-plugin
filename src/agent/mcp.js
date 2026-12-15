@@ -3,7 +3,7 @@
  * one message per line). No dependencies.
  *
  *   tools      every tool of tools.js (pgl_build_lecture, pgl_design_storage_station …)
- *   resources  the skill guide, the equipment catalogue and the JSON schemas
+ *   resources  the skill guide, the equipment catalog and the JSON schemas
  *   prompts    "storage_lecture": plain text → finished lecture
  */
 import { readFileSync, existsSync } from 'node:fs';
@@ -32,7 +32,7 @@ function text(file) {
 const RESOURCES = [
   { uri: 'pgl://skill', name: 'Skill guide', description: 'How to turn a description into a lecture with these tools.', mimeType: 'text/markdown', read: () => text('skills/power-grid-library/SKILL.md') },
   { uri: 'pgl://rules', name: 'Station rules', description: 'The library and connection rules that the self-check tests (L1–L5, C1–C7, P1–P7, G1–G2).', mimeType: 'text/markdown', read: () => text('skills/power-grid-library/reference/rules.md') },
-  { uri: 'pgl://catalog', name: 'Equipment catalogue', description: 'Equipment types, ports, parameters and breakers.', mimeType: 'text/markdown', read: () => catalogMarkdown() },
+  { uri: 'pgl://catalog', name: 'Equipment catalog', description: 'Equipment types, ports, parameters and breakers.', mimeType: 'text/markdown', read: () => catalogMarkdown() },
   { uri: 'pgl://schema/layout', name: 'Layout schema', description: 'JSON Schema of a station layout.', mimeType: 'application/json', read: () => text('schema/station.schema.json') },
   { uri: 'pgl://schema/deck', name: 'Deck schema', description: 'JSON Schema of a lecture deck.', mimeType: 'application/json', read: () => JSON.stringify(DECK_SCHEMA, null, 2) },
   { uri: 'pgl://schema/spec', name: 'Design spec schema', description: 'JSON Schema of the designer input.', mimeType: 'application/json', read: () => JSON.stringify(DESIGN_SPEC_SCHEMA, null, 2) },
@@ -43,7 +43,7 @@ const PROMPTS = [
     name: 'storage_lecture',
     description: 'Make a slide lecture with a live 3D model of a battery energy storage station from a plain-text description.',
     arguments: [
-      { name: 'description', description: 'The station, e.g. "50 MW / 100 MWh, 138 kV grid, with SVG".', required: true },
+      { name: 'description', description: 'The station, e.g. "50 MW / 100 MWh, 138 kV grid, with a STATCOM".', required: true },
       { name: 'language', description: 'Language of the slide text, e.g. English or Spanish.', required: false },
       { name: 'audience', description: 'Who the lecture is for, e.g. "first-year electrical engineering students".', required: false },
     ],

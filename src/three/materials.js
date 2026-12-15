@@ -168,14 +168,15 @@ const RECIPES = {
   terminal: () => ({ color: 0xb9c0c4, roughness: 0.6, metalness: 0.05 }),
   terminalBlue: () => ({ color: 0x2f6fc0, roughness: 0.6, metalness: 0.05 }),
   earthGreen: () => ({ color: 0x3f9a3a, roughness: 0.5, metalness: 0.05 }),
-  phaseA: () => ({ color: 0xe8c21a, roughness: 0.45, metalness: 0.05 }),
-  phaseB: () => ({ color: 0x2f9e44, roughness: 0.45, metalness: 0.05 }),
-  phaseC: () => ({ color: 0xd8261c, roughness: 0.45, metalness: 0.05 }),
+  // phase tags in the common US code: A brown, B orange, C yellow
+  phaseA: () => ({ color: 0x7a4a24, roughness: 0.45, metalness: 0.05 }),
+  phaseB: () => ({ color: 0xf07a1a, roughness: 0.45, metalness: 0.05 }),
+  phaseC: () => ({ color: 0xe8c21a, roughness: 0.45, metalness: 0.05 }),
   silica: () => ({ color: 0xe8812a, roughness: 0.8, metalness: 0 }),
   rubber: () => ({ color: 0x15171a, roughness: 0.9, metalness: 0 }),
   aluminium: (L) => ({ color: 0xc8cdd0, roughness: 0.35, metalness: 0.8, normalMap: L.normal('brush') }),
   dial: () => ({ color: 0xf2f2ee, roughness: 0.4, metalness: 0.05 }),
-  // gas-insulated switchgear: cast aluminium enclosures, cast-resin spacers (barrier insulators)
+  // gas-insulated switchgear: cast aluminum enclosures, cast-resin spacers (barrier insulators)
   gisEnclosure: (L) => ({ color: 0xb7c1c6, roughness: 0.38, metalness: 0.6, normalMap: L.normal('paint') }),
   gisFlange: () => ({ color: 0x8e999f, roughness: 0.35, metalness: 0.7 }),
   resin: () => ({ color: 0xd8c38e, roughness: 0.45, metalness: 0.05 }),
@@ -195,7 +196,7 @@ export class MaterialLibrary {
     this.textures = new Map();
   }
 
-  /** Procedural colour texture by name. */
+  /** Procedural color texture by name. */
   tex(name) {
     if (this.textures.has(name)) return this.textures.get(name);
     const recipes = {
@@ -220,7 +221,7 @@ export class MaterialLibrary {
 
   /**
    * Returns a shared material by recipe name, or a MeshStandardMaterial for a
-   * colour number. Unknown names fall back to a grey material.
+   * color number. Unknown names fall back to a gray material.
    */
   get(name) {
     if (name && name.isMaterial) return name;

@@ -3,16 +3,17 @@ import { fmt, fmtVoltage, SQRT3, HZ } from '../../core/units.js';
 import { electronicsCabinet, fanUnit, airCoreReactor } from '../subparts.js';
 
 /**
- * SVG / STATCOM: static var generator. A converter without a battery that
+ * STATCOM (static synchronous compensator; called SVG, static var generator, in some
+ * markets; type id "svg"). A converter without a battery that
  * gives or absorbs reactive power (Q) to hold the grid voltage and the power
  * factor at the grid connection. The EMS sends it the station Q set-point.
  */
 export default defineEquipment({
   type: 'svg',
-  name: 'SVG / STATCOM (reactive power)',
+  name: 'STATCOM (reactive power)',
   category: 'conversion',
   role: 'converter',
-  description: 'A static var generator: a converter without a battery that gives or absorbs reactive power to support the grid voltage and keep the power factor at the grid connection.',
+  description: 'A STATCOM (static synchronous compensator): a converter without a battery that gives or absorbs reactive power to support the grid voltage and keep the power factor at the grid connection.',
   params: {
     ratedMvar: { default: 5, min: 0.5, max: 200, unit: 'Mvar', label: 'Rated reactive power' },
     voltage: { default: 34500, min: 400, max: 66000, unit: 'V', label: 'Connection voltage' },
@@ -65,7 +66,7 @@ function draw(ctx, p, high) {
     ctx.cyl(0.36, 0.36, 0.9, 0x6f7f74, x, 1.25, z, { seg: 24, open: false });
     if (high) ctx.cyl(0.2, 0.2, 0.92, 'dark', x, 1.25, z, { seg: 16 });
   }
-  ctx.plate(['SVG  ±' + fmt(p.ratedMvar, 1) + ' Mvar'], 0.7, 0.14, -L / 2 - 0.035, 2.0, 0.5, -Math.PI / 2, { bg: '#1d2329', fg: '#fff', center: true, border: false });
+  ctx.plate(['STATCOM  ±' + fmt(p.ratedMvar, 1) + ' Mvar'], 0.7, 0.14, -L / 2 - 0.035, 2.0, 0.5, -Math.PI / 2, { bg: '#1d2329', fg: '#fff', center: true, border: false });
   ctx.sign(-L / 2 - 0.035, 1.5, 0.5, -Math.PI / 2, 0.2);
 }
 
@@ -90,11 +91,11 @@ function partsOf(p) {
   const rows = Math.min(10, cells);
   return [
     {
-      id: 'controller', name: 'SVG controller', group: 'control',
+      id: 'controller', name: 'STATCOM controller', group: 'control',
       description: 'Measures the grid voltage and current at high speed and decides how much reactive power to give or absorb. It follows the Q set-point or voltage target from the EMS.',
       at: [-L / 2 + 0.5, 0.3, -0.6], size: [0.7, 2.0, 0.7],
       explode: [-1.2, 0, 0],
-      build: (ctx) => electronicsCabinet(ctx, 0.7, 2.0, 0.7, { rows: 5, screen: true, screenName: 'Controller screen', names: ['Power supplies', 'Measurement board (fast sampling)', 'Main controller (DSP + FPGA)', 'Cell fibre interface', 'Communication (EMS, SCADA)'] }),
+      build: (ctx) => electronicsCabinet(ctx, 0.7, 2.0, 0.7, { rows: 5, screen: true, screenName: 'Controller screen', names: ['Power supplies', 'Measurement board (fast sampling)', 'Main controller (DSP + FPGA)', 'Cell fiber interface', 'Communication (EMS, SCADA)'] }),
       live: (s, q, inst, station) => [
         ['Q set-point', fmt(s.Qcmd || 0, 3) + ' Mvar'],
         ['Q measured', fmt(s.Q || 0, 3) + ' Mvar'],
@@ -105,7 +106,7 @@ function partsOf(p) {
       specs: () => [
         ['Response time', '< 10 ms from 0 to full output'],
         ['Control modes', 'constant Q, voltage control, power factor control'],
-        ['Processor', 'DSP + FPGA, fibre links to every cell'],
+        ['Processor', 'DSP + FPGA, fiber links to every cell'],
         ['Interfaces', 'IEC 61850 / Modbus TCP to the EMS'],
       ],
     },
@@ -157,7 +158,7 @@ function partsOf(p) {
       specs: () => [
         ['Inductance (model)', fmt(Lr * 1000, 1) + ' mH (0.15 pu)'],
         ['Rated current', fmt(Ir, 0) + ' A'],
-        ['Type', 'dry air-core, aluminium winding, outdoor'],
+        ['Type', 'dry air-core, aluminum winding, outdoor'],
         ['Safety distance', 'magnetic field: keep steel and people 1.5 × diameter away'],
       ],
     },

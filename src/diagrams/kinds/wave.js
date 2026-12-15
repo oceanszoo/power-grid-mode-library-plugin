@@ -5,7 +5,7 @@ export const waveDiagram = defineDiagram({
   kind: 'wave',
   name: 'Sampled wave',
   category: 'electrical',
-  description: 'A 60 / 50 Hz wave with harmonics and an optional switching spike (grey), and the samples a recorder or a relay stores of it at the slider\'s sampling rate (blue). For sampling, aliasing, harmonics and fault recorders.',
+  description: 'A 60 / 50 Hz wave with harmonics and an optional switching spike (gray), and the samples a recorder or a relay stores of it at the slider\'s sampling rate (blue). For sampling, aliasing, harmonics and fault recorders.',
   fields: {
     x: { ...SLIDER, description: 'The slider: samples per second.' },
     ms: { type: 'number', description: 'Time shown in ms (default 40).' },

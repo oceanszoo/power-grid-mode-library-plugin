@@ -237,7 +237,7 @@ function partsOf(p) {
         ['DC voltage', fmt(s.Vdc, 0) + ' V'],
         ['DC current', fmt(s.Idc, 0) + ' A'],
         ['DC power', fmt(s.Pdc, 3) + ' MW'],
-        ['Insulation to earth (model)', s.energized === false ? '—' : '> 1 MΩ, healthy'],
+        ['Insulation to ground (model)', s.energized === false ? '—' : '> 1 MΩ, healthy'],
         ['Busbar temperature (model)', fmt(30 + 25 * Math.pow(Math.abs(s.Idc || 0) / Math.max(1, Imax), 2), 0) + ' °C'],
         ['Switch', s.energized === false ? 'open' : 'closed'],
       ],
@@ -273,7 +273,7 @@ function partsOf(p) {
         ['Cells monitored', `${p.racks * p.cellsSeries} voltages, ${p.racks * modules * 4} temperatures`],
         ['Voltage accuracy', '± 2 mV'],
         ['Balancing', 'passive, 100 mA per cell'],
-        ['Interfaces', 'CAN to the racks; Modbus TCP / IEC 104 to the PCS and the EMS'],
+        ['Interfaces', 'CAN to the racks; Modbus TCP to the PCS and the EMS'],
       ],
     },
   ];

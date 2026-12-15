@@ -8,7 +8,7 @@ After the self-check an agent must **stop, show the report to the user and ask f
 
 | Rule | What is checked | Why |
 |---|---|---|
-| L1 | Every equipment type is a type from the library | Only registered types (see the catalogue) may be placed. A type the library does not know has no 3D model, no ports and no electrical model. |
+| L1 | Every equipment type is a type from the library | Only registered types (see the catalog) may be placed. A type the library does not know has no 3D model, no ports and no electrical model. |
 | L2 | Every equipment id is unique | Connections and slides find equipment by id. |
 | L3 | Parameters are known to the type and inside their limits *(warning)* | Unknown parameters are ignored and values outside the limits are clipped, so the model may differ from what was asked. |
 | L4 | The station holds only library data: no unknown fields, no hand-made objects | A layout has only the fields of the station format (format, name, description, vars, defaults, templates, equipment, connections, control, site, generator). Geometry is never written by hand: it comes from the equipment type. |
@@ -30,10 +30,10 @@ After the self-check an agent must **stop, show the report to the user and ask f
 | Rule | What is checked | Why |
 |---|---|---|
 | P1 | One grid connection, and every power device is connected to it (no islands) | Equipment that cannot reach the grid carries no power. |
-| P2 | Every battery is connected to a PCS, and every PCS has a battery | A PCS without a battery (except an SVG) cannot store energy; a battery without a PCS cannot reach the AC side. |
+| P2 | Every battery is connected to a PCS, and every PCS has a battery | A PCS without a battery (except a STATCOM) cannot store energy; a battery without a PCS cannot reach the AC side. |
 | P3 | Order on every power path: battery → (DC combiner) → PCS → transformer → switchgear → … → grid, DC only before the PCS | Each battery has exactly one PCS on its way to the grid. Everything before the PCS is DC, everything after it is AC. |
 | P4 | Voltage changes only inside a transformer, and rises toward the grid | A bus or a cable never changes the voltage. On the way from the PCS to the grid the voltage goes up (for example 0.69 kV → 34.5 kV → 138 kV). |
-| P5 | A circuit breaker between every PCS (and SVG) and the grid | Every converter can be switched off and protected: a switchgear panel or a switchyard bay breaker is on its way to the grid. |
+| P5 | A circuit breaker between every PCS (and STATCOM) and the grid | Every converter can be switched off and protected: a switchgear panel or a switchyard bay breaker is on its way to the grid. |
 | P6 | Transformers are not overloaded by the PCS below them *(warning)* | The rated power of the PCS fed through a transformer should not exceed its MVA rating. |
 | P7 | No closed loops (a loop needs a normally-open point) *(warning)* | Storage stations are radial networks. |
 

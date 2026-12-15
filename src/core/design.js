@@ -28,7 +28,7 @@ export const DESIGN_SPEC_SCHEMA = Object.freeze({
     architecture: {
       type: 'string',
       enum: ['auto', 'mv-skid', 'pcs-string', 'dc-coupled'],
-      description: 'mv-skid: power blocks of containers + MV power station (PCS, transformer, RMU on one skid), for large sites. pcs-string: separate PCS cabinets and step-up transformers, for small sites. dc-coupled: several containers on a DC combiner and one central PCS. auto: pcs-string up to 20 MW, else mv-skid.',
+      description: 'mv-skid: power blocks of containers + MV power station (PCS, transformer, MV switchgear on one skid), for large sites. pcs-string: separate PCS cabinets and step-up transformers, for small sites. dc-coupled: several containers on a DC combiner and one central PCS. auto: pcs-string up to 20 MW, else mv-skid.',
     },
     pcsMW: { type: 'number', minimum: 0.5, maximum: 8, description: 'Power of one PCS in MW (default 2.5; 5 for dc-coupled). Adjusted slightly so the total matches powerMW.' },
     pcsPerSkid: { type: 'integer', minimum: 1, maximum: 4, description: 'PCS units per MV power station (mv-skid). Default 2.' },
@@ -36,7 +36,7 @@ export const DESIGN_SPEC_SCHEMA = Object.freeze({
     containers: { type: 'integer', minimum: 1, maximum: 2000, description: 'Wanted number of battery containers (optional). Sets the container energy.' },
     chemistry: { type: 'string', enum: ['LFP', 'NMC', 'NaIon'], description: 'Cell chemistry. Default LFP.' },
     blocksPerFeeder: { type: 'integer', minimum: 1, maximum: 10, description: 'Power blocks chained on one MV feeder (mv-skid). Default from the feeder current, at most 5.' },
-    svgMvar: { type: 'number', minimum: 0, maximum: 500, description: 'Size of an SVG/STATCOM for reactive power in Mvar. 0 = none (default).' },
+    svgMvar: { type: 'number', minimum: 0, maximum: 500, description: 'Size of a STATCOM (static synchronous compensator, type "svg") for reactive power in Mvar. 0 = none (default).' },
     auxKVA: { type: 'number', minimum: 0, maximum: 10000, description: 'Auxiliary (station service) transformer in kVA. Default from the number of containers.' },
     frequencyHz: { type: 'number', enum: [60, 50], description: 'Grid frequency. Default 60 (North America); 50 is an option.' },
     ems: { type: 'boolean', description: 'Add an EMS / SCADA cabinet. Default true.' },
@@ -457,8 +457,8 @@ function designSkid(s, notes) {
     protection: s.protection,
     dcSystem: s.dcSystem,
   };
-  const description = `${nSk} power blocks, each with ${nC} battery containers (${fmtN(bat.eC, 2)} MWh ${s.chemistry}) and one MV power station (${per} × ${fmtN(pcsMW, 2)} MW PCS, transformer, RMU), on ${nFeeders} ${s.mvKV} kV feeders` +
-    (s.gridKV !== s.mvKV ? (splitUsed ? `, ${nSec > 1 ? nSec + ' split-winding main transformers' : 'a split-winding main transformer'} ${s.mvKV}/${s.mvKV}/${s.gridKV} kV, each feeding two ${s.mvKV} kV busbar sections` : `, ${nSec > 1 ? nSec + ' main transformers' : 'a main transformer'} ${s.mvKV}/${s.gridKV} kV`) : '') + (s.svgMvar ? `, an SVG of ${fmtN(s.svgMvar)} Mvar` : '') + extrasText(s) + `${s.ems ? ', the EMS' : ''} and a ${s.gridKV} kV grid connection${hvText(s)}.`;
+  const description = `${nSk} power blocks, each with ${nC} battery containers (${fmtN(bat.eC, 2)} MWh ${s.chemistry}) and one MV power station (${per} × ${fmtN(pcsMW, 2)} MW PCS, transformer, MV switchgear), on ${nFeeders} ${s.mvKV} kV feeders` +
+    (s.gridKV !== s.mvKV ? (splitUsed ? `, ${nSec > 1 ? nSec + ' split-winding main transformers' : 'a split-winding main transformer'} ${s.mvKV}/${s.mvKV}/${s.gridKV} kV, each feeding two ${s.mvKV} kV busbar sections` : `, ${nSec > 1 ? nSec + ' main transformers' : 'a main transformer'} ${s.mvKV}/${s.gridKV} kV`) : '') + (s.svgMvar ? `, a STATCOM of ${fmtN(s.svgMvar)} Mvar` : '') + extrasText(s) + `${s.ems ? ', the EMS' : ''} and a ${s.gridKV} kV grid connection${hvText(s)}.`;
   return { equipment, connections, summary, description };
 }
 
@@ -488,7 +488,7 @@ function footprint(e) {
 /**
  * See-through buildings around the indoor equipment: a GIS hall around each
  * GIS, a switch room around each MV switchgear, a control room around the EMS,
- * protection panels and DC system. Margins: [-x, +x, -z, +z] in metres.
+ * protection panels and DC system. Margins: [-x, +x, -z, +z] in meters.
  */
 function addBuildings(s, equipment) {
   const room = (id, label, members, margin, params) => {
@@ -630,6 +630,6 @@ function designString(s, notes) {
     dcSystem: s.dcSystem,
   };
   const description = `${bat.count} battery containers (${fmtN(bat.eC, 2)} MWh ${s.chemistry})${combine ? ` on ${nPCS} DC combiners` : ''}, ${nPCS} PCS of ${fmtN(pcsMW, 2)} MW, ${nTx} step-up transformer${nTx > 1 ? 's' : ''} 0.69/${s.mvKV} kV, a ${s.mvKV} kV switchgear` +
-    (s.gridKV !== s.mvKV ? `, a main transformer ${s.mvKV}/${s.gridKV} kV` : '') + (hasSvg ? `, an SVG of ${fmtN(s.svgMvar)} Mvar` : '') + `, the auxiliary supply` + extrasText(s) + `${s.ems ? ', the EMS' : ''} and a ${s.gridKV} kV grid connection${hvText(s)}.`;
+    (s.gridKV !== s.mvKV ? `, a main transformer ${s.mvKV}/${s.gridKV} kV` : '') + (hasSvg ? `, a STATCOM of ${fmtN(s.svgMvar)} Mvar` : '') + `, the auxiliary supply` + extrasText(s) + `${s.ems ? ', the EMS' : ''} and a ${s.gridKV} kV grid connection${hvText(s)}.`;
   return { equipment, connections, summary, description };
 }

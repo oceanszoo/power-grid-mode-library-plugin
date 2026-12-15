@@ -1,6 +1,6 @@
 /**
  * FlowRenderer: glowing particles that move along cables in the direction of
- * power flow. Speed and density follow the cable loading. Colours follow the
+ * power flow. Speed and density follow the cable loading. Colors follow the
  * voltage class (DC orange, LV cyan, MV violet, HV pink, data green).
  * One InstancedMesh per class; a particle budget and distance culling keep
  * very large stations fast.

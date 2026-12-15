@@ -177,7 +177,7 @@ export function createToolbox(o = {}) {
       input_schema: {
         type: 'object',
         properties: {
-          text: { type: 'string', description: 'The user\'s description, e.g. "20 MW / 40 MWh station, 138 kV grid, with a 5 Mvar SVG".' },
+          text: { type: 'string', description: 'The user\'s description, e.g. "20 MW / 40 MWh station, 138 kV grid, with a 5 Mvar STATCOM".' },
           spec: { ...DESIGN_SPEC_SCHEMA, description: 'Station numbers you already know. Fields here win over what is read from text. Give text, spec or both.' },
           ...DECK_META,
           links: LINKS,
@@ -235,13 +235,13 @@ export function createToolbox(o = {}) {
     },
     {
       name: 'pgl_parse_description',
-      description: 'Reads station numbers out of plain text with simple rules (MW, MWh, hours, kV, containers, SVG, chemistry, architecture; English). Returns a spec for pgl_design_storage_station. You can also fill the spec yourself.',
+      description: 'Reads station numbers out of plain text with simple rules (MW, MWh, hours, kV, containers, STATCOM, chemistry, architecture; English). Returns a spec for pgl_design_storage_station. You can also fill the spec yourself.',
       input_schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'], additionalProperties: false },
       run: (a) => parseDescription(a.text),
     },
     {
       name: 'pgl_catalog',
-      description: 'Lists the equipment types of the library (battery container, PCS, MV power station, DC combiner, transformer, switchgear, auxiliary transformer, SVG, EMS, grid) and the sub-devices ("parts") inside each one, e.g. pcs: dc-switch, dc-link, igbt, lcl-filter, ac-breaker, controller, cooling. With "type": its parameters, ports with voltages, breakers, and every sub-device with its description and rating plate (specs), so you can write a layout by hand or choose sub-device slides (focus "P1:igbt").',
+      description: 'Lists the equipment types of the library (battery container, PCS, MV power station, DC combiner, transformer, switchgear, auxiliary transformer, STATCOM, EMS, grid) and the sub-devices ("parts") inside each one, e.g. pcs: dc-switch, dc-link, igbt, lcl-filter, ac-breaker, controller, cooling. With "type": its parameters, ports with voltages, breakers, and every sub-device with its description and rating plate (specs), so you can write a layout by hand or choose sub-device slides (focus "P1:igbt").',
       input_schema: { type: 'object', properties: { type: { type: 'string', description: 'One type id, e.g. "pcs" or "switchgear".' } }, additionalProperties: false },
       run(a) {
         if (a.type) return catalog(a.type);
@@ -288,7 +288,7 @@ export function createToolbox(o = {}) {
     {
       name: 'pgl_default_deck',
       description:
-        'Writes a full lecture outline (about 18 to 21 slides) for a station from its real numbers: overview, power path, battery and BMS (inside view), one battery rack, PCS (exploded view of its power path, then the IGBT modules) or MV power station (exploded), transformers (inside / exploded), switchgear with one panel inside and a breaker demo, grid connection, SVG, auxiliary supply, EMS, frequency response, charging, losses, summary, free exploration. Returns the deck JSON: rewrite titles, bullets and notes, translate, reorder or remove slides, change "parts" (whole / inside / exploded) or the sub-device focus to suit the audience, then call pgl_export_html with it.',
+        'Writes a full lecture outline (about 18 to 21 slides) for a station from its real numbers: overview, power path, battery and BMS (inside view), one battery rack, PCS (exploded view of its power path, then the IGBT modules) or MV power station (exploded), transformers (inside / exploded), switchgear with one panel inside and a breaker demo, grid connection, STATCOM, auxiliary supply, EMS, frequency response, charging, losses, summary, free exploration. Returns the deck JSON: rewrite titles, bullets and notes, translate, reorder or remove slides, change "parts" (whole / inside / exploded) or the sub-device focus to suit the audience, then call pgl_export_html with it.',
       input_schema: { type: 'object', properties: { ...LAYOUT_REF, ...DECK_META, links: LINKS }, additionalProperties: false },
       run(a) {
         const { layout, layout_id } = layoutFrom(a);
@@ -342,7 +342,7 @@ export function createToolbox(o = {}) {
     {
       name: 'pgl_diagrams',
       description:
-        'The diagram library (the third library, next to the equipment and page component libraries): diagram kinds an agent fills in as JSON, never drawing code. curve (lines over an axis with a slider: losses, efficiency, protection curves), bars (comparisons, time budgets), pq (P-Q capability circle, live operating point in a lecture), nadir (frequency after a loss of generation, with and without storage), wave (sampling a distorted wave), phasor (U and I arrows with the sine waves), chart (columns / lines / steps over categories, a daily plan), trend (live values of the running station), single-line (one-line diagram; "from": "station" draws the lecture\'s station, live breakers and power flow) and block (block / control diagrams). Formulas use a small safe language of t (axis) and x (slider). Without "kind": all kinds, the formula language, colours, symbols, live values, where diagrams can stand and their actions (set:<id>=<value>, mark:<id>:<part>). With "kind": the fields and an example of one kind.',
+        'The diagram library (the third library, next to the equipment and page component libraries): diagram kinds an agent fills in as JSON, never drawing code. curve (lines over an axis with a slider: losses, efficiency, protection curves), bars (comparisons, time budgets), pq (P-Q capability circle, live operating point in a lecture), nadir (frequency after a loss of generation, with and without storage), wave (sampling a distorted wave), phasor (U and I arrows with the sine waves), chart (columns / lines / steps over categories, a daily plan), trend (live values of the running station), single-line (one-line diagram; "from": "station" draws the lecture\'s station, live breakers and power flow) and block (block / control diagrams). Formulas use a small safe language of t (axis) and x (slider). Without "kind": all kinds, the formula language, colors, symbols, live values, where diagrams can stand and their actions (set:<id>=<value>, mark:<id>:<part>). With "kind": the fields and an example of one kind.',
       input_schema: { type: 'object', properties: { kind: { type: 'string', description: 'One diagram kind, e.g. "single-line".' } }, additionalProperties: false },
       run(a) {
         return diagramCatalog(a.kind);

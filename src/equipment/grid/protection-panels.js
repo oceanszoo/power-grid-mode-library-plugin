@@ -5,7 +5,7 @@ import { relayPanel } from '../subparts.js';
 /**
  * Protection, metering and dispatch panels (secondary equipment). They read
  * the CTs and VTs of the station, trip the breakers when a fault appears,
- * count the energy for billing and talk to the grid dispatch centre.
+ * count the energy for billing and talk to the grid operator (ISO / RTO).
  * A row of cabinets along z, doors facing -x. No power ports.
  */
 export default defineEquipment({
@@ -14,7 +14,7 @@ export default defineEquipment({
   category: 'protection',
   role: 'passive',
   open: true,
-  description: 'The secondary equipment: protection relays for the grid line, the main transformer and the MV busbar, a fault recorder, the revenue meters at the grid connection and the dispatch link (AGC / AVC, PMU). They read current and voltage transformers and decide in milliseconds which breaker must open.',
+  description: 'The secondary equipment: protection relays for the grid line, the main transformer and the MV busbar, a fault recorder, the revenue meters at the grid connection and the link to the grid operator (AGC, voltage schedule, PMU). They read current and voltage transformers and decide in milliseconds which breaker must open.',
   params: {
     transformer: { default: true, options: [true, false], label: 'Main transformer protection panel' },
     lineVoltage: { default: 138000, min: 400, max: 765000, unit: 'V', label: 'Grid line voltage' },
@@ -34,7 +34,7 @@ export default defineEquipment({
     const ef = sim.earthFault;
     return [
       ['Panels', String(p.n)],
-      ['Protection', ef ? (ef.tripped ? `tripped ${ef.id}.${ef.port} (earth fault)` : `EARTH FAULT on ${ef.id}.${ef.port}`) : 'all healthy, no pick-up'],
+      ['Protection', ef ? (ef.tripped ? `tripped ${ef.id}.${ef.port} (ground fault)` : `GROUND FAULT on ${ef.id}.${ef.port}`) : 'all healthy, no pick-up'],
       ['Fault records', String(sim.faultRecords || 0)],
       ['Energy exported / imported', fmt(sim.energy.exportedMWh, 2) + ' / ' + fmt(sim.energy.importedMWh, 2) + ' MWh'],
       ['Time sync', 'GPS, ±1 µs'],
@@ -67,10 +67,10 @@ const DEVICES = { 'line-protection': 3, 'transformer-protection': 4, 'busbar-pro
 const DEVICE_NAMES = {
   'line-protection': ['Main 1: distance relay (21)', 'Main 2: line differential (87L)', 'Auto-reclose and breaker failure (79, 50BF)'],
   'transformer-protection': ['Differential relay (87T)', 'Backup overcurrent (50/51, 51N)', 'Non-electrical trips (Buchholz, temperature)', 'Tap-changer voltage regulator (90)'],
-  'busbar-protection': ['Busbar differential (87B)', 'Earth-fault selection (51N per feeder)', 'Breaker failure (50BF)'],
+  'busbar-protection': ['Busbar differential (87B)', 'Ground-fault selection (51N per feeder)', 'Breaker failure (50BF)'],
   'fault-recorder': ['Fault recorder unit (96 channels)', 'Hard disk and GPS time input'],
-  metering: ['Main meter (class 0.2)', 'Check meter (class 0.2)', 'Meter data terminal', 'Power quality analyser'],
-  dispatch: ['AGC / AVC controller', 'PMU (synchrophasors)', 'Dispatch data router'],
+  metering: ['Main meter (class 0.2)', 'Check meter (class 0.2)', 'Meter data terminal', 'Power quality analyzer'],
+  dispatch: ['AGC and voltage schedule controller', 'PMU (synchrophasors)', 'Dispatch data router'],
 };
 
 /* ---------- sub-devices ---------- */
@@ -94,10 +94,10 @@ function partsOf(p) {
   const info = {
     'line-protection': {
       name: 'Line protection', group: 'protection', path: 1,
-      description: `Protects the ${fmtVoltage(p.lineVoltage)} line to the grid. Distance protection (21) measures the impedance to a fault and trips fast for faults on this line; line differential (87L) compares the currents at both ends over a fibre link. Auto-reclose closes the breaker again after a short lightning fault.`,
+      description: `Protects the ${fmtVoltage(p.lineVoltage)} line to the grid. Distance protection (21) measures the impedance to a fault and trips fast for faults on this line; line differential (87L) compares the currents at both ends over a fiber link. Auto-reclose closes the breaker again after a short lightning fault.`,
       specs: () => [
         ['Main 1', 'distance protection 21, 4 zones'],
-        ['Main 2', 'line differential 87L over fibre'],
+        ['Main 2', 'line differential 87L over fiber'],
         ['Auto-reclose', 'single and three pole, 1 shot'],
         ['Trip time', '< 30 ms in zone 1'],
         ['Line', lk + ' to the grid substation'],
@@ -130,18 +130,18 @@ function partsOf(p) {
     },
     'busbar-protection': {
       name: 'MV busbar and feeder protection', group: 'protection', path: 3,
-      description: 'Busbar differential (87B): the current into the MV busbar must equal the current out. It also collects the earth-fault (zero-sequence) signals of the feeders, so a cable fault trips only its own feeder breaker.',
+      description: 'Busbar differential (87B): the current into the MV busbar must equal the current out. It also collects the ground-fault (zero-sequence) signals of the feeders, so a cable fault trips only its own feeder breaker.',
       specs: () => [
         ['Main', 'busbar differential 87B (low impedance)'],
-        ['Earth faults', 'selects the faulty feeder (51N per feeder)'],
-        ['Breaker failure', '50BF: trips the neighbours after 150 ms'],
+        ['Ground faults', 'selects the faulty feeder (51N per feeder)'],
+        ['Breaker failure', '50BF: trips the neighbors after 150 ms'],
         ['Inputs', 'CTs of every MV panel'],
       ],
       live: (s, q, inst, station) => {
         const { swg } = find(station);
         const ef = station?.sim.earthFault;
         const I = swg ? (Math.hypot(swg.state.P || 0, swg.state.Q || 0) * 1e6) / (SQRT3 * swg.params.voltage) : 0;
-        return [['Busbar current', fmt(I, 1) + ' A'], ['Differential (in − out)', '0.0 A'], ['Feeder earth fault (51N)', ef ? (ef.tripped ? `tripped ${ef.port.toUpperCase()}` : `pick-up on ${ef.port.toUpperCase()}: ${fmt(ef.current, 0)} A`) : 'no pick-up']];
+        return [['Busbar current', fmt(I, 1) + ' A'], ['Differential (in − out)', '0.0 A'], ['Feeder ground fault (51N)', ef ? (ef.tripped ? `tripped ${ef.port.toUpperCase()}` : `pick-up on ${ef.port.toUpperCase()}: ${fmt(ef.current, 0)} A`) : 'no pick-up']];
       },
     },
     'fault-recorder': {
@@ -156,7 +156,7 @@ function partsOf(p) {
       live: (s, q, inst, station) => {
         const sim = station?.sim;
         const ef = sim?.earthFault;
-        return [['Records', String(sim?.faultRecords || 0)], ['Last event', ef ? `earth fault ${ef.id}.${ef.port}, phase ${ef.phase}, ${fmt(ef.current, 0)} A` + (ef.tripped ? ', cleared' : '') : 'none'], ['Sampling', '10 kHz, 96 analog channels'], ['Time sync', 'GPS']];
+        return [['Records', String(sim?.faultRecords || 0)], ['Last event', ef ? `ground fault ${ef.id}.${ef.port}, phase ${ef.phase}, ${fmt(ef.current, 0)} A` + (ef.tripped ? ', cleared' : '') : 'none'], ['Sampling', '10 kHz, 96 analog channels'], ['Time sync', 'GPS']];
       },
     },
     metering: {
@@ -171,22 +171,22 @@ function partsOf(p) {
       live: (s, q, inst, station) => {
         const sim = station?.sim;
         const { grid } = find(station);
-        return [['Exported', fmt(sim?.energy.exportedMWh || 0, 3) + ' MWh'], ['Imported', fmt(sim?.energy.importedMWh || 0, 3) + ' MWh'], ['P / Q now', fmt(grid?.state.P || 0, 3) + ' MW / ' + fmt(grid?.state.Q || 0, 3) + ' Mvar'], ['Accuracy', 'class 0.2S, main + check meter']];
+        return [['Exported', fmt(sim?.energy.exportedMWh || 0, 3) + ' MWh'], ['Imported', fmt(sim?.energy.importedMWh || 0, 3) + ' MWh'], ['P / Q now', fmt(grid?.state.P || 0, 3) + ' MW / ' + fmt(grid?.state.Q || 0, 3) + ' Mvar'], ['Accuracy', 'ANSI C12.20 class 0.2, main + check meter']];
       },
     },
     dispatch: {
-      name: 'Dispatch: AGC / AVC and PMU', group: 'communication', path: 5,
-      description: 'The link to the grid dispatch centre. AGC (automatic generation control) sends the power target, AVC (automatic voltage control) sends the reactive power or voltage target, and the PMU reports synchronised voltage and frequency 60 times per second.',
+      name: 'Dispatch: AGC, voltage schedule and PMU', group: 'communication', path: 5,
+      description: 'The link to the grid operator (the ISO / RTO and the transmission operator). AGC (automatic generation control) sends the power target every few seconds, the voltage schedule sets the voltage (or the reactive power) the plant holds at the point of interconnection, and the PMU reports synchronized voltage and frequency 30 or 60 times per second (IEEE C37.118).',
       specs: () => [
-        ['AGC', 'power target from dispatch, every 4 s'],
-        ['AVC', 'reactive power / voltage target'],
-        ['PMU', '50 synchrophasors per second, GPS time'],
+        ['AGC', 'power target from the ISO / RTO, every 2–4 s'],
+        ['Voltage schedule', 'POI voltage (or Q) from the transmission operator'],
+        ['PMU', '30 or 60 phasors/s (IEEE C37.118), GPS time'],
         ['Channels', 'dispatch data network, main + backup'],
       ],
       live: (s, q, inst, station) => {
         const sim = station?.sim;
         const { grid } = find(station);
-        return [['AGC power target', fmt(sim?.Ptarget || 0, 2) + ' MW'], ['Measured at the grid', fmt(grid?.state.P || 0, 2) + ' MW'], ['AVC target', 'Q = ' + fmt(sim?.control.qMvar || 0, 2) + ' Mvar'], ['PMU frequency', fmt(sim?.f || HZ, 3) + ' Hz']];
+        return [['AGC power target', fmt(sim?.Ptarget || 0, 2) + ' MW'], ['Measured at the grid', fmt(grid?.state.P || 0, 2) + ' MW'], ['Reactive power target', 'Q = ' + fmt(sim?.control.qMvar || 0, 2) + ' Mvar'], ['PMU frequency', fmt(sim?.f || HZ, 3) + ' Hz']];
       },
     },
   };

@@ -22,7 +22,7 @@ export const PART_MODES = Object.freeze(['whole', 'inside', 'exploded']);
 
 /**
  * Builds the 3D model of one sub-device copy, in its own frame
- * (bottom centre at the origin, front towards +z).
+ * (bottom center at the origin, front towards +z).
  * @param {string} type     equipment type, e.g. 'pcs'
  * @param {string} partId   part id, e.g. 'igbt'
  * @param {object} [params] equipment parameters (defaults are filled in)
@@ -264,7 +264,7 @@ export class PartsView {
         group.add(obj);
         let ex = copy.explode;
         if (!ex) {
-          // default: spread the parts apart, away from the centre (gaps grow, order stays)
+          // default: spread the parts apart, away from the center (gaps grow, order stays)
           const dx = copy.at[0] - c[0];
           const dz = copy.at[2] - c[2];
           const up = copy.at[1] + part.size[1] / 2 - c[1];

@@ -1,8 +1,8 @@
 /**
- * Units, voltage classes, colours and number formatting.
+ * Units, voltage classes, colors and number formatting.
  *
  * Conventions used everywhere in power-grid-library:
- *  - length in metres, +Y is up, equipment stands on Y = 0
+ *  - length in meters, +Y is up, equipment stands on Y = 0
  *  - voltage in volts (V), power in MW / Mvar / MVA, energy in MWh
  *  - positive active power P means power flows TOWARD THE GRID (discharge)
  */
@@ -11,7 +11,7 @@
 export const KIND = Object.freeze({ DC: 'dc', AC: 'ac', DATA: 'data' });
 
 /**
- * Voltage classes (IEC style). The class decides the colour of cables and
+ * Voltage classes (IEC style). The class decides the color of cables and
  * power-flow particles, and the default cable type.
  */
 export const VOLTAGE_CLASS = Object.freeze({
@@ -22,7 +22,7 @@ export const VOLTAGE_CLASS = Object.freeze({
   data: { id: 'data', name: 'Data / control', color: 0x4ee08a, cable: 0x2f9e5a },
 });
 
-/** Status colours used by status lamps and labels. */
+/** Status colors used by status lamps and labels. */
 export const STATUS = Object.freeze({
   ok: 0x22dd66,
   limit: 0xffb02e,
@@ -50,6 +50,9 @@ export const SQRT3 = Math.sqrt(3);
  * grid's `frequency` parameter (designStation `frequencyHz: 50`).
  */
 export const HZ = 60;
+
+/** US gallons in one liter (oil volumes on US nameplates are in gallons). */
+export const GAL = 0.264172;
 
 /** Formats a number with fixed decimals. Returns '—' for null / NaN. */
 export function fmt(x, d = 1) {

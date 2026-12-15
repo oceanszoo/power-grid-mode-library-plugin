@@ -3,7 +3,7 @@ import { fmt, fmtVoltage, SQRT3, umOf, bilOf, vtRatio } from '../../core/units.j
 import { gisModule, gisJoint, gisCover, cylAB, densityMonitor, gisDrive, sf6AirBushing, drawParts } from '../subparts.js';
 
 /**
- * Gas-insulated switchgear (GIS): the high-voltage switchyard in earthed
+ * Gas-insulated switchgear (GIS): the high-voltage switchyard in grounded
  * metal tubes filled with SF6. Bays stand side by side along x (transformer
  * bays at -x, then the bus coupler and the voltage transformer bays, the line
  * bays at +x); the busbars run along x at the back (-z), the operating aisle
@@ -19,7 +19,7 @@ export default defineEquipment({
   name: 'Gas-insulated switchgear (GIS)',
   category: 'switching',
   role: 'bus',
-  description: 'The high-voltage switchyard packed into earthed metal tubes filled with SF6 gas: busbar, circuit breakers, three-position disconnector and earthing switches, current and voltage transformers and surge arresters sit in sealed gas compartments, in about a tenth of the space of an outdoor bay. It stands indoors in a GIS hall; SF6-to-air bushings or cables connect it to the main transformer and the grid line.',
+  description: 'The high-voltage switchyard packed into grounded metal tubes filled with SF6 gas: busbar, circuit breakers, three-position disconnector and grounding switches, current and voltage transformers and surge arresters sit in sealed gas compartments, in about a tenth of the space of an outdoor bay. It stands indoors in a GIS hall; SF6-to-air bushings or cables connect it to the main transformer and the grid line.',
   params: {
     voltage: { default: 138000, min: 60000, max: 550000, unit: 'V', label: 'Rated voltage' },
     busbars: { default: 'single', options: ['single', 'double'], label: 'Busbars (double adds a bus coupler bay)' },
@@ -211,14 +211,14 @@ function partsOf(p, see) {
     ['Rated voltage', 'max. ' + umk + ' kV, BIL ' + bil + ' kV'],
     ['Rated current', p.ratedCurrent + ' A'],
     ['Short-time current', p.breakingKA + ' kA for 3 s'],
-    ['Type', 'three-position switch: closed / open / earthed'],
-    ...(fes ? [['Fast earthing switch', 'make-proof, closes onto ' + p.breakingKA + ' kA peak-rated']] : []),
+    ['Type', 'three-position switch: closed / open / grounded'],
+    ...(fes ? [['Fast grounding switch', 'make-proof, closes onto ' + p.breakingKA + ' kA peak-rated']] : []),
     ['Drive', 'motor 125 V DC, interlocked with the breaker'],
   ];
   return [
     {
       id: 'busbar', name: p.nBus > 1 ? 'Busbars' : 'Busbar', group: 'conductor', path: 6,
-      description: `The main busbar runs along all bays at the back of the GIS (${enclosure}). Aluminium conductors sit on cast-resin cone spacers in the middle of an earthed aluminium tube filled with SF6, so the live parts cannot be touched and dirt or rain never reach them. Gas-tight barrier insulators split the busbar into one gas compartment per bay.` + (p.nBus > 1 ? ' With two busbars every bay can be switched to either one, and the bus coupler joins them.' : ''),
+      description: `The main busbar runs along all bays at the back of the GIS (${enclosure}). Aluminum conductors sit on cast-resin cone spacers in the middle of a grounded aluminum tube filled with SF6, so the live parts cannot be touched and dirt or rain never reach them. Gas-tight barrier insulators split the busbar into one gas compartment per bay.` + (p.nBus > 1 ? ' With two busbars every bay can be switched to either one, and the bus coupler joins them.' : ''),
       at: Array.from({ length: p.nBus }, () => [0, 0, 0]), labels: p.nBus > 1 ? ['Busbar 1', 'Busbar 2'] : ['Busbar'],
       size: [p.W, 2 * p.rb, 2 * p.rb], view: [0.3, 0.6, -1],
       explode: Array.from({ length: p.nBus }, (_, k) => [0, 1.3 + 0.5 * k, -0.6 - 0.5 * k]),
@@ -236,7 +236,7 @@ function partsOf(p, see) {
         });
         const z = p.zBus[k][0];
         const xm = p.bays.length > 1 ? p.bays[0].x + p.bw / 2 : 0;
-        ctx.mark(p.single ? 'Busbar tube (one phase)' : 'Busbar enclosure (earthed aluminium)', p.bays[0].x, p.yBus + p.rb, z);
+        ctx.mark(p.single ? 'Busbar tube (one phase)' : 'Busbar enclosure (grounded aluminum)', p.bays[0].x, p.yBus + p.rb, z);
         ctx.mark(see ? (p.single ? 'Conductor on cone spacers' : 'Three conductors in one tube') : 'Flanged joint', p.bays[0].x, p.yBus, z + p.rb * 0.4);
         ctx.mark('Barrier insulator between bays', xm, p.yBus + p.rb * 1.05, z);
         ctx.mark('End cover', -p.W / 2 + 0.05, p.yBus, z);
@@ -246,13 +246,13 @@ function partsOf(p, see) {
         ['Rated voltage', 'max. ' + umk + ' kV, BIL ' + bil + ' kV'],
         ['Rated current', p.ratedCurrent + ' A'],
         ['Short-time current', p.breakingKA + ' kA for 3 s'],
-        ['Enclosure', enclosure + ', aluminium, earthed'],
+        ['Enclosure', enclosure + ', aluminum, grounded'],
         ['Insulation', 'SF6 at 0.45 MPa abs., cast-resin spacers'],
       ],
     },
     {
-      id: 'bus-disconnector', name: 'Busbar disconnector and earthing switch', group: 'switching', path: 5,
-      description: 'A three-position switch in its own gas compartment between the busbar and the bay: one moving contact is either closed onto the busbar, open (a safe isolating gap in SF6), or closed onto the earthed housing. One contact for both jobs means the disconnector and the earthing switch can never be closed at the same time. It moves only when the bay breaker is open.',
+      id: 'bus-disconnector', name: 'Busbar disconnector and grounding switch', group: 'switching', path: 5,
+      description: 'A three-position switch in its own gas compartment between the busbar and the bay: one moving contact is either closed onto the busbar, open (a safe isolating gap in SF6), or closed onto the grounded housing. One contact for both jobs means the disconnector and the grounding switch can never be closed at the same time. It moves only when the bay breaker is open.',
       at: dsCopies.map(({ b }) => [b.x, 0, 0]), labels: dsCopies.map(({ b, k }) => `${b.name} · busbar ${k + 1}`),
       size: [2 * p.rd, p.yBus - p.yUp, 2 * p.rd],
       explode: dsCopies.map(({ k }) => [0, 0.7, -0.4 - 0.3 * k]),
@@ -272,11 +272,11 @@ function partsOf(p, see) {
             const ym = (y + top) / 2;
             cylAB(ctx, [dx, top - 0.06, zb], [dx, top - 0.16, zb], p.rd * 0.38, 'copper', { seg: 14 }); // fixed contact (busbar side)
             cylAB(ctx, [dx, y + p.rd, zb], [dx, ym + 0.05, zb], p.rd * 0.16, 'copper', { seg: 12 }); // moving contact pin
-            cylAB(ctx, [dx + p.rd * 0.55, ym, zb], [dx + p.rd * 0.95, ym, zb], p.rd * 0.12, 'copper', { seg: 10 }); // earth contact on the housing
+            cylAB(ctx, [dx + p.rd * 0.55, ym, zb], [dx + p.rd * 0.95, ym, zb], p.rd * 0.12, 'copper', { seg: 10 }); // ground contact on the housing
           }
           const drv = gisDrive(ctx, [dx + p.rd, (y + top) / 2, zb], [1, 0, 0], Math.min(0.22, p.rd * 1.1), 0.26);
           if (j === 0) {
-            ctx.mark('Three-position switch (closed / open / earthed)', dx, (y + top) / 2, zb + p.rd);
+            ctx.mark('Three-position switch (closed / open / grounded)', dx, (y + top) / 2, zb + p.rd);
             ctx.mark('Motor drive and position indicator', drv[0] + 0.1, drv[1], drv[2]);
             ctx.mark(see ? 'Moving contact (SF6 gap when open)' : 'Gas compartment of the switch', dx, y + p.rd + 0.1, zb - p.rd * 0.5);
             ctx.mark(b.kind === 'pt' ? 'Duct to the voltage transformer' : 'Duct from the breaker', dx, y + p.rd, (zStart + zb) / 2);
@@ -288,7 +288,7 @@ function partsOf(p, see) {
         const on = b.kind === 'pt' || k === 0;
         return [
           ['Disconnector', on ? 'closed' : 'open (bay on busbar 1)'],
-          ['Earthing switch', 'open'],
+          ['Grounding switch', 'open'],
           ['Interlock', b.port ? (closedAt(inst, station, b.port) ? 'locked: the bay breaker is closed' : 'free: the bay breaker is open') : 'free'],
           ['Current', on && b.port ? fmt(bayAmps(s, p, b.port), 1) + ' A' : '0 A'],
           ['SF6', sf6(false)],
@@ -399,7 +399,7 @@ function partsOf(p, see) {
     },
     {
       id: 'ct', name: 'Current transformers', group: 'measurement',
-      description: `Ring-core current transformers around the conductor next to the breaker: the conductor is the one-turn primary, each ring core has its own secondary winding. They give ${p.ctPrimary}/5 A copies of the bay current to the protection relays (5P30 cores) and to the meter (0.2S core). The cores sit outside the gas, so they never need SF6 work.`,
+      description: `Ring-core current transformers around the conductor next to the breaker: the conductor is the one-turn primary, each ring core has its own secondary winding. They give ${p.ctPrimary}/5 A copies of the bay current to the protection relays (C800 cores) and to the meter (metering class 0.3B-1.8 core). The cores sit outside the gas, so they never need SF6 work.`,
       at: at(breakerBays), labels: breakerBays.map((b) => (b.kind === 'coupler' ? 'Bus coupler' : 'Bay ' + b.name)),
       size: [2 * p.rd * 1.3, 2 * p.rd * 1.3, p.Lct],
       view: [1, 0.4, 0.45],
@@ -429,7 +429,7 @@ function partsOf(p, see) {
       live: (s, q, inst, station, i) => {
         const b = breakerBays[i];
         const I = b.port ? bayAmps(s, p, b.port) : 0;
-        return [['Primary current', fmt(I, 1) + ' A'], ['Ratio', `${p.ctPrimary}/5 A`], ['Secondary current', fmt((5 * I) / p.ctPrimary, 3) + ' A'], ['Loading', fmt((I / p.ctPrimary) * 100, 0) + ' % of the rated primary'], ['Cores', '3 × 5P30 (protection), 1 × 0.2S (metering)']];
+        return [['Primary current', fmt(I, 1) + ' A'], ['Ratio', `${p.ctPrimary}/5 A`], ['Secondary current', fmt((5 * I) / p.ctPrimary, 3) + ' A'], ['Loading', fmt((I / p.ctPrimary) * 100, 0) + ' % of the rated primary'], ['Cores', '3 × C800 (protection), 1 × 0.3B-1.8 (metering)']];
       },
       specs: () => [
         ['Ratio', `${p.ctPrimary}/5 A, ring cores outside the gas`],
@@ -439,8 +439,8 @@ function partsOf(p, see) {
       ],
     },
     {
-      id: 'feeder-disconnector', name: 'Feeder disconnector and earthing switches', group: 'switching', path: 2,
-      description: 'A second three-position switch isolates the bay from the line or the transformer, and a make-proof fast earthing switch on the outgoing side can be closed even if the line is still live (for example by mistake): it survives the short circuit it makes. The line is earthed this way before anyone works on it.',
+      id: 'feeder-disconnector', name: 'Feeder disconnector and grounding switches', group: 'switching', path: 2,
+      description: 'A second three-position switch isolates the bay from the line or the transformer, and a make-proof fast grounding switch on the outgoing side can be closed even if the line is still live (for example by mistake): it survives the short circuit it makes. The line is grounded this way before anyone works on it.',
       at: at(power), labels: power.map((b) => 'Bay ' + b.name),
       size: [2 * p.rd, 2 * p.rd + 0.4, p.Lm + p.rd],
       explode: power.map(() => [0, 0.6, 1.5]),
@@ -450,7 +450,7 @@ function partsOf(p, see) {
         poles((dx, j) => {
           gisModule(ctx, [dx, p.yLo, z0], [dx, p.yLo, p.zf], p.rd, { ...o, barrier: [true, false] });
           gisJoint(ctx, [dx, p.yLo, p.zf], p.rd, o);
-          // fast earthing switch on top of the outgoing junction
+          // fast grounding switch on top of the outgoing junction
           const ye = p.yLo + p.rd * 0.9;
           cylAB(ctx, [dx, ye, p.zf], [dx, ye + 0.22, p.zf], p.rd * 0.45, see ? 'gisGhost' : 'gisEnclosure', { seg: 18, open: see });
           gisDrive(ctx, [dx, ye + 0.11, p.zf + p.rd * 0.45], [0, 0, 1], 0.16, 0.18);
@@ -464,8 +464,8 @@ function partsOf(p, see) {
           // support leg under the outgoing junction
           ctx.box(0.1, p.yLo - p.rd, 0.1, 'galvanized', dx, (p.yLo - p.rd) / 2, p.zf);
           if (j === 0) {
-            ctx.mark('Three-position switch (closed / open / earthed)', dx, p.yLo + p.rd, (z0 + p.zf) / 2);
-            ctx.mark('Fast earthing switch (make-proof)', dx, ye + 0.22, p.zf);
+            ctx.mark('Three-position switch (closed / open / grounded)', dx, p.yLo + p.rd, (z0 + p.zf) / 2);
+            ctx.mark('Fast grounding switch (make-proof)', dx, ye + 0.22, p.zf);
             ctx.mark('Motor drive and position indicator', drv[0] + 0.1, drv[1], drv[2]);
             ctx.mark('Outgoing junction', dx, p.yLo - p.rd, p.zf + p.rd * 0.5);
           }
@@ -473,7 +473,7 @@ function partsOf(p, see) {
       },
       live: (s, q, inst, station, i) => {
         const b = power[i];
-        return [['Disconnector', 'closed'], ['Earthing switches', 'open'], ['Interlock', closedAt(inst, station, b.port) ? 'locked: the bay breaker is closed' : 'free: the bay breaker is open'], ['Current', fmt(bayAmps(s, p, b.port), 1) + ' A'], ['Outgoing side', b.kind === 'line' ? 'line live: earthing blocked' : 'transformer side']];
+        return [['Disconnector', 'closed'], ['Grounding switches', 'open'], ['Interlock', closedAt(inst, station, b.port) ? 'locked: the bay breaker is closed' : 'free: the bay breaker is open'], ['Current', fmt(bayAmps(s, p, b.port), 1) + ' A'], ['Outgoing side', b.kind === 'line' ? 'line live: grounding blocked' : 'transformer side']];
       },
       specs: () => swSpecs(true),
     },
@@ -517,7 +517,7 @@ function partsOf(p, see) {
       live: (s, q, inst, station, i) => {
         const v = vts[i];
         const on = s.energized !== false;
-        return [['Primary (phase to earth)', on ? ue : '0 kV'], ['Secondary', fmt(on ? 120 / SQRT3 : 0, 1) + ' V'], ['Frequency', station ? fmt(station.sim.f, 3) + ' Hz' : '—'], ['Used by', v.b.kind === 'pt' ? 'busbar protection, synchronising' : 'distance protection, meter'], ['Accuracy', '0.2 / 3P']];
+        return [['Primary (phase to ground)', on ? ue : '0 kV'], ['Secondary', fmt(on ? 120 / SQRT3 : 0, 1) + ' V'], ['Frequency', station ? fmt(station.sim.f, 3) + ' Hz' : '—'], ['Used by', v.b.kind === 'pt' ? 'busbar protection, synchronising' : 'distance protection, meter'], ['Accuracy', '0.2 / 3P']];
       },
       specs: () => [
         ['Ratio', vtRatio(p.voltage)],
@@ -560,7 +560,7 @@ function partsOf(p, see) {
           }
         });
       },
-      live: (s) => [['Voltage across (phase to earth)', s.energized === false ? '0 kV' : ue], ['Leakage current (model)', '0.3 mA (resistive 0.06 mA)'], ['Operations counted', '0']],
+      live: (s) => [['Voltage across (phase to ground)', s.energized === false ? '0 kV' : ue], ['Leakage current (model)', '0.3 mA (resistive 0.06 mA)'], ['Operations counted', '0']],
       specs: () => [
         ['Rated voltage Ur', fmt((p.voltage / 1000) * 0.93, 0) + ' kV'],
         ['Continuous voltage Uc', fmt((p.voltage / 1000) * 0.73, 0) + ' kV'],
@@ -571,7 +571,7 @@ function partsOf(p, see) {
     },
     p.outlet === 'cable' ? {
       id: 'outlet', name: 'Cable sealing ends', group: 'conductor', path: 1,
-      description: 'The transformer and line cables enter the GIS from below through plug-in cable sealing ends: a cast-resin socket in the gas compartment takes the cable plug, so the cable can be pulled and tested without opening the gas. The cable screens are earthed to the enclosure.',
+      description: 'The transformer and line cables enter the GIS from below through plug-in cable sealing ends: a cast-resin socket in the gas compartment takes the cable plug, so the cable can be pulled and tested without opening the gas. The cable screens are grounded to the enclosure.',
       at: at(power), labels: power.map((b) => 'Bay ' + b.name),
       size: [2 * p.rd, p.yLo, 2 * p.rd],
       explode: power.map(() => [0, -0.2, 1.4]),
@@ -590,7 +590,7 @@ function partsOf(p, see) {
           if (j === 0) {
             ctx.mark(see ? 'Plug-in cable termination (cast-resin socket)' : 'Cable connection compartment', dx, (p.yLo + yb) / 2, p.zf + p.rd);
             ctx.mark('High-voltage cable (to the ' + 'transformer or line)', dx, 0.1, p.zf + 0.05);
-            ctx.mark('Earthing of the cable screen', dx, yb - 0.1, p.zf + p.rd);
+            ctx.mark('Grounding of the cable screen', dx, yb - 0.1, p.zf + p.rd);
           }
         });
       },
@@ -599,7 +599,7 @@ function partsOf(p, see) {
         ['Type', 'plug-in (dry) cable termination, IEC 62271-209'],
         ['Rated voltage', 'max. ' + umk + ' kV'],
         ['Cable', 'XLPE, ' + (p.ratedCurrent >= 2000 ? '1200' : '800') + ' mm² copper'],
-        ['Screen', 'earthed to the GIS enclosure'],
+        ['Screen', 'grounded to the GIS enclosure'],
       ],
     } : {
       id: 'outlet', name: 'SF6/air bushings and gas ducts', group: 'conductor', path: 1,
@@ -727,12 +727,12 @@ function partsOf(p, see) {
       },
       live: (s, q, inst, station, i) => {
         const b = p.bays[i];
-        return [['Control', 'remote'], ['Breaker', b.port ? state(inst, station, b.port) : b.kind === 'coupler' ? 'closed' : 'none (VT bay)'], ['Disconnectors', 'closed, earthing switches open'], ['Gas alarms', 'none'], ['Interlocks', 'healthy']];
+        return [['Control', 'remote'], ['Breaker', b.port ? state(inst, station, b.port) : b.kind === 'coupler' ? 'closed' : 'none (VT bay)'], ['Disconnectors', 'closed, grounding switches open'], ['Gas alarms', 'none'], ['Interlocks', 'healthy']];
       },
       specs: () => [
         ['Functions', 'local control, interlocking, position indication, gas alarms'],
         ['Supply', '125 V DC control, 120 V AC heaters and lights'],
-        ['Wiring', 'CT and VT terminals with test links, fibre to the protection'],
+        ['Wiring', 'CT and VT terminals with test links, fiber to the protection'],
         ['Enclosure', 'steel, IP42, indoor'],
       ],
     },

@@ -1,6 +1,6 @@
 /**
  * Builds a single equipment model as a plain three.js Group, without a station.
- * Useful for catalogues, thumbnails or your own scenes.
+ * Useful for catalogs, thumbnails or your own scenes.
  *
  *   const group = buildEquipmentModel('transformer', { ratedMVA: 10 }, 'high');
  *   scene.add(group);

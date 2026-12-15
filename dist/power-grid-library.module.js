@@ -1,4 +1,4 @@
-/*! power-grid-library 0.13.1 | MIT License */
+/*! power-grid-library 0.13.2 | MIT License */
 var __defProp = Object.defineProperty;
 var __export = (target, all) => {
   for (var name in all)
@@ -11,7 +11,7 @@ var ROLE_NAMES = Object.freeze([
   "grid",
   // the point of connection to the utility grid (root of the network)
   "bus",
-  // joins all its power ports together (switchgear, combiner box, ring main unit)
+  // joins all its power ports together (switchgear, combiner box, loop-feed MV switchgear)
   "transformer",
   // changes AC voltage, has losses
   "converter",
@@ -23,7 +23,7 @@ var ROLE_NAMES = Object.freeze([
   "controller",
   // EMS / SCADA: data ports only, sends set-points
   "passive"
-  // no electrical behaviour (fence, building, decoration)
+  // no electrical behavior (fence, building, decoration)
 ]);
 var LEVELS = Object.freeze(["high", "medium", "low"]);
 function normParam(key, spec) {
@@ -178,6 +178,7 @@ function voltageClass(port) {
 }
 var SQRT3 = Math.sqrt(3);
 var HZ = 60;
+var GAL = 0.264172;
 function fmt(x, d = 1) {
   if (x == null || !Number.isFinite(x)) return "\u2014";
   const v = Math.abs(x) < 0.5 * 10 ** -d ? 0 : x;
@@ -479,7 +480,7 @@ function electronicsCabinet(ctx, w, h, d, o = {}) {
     if (o.fiber !== false) ctx.box(6e-3, top - 0.12, 6e-3, "fiber", w * 0.36, (top + 0.12) / 2, fz - 0.052);
   }
   ctx.mark("Terminal blocks and breakers", -w * 0.15, 0.2, fz - 0.05);
-  if (o.fiber !== false) ctx.mark("Fibre-optic links", w * 0.36, top * 0.6, fz - 0.05);
+  if (o.fiber !== false) ctx.mark("Fiber-optic links", w * 0.36, top * 0.6, fz - 0.05);
   if (o.screen) {
     ctx.rbox(w * 0.7, 0.26, 0.03, "dark", 0, h - 0.24, fz - 0.06, { r: 8e-3 });
     ctx.box(w * 0.62, 0.2, 6e-3, "screen", 0, h - 0.24, fz - 0.042);
@@ -586,7 +587,7 @@ function igbtStack(ctx, w, h, d, legs = 3) {
   ctx.mark("Laminated DC busbar", -w * 0.38, h * 0.48, -d / 2 + 0.42);
   ctx.mark("Snubber capacitor", x1, h * 0.53, -d / 2 + 0.46);
   ctx.mark("Current sensor (Hall effect)", x2, h * 0.88, zm + 0.04);
-  ctx.mark("Fibre-optic gate signals", xs[0] + lw * 0.27, h * 0.96, zm + 0.06);
+  ctx.mark("Fiber-optic gate signals", xs[0] + lw * 0.27, h * 0.96, zm + 0.06);
 }
 function reactor3(ctx, w, h, d, o = {}) {
   ctx.box(w, 0.06, d, "darkSteel", 0, 0.03, 0);
@@ -785,7 +786,7 @@ function vtSet(ctx, w, h, d, o = {}) {
   ctx.mark("HV fuse", xs[1], h * 0.75, 0.03);
   ctx.mark("Primary terminal", xs[2], h * 0.9, 0.03);
   ctx.mark("Secondary terminal box (120 V)", xs[1], h * 0.15, d / 2 + 0.02);
-  ctx.mark("Earthing terminal", xs[2] + w / 3 * 0.3, h * 0.05, d / 2 + 0.02);
+  ctx.mark("Grounding terminal", xs[2] + w / 3 * 0.3, h * 0.05, d / 2 + 0.02);
 }
 function busbar3(ctx, w, h, L) {
   const xs = [0, 1, 2].map((i) => -w / 2 + (i + 0.5) * (w / 3));
@@ -811,7 +812,7 @@ function busbar3(ctx, w, h, L) {
   ctx.mark("Copper bars (phase A, B, C)", xs[0], h * 0.75, z0 + L / n2 * 0.5);
   ctx.mark("Epoxy support insulator", xs[1], h * 0.22, z0);
   ctx.mark("Bolted joint", xs[2], h * 0.6, zj);
-  ctx.mark("Phase colour marking", xs[0], h * 0.5, L / 2 - 0.06);
+  ctx.mark("Phase marking (A, B, C)", xs[0], h * 0.5, L / 2 - 0.06);
 }
 function core3(ctx, limbW, h, pitch) {
   const yoke = limbW * 1.1;
@@ -830,7 +831,7 @@ function core3(ctx, limbW, h, pitch) {
   ctx.mark("Upper yoke", limbW / 2 + 0.01, h - yoke / 2, -pitch * 0.5);
   ctx.mark("Core clamp", limbW / 2 + 0.035, yoke / 2, pitch * 0.5);
   ctx.mark("Tie rod", limbW / 2 + 0.035, h * 0.4, pitch / 2);
-  ctx.mark("Core earthing strap", limbW / 2 + 0.045, h - yoke / 2, pitch * 0.25);
+  ctx.mark("Core grounding strap", limbW / 2 + 0.045, h - yoke / 2, pitch * 0.25);
   ctx.mark("Lifting lug", 0, h + 0.08, pitch);
 }
 function winding(ctx, rIn, rOut, h, mat = "winding", o = {}) {
@@ -964,7 +965,7 @@ function networkBox(ctx, w, h, d) {
     ctx.pipe([[x, h / 2, fz + 5e-3], [x, h / 2, fz + 0.04], [x, -0.03, fz + 0.05]], 3e-3, "fiber");
   }
   ctx.mark("Copper ports (RJ45)", -w * 0.3, h / 2, fz + 5e-3);
-  ctx.mark("Fibre ports (station ring)", w * 0.24, h / 2, fz + 5e-3);
+  ctx.mark("Fiber ports (station ring)", w * 0.24, h / 2, fz + 5e-3);
   ctx.mark("Port status LEDs", -w * 0.42, h * 0.82, fz + 4e-3);
   ctx.mark("Dual power supplies", -w * 0.05, h / 2, -d / 2 - 0.02);
 }
@@ -1016,7 +1017,7 @@ function surgeArrester(ctx, h) {
   ctx.mark("Metal-oxide varistors (inside the housing)", 0, h * 0.55, 0.09);
   ctx.mark("Line terminal", 0.08, h - 0.02, 0.02);
   ctx.mark("Surge counter", 0.12, 0.2, 0.032);
-  ctx.mark("Earth connection", 0.12, 0.07, 0.025);
+  ctx.mark("Ground connection", 0.12, 0.07, 0.025);
   if (h > 1.4) ctx.mark("Grading ring", 0, h - 0.15, 0.2 + h * 0.03);
 }
 function disconnector(ctx, span, h) {
@@ -1038,7 +1039,7 @@ function disconnector(ctx, span, h) {
   ctx.mark("Post insulator", 0.09, h * 0.4, -span / 2);
   ctx.mark("Main blade", 0, h * 0.78 + 0.03, 0);
   ctx.mark("Fixed contact", 0.05, h * 0.78, span / 2);
-  ctx.mark("Earthing blade", 0.2, h * 0.3, span / 2);
+  ctx.mark("Grounding blade", 0.2, h * 0.3, span / 2);
   ctx.mark("Operating mechanism", 0.075, 0.15, 0.08);
 }
 function insulatorString(ctx, l, discs) {
@@ -1112,7 +1113,7 @@ function cableTermination(ctx, h) {
   ctx.mark("Composite sheds", 0, h * 0.6, 0.06);
   ctx.mark("Stress cone (field control)", 0, 0.04, 0.037);
   ctx.mark("Cable lug", 0, h + 0.02, 0.012);
-  ctx.mark("Earth screen connection", 0.035, -0.04, 5e-3);
+  ctx.mark("Grounded shield connection", 0.035, -0.04, 5e-3);
   ctx.mark("MV cable (from the switchgear)", 0, -0.25, 0.031);
 }
 function airCoreReactor(ctx) {
@@ -1136,7 +1137,7 @@ function airCoreReactor(ctx) {
   }
   if (ctx.high) for (const f of [0.25, 0.5, 0.75]) torus(ctx, 0.362, 6e-3, "darkSteel", 0, yc + hc * f, 0, { rx: Math.PI / 2, ts: 32 });
   if (ctx.low) for (const y of [yc, yc + hc]) ctx.box(0.78, 0.04, 0.06, "darkSteel", 0, y, 0);
-  ctx.mark("Aluminium winding (epoxy-impregnated)", 0, yc + hc * 0.55, 0.36);
+  ctx.mark("Aluminum winding (epoxy-impregnated)", 0, yc + hc * 0.55, 0.36);
   ctx.mark("Cooling duct between layers", 0, yc + hc + 0.02, 0.28);
   ctx.mark("Spider arms", 0.3, yc + hc, 0.17);
   ctx.mark("Support insulators", 0.19, 0.3, 0.11);
@@ -1271,9 +1272,9 @@ function hvDisconnector(ctx, hs, span, hp, o = {}) {
   }
   if (ctx.high) ctx.row(4, 0.012, 0.08, 0.02, "copper", -0.03, yb + 0.07, 0, [0.02, 0, 0]);
   ctx.mark("Rotating post insulator", -span / 2, hs + 0.26 + hp * 0.5, 0.12);
-  ctx.mark("Main blade (centre break)", -span / 4, yb + 0.03, 0.04);
+  ctx.mark("Main blade (center break)", -span / 4, yb + 0.03, 0.04);
   ctx.mark("Contact jaw", 0, yb + 0.05, 0.06);
-  if (o.earth !== false) ctx.mark("Earthing blade", ex + Math.sign(ex) * 0.22, hs + 0.26 + hp * 0.45, 0.03);
+  if (o.earth !== false) ctx.mark("Grounding blade", ex + Math.sign(ex) * 0.22, hs + 0.26 + hp * 0.45, 0.03);
   ctx.mark("Motor drive box", 0, 1, 0.38);
   ctx.mark("Base frame", span / 4, hs + 0.08, 0.08);
   return yb + 0.04;
@@ -1335,7 +1336,7 @@ function resistorCage(ctx, w, h, d) {
   ctx.mark("Stainless-steel resistor grids", 0, 0.65 + (h - 0.3) / 3, d * 0.36);
   ctx.mark("Grid insulators", w * 0.43, 0.65, 0.04);
   ctx.mark("Neutral bushing (cable from the transformer)", 0, 0.5 + h + 0.25, 0.07);
-  ctx.mark("Earth terminal", w / 2 - 0.08, 0.5, d / 2 + 0.03);
+  ctx.mark("Ground terminal", w / 2 - 0.08, 0.5, d / 2 + 0.03);
   ctx.mark("Ventilated enclosure", -w / 2, 0.5 + h * 0.7, d * 0.3);
 }
 function relayPanel(ctx, w, h, d, o = {}) {
@@ -1716,7 +1717,7 @@ function groundingReactor(ctx) {
     ctx.cyl(0.08, 0.08, 0.07, "black", 0.62, 0.6, 0, { seg: 16 });
     ctx.box(0.03, 6e-3, 0.5, "earthGreen", 0.62, 4e-3, 0.25);
   }
-  ctx.mark("Air-core reactor coil (aluminium conductor in epoxy)", 0, 1.38, 0.46);
+  ctx.mark("Air-core reactor coil (aluminum conductor in epoxy)", 0, 1.38, 0.46);
   ctx.mark("Post insulators", -0.3, 0.6, 0.06);
   ctx.mark("Top terminal (cable from the X0 bushing)", 0, GR_TOP, 0.3);
   ctx.mark("Ring CT on the ground lead (51N)", 0.62, 0.6, 0.08);
@@ -1926,7 +1927,7 @@ function partsOf(p) {
       explode: limbs.map(() => [0, 1.6 * s, 0]),
       build: (ctx) => transformerBushing(ctx, hvH, 0.06 * rk, 0.12 * rk, Math.max(4, Math.round(hvH * 9)), "porcelainBrown", { oil: condenser }),
       live: (st, q) => [
-        ["Voltage to earth", fmtVoltage(q.hvVoltage / SQRT3)],
+        ["Voltage to ground", fmtVoltage(q.hvVoltage / SQRT3)],
         ["Current", fmt(hvAmps(st, q), 1) + " A"],
         ["Loading", fmt(hvAmps(st, q) / stdAmps(R.Ihv * 1.2) * 100, 0) + " %"],
         ...condenser ? [["Oil level", "normal"], ["Capacitance C1 (model)", "420 pF (no change)"]] : []
@@ -1952,7 +1953,7 @@ function partsOf(p) {
       build: (ctx) => transformerBushing(ctx, lvH, 0.06 * rk, 0.1 * rk, 2, "porcelainWhite"),
       live: (st, q, inst, station, i) => [
         ["Current", fmt(split && st.halves ? st.halves[i < 3 ? 0 : 1].S * 1e6 / (SQRT3 * q.lvVoltage) : lvAmps(st, q) / (split ? 2 : 1), 0) + " A" + (split ? ` (half ${i < 3 ? 1 : 2})` : "")],
-        ["Voltage to earth", fmtVoltage(q.lvVoltage / SQRT3)],
+        ["Voltage to ground", fmtVoltage(q.lvVoltage / SQRT3)],
         ["Terminal temperature (model)", fmt(35 + 35 * k(st) * k(st), 0) + " \xB0C"]
       ],
       specs: () => [
@@ -2004,11 +2005,11 @@ function partsOf(p) {
         ["Oil level (model)", fmt(45 + 30 * Math.min(1, (oilTop(st) - 25) / 60), 0) + " %"],
         ["Buchholz relay", "no gas (normal)"],
         ["Breather silica gel", "orange (dry)"],
-        ["Oil expansion now (model)", fmt(R.oilT * 1e3 * 8e-4 * (oilTop(st) - 20), 0) + " litres"]
+        ["Oil expansion now (model)", fmt(R.oilT * 1e3 / 0.88 * 75e-5 * (oilTop(st) - 20) * GAL, 0) + " gal"]
       ],
       specs: () => [
-        ["Oil in the transformer (model)", fmt(R.oilT, 1) + " t mineral oil"],
-        ["Conservator volume (model)", fmt(R.oilT * 100, 0) + " litres (about 10 %)"],
+        ["Oil in the transformer (model)", fmt(R.oilT, 1) + " t mineral oil (" + fmt(R.oilT * 1e3 / 0.88 * GAL, 0) + " gal)"],
+        ["Conservator volume (model)", fmt(R.oilT * 1e3 / 0.88 * 0.1 * GAL, 0) + " gal (about 10 %)"],
         ["Buchholz relay", "two floats: alarm (slow gas), trip (oil surge)"],
         ["Breather", "silica gel, orange when dry, green when wet"]
       ]
@@ -2113,7 +2114,7 @@ var switchgear_default = defineEquipment({
       const f = s.ports?.[x.id];
       const closed2 = station ? station.sim.isBreakerClosed(inst.id, x.id) : true;
       const ef = station?.sim.earthFault;
-      const trip = ef && ef.id === inst?.id && ef.port === x.id ? ef.tripped ? " \xB7 tripped (earth fault)" : " \xB7 EARTH FAULT" : "";
+      const trip = ef && ef.id === inst?.id && ef.port === x.id ? ef.tripped ? " \xB7 tripped (ground fault)" : " \xB7 GROUND FAULT" : "";
       rows.push([`Panel ${x.name}`, (closed2 ? "closed" : "OPEN") + (f ? ` \xB7 ${fmt(Math.abs(f.I), 1)} A` : "") + trip]);
     }
     return rows;
@@ -2207,7 +2208,7 @@ function partsOf2(p) {
         ["Rated current", p.busbarCurrent + " A"],
         ["Copper per phase", bars2],
         ["Short-time withstand", "31.5 kA for 4 s, peak 80 kA"],
-        ["Phase colours", "yellow, green, red (A, B, C)"]
+        ["Phase marking", "A, B, C tags: brown, orange, yellow"]
       ]
     },
     {
@@ -2280,7 +2281,7 @@ function partsOf2(p) {
       id: "relay",
       name: "Protection relay",
       group: "protection",
-      description: "Numerical relay in the low-voltage compartment of each panel. It reads the CTs (and VTs), and trips the breaker on overcurrent (50/51), earth fault (50N/51N) or other faults within tens of milliseconds.",
+      description: "Numerical relay in the low-voltage compartment of each panel. It reads the CTs (and VTs), and trips the breaker on overcurrent (50/51), ground fault (50N/51N) or other faults within tens of milliseconds.",
       at: p.panels.map((x, i) => [-1, 2.32, zOf(p, i) - w * 0.14]),
       rot: -90,
       labels: p.panels.map((x) => "Relay " + x.name),
@@ -2289,14 +2290,14 @@ function partsOf2(p) {
       build: (ctx) => relayUnit(ctx, Math.min(0.32, w * 0.32), 0.26, 0.18),
       live: (s, q, inst, station, i) => {
         const x = p.panels[i];
-        if (x.kind === "pt") return [["Function", "Bus voltage, under / over voltage (27/59)"], ["Bus voltage", s.energized === false ? "0 kV" : fmtVoltage(p.voltage)], ["Zero-sequence voltage (59N)", ef(station) && !ef(station).tripped ? "PICK-UP: earth fault on the bus" : "\u2248 0 V"]];
+        if (x.kind === "pt") return [["Function", "Bus voltage, under / over voltage (27/59)"], ["Bus voltage", s.energized === false ? "0 kV" : fmtVoltage(p.voltage)], ["Zero-sequence voltage (59N)", ef(station) && !ef(station).tripped ? "PICK-UP: ground fault on the bus" : "\u2248 0 V"]];
         const c = closed2(inst, station, x);
         const e = ef(station);
         const mine = e && inst && e.id === inst.id && e.port === x.id;
-        const status = mine ? e.tripped ? "TRIPPED by earth fault (51N)" : `EARTH FAULT: I0 = ${fmt(e.current, 0)} A, trip in ${fmt(Math.max(0, e.tripAfter - e.t), 1)} s` : c ? "healthy, breaker closed" : "breaker OPEN";
+        const status = mine ? e.tripped ? "TRIPPED by ground fault (51N)" : `GROUND FAULT: I0 = ${fmt(e.current, 0)} A, trip in ${fmt(Math.max(0, e.tripAfter - e.t), 1)} s` : c ? "healthy, breaker closed" : "breaker OPEN";
         const fn = x.id === "gnd" ? "50/51, neutral overcurrent (51N, backup)" : x.kind === "line" ? "50/51, 50N/51N, 87L (line)" : "50/51, 50N/51N";
         const I = c ? amps2(s, x) : 0;
-        return [["Functions", fn], ["Measured current", fmt(I, 1) + " A"], ["Overcurrent pick-up", fmt(rated(x) * 1.2, 0) + " A"], ["Earth-fault pick-up (51N)", "40 A"], ["Status", status]];
+        return [["Functions", fn], ["Measured current", fmt(I, 1) + " A"], ["Overcurrent pick-up", fmt(rated(x) * 1.2, 0) + " A"], ["Ground-fault pick-up (51N)", "40 A"], ["Status", status]];
       },
       specs: (q, i) => {
         const x = p.panels[i] || p.panels[0];
@@ -2337,7 +2338,7 @@ function partsOf2(p) {
         ["Accuracy", "0.3 (metering), 1.2 (protection), IEEE C57.13"],
         ["Burden", "30 VA per winding"],
         ["HV fuses", "0.5 A, current-limiting"],
-        ["Open-delta winding", "detects earth faults (3U0)"]
+        ["Open-delta winding", "detects ground faults (3U0)"]
       ]
     });
   }
@@ -2490,7 +2491,7 @@ function partsOf3(p) {
         }
         ctx.mark("LV bushings (copper stems)", xs[0], bh * 0.75, 0.03);
         ctx.mark("Cable lugs", xs[1], bh * 0.45, 0.05);
-        ctx.mark("Phase marking (L1, L2, L3)", xs[2], bh * 0.3, 0.05);
+        ctx.mark("Phase marking (A, B, C)", xs[2], bh * 0.3, 0.05);
         ctx.mark("Neutral bar (N)", 0, bh * 0.15, 0.06);
         ctx.mark("Cable glands", xs[0], 0.02, 0.05);
         ctx.mark("LV cables to the auxiliary board", xs[1], -0.25 * s, 0.03);
@@ -2503,7 +2504,7 @@ function partsOf3(p) {
       ],
       specs: () => [
         ["Rated current", stdAmps(IlvR) + " A"],
-        ["System", "TN-S: L1, L2, L3, N and PE"],
+        ["System", "solidly grounded wye: A, B, C, N, ground"],
         ["Cables (model)", "4 \xD7 " + (IlvR > 600 ? "2 \xD7 240" : IlvR > 300 ? "240" : "120") + " mm\xB2 copper per phase group"],
         ["Feeds", "battery cooling, PCS fans, BMS / EMS, lighting"]
       ]
@@ -2669,7 +2670,7 @@ function partsOf4(p) {
         ["Hardware", "industrial controller, 1 + 1 redundant"],
         ["Control cycle", "200 ms (fast frequency response: 20 ms)"],
         ["Strategies", "peak shaving, time shift, frequency support, schedule, AGC"],
-        ["Interfaces", "IEC 61850 / Modbus TCP to PCS and BMS, IEC 104 to dispatch"]
+        ["Interfaces", "Modbus TCP to PCS and BMS, DNP3 to the grid operator"]
       ]
     },
     {
@@ -2701,7 +2702,7 @@ function partsOf4(p) {
       id: "scada",
       name: "SCADA server and HMI",
       group: "control",
-      description: "Collects every measured value, state and alarm in the station, stores the history and shows it to the operators on the HMI screens. It also talks to the grid operator\u2019s dispatch centre.",
+      description: "Collects every measured value, state and alarm in the station, stores the history and shows it to the operators on the HMI screens. It also talks to the grid operator\u2019s dispatch center.",
       at: [0, 0.2, zc(1)],
       rot: -90,
       size: [W, 1.8, 0.6],
@@ -2710,7 +2711,7 @@ function partsOf4(p) {
       live: (s, q, inst, station) => {
         if (!station) return [];
         const sum = station.sim.summary;
-        return [["Equipment monitored", String(station.model.equipment.size)], ["Data points (model)", String(station.model.equipment.size * 40)], ["Average SOC", fmt(sum.soc * 100, 1) + " %"], ["Active alarms", station.sim.earthFault ? "1 (earth fault)" : "0"]];
+        return [["Equipment monitored", String(station.model.equipment.size)], ["Data points (model)", String(station.model.equipment.size * 40)], ["Average SOC", fmt(sum.soc * 100, 1) + " %"], ["Active alarms", station.sim.earthFault ? "1 (ground fault)" : "0"]];
       },
       specs: () => [
         ["Servers", "2, hot standby"],
@@ -2727,16 +2728,16 @@ function partsOf4(p) {
       id: "rtu",
       name: "Telecontrol and metering",
       group: "communication",
-      description: "Remote terminal units, energy meters and protocol gateways (IEC 61850, IEC 104, Modbus) for the grid operator and the plant owner.",
+      description: "Remote terminal units, energy meters and protocol gateways (DNP3, IEC 61850, Modbus) for the grid operator and the plant owner.",
       at: extra.map((i) => [0, 0.2, zc(i)]),
       rot: -90,
       labels: extra.map((i) => "Cabinet " + (i + 1)),
       size: [W, 1.8, 0.6],
       explode: extra.map(() => [-1, 0, 0.6]),
-      build: (ctx) => electronicsCabinet(ctx, W, 1.8, 0.6, { rows: 6, moduleMat: "dark", names: ["Power supply", "Remote terminal unit (RTU)", "Protocol gateway (IEC 104)", "Energy meters", "Dispatch data network router", "Encryption device"] }),
-      live: (s, q, inst, station) => [["Protocols", "IEC 61850, IEC 104, Modbus TCP"], ["Link to dispatch", station ? "connected" : "\u2014"], ["Messages per second (model)", station ? "420" : "0"]],
+      build: (ctx) => electronicsCabinet(ctx, W, 1.8, 0.6, { rows: 6, moduleMat: "dark", names: ["Power supply", "Remote terminal unit (RTU)", "Protocol gateway (DNP3)", "Energy meters", "Dispatch data network router", "Firewall (NERC CIP perimeter)"] }),
+      live: (s, q, inst, station) => [["Protocols", "DNP3, IEC 61850, Modbus TCP"], ["Link to dispatch", station ? "connected" : "\u2014"], ["Messages per second (model)", station ? "420" : "0"]],
       specs: () => [
-        ["Protocols", "IEC 61850, IEC 60870-5-104, Modbus TCP"],
+        ["Protocols", "DNP3 (IEEE 1815), IEC 61850, Modbus TCP"],
         ["Channels", "2 independent links to dispatch (main + backup)"],
         ["Security", "encryption device, one-way zone separation"]
       ]
@@ -2746,7 +2747,7 @@ function partsOf4(p) {
     id: "network",
     name: "Station network switch",
     group: "communication",
-    description: "Ethernet switches and firewall: the data links to every PCS, BMS and relay meet here (often on fibre in a ring, so one broken cable does not stop control).",
+    description: "Ethernet switches and firewall: the data links to every PCS, BMS and relay meet here (often on fiber in a ring, so one broken cable does not stop control).",
     at: [0, 2.06, zc(n2 - 1)],
     rot: -90,
     size: [0.6, 0.09, 0.4],
@@ -2759,7 +2760,7 @@ function partsOf4(p) {
       return [["Devices on the network", String(dev)], ["Traffic (model)", fmt(dev * 0.35, 1) + " Mbit/s"], ["Ring", "closed, redundant"], ["Link state", "all links up"]];
     },
     specs: () => [
-      ["Ports", "24 \xD7 copper (RJ45), 4 \xD7 fibre (SFP)"],
+      ["Ports", "24 \xD7 copper (RJ45), 4 \xD7 fiber (SFP)"],
       ["Topology", "redundant ring (RSTP / PRP)"],
       ["Standard", "IEC 61850-3 substation grade"],
       ["Firewall", "separates the station from the dispatch network"]
@@ -2929,10 +2930,10 @@ function partsOf5(p) {
         size: [0.12, 0.32, 0.12],
         explode: zs.map((z) => [-0.8, 0, z * 0.3]),
         build: (ctx) => cableTermination(ctx, 0.32),
-        live: (s) => [["Current", amps2(s)], ["Voltage to earth", ue], ["Cable loading", fmt(Math.abs(s.I || 0) / 500 * 100, 0) + " % of 500 A"]],
+        live: (s) => [["Current", amps2(s)], ["Voltage to ground", ue], ["Cable loading", fmt(Math.abs(s.I || 0) / 500 * 100, 0) + " % of 500 A"]],
         specs: () => [
           ["Rated voltage", "max. " + umk + " kV, BIL " + bil + " kV"],
-          ["Cable (model)", "1 \xD7 300 mm\xB2 XLPE, aluminium, per phase"],
+          ["Cable (model)", "1 \xD7 300 mm\xB2 XLPE, aluminum, per phase"],
           ["Type", "outdoor, cold-shrink, silicone sheds"],
           ["Creepage distance", creep]
         ]
@@ -2941,7 +2942,7 @@ function partsOf5(p) {
         id: "surge-arrester",
         name: "Surge arresters",
         group: "protection",
-        description: "Metal-oxide arresters between each phase and earth. They do nothing at normal voltage, but conduct a lightning or switching surge to earth before it can damage the cable and the switchgear.",
+        description: "Metal-oxide arresters between each phase and ground. They do nothing at normal voltage, but conduct a lightning or switching surge to ground before it can damage the cable and the switchgear.",
         at: zs.map((z) => [0.32, p.h - 2, z * 0.3]),
         labels: PH,
         size: [0.25, 0.7, 0.2],
@@ -2950,7 +2951,7 @@ function partsOf5(p) {
           ctx.box(0.34, 0.05, 0.05, "steel", -0.17, 0.02, 0);
           surgeArrester(ctx, 0.7);
         },
-        live: () => [["Voltage across (phase to earth)", ue], ["Leakage current (model)", "0.3 mA"], ["Surges counted", "0"]],
+        live: () => [["Voltage across (phase to ground)", ue], ["Leakage current (model)", "0.3 mA"], ["Surges counted", "0"]],
         specs: () => [
           ["Rated voltage Ur (model)", fmt(kv2 * 1.38 / Math.sqrt(3) * 1.25, 1) + " kV"],
           ["Continuous voltage Uc (model)", fmt(kv2 * 1.1 / Math.sqrt(3) * 1.05, 1) + " kV"],
@@ -2963,13 +2964,13 @@ function partsOf5(p) {
         name: "Line insulators",
         group: "conductor",
         path: 2,
-        description: "Post insulators on the cross-arm hold the three line conductors and keep them away from the earthed pole.",
+        description: "Post insulators on the cross-arm hold the three line conductors and keep them away from the grounded pole.",
         at: zs.map((z) => [0, p.h - 0.3, z]),
         labels: PH,
         size: [0.18, 0.55, 0.18],
         explode: zs.map((z) => [0, 0.8, z * 0.2]),
         build: (ctx) => postInsulator(ctx, 0.55, 0.03, 0.09, 6),
-        live: (s) => [["Voltage to earth", ue], ["Line current", amps2(s)], ["Leakage current (model)", "< 0.1 mA (dry)"]],
+        live: (s) => [["Voltage to ground", ue], ["Line current", amps2(s)], ["Leakage current (model)", "< 0.1 mA (dry)"]],
         specs: () => [
           ["Type", "porcelain post insulator, 6 sheds"],
           ["Rated voltage", "max. " + umk + " kV"],
@@ -2996,26 +2997,26 @@ function partsOf5(p) {
       name: "Line disconnectors",
       group: "switching",
       path: 1,
-      description: "Open-air disconnectors with earthing blades. They give a visible open gap to isolate the line for maintenance. They are opened only after the breaker has interrupted the current.",
+      description: "Open-air disconnectors with grounding blades. They give a visible open gap to isolate the line for maintenance. They are opened only after the breaker has interrupted the current.",
       at: zs.map((z) => [-2.2, 0, z]),
       rot: 90,
       labels: PH,
       size: [0.3, dh, 1.6],
       explode: zs.map((z) => [-1.5, 0, z * 0.2]),
       build: (ctx) => disconnector(ctx, 1.4, dh),
-      live: (s) => [["State", "closed"], ["Earthing blade", "open"], ["Current", amps2(s)], ["Rule", "open only without load"]],
+      live: (s) => [["State", "closed"], ["Grounding blade", "open"], ["Current", amps2(s)], ["Rule", "open only without load"]],
       specs: () => [
         ["Rated voltage", "max. " + umk + " kV, BIL " + bil + " kV"],
         ["Rated current", Ir + " A"],
         ["Short-time current", fmt(Math.min(63, Math.ceil(Isc / 1e3)), 0) + " kA for 3 s"],
-        ["Earthing switch", "yes, interlocked with the main blade"]
+        ["Grounding switch", "yes, interlocked with the main blade"]
       ]
     },
     {
       id: "surge-arrester",
       name: "Surge arresters",
       group: "protection",
-      description: "Metal-oxide arresters between each phase and earth at the line entry. They conduct lightning and switching surges to earth and protect the station equipment.",
+      description: "Metal-oxide arresters between each phase and ground at the line entry. They conduct lightning and switching surges to ground and protect the station equipment.",
       at: zs.map((z) => [-1, 0, z]),
       labels: PH,
       size: [0.3, 2 + 0.05 * n2, 0.3],
@@ -3024,7 +3025,7 @@ function partsOf5(p) {
         ctx.box(0.16, 2, 0.16, "galvanized", 0, 1, 0);
         ctx.within(ctx.group(0, 2, 0), () => surgeArrester(ctx, 0.25 * n2));
       },
-      live: () => [["Voltage across (phase to earth)", ue], ["Leakage current (model)", "0.5 mA"], ["Surges counted", "0"]],
+      live: () => [["Voltage across (phase to ground)", ue], ["Leakage current (model)", "0.5 mA"], ["Surges counted", "0"]],
       specs: () => [
         ["Rated voltage Ur (model)", fmt(kv2 * 1.1 / Math.sqrt(3) * 1.25, 0) + " kV"],
         ["Nominal discharge current", "10 kA (8/20 \xB5s)"],
@@ -3043,7 +3044,7 @@ function partsOf5(p) {
       size: [0.24, n2 * 0.15, 0.24],
       explode: zs.map((z) => [0, 0, z * 0.25]),
       build: (ctx) => insulatorDiscString(ctx, n2 * 0.15, n2),
-      live: (s) => [["Voltage to earth", ue], ["Voltage per disc (model)", fmt(p.voltage / Math.sqrt(3) / n2 / 1e3, 1) + " kV"], ["Line current", amps2(s)]],
+      live: (s) => [["Voltage to ground", ue], ["Voltage per disc (model)", fmt(p.voltage / Math.sqrt(3) / n2 / 1e3, 1) + " kV"], ["Line current", amps2(s)]],
       specs: () => [
         ["Discs", `${n2} \xD7 toughened glass, cap and pin`],
         ["Rated voltage", "max. " + umk + " kV"],
@@ -3064,10 +3065,10 @@ function partsOf5(p) {
 // src/equipment/grid/svg.js
 var svg_default = defineEquipment({
   type: "svg",
-  name: "SVG / STATCOM (reactive power)",
+  name: "STATCOM (reactive power)",
   category: "conversion",
   role: "converter",
-  description: "A static var generator: a converter without a battery that gives or absorbs reactive power to support the grid voltage and keep the power factor at the grid connection.",
+  description: "A STATCOM (static synchronous compensator): a converter without a battery that gives or absorbs reactive power to support the grid voltage and keep the power factor at the grid connection.",
   params: {
     ratedMvar: { default: 5, min: 0.5, max: 200, unit: "Mvar", label: "Rated reactive power" },
     voltage: { default: 34500, min: 400, max: 66e3, unit: "V", label: "Connection voltage" },
@@ -3121,7 +3122,7 @@ function draw5(ctx, p, high) {
     ctx.cyl(0.36, 0.36, 0.9, 7307124, x, 1.25, z, { seg: 24, open: false });
     if (high) ctx.cyl(0.2, 0.2, 0.92, "dark", x, 1.25, z, { seg: 16 });
   }
-  ctx.plate(["SVG  \xB1" + fmt(p.ratedMvar, 1) + " Mvar"], 0.7, 0.14, -L / 2 - 0.035, 2, 0.5, -Math.PI / 2, { bg: "#1d2329", fg: "#fff", center: true, border: false });
+  ctx.plate(["STATCOM  \xB1" + fmt(p.ratedMvar, 1) + " Mvar"], 0.7, 0.14, -L / 2 - 0.035, 2, 0.5, -Math.PI / 2, { bg: "#1d2329", fg: "#fff", center: true, border: false });
   ctx.sign(-L / 2 - 0.035, 1.5, 0.5, -Math.PI / 2, 0.2);
 }
 var PH2 = ["Phase A", "Phase B", "Phase C"];
@@ -3143,13 +3144,13 @@ function partsOf6(p) {
   return [
     {
       id: "controller",
-      name: "SVG controller",
+      name: "STATCOM controller",
       group: "control",
       description: "Measures the grid voltage and current at high speed and decides how much reactive power to give or absorb. It follows the Q set-point or voltage target from the EMS.",
       at: [-L / 2 + 0.5, 0.3, -0.6],
       size: [0.7, 2, 0.7],
       explode: [-1.2, 0, 0],
-      build: (ctx) => electronicsCabinet(ctx, 0.7, 2, 0.7, { rows: 5, screen: true, screenName: "Controller screen", names: ["Power supplies", "Measurement board (fast sampling)", "Main controller (DSP + FPGA)", "Cell fibre interface", "Communication (EMS, SCADA)"] }),
+      build: (ctx) => electronicsCabinet(ctx, 0.7, 2, 0.7, { rows: 5, screen: true, screenName: "Controller screen", names: ["Power supplies", "Measurement board (fast sampling)", "Main controller (DSP + FPGA)", "Cell fiber interface", "Communication (EMS, SCADA)"] }),
       live: (s, q, inst, station) => [
         ["Q set-point", fmt(s.Qcmd || 0, 3) + " Mvar"],
         ["Q measured", fmt(s.Q || 0, 3) + " Mvar"],
@@ -3160,7 +3161,7 @@ function partsOf6(p) {
       specs: () => [
         ["Response time", "< 10 ms from 0 to full output"],
         ["Control modes", "constant Q, voltage control, power factor control"],
-        ["Processor", "DSP + FPGA, fibre links to every cell"],
+        ["Processor", "DSP + FPGA, fiber links to every cell"],
         ["Interfaces", "IEC 61850 / Modbus TCP to the EMS"]
       ]
     },
@@ -3225,7 +3226,7 @@ function partsOf6(p) {
       specs: () => [
         ["Inductance (model)", fmt(Lr * 1e3, 1) + " mH (0.15 pu)"],
         ["Rated current", fmt(Ir, 0) + " A"],
-        ["Type", "dry air-core, aluminium winding, outdoor"],
+        ["Type", "dry air-core, aluminum winding, outdoor"],
         ["Safety distance", "magnetic field: keep steel and people 1.5 \xD7 diameter away"]
       ]
     }
@@ -3239,7 +3240,7 @@ var hv_bay_default = defineEquipment({
   category: "switching",
   role: "bus",
   open: true,
-  description: "The outdoor high-voltage bay between the main transformer and the grid line: an SF6 circuit breaker that can switch and clear faults, disconnectors with earthing switches for a visible gap, current and voltage transformers for protection and metering, and surge arresters.",
+  description: "The outdoor high-voltage bay between the main transformer and the grid line: an SF6 circuit breaker that can switch and clear faults, disconnectors with grounding switches for a visible gap, current and voltage transformers for protection and metering, and surge arresters.",
   params: {
     voltage: { default: 138e3, min: 34500, max: 55e4, unit: "V", label: "Rated voltage" },
     ratedCurrent: { default: 2e3, options: [1250, 2e3, 3150, 4e3], unit: "A", label: "Breaker rated current" },
@@ -3334,7 +3335,7 @@ function partsOf7(p) {
     ["Rated voltage", "max. " + umk + " kV, BIL " + bil + " kV"],
     ["Rated current", p.ratedCurrent + " A"],
     ["Short-time current", p.breakingKA + " kA for 3 s"],
-    ["Type", "double-side break (centre break), horizontal"],
+    ["Type", "double-side break (center break), horizontal"],
     ["Drive", "motor, 125 V DC, with manual crank and interlocks"]
   ];
   return [
@@ -3342,13 +3343,13 @@ function partsOf7(p) {
       id: "arrester",
       name: "Surge arresters",
       group: "protection",
-      description: "Metal-oxide arresters next to the main transformer, one per phase. At normal voltage they are insulators; a lightning or switching surge makes them conduct to earth, so the surge never reaches the transformer windings. The counter at the base records each operation.",
+      description: "Metal-oxide arresters next to the main transformer, one per phase. At normal voltage they are insulators; a lightning or switching surge makes them conduct to ground, so the surge never reaches the transformer windings. The counter at the base records each operation.",
       at: phaseAt(p.xs[0]),
       labels: PH3,
       size: [0.5, p.tops[0], 0.5],
       explode: zs.map((z) => [-1.2, 0, z * 0.2]),
       build: (ctx) => arresterOnSupport(ctx, p.hs, p.ha),
-      live: (s) => [["Voltage across (phase to earth)", s.energized === false ? "0 kV" : ue], ["Leakage current (model)", "0.4 mA (resistive 0.08 mA)"], ["Operations counted", "0"]],
+      live: (s) => [["Voltage across (phase to ground)", s.energized === false ? "0 kV" : ue], ["Leakage current (model)", "0.4 mA (resistive 0.08 mA)"], ["Operations counted", "0"]],
       specs: () => [
         ["Rated voltage Ur", fmt(kv2 * 0.93, 0) + " kV"],
         ["Continuous voltage Uc", fmt(kv2 * 0.73, 0) + " kV"],
@@ -3359,16 +3360,16 @@ function partsOf7(p) {
     },
     {
       id: "tx-disconnector",
-      name: "Transformer disconnector and earthing switch",
+      name: "Transformer disconnector and grounding switch",
       group: "switching",
       path: 3,
-      description: "Two rotating post insulators carry a blade: when they turn, the blade swings open and leaves a visible air gap. It may only move when the breaker is open (interlock). The red earthing blade connects the transformer side to earth for safe maintenance.",
+      description: "Two rotating post insulators carry a blade: when they turn, the blade swings open and leaves a visible air gap. It may only move when the breaker is open (interlock). The red grounding blade connects the transformer side to ground for safe maintenance.",
       at: phaseAt(p.xs[1]),
       labels: PH3,
       size: [p.span + 0.5, p.tops[1], 0.5],
       explode: zs.map(() => [0, 0.9, 0]),
       build: (ctx) => hvDisconnector(ctx, p.hs, p.span, p.hp, { earth: "left" }),
-      live: (s, q, inst, station) => [["Disconnector", "closed"], ["Earthing switch", "open"], ["Interlock", closed(inst, station) ? "locked: the breaker is closed" : "free: the breaker is open"], ["Current", cur(s)], ["Contact temperature (model)", fmt(30 + 30 * k2(s) * k2(s), 0) + " \xB0C"]],
+      live: (s, q, inst, station) => [["Disconnector", "closed"], ["Grounding switch", "open"], ["Interlock", closed(inst, station) ? "locked: the breaker is closed" : "free: the breaker is open"], ["Current", cur(s)], ["Contact temperature (model)", fmt(30 + 30 * k2(s) * k2(s), 0) + " \xB0C"]],
       specs: disc
     },
     {
@@ -3417,13 +3418,13 @@ function partsOf7(p) {
       name: "Current transformers",
       group: "measurement",
       path: 1,
-      description: `Oil-filled current transformers: the line conductor passes through the head on top. Several secondary cores give ${p.ctPrimary}/5 A copies of the current: protection cores (C800) for the relays and an accurate core (0.2S) for the revenue meter.`,
+      description: `Oil-filled current transformers: the line conductor passes through the head on top. Several secondary cores give ${p.ctPrimary}/5 A copies of the current: protection cores (C800) for the relays and an accurate core (IEEE C57.13 metering class 0.3B-1.8) for the revenue meter.`,
       at: phaseAt(p.xs[3]),
       labels: PH3,
       size: [0.7, p.tops[3], 0.5],
       explode: zs.map(() => [0.6, 0.9, 0]),
       build: (ctx) => ctHead(ctx, p.hs, p.hct),
-      live: (s) => [["Primary current", cur(s)], ["Ratio", `${p.ctPrimary}/5 A`], ["Secondary current", fmt(5 * amps(s, p) / p.ctPrimary, 3) + " A"], ["Loading", fmt(amps(s, p) / p.ctPrimary * 100, 0) + " % of the rated primary"], ["Cores", "5P30 (protection), 0.2S (metering)"]],
+      live: (s) => [["Primary current", cur(s)], ["Ratio", `${p.ctPrimary}/5 A`], ["Secondary current", fmt(5 * amps(s, p) / p.ctPrimary, 3) + " A"], ["Loading", fmt(amps(s, p) / p.ctPrimary * 100, 0) + " % of the rated primary"], ["Cores", "C800 (protection), 0.3B-1.8 (metering)"]],
       specs: () => [
         ["Ratio", `${p.ctPrimary}/5 A (several secondary cores)`],
         ["Protection cores", "3 \xD7 C800 (IEEE C57.13)"],
@@ -3434,16 +3435,16 @@ function partsOf7(p) {
     },
     {
       id: "line-disconnector",
-      name: "Line disconnector and earthing switch",
+      name: "Line disconnector and grounding switch",
       group: "switching",
       path: 4,
-      description: "Isolates the bay from the line with a visible gap. Its earthing switch earths the line side before anyone works on the line; it is interlocked with the breaker and with the voltage on the line.",
+      description: "Isolates the bay from the line with a visible gap. Its grounding switch grounds the line side before anyone works on the line; it is interlocked with the breaker and with the voltage on the line.",
       at: phaseAt(p.xs[4]),
       labels: PH3,
       size: [p.span + 0.5, p.tops[4], 0.5],
       explode: zs.map(() => [0, 0.9, 0]),
       build: (ctx) => hvDisconnector(ctx, p.hs, p.span, p.hp, { earth: "right" }),
-      live: (s, q, inst, station) => [["Disconnector", "closed"], ["Earthing switch", "open"], ["Line voltage", s.energized === false ? "0 kV" : fmtVoltage(p.voltage)], ["Current", cur(s)], ["Contact temperature (model)", fmt(30 + 30 * k2(s) * k2(s), 0) + " \xB0C"]],
+      live: (s, q, inst, station) => [["Disconnector", "closed"], ["Grounding switch", "open"], ["Line voltage", s.energized === false ? "0 kV" : fmtVoltage(p.voltage)], ["Current", cur(s)], ["Contact temperature (model)", fmt(30 + 30 * k2(s) * k2(s), 0) + " \xB0C"]],
       specs: disc
     },
     {
@@ -3457,7 +3458,7 @@ function partsOf7(p) {
       size: [0.6, p.tops[5], 0.5],
       explode: zs.map(() => [1.2, 0, 0]),
       build: (ctx) => cvtColumn(ctx, p.hs - 0.3, p.hcv),
-      live: (s, q, inst, station) => [["Primary (phase to earth)", s.energized === false ? "0 kV" : ue], ["Secondary", fmt(s.energized === false ? 0 : 120 / SQRT3, 1) + " V"], ["Frequency", station ? fmt(station.sim.f, 3) + " Hz" : "\u2014"], ["Accuracy", "0.2 / 3P"]],
+      live: (s, q, inst, station) => [["Primary (phase to ground)", s.energized === false ? "0 kV" : ue], ["Secondary", fmt(s.energized === false ? 0 : 120 / SQRT3, 1) + " V"], ["Frequency", station ? fmt(station.sim.f, 3) + " Hz" : "\u2014"], ["Accuracy", "0.2 / 3P"]],
       specs: () => [
         ["Ratio", vtRatio(p.voltage)],
         ["Capacitance (model)", fmt(kv2 > 200 ? 5e3 : 1e4, 0) + " pF"],
@@ -3469,7 +3470,7 @@ function partsOf7(p) {
       id: "conductors",
       name: "Bay conductors",
       group: "conductor",
-      description: "Aluminium conductors join the devices of each phase, high above the ground for safety. The whole bay current flows through them.",
+      description: "Aluminum conductors join the devices of each phase, high above the ground for safety. The whole bay current flows through them.",
       at: [0, 0, 0],
       size: [p.L - 1.6, 0.4, 2 * p.ph + 0.2],
       explode: [0, 1.6, 0],
@@ -3486,7 +3487,7 @@ function partsOf7(p) {
           if (!ctx.low) p.xs.forEach((x, i) => ctx.box(0.1, 0.05, 0.08, "aluminium", x, p.tops[i] + 0.1, z));
         }
         const zl = zs[0];
-        ctx.mark("Aluminium conductor (one per phase)", (p.xs[0] + p.xs[1]) / 2, Math.min(p.tops[0], p.tops[1]) + 0.08, zl);
+        ctx.mark("Aluminum conductor (one per phase)", (p.xs[0] + p.xs[1]) / 2, Math.min(p.tops[0], p.tops[1]) + 0.08, zl);
         ctx.mark("Terminal clamp (bolted)", p.xs[2], p.tops[2] + 0.13, zl);
         ctx.mark("Line entry (from the overhead line)", p.xs[0] - 0.9, p.tops[0] + 0.42, zl * 0.4);
         ctx.mark("Exit to the station busbar", p.xs[5] + 0.9, p.tops[5] + 0.32, zs[zs.length - 1] * 0.4);
@@ -3494,7 +3495,7 @@ function partsOf7(p) {
       },
       live: (s) => [["Current per phase", cur(s)], ["P / Q", fmt(s.P || 0, 2) + " MW / " + fmt(s.Q || 0, 2) + " Mvar"], ["Conductor temperature (model)", fmt(30 + 40 * k2(s) * k2(s), 0) + " \xB0C (limit 80 \xB0C)"]],
       specs: () => [
-        ["Conductor", Math.ceil(p.ratedCurrent / 850) > 1 ? `${Math.ceil(p.ratedCurrent / 850)} \xD7 400 mm\xB2 aluminium, steel reinforced (bundle, about 850 A each)` : "1 \xD7 400 mm\xB2 aluminium, steel reinforced (about 850 A)"],
+        ["Conductor", Math.ceil(p.ratedCurrent / 850) > 1 ? `${Math.ceil(p.ratedCurrent / 850)} \xD7 400 mm\xB2 aluminum, steel reinforced (bundle, about 850 A each)` : "1 \xD7 400 mm\xB2 aluminum, steel reinforced (about 850 A)"],
         ["Rated current", p.ratedCurrent + " A"],
         ["Phase spacing", fmt(p.ph, 1) + " m"],
         ["Height above ground", fmt(Math.min(...p.tops), 1) + " m and more (safety clearance)"]
@@ -3509,7 +3510,7 @@ function partsOf7(p) {
       size: [0.8, 1.7, 0.5],
       explode: [0, 0, -1],
       build: (ctx) => kiosk(ctx, 0.8, 1.5, 0.5),
-      live: (s, q, inst, station) => [["Control", "remote"], ["Breaker", breakerState(inst, station)], ["Disconnectors", "closed, earthing switches open"], ["Interlocks", "healthy"], ["Heater", "auto"]],
+      live: (s, q, inst, station) => [["Control", "remote"], ["Breaker", breakerState(inst, station)], ["Disconnectors", "closed, grounding switches open"], ["Interlocks", "healthy"], ["Heater", "auto"]],
       specs: () => [
         ["Functions", "local / remote control, interlocks, position indication"],
         ["Supply", "125 V DC control, 120 V AC heaters and lights"],
@@ -3526,10 +3527,10 @@ var grounding_transformer_default = defineEquipment({
   name: "Grounding transformer and neutral resistor",
   category: "protection",
   role: "load",
-  description: "A zig-zag transformer that makes a neutral point for the MV system (the main transformer MV winding is delta and has none), and a resistor between that neutral and earth. In an earth fault the resistor limits the current to a known value, so the feeder relay trips only the faulty cable and the overvoltage stays low.",
+  description: "A zig-zag transformer that makes a neutral point for the MV system (the main transformer MV winding is delta and has none), and a resistor between that neutral and ground. In a ground fault the resistor limits the current to a known value, so the feeder relay trips only the faulty cable and the overvoltage stays low.",
   params: {
     voltage: { default: 34500, min: 6e3, max: 52e3, unit: "V", label: "System voltage" },
-    faultCurrentA: { default: 400, min: 50, max: 2e3, unit: "A", label: "Earth-fault current (resistor)" },
+    faultCurrentA: { default: 400, min: 50, max: 2e3, unit: "A", label: "Ground-fault current (resistor)" },
     ratingSeconds: { default: 10, options: [5, 10, 30], unit: "s", label: "Resistor time rating" },
     ratedKVA: { default: 500, min: 50, max: 5e3, unit: "kVA", label: "Continuous rating" }
   },
@@ -3552,7 +3553,7 @@ var grounding_transformer_default = defineEquipment({
     ["System grounding", "low-resistance"],
     ["Supply", s.energized === false ? "No voltage" : "On (" + fmtVoltage(p.voltage) + ")"]
   ],
-  rated: (p) => [["Voltage", fmtVoltage(p.voltage)], ["Earth-fault current", p.faultCurrentA + " A for " + p.ratingSeconds + " s"], ["Resistor", fmt(p.ohm, 1) + " \u03A9"], ["Winding", "ZN (zig-zag)"]],
+  rated: (p) => [["Voltage", fmtVoltage(p.voltage)], ["Ground-fault current", p.faultCurrentA + " A for " + p.ratingSeconds + " s"], ["Resistor", fmt(p.ohm, 1) + " \u03A9"], ["Winding", "ZN (zig-zag)"]],
   parts: (p) => partsOf8(p),
   build: {
     high(ctx, p) {
@@ -3577,8 +3578,8 @@ function neutralA(inst, station) {
 }
 function stateText(inst, station) {
   const ef = faultOf(inst, station);
-  if (!ef) return "normal: no earth fault";
-  return ef.tripped ? `fault cleared: ${ef.id}.${ef.port} tripped` : `EARTH FAULT on ${ef.id}.${ef.port} (phase ${ef.phase})`;
+  if (!ef) return "normal: no ground fault";
+  return ef.tripped ? `fault cleared: ${ef.id}.${ef.port} tripped` : `GROUND FAULT on ${ef.id}.${ef.port} (phase ${ef.phase})`;
 }
 function draw6(ctx, p) {
   const s = p.s;
@@ -3645,7 +3646,7 @@ function partsOf8(p) {
       name: "Zig-zag core and windings",
       group: "magnetic",
       path: 1,
-      description: "Each limb carries two half-windings of two different phases, wound in opposite directions. Normal three-phase currents cancel in each limb, so only a tiny magnetising current flows. An earth fault current is the same in all three phases (zero sequence): it does not cancel, flows easily and returns to the faulty phase.",
+      description: "Each limb carries two half-windings of two different phases, wound in opposite directions. Normal three-phase currents cancel in each limb, so only a tiny magnetising current flows. A ground fault current is the same in all three phases (zero sequence): it does not cancel, flows easily and returns to the faulty phase.",
       at: [0, y0 + 0.08 * s, 0],
       size: [0.44 * s, coreH, 0.9 * s + 0.36 * s],
       explode: [0, 0, 0],
@@ -3678,7 +3679,7 @@ function partsOf8(p) {
       size: [0.24 * rk, p.hvH, 0.24 * rk],
       explode: [0, 0.6 * s, 0],
       build: (ctx) => transformerBushing(ctx, p.hvH, 0.06 * rk, 0.12 * rk, Math.max(4, Math.round(p.hvH * 9)), "porcelainBrown"),
-      live: (st, q, inst, station, i) => [["Voltage to earth", st.energized === false ? "0 kV" : fmtVoltage(Ue)], ["Current", fmt(flowing(inst, station) ? fault(inst, station).current / 3 : 0, 1) + " A"]],
+      live: (st, q, inst, station, i) => [["Voltage to ground", st.energized === false ? "0 kV" : fmtVoltage(Ue)], ["Current", fmt(flowing(inst, station) ? fault(inst, station).current / 3 : 0, 1) + " A"]],
       specs: () => [
         ["Rated voltage", "max. " + umk + " kV"],
         ["Rated current", "250 A"],
@@ -3690,12 +3691,12 @@ function partsOf8(p) {
       name: "Neutral bushing",
       group: "conductor",
       path: 2,
-      description: "The star point of the zig-zag winding comes out here. Normally it sits at earth potential; in an earth fault it rises to the phase voltage minus the drop in the winding.",
+      description: "The star point of the zig-zag winding comes out here. Normally it sits at ground potential; in a ground fault it rises to the phase voltage minus the drop in the winding.",
       at: [nb.x, nb.y, nb.z],
       size: [0.16, nb.h, 0.16],
       explode: [0, 0.6 * s, 0],
       build: (ctx) => transformerBushing(ctx, nb.h, 0.04, 0.08, 3, "porcelainBrown"),
-      live: (st, q, inst, station) => [["Neutral voltage", flowing(inst, station) ? fmt(fault(inst, station).current * p.ohm / 1e3, 1) + " kV" : "\u2248 0 kV"], ["Neutral current", fmt(neutralA(inst, station), 1) + " A"], ["State", flowing(inst, station) ? "carrying the earth-fault current" : "at earth potential"]],
+      live: (st, q, inst, station) => [["Neutral voltage", flowing(inst, station) ? fmt(fault(inst, station).current * p.ohm / 1e3, 1) + " kV" : "\u2248 0 kV"], ["Neutral current", fmt(neutralA(inst, station), 1) + " A"], ["State", flowing(inst, station) ? "carrying the ground-fault current" : "at ground potential"]],
       specs: () => [
         ["Rated voltage", "max. " + umk + " kV (the neutral can rise to the phase voltage)"],
         ["Rated current", p.faultCurrentA + " A for " + p.ratingSeconds + " s"],
@@ -3707,12 +3708,12 @@ function partsOf8(p) {
       name: "Neutral current transformer",
       group: "measurement",
       path: 3,
-      description: "Measures the current from the neutral to earth. Its relay is the backup: if a feeder relay fails to clear an earth fault, it trips the grounding panel and then the main transformer MV breaker.",
+      description: "Measures the current from the neutral to ground. Its relay is the backup: if a feeder relay fails to clear a ground fault, it trips the grounding panel and then the main transformer MV breaker.",
       at: ctAt(p),
       size: [0.3, 0.5, 0.25],
       explode: [-0.4, 0.5, 0.6],
       build: (ctx) => neutralCT(ctx),
-      live: (st, q, inst, station) => [["Ratio", ctP + "/5 A"], ["Primary current", fmt(neutralA(inst, station), 1) + " A"], ["Secondary current", fmt(5 * neutralA(inst, station) / ctP, 3) + " A"], ["Backup relay (51N)", neutralA(inst, station) > 0 ? "picked up, trips after 2.0 s" : "no pick-up"], ["Backup trip", "after 2.0 s"]],
+      live: (st, q, inst, station) => [["Ratio", ctP + "/5 A"], ["Primary current", fmt(neutralA(inst, station), 1) + " A"], ["Secondary current", fmt(5 * neutralA(inst, station) / ctP, 3) + " A"], ["Backup relay (51N)", neutralA(inst, station) >= 40 ? "picked up, trips after 2.0 s" : "no pick-up (pick-up 40 A)"], ["Backup trip", "after 2.0 s"]],
       specs: () => [
         ["Ratio", ctP + "/5 A"],
         ["Core", "C200 (IEEE C57.13)"],
@@ -3725,7 +3726,7 @@ function partsOf8(p) {
       name: "Neutral resistor (NGR)",
       group: "protection",
       path: 4,
-      description: `Stainless-steel resistor grids in a ventilated cage, ${fmt(p.ohm, 1)} \u03A9 between the neutral and earth. They limit the earth-fault current to ${p.faultCurrentA} A: enough for the relays to detect, small enough to keep damage and overvoltage low. The fault energy heats the grids for a few seconds.`,
+      description: `Stainless-steel resistor grids in a ventilated cage, ${fmt(p.ohm, 1)} \u03A9 between the neutral and ground. They limit the ground-fault current to ${p.faultCurrentA} A: enough for the relays to detect, small enough to keep damage and overvoltage low. The fault energy heats the grids for a few seconds.`,
       at: [p.rx, 0.12, 0],
       size: [0.9, 1.85, 1.1],
       explode: [-1, 0, 0],
@@ -3754,7 +3755,7 @@ var protection_panels_default = defineEquipment({
   category: "protection",
   role: "passive",
   open: true,
-  description: "The secondary equipment: protection relays for the grid line, the main transformer and the MV busbar, a fault recorder, the revenue meters at the grid connection and the dispatch link (AGC / AVC, PMU). They read current and voltage transformers and decide in milliseconds which breaker must open.",
+  description: "The secondary equipment: protection relays for the grid line, the main transformer and the MV busbar, a fault recorder, the revenue meters at the grid connection and the link to the grid operator (AGC, voltage schedule, PMU). They read current and voltage transformers and decide in milliseconds which breaker must open.",
   params: {
     transformer: { default: true, options: [true, false], label: "Main transformer protection panel" },
     lineVoltage: { default: 138e3, min: 400, max: 765e3, unit: "V", label: "Grid line voltage" }
@@ -3774,7 +3775,7 @@ var protection_panels_default = defineEquipment({
     const ef = sim.earthFault;
     return [
       ["Panels", String(p.n)],
-      ["Protection", ef ? ef.tripped ? `tripped ${ef.id}.${ef.port} (earth fault)` : `EARTH FAULT on ${ef.id}.${ef.port}` : "all healthy, no pick-up"],
+      ["Protection", ef ? ef.tripped ? `tripped ${ef.id}.${ef.port} (ground fault)` : `GROUND FAULT on ${ef.id}.${ef.port}` : "all healthy, no pick-up"],
       ["Fault records", String(sim.faultRecords || 0)],
       ["Energy exported / imported", fmt(sim.energy.exportedMWh, 2) + " / " + fmt(sim.energy.importedMWh, 2) + " MWh"],
       ["Time sync", "GPS, \xB11 \xB5s"]
@@ -3806,10 +3807,10 @@ var DEVICES = { "line-protection": 3, "transformer-protection": 4, "busbar-prote
 var DEVICE_NAMES = {
   "line-protection": ["Main 1: distance relay (21)", "Main 2: line differential (87L)", "Auto-reclose and breaker failure (79, 50BF)"],
   "transformer-protection": ["Differential relay (87T)", "Backup overcurrent (50/51, 51N)", "Non-electrical trips (Buchholz, temperature)", "Tap-changer voltage regulator (90)"],
-  "busbar-protection": ["Busbar differential (87B)", "Earth-fault selection (51N per feeder)", "Breaker failure (50BF)"],
+  "busbar-protection": ["Busbar differential (87B)", "Ground-fault selection (51N per feeder)", "Breaker failure (50BF)"],
   "fault-recorder": ["Fault recorder unit (96 channels)", "Hard disk and GPS time input"],
-  metering: ["Main meter (class 0.2)", "Check meter (class 0.2)", "Meter data terminal", "Power quality analyser"],
-  dispatch: ["AGC / AVC controller", "PMU (synchrophasors)", "Dispatch data router"]
+  metering: ["Main meter (class 0.2)", "Check meter (class 0.2)", "Meter data terminal", "Power quality analyzer"],
+  dispatch: ["AGC and voltage schedule controller", "PMU (synchrophasors)", "Dispatch data router"]
 };
 function find(station) {
   const all = station ? [...station.model.equipment.values()] : [];
@@ -3831,10 +3832,10 @@ function partsOf9(p) {
       name: "Line protection",
       group: "protection",
       path: 1,
-      description: `Protects the ${fmtVoltage(p.lineVoltage)} line to the grid. Distance protection (21) measures the impedance to a fault and trips fast for faults on this line; line differential (87L) compares the currents at both ends over a fibre link. Auto-reclose closes the breaker again after a short lightning fault.`,
+      description: `Protects the ${fmtVoltage(p.lineVoltage)} line to the grid. Distance protection (21) measures the impedance to a fault and trips fast for faults on this line; line differential (87L) compares the currents at both ends over a fiber link. Auto-reclose closes the breaker again after a short lightning fault.`,
       specs: () => [
         ["Main 1", "distance protection 21, 4 zones"],
-        ["Main 2", "line differential 87L over fibre"],
+        ["Main 2", "line differential 87L over fiber"],
         ["Auto-reclose", "single and three pole, 1 shot"],
         ["Trip time", "< 30 ms in zone 1"],
         ["Line", lk + " to the grid substation"]
@@ -3871,18 +3872,18 @@ function partsOf9(p) {
       name: "MV busbar and feeder protection",
       group: "protection",
       path: 3,
-      description: "Busbar differential (87B): the current into the MV busbar must equal the current out. It also collects the earth-fault (zero-sequence) signals of the feeders, so a cable fault trips only its own feeder breaker.",
+      description: "Busbar differential (87B): the current into the MV busbar must equal the current out. It also collects the ground-fault (zero-sequence) signals of the feeders, so a cable fault trips only its own feeder breaker.",
       specs: () => [
         ["Main", "busbar differential 87B (low impedance)"],
-        ["Earth faults", "selects the faulty feeder (51N per feeder)"],
-        ["Breaker failure", "50BF: trips the neighbours after 150 ms"],
+        ["Ground faults", "selects the faulty feeder (51N per feeder)"],
+        ["Breaker failure", "50BF: trips the neighbors after 150 ms"],
         ["Inputs", "CTs of every MV panel"]
       ],
       live: (s, q, inst, station) => {
         const { swg } = find(station);
         const ef = station?.sim.earthFault;
         const I = swg ? Math.hypot(swg.state.P || 0, swg.state.Q || 0) * 1e6 / (SQRT3 * swg.params.voltage) : 0;
-        return [["Busbar current", fmt(I, 1) + " A"], ["Differential (in \u2212 out)", "0.0 A"], ["Feeder earth fault (51N)", ef ? ef.tripped ? `tripped ${ef.port.toUpperCase()}` : `pick-up on ${ef.port.toUpperCase()}: ${fmt(ef.current, 0)} A` : "no pick-up"]];
+        return [["Busbar current", fmt(I, 1) + " A"], ["Differential (in \u2212 out)", "0.0 A"], ["Feeder ground fault (51N)", ef ? ef.tripped ? `tripped ${ef.port.toUpperCase()}` : `pick-up on ${ef.port.toUpperCase()}: ${fmt(ef.current, 0)} A` : "no pick-up"]];
       }
     },
     "fault-recorder": {
@@ -3898,7 +3899,7 @@ function partsOf9(p) {
       live: (s, q, inst, station) => {
         const sim = station?.sim;
         const ef = sim?.earthFault;
-        return [["Records", String(sim?.faultRecords || 0)], ["Last event", ef ? `earth fault ${ef.id}.${ef.port}, phase ${ef.phase}, ${fmt(ef.current, 0)} A` + (ef.tripped ? ", cleared" : "") : "none"], ["Sampling", "10 kHz, 96 analog channels"], ["Time sync", "GPS"]];
+        return [["Records", String(sim?.faultRecords || 0)], ["Last event", ef ? `ground fault ${ef.id}.${ef.port}, phase ${ef.phase}, ${fmt(ef.current, 0)} A` + (ef.tripped ? ", cleared" : "") : "none"], ["Sampling", "10 kHz, 96 analog channels"], ["Time sync", "GPS"]];
       }
     },
     metering: {
@@ -3915,24 +3916,24 @@ function partsOf9(p) {
       live: (s, q, inst, station) => {
         const sim = station?.sim;
         const { grid } = find(station);
-        return [["Exported", fmt(sim?.energy.exportedMWh || 0, 3) + " MWh"], ["Imported", fmt(sim?.energy.importedMWh || 0, 3) + " MWh"], ["P / Q now", fmt(grid?.state.P || 0, 3) + " MW / " + fmt(grid?.state.Q || 0, 3) + " Mvar"], ["Accuracy", "class 0.2S, main + check meter"]];
+        return [["Exported", fmt(sim?.energy.exportedMWh || 0, 3) + " MWh"], ["Imported", fmt(sim?.energy.importedMWh || 0, 3) + " MWh"], ["P / Q now", fmt(grid?.state.P || 0, 3) + " MW / " + fmt(grid?.state.Q || 0, 3) + " Mvar"], ["Accuracy", "ANSI C12.20 class 0.2, main + check meter"]];
       }
     },
     dispatch: {
-      name: "Dispatch: AGC / AVC and PMU",
+      name: "Dispatch: AGC, voltage schedule and PMU",
       group: "communication",
       path: 5,
-      description: "The link to the grid dispatch centre. AGC (automatic generation control) sends the power target, AVC (automatic voltage control) sends the reactive power or voltage target, and the PMU reports synchronised voltage and frequency 60 times per second.",
+      description: "The link to the grid operator (the ISO / RTO and the transmission operator). AGC (automatic generation control) sends the power target every few seconds, the voltage schedule sets the voltage (or the reactive power) the plant holds at the point of interconnection, and the PMU reports synchronized voltage and frequency 30 or 60 times per second (IEEE C37.118).",
       specs: () => [
-        ["AGC", "power target from dispatch, every 4 s"],
-        ["AVC", "reactive power / voltage target"],
-        ["PMU", "50 synchrophasors per second, GPS time"],
+        ["AGC", "power target from the ISO / RTO, every 2\u20134 s"],
+        ["Voltage schedule", "POI voltage (or Q) from the transmission operator"],
+        ["PMU", "30 or 60 phasors/s (IEEE C37.118), GPS time"],
         ["Channels", "dispatch data network, main + backup"]
       ],
       live: (s, q, inst, station) => {
         const sim = station?.sim;
         const { grid } = find(station);
-        return [["AGC power target", fmt(sim?.Ptarget || 0, 2) + " MW"], ["Measured at the grid", fmt(grid?.state.P || 0, 2) + " MW"], ["AVC target", "Q = " + fmt(sim?.control.qMvar || 0, 2) + " Mvar"], ["PMU frequency", fmt(sim?.f || HZ, 3) + " Hz"]];
+        return [["AGC power target", fmt(sim?.Ptarget || 0, 2) + " MW"], ["Measured at the grid", fmt(grid?.state.P || 0, 2) + " MW"], ["Reactive power target", "Q = " + fmt(sim?.control.qMvar || 0, 2) + " Mvar"], ["PMU frequency", fmt(sim?.f || HZ, 3) + " Hz"]];
       }
     }
   };
@@ -4079,7 +4080,7 @@ function partsOf10(p) {
       size: [0.78, 2.26, 0.6],
       explode: [-1.2, 0, 0],
       build: (ctx) => {
-        relayPanel(ctx, 0.78, 2.26, 0.6, { devices: 5, screen: 0, names: ["Bus monitor (V, A, earth fault)", "Trip circuit feeders A and B", "Close coil and motor feeders", "EMS, SCADA and telecom feeders", "Emergency lighting feeder"] });
+        relayPanel(ctx, 0.78, 2.26, 0.6, { devices: 5, screen: 0, names: ["Bus monitor (V, A, ground fault)", "Trip circuit feeders A and B", "Close coil and motor feeders", "EMS, SCADA and telecom feeders", "Emergency lighting feeder"] });
         if (!ctx.low) {
           ctx.box(0.6, 0.03, 0.04, "red", 0, 2.08, 0.32);
           ctx.box(0.6, 0.03, 0.04, "dark", 0, 2.02, 0.32);
@@ -4099,7 +4100,7 @@ function partsOf10(p) {
       id: "insulation-monitor",
       name: "Insulation monitor",
       group: "measurement",
-      description: "The DC system is not earthed. This device measures the insulation of the + and \u2212 poles to earth all the time; a first earth fault only gives an alarm, so it can be found before a second one causes a false trip.",
+      description: "The DC system is not grounded. This device measures the insulation of the + and \u2212 poles to ground all the time; a first ground fault only gives an alarm, so it can be found before a second one causes a false trip.",
       at: [-0.37, 0.16 + 1.55, zOf3(p, 3) - 0.2],
       rot: -90,
       size: [0.22, 0.16, 0.06],
@@ -4116,15 +4117,15 @@ function partsOf10(p) {
         }
         ctx.mark("Insulation resistance display", 0, 0.105, 0.035);
         ctx.mark("Alarm LEDs (pre-warning, alarm)", -0.04, 0.05, 0.035);
-        ctx.mark("Connections to +, \u2212 and earth", -0.035, 0.17, 0.01);
+        ctx.mark("Connections to +, \u2212 and ground", -0.035, 0.17, 0.01);
       },
-      live: (s, q, inst, station) => [["R(+) to earth", "> 999 k\u03A9"], ["R(\u2212) to earth", "> 999 k\u03A9"], ["Pre-warning below", "100 k\u03A9"], ["Alarm below", "25 k\u03A9"], ["Bus voltage", fmt(busV(p, station), 1) + " V"], ["State", "healthy"]],
+      live: (s, q, inst, station) => [["R(+) to ground", "> 999 k\u03A9"], ["R(\u2212) to ground", "> 999 k\u03A9"], ["Pre-warning below", "100 k\u03A9"], ["Alarm below", "25 k\u03A9"], ["Bus voltage", fmt(busV(p, station), 1) + " V"], ["State", "healthy"]],
       specs: () => [
-        ["Method", "low-frequency test signal between the poles and earth"],
+        ["Method", "low-frequency test signal between the poles and ground"],
         ["Range", "1 k\u03A9 \u2026 10 M\u03A9"],
         ["Settings", "pre-warning 100 k\u03A9, alarm 25 k\u03A9"],
         ["Fault location", "clip-on sensors on each feeder find the faulty circuit"],
-        ["System voltage", `${p.voltage} V DC, IT (unearthed)`]
+        ["System voltage", `${p.voltage} V DC, IT (ungrounded)`]
       ]
     }
   ];
@@ -4136,7 +4137,7 @@ var gis_default = defineEquipment({
   name: "Gas-insulated switchgear (GIS)",
   category: "switching",
   role: "bus",
-  description: "The high-voltage switchyard packed into earthed metal tubes filled with SF6 gas: busbar, circuit breakers, three-position disconnector and earthing switches, current and voltage transformers and surge arresters sit in sealed gas compartments, in about a tenth of the space of an outdoor bay. It stands indoors in a GIS hall; SF6-to-air bushings or cables connect it to the main transformer and the grid line.",
+  description: "The high-voltage switchyard packed into grounded metal tubes filled with SF6 gas: busbar, circuit breakers, three-position disconnector and grounding switches, current and voltage transformers and surge arresters sit in sealed gas compartments, in about a tenth of the space of an outdoor bay. It stands indoors in a GIS hall; SF6-to-air bushings or cables connect it to the main transformer and the grid line.",
   params: {
     voltage: { default: 138e3, min: 6e4, max: 55e4, unit: "V", label: "Rated voltage" },
     busbars: { default: "single", options: ["single", "double"], label: "Busbars (double adds a bus coupler bay)" },
@@ -4324,8 +4325,8 @@ function partsOf11(p, see) {
     ["Rated voltage", "max. " + umk + " kV, BIL " + bil + " kV"],
     ["Rated current", p.ratedCurrent + " A"],
     ["Short-time current", p.breakingKA + " kA for 3 s"],
-    ["Type", "three-position switch: closed / open / earthed"],
-    ...fes ? [["Fast earthing switch", "make-proof, closes onto " + p.breakingKA + " kA peak-rated"]] : [],
+    ["Type", "three-position switch: closed / open / grounded"],
+    ...fes ? [["Fast grounding switch", "make-proof, closes onto " + p.breakingKA + " kA peak-rated"]] : [],
     ["Drive", "motor 125 V DC, interlocked with the breaker"]
   ];
   return [
@@ -4334,7 +4335,7 @@ function partsOf11(p, see) {
       name: p.nBus > 1 ? "Busbars" : "Busbar",
       group: "conductor",
       path: 6,
-      description: `The main busbar runs along all bays at the back of the GIS (${enclosure}). Aluminium conductors sit on cast-resin cone spacers in the middle of an earthed aluminium tube filled with SF6, so the live parts cannot be touched and dirt or rain never reach them. Gas-tight barrier insulators split the busbar into one gas compartment per bay.` + (p.nBus > 1 ? " With two busbars every bay can be switched to either one, and the bus coupler joins them." : ""),
+      description: `The main busbar runs along all bays at the back of the GIS (${enclosure}). Aluminum conductors sit on cast-resin cone spacers in the middle of a grounded aluminum tube filled with SF6, so the live parts cannot be touched and dirt or rain never reach them. Gas-tight barrier insulators split the busbar into one gas compartment per bay.` + (p.nBus > 1 ? " With two busbars every bay can be switched to either one, and the bus coupler joins them." : ""),
       at: Array.from({ length: p.nBus }, () => [0, 0, 0]),
       labels: p.nBus > 1 ? ["Busbar 1", "Busbar 2"] : ["Busbar"],
       size: [p.W, 2 * p.rb, 2 * p.rb],
@@ -4353,7 +4354,7 @@ function partsOf11(p, see) {
         });
         const z = p.zBus[k2][0];
         const xm = p.bays.length > 1 ? p.bays[0].x + p.bw / 2 : 0;
-        ctx.mark(p.single ? "Busbar tube (one phase)" : "Busbar enclosure (earthed aluminium)", p.bays[0].x, p.yBus + p.rb, z);
+        ctx.mark(p.single ? "Busbar tube (one phase)" : "Busbar enclosure (grounded aluminum)", p.bays[0].x, p.yBus + p.rb, z);
         ctx.mark(see ? p.single ? "Conductor on cone spacers" : "Three conductors in one tube" : "Flanged joint", p.bays[0].x, p.yBus, z + p.rb * 0.4);
         ctx.mark("Barrier insulator between bays", xm, p.yBus + p.rb * 1.05, z);
         ctx.mark("End cover", -p.W / 2 + 0.05, p.yBus, z);
@@ -4363,16 +4364,16 @@ function partsOf11(p, see) {
         ["Rated voltage", "max. " + umk + " kV, BIL " + bil + " kV"],
         ["Rated current", p.ratedCurrent + " A"],
         ["Short-time current", p.breakingKA + " kA for 3 s"],
-        ["Enclosure", enclosure + ", aluminium, earthed"],
+        ["Enclosure", enclosure + ", aluminum, grounded"],
         ["Insulation", "SF6 at 0.45 MPa abs., cast-resin spacers"]
       ]
     },
     {
       id: "bus-disconnector",
-      name: "Busbar disconnector and earthing switch",
+      name: "Busbar disconnector and grounding switch",
       group: "switching",
       path: 5,
-      description: "A three-position switch in its own gas compartment between the busbar and the bay: one moving contact is either closed onto the busbar, open (a safe isolating gap in SF6), or closed onto the earthed housing. One contact for both jobs means the disconnector and the earthing switch can never be closed at the same time. It moves only when the bay breaker is open.",
+      description: "A three-position switch in its own gas compartment between the busbar and the bay: one moving contact is either closed onto the busbar, open (a safe isolating gap in SF6), or closed onto the grounded housing. One contact for both jobs means the disconnector and the grounding switch can never be closed at the same time. It moves only when the bay breaker is open.",
       at: dsCopies.map(({ b }) => [b.x, 0, 0]),
       labels: dsCopies.map(({ b, k: k2 }) => `${b.name} \xB7 busbar ${k2 + 1}`),
       size: [2 * p.rd, p.yBus - p.yUp, 2 * p.rd],
@@ -4397,7 +4398,7 @@ function partsOf11(p, see) {
           }
           const drv = gisDrive(ctx, [dx + p.rd, (y + top) / 2, zb], [1, 0, 0], Math.min(0.22, p.rd * 1.1), 0.26);
           if (j === 0) {
-            ctx.mark("Three-position switch (closed / open / earthed)", dx, (y + top) / 2, zb + p.rd);
+            ctx.mark("Three-position switch (closed / open / grounded)", dx, (y + top) / 2, zb + p.rd);
             ctx.mark("Motor drive and position indicator", drv[0] + 0.1, drv[1], drv[2]);
             ctx.mark(see ? "Moving contact (SF6 gap when open)" : "Gas compartment of the switch", dx, y + p.rd + 0.1, zb - p.rd * 0.5);
             ctx.mark(b.kind === "pt" ? "Duct to the voltage transformer" : "Duct from the breaker", dx, y + p.rd, (zStart + zb) / 2);
@@ -4409,7 +4410,7 @@ function partsOf11(p, see) {
         const on2 = b.kind === "pt" || k2 === 0;
         return [
           ["Disconnector", on2 ? "closed" : "open (bay on busbar 1)"],
-          ["Earthing switch", "open"],
+          ["Grounding switch", "open"],
           ["Interlock", b.port ? closedAt(inst, station, b.port) ? "locked: the bay breaker is closed" : "free: the bay breaker is open" : "free"],
           ["Current", on2 && b.port ? fmt(bayAmps(s, p, b.port), 1) + " A" : "0 A"],
           ["SF6", sf6(false)]
@@ -4528,7 +4529,7 @@ function partsOf11(p, see) {
       id: "ct",
       name: "Current transformers",
       group: "measurement",
-      description: `Ring-core current transformers around the conductor next to the breaker: the conductor is the one-turn primary, each ring core has its own secondary winding. They give ${p.ctPrimary}/5 A copies of the bay current to the protection relays (5P30 cores) and to the meter (0.2S core). The cores sit outside the gas, so they never need SF6 work.`,
+      description: `Ring-core current transformers around the conductor next to the breaker: the conductor is the one-turn primary, each ring core has its own secondary winding. They give ${p.ctPrimary}/5 A copies of the bay current to the protection relays (C800 cores) and to the meter (metering class 0.3B-1.8 core). The cores sit outside the gas, so they never need SF6 work.`,
       at: at(breakerBays),
       labels: breakerBays.map((b) => b.kind === "coupler" ? "Bus coupler" : "Bay " + b.name),
       size: [2 * p.rd * 1.3, 2 * p.rd * 1.3, p.Lct],
@@ -4559,7 +4560,7 @@ function partsOf11(p, see) {
       live: (s, q, inst, station, i) => {
         const b = breakerBays[i];
         const I = b.port ? bayAmps(s, p, b.port) : 0;
-        return [["Primary current", fmt(I, 1) + " A"], ["Ratio", `${p.ctPrimary}/5 A`], ["Secondary current", fmt(5 * I / p.ctPrimary, 3) + " A"], ["Loading", fmt(I / p.ctPrimary * 100, 0) + " % of the rated primary"], ["Cores", "3 \xD7 5P30 (protection), 1 \xD7 0.2S (metering)"]];
+        return [["Primary current", fmt(I, 1) + " A"], ["Ratio", `${p.ctPrimary}/5 A`], ["Secondary current", fmt(5 * I / p.ctPrimary, 3) + " A"], ["Loading", fmt(I / p.ctPrimary * 100, 0) + " % of the rated primary"], ["Cores", "3 \xD7 C800 (protection), 1 \xD7 0.3B-1.8 (metering)"]];
       },
       specs: () => [
         ["Ratio", `${p.ctPrimary}/5 A, ring cores outside the gas`],
@@ -4570,10 +4571,10 @@ function partsOf11(p, see) {
     },
     {
       id: "feeder-disconnector",
-      name: "Feeder disconnector and earthing switches",
+      name: "Feeder disconnector and grounding switches",
       group: "switching",
       path: 2,
-      description: "A second three-position switch isolates the bay from the line or the transformer, and a make-proof fast earthing switch on the outgoing side can be closed even if the line is still live (for example by mistake): it survives the short circuit it makes. The line is earthed this way before anyone works on it.",
+      description: "A second three-position switch isolates the bay from the line or the transformer, and a make-proof fast grounding switch on the outgoing side can be closed even if the line is still live (for example by mistake): it survives the short circuit it makes. The line is grounded this way before anyone works on it.",
       at: at(power),
       labels: power.map((b) => "Bay " + b.name),
       size: [2 * p.rd, 2 * p.rd + 0.4, p.Lm + p.rd],
@@ -4596,8 +4597,8 @@ function partsOf11(p, see) {
           }
           ctx.box(0.1, p.yLo - p.rd, 0.1, "galvanized", dx, (p.yLo - p.rd) / 2, p.zf);
           if (j === 0) {
-            ctx.mark("Three-position switch (closed / open / earthed)", dx, p.yLo + p.rd, (z0 + p.zf) / 2);
-            ctx.mark("Fast earthing switch (make-proof)", dx, ye + 0.22, p.zf);
+            ctx.mark("Three-position switch (closed / open / grounded)", dx, p.yLo + p.rd, (z0 + p.zf) / 2);
+            ctx.mark("Fast grounding switch (make-proof)", dx, ye + 0.22, p.zf);
             ctx.mark("Motor drive and position indicator", drv[0] + 0.1, drv[1], drv[2]);
             ctx.mark("Outgoing junction", dx, p.yLo - p.rd, p.zf + p.rd * 0.5);
           }
@@ -4605,7 +4606,7 @@ function partsOf11(p, see) {
       },
       live: (s, q, inst, station, i) => {
         const b = power[i];
-        return [["Disconnector", "closed"], ["Earthing switches", "open"], ["Interlock", closedAt(inst, station, b.port) ? "locked: the bay breaker is closed" : "free: the bay breaker is open"], ["Current", fmt(bayAmps(s, p, b.port), 1) + " A"], ["Outgoing side", b.kind === "line" ? "line live: earthing blocked" : "transformer side"]];
+        return [["Disconnector", "closed"], ["Grounding switches", "open"], ["Interlock", closedAt(inst, station, b.port) ? "locked: the bay breaker is closed" : "free: the bay breaker is open"], ["Current", fmt(bayAmps(s, p, b.port), 1) + " A"], ["Outgoing side", b.kind === "line" ? "line live: grounding blocked" : "transformer side"]];
       },
       specs: () => swSpecs(true)
     },
@@ -4652,7 +4653,7 @@ function partsOf11(p, see) {
       live: (s, q, inst, station, i) => {
         const v = vts[i];
         const on2 = s.energized !== false;
-        return [["Primary (phase to earth)", on2 ? ue : "0 kV"], ["Secondary", fmt(on2 ? 120 / SQRT3 : 0, 1) + " V"], ["Frequency", station ? fmt(station.sim.f, 3) + " Hz" : "\u2014"], ["Used by", v.b.kind === "pt" ? "busbar protection, synchronising" : "distance protection, meter"], ["Accuracy", "0.2 / 3P"]];
+        return [["Primary (phase to ground)", on2 ? ue : "0 kV"], ["Secondary", fmt(on2 ? 120 / SQRT3 : 0, 1) + " V"], ["Frequency", station ? fmt(station.sim.f, 3) + " Hz" : "\u2014"], ["Used by", v.b.kind === "pt" ? "busbar protection, synchronising" : "distance protection, meter"], ["Accuracy", "0.2 / 3P"]];
       },
       specs: () => [
         ["Ratio", vtRatio(p.voltage)],
@@ -4698,7 +4699,7 @@ function partsOf11(p, see) {
           }
         });
       },
-      live: (s) => [["Voltage across (phase to earth)", s.energized === false ? "0 kV" : ue], ["Leakage current (model)", "0.3 mA (resistive 0.06 mA)"], ["Operations counted", "0"]],
+      live: (s) => [["Voltage across (phase to ground)", s.energized === false ? "0 kV" : ue], ["Leakage current (model)", "0.3 mA (resistive 0.06 mA)"], ["Operations counted", "0"]],
       specs: () => [
         ["Rated voltage Ur", fmt(p.voltage / 1e3 * 0.93, 0) + " kV"],
         ["Continuous voltage Uc", fmt(p.voltage / 1e3 * 0.73, 0) + " kV"],
@@ -4712,7 +4713,7 @@ function partsOf11(p, see) {
       name: "Cable sealing ends",
       group: "conductor",
       path: 1,
-      description: "The transformer and line cables enter the GIS from below through plug-in cable sealing ends: a cast-resin socket in the gas compartment takes the cable plug, so the cable can be pulled and tested without opening the gas. The cable screens are earthed to the enclosure.",
+      description: "The transformer and line cables enter the GIS from below through plug-in cable sealing ends: a cast-resin socket in the gas compartment takes the cable plug, so the cable can be pulled and tested without opening the gas. The cable screens are grounded to the enclosure.",
       at: at(power),
       labels: power.map((b) => "Bay " + b.name),
       size: [2 * p.rd, p.yLo, 2 * p.rd],
@@ -4732,7 +4733,7 @@ function partsOf11(p, see) {
           if (j === 0) {
             ctx.mark(see ? "Plug-in cable termination (cast-resin socket)" : "Cable connection compartment", dx, (p.yLo + yb) / 2, p.zf + p.rd);
             ctx.mark("High-voltage cable (to the transformer or line)", dx, 0.1, p.zf + 0.05);
-            ctx.mark("Earthing of the cable screen", dx, yb - 0.1, p.zf + p.rd);
+            ctx.mark("Grounding of the cable screen", dx, yb - 0.1, p.zf + p.rd);
           }
         });
       },
@@ -4741,7 +4742,7 @@ function partsOf11(p, see) {
         ["Type", "plug-in (dry) cable termination, IEC 62271-209"],
         ["Rated voltage", "max. " + umk + " kV"],
         ["Cable", "XLPE, " + (p.ratedCurrent >= 2e3 ? "1200" : "800") + " mm\xB2 copper"],
-        ["Screen", "earthed to the GIS enclosure"]
+        ["Screen", "grounded to the GIS enclosure"]
       ]
     } : {
       id: "outlet",
@@ -4877,12 +4878,12 @@ function partsOf11(p, see) {
       },
       live: (s, q, inst, station, i) => {
         const b = p.bays[i];
-        return [["Control", "remote"], ["Breaker", b.port ? state(inst, station, b.port) : b.kind === "coupler" ? "closed" : "none (VT bay)"], ["Disconnectors", "closed, earthing switches open"], ["Gas alarms", "none"], ["Interlocks", "healthy"]];
+        return [["Control", "remote"], ["Breaker", b.port ? state(inst, station, b.port) : b.kind === "coupler" ? "closed" : "none (VT bay)"], ["Disconnectors", "closed, grounding switches open"], ["Gas alarms", "none"], ["Interlocks", "healthy"]];
       },
       specs: () => [
         ["Functions", "local control, interlocking, position indication, gas alarms"],
         ["Supply", "125 V DC control, 120 V AC heaters and lights"],
-        ["Wiring", "CT and VT terminals with test links, fibre to the protection"],
+        ["Wiring", "CT and VT terminals with test links, fiber to the protection"],
         ["Enclosure", "steel, IP42, indoor"]
       ]
     }
@@ -4908,14 +4909,14 @@ var building_default = defineEquipment({
   role: "passive",
   open: true,
   enclosure: true,
-  description: "A transparent house around indoor equipment: the GIS hall, the MV switch room or the control room with the protection panels, the DC system and the EMS. Indoors the equipment is safe from rain, dust, salt and sun; the building has an earthing ring for every metal part, cable trenches and trays, and in a GIS hall a crane to lift the gas compartments. The glass walls are a drawing aid: the equipment inside stays visible.",
+  description: "A transparent house around indoor equipment: the GIS hall, the MV switch room or the control room with the protection panels, the DC system and the EMS. Indoors the equipment is safe from rain, dust, salt and sun; the building has a grounding ring for every metal part, cable trenches and trays, and in a GIS hall a crane to lift the gas compartments. The glass walls are a drawing aid: the equipment inside stays visible.",
   params: {
     use: { default: "switch-room", options: ["gis-hall", "switch-room", "control-room"], label: "Use" },
     length: { default: 12, min: 3, max: 150, unit: "m", label: "Length (x)" },
     width: { default: 8, min: 3, max: 80, unit: "m", label: "Width (z)" },
     height: { default: 5, min: 2.8, max: 25, unit: "m", label: "Height" },
     crane: { default: "auto", options: ["auto", true, false], label: "Overhead crane (auto: in a GIS hall)" },
-    faultKA: { default: 31.5, min: 5, max: 80, unit: "kA", label: "Earth-fault current of the equipment inside" }
+    faultKA: { default: 31.5, min: 5, max: 80, unit: "kA", label: "Ground-fault current of the equipment inside" }
   },
   derive: (p) => {
     const u = USES[p.use];
@@ -4937,7 +4938,7 @@ var building_default = defineEquipment({
     ["Equipment inside", insideOf(inst, station).join(", ") || "\u2014"],
     ["Floor area", fmt(p.length * p.width, 0) + " m\xB2"],
     ["Room temperature (model)", "24 \xB0C (equipment rated for 40 \xB0C)"],
-    ["Earthing ring", `copper ${p.bar[0]} \xD7 ${p.bar[1]} mm, bonded to the earth grid`]
+    ["Grounding ring", `copper ${p.bar[0]} \xD7 ${p.bar[1]} mm, bonded to the ground grid`]
   ],
   rated: (p) => [["Use", p.u.name], ["Size", `${fmt(p.length, 1)} \xD7 ${fmt(p.width, 1)} m, ${fmt(p.height, 1)} m high`], ["Crane", p.crane ? `${craneT(p)} t overhead crane` : "none"]],
   parts: (p) => partsOf12(p),
@@ -5032,9 +5033,9 @@ function partsOf12(p) {
     },
     {
       id: "earthing",
-      name: "Earthing ring and bonding",
+      name: "Grounding ring and bonding",
       group: "protection",
-      description: `A copper flat bar (${p.bar[0]} \xD7 ${p.bar[1]} mm) runs around the room just above the floor and goes down to the station earth grid at every corner. Every enclosure, cabinet, cable screen and the steel frame is bonded to it, so a fault inside a device cannot raise any metal part to a dangerous touch voltage, and the ${fmt(p.faultKA, 1)} kA fault current has a short way back to its source.`,
+      description: `A copper flat bar (${p.bar[0]} \xD7 ${p.bar[1]} mm) runs around the room just above the floor and goes down to the station ground grid at every corner. Every enclosure, cabinet, cable screen and the steel frame is bonded to it, so a fault inside a device cannot raise any metal part to a dangerous touch voltage, and the ${fmt(p.faultKA, 1)} kA fault current has a short way back to its source.`,
       at: [0, 0, 0],
       size: [L - 0.3, 0.5, W - 0.3],
       explode: [0, 0.8, 0],
@@ -5056,12 +5057,12 @@ function partsOf12(p) {
           for (let x = -L / 2 + 1; x < L / 2 - 0.5; x += 1.5) for (const z of [-W / 2 + 0.12, W / 2 - 0.12]) ctx.box(0.04, 0.12, 0.1, "steel", x, y, z);
           for (let x = -L / 2 + 2; x < L / 2 - 1; x += 3) ctx.box(0.03, 0.12, 0.25, "copper", x, 0.08, -W / 2 + 0.32);
         }
-        ctx.mark("Earthing ring (copper flat bar)", 0, y + 0.05, -W / 2 + 0.2);
+        ctx.mark("Grounding ring (copper flat bar)", 0, y + 0.05, -W / 2 + 0.2);
         ctx.mark("Test link at the corner", -L / 2 + 0.2, y + 0.1, -W / 2 + 0.2);
-        ctx.mark("Down conductor to the station earth grid", L / 2 - 0.2, 0.05, W / 2 - 0.2);
+        ctx.mark("Down conductor to the station ground grid", L / 2 - 0.2, 0.05, W / 2 - 0.2);
         ctx.mark("Bonding tail to the equipment", -L / 2 + 2, 0.12, -W / 2 + 0.4);
       },
-      live: () => [["Ring", `copper ${p.bar[0]} \xD7 ${p.bar[1]} mm (${p.barMM2} mm\xB2)`], ["Connections to the earth grid", "4 (one per corner)"], ["Earth resistance (model)", "0.3 \u03A9"], ["Touch voltage at a fault (model)", "< 100 V"]],
+      live: () => [["Ring", `copper ${p.bar[0]} \xD7 ${p.bar[1]} mm (${p.barMM2} mm\xB2)`], ["Connections to the ground grid", "4 (one per corner)"], ["Ground resistance (model)", "0.3 \u03A9"], ["Touch voltage at a fault (model)", "< 100 V"]],
       specs: () => [
         ["Conductor", `copper flat bar ${p.bar[0]} \xD7 ${p.bar[1]} mm = ${p.barMM2} mm\xB2`],
         ["Fault current", `${fmt(p.faultKA, 1)} kA for 1 s`],
@@ -5073,7 +5074,7 @@ function partsOf12(p) {
       id: "cable-trench",
       name: "Cable trench and cable trays",
       group: "conductor",
-      description: "Power and control cables reach the equipment through a covered trench in the floor and along trays on the wall: the high-voltage cables, the CT and VT circuits to the protection panels, trip and close circuits from the DC system, and fibres to the EMS. Fire stops seal every wall passage.",
+      description: "Power and control cables reach the equipment through a covered trench in the floor and along trays on the wall: the high-voltage cables, the CT and VT circuits to the protection panels, trip and close circuits from the DC system, and fibers to the EMS. Fire stops seal every wall passage.",
       at: [0, 0, 0],
       size: [L - 0.4, H * 0.6, 1.2],
       explode: [0, 0.6, 0.8],
@@ -5103,7 +5104,7 @@ function partsOf12(p) {
         ctx.mark("Cable ladder on the wall", 0, yl + 0.05, zl);
         ctx.mark("Fire stop at the wall passage", -L / 2 + 0.05, yl, zl);
       },
-      live: () => [["Cables", "power, CT / VT, trip circuits, fibres"], ["Trench", "covered, dry"], ["Fire stops", "intact"]],
+      live: () => [["Cables", "power, CT / VT, trip circuits, fibers"], ["Trench", "covered, dry"], ["Fire stops", "intact"]],
       specs: () => [
         ["Trench", "0.8 m wide, chequer-plate covers"],
         ["Trays", "hot-dip galvanized ladder, 400 mm"],
@@ -5115,9 +5116,9 @@ function partsOf12(p) {
   if (p.crane) {
     list.push({
       id: "crane",
-      name: "Overhead travelling crane",
+      name: "Overhead traveling crane",
       group: "structure",
-      description: `A ${craneT(p)} t crane runs on rails along the hall. GIS modules are delivered filled with gas and bolted together in the hall; the crane lifts a breaker or a busbar module out for repair without touching the neighbouring bays. The hall height is set by the hook height the crane needs above the GIS.`,
+      description: `A ${craneT(p)} t crane runs on rails along the hall. GIS modules are delivered filled with gas and bolted together in the hall; the crane lifts a breaker or a busbar module out for repair without touching the neighboring bays. The hall height is set by the hook height the crane needs above the GIS.`,
       at: [0, 0, 0],
       size: [L, 1.2, W],
       explode: [0, 1.2, 0],
@@ -5407,7 +5408,7 @@ function partsOf13(p) {
         ["DC voltage", fmt(s.Vdc, 0) + " V"],
         ["DC current", fmt(s.Idc, 0) + " A"],
         ["DC power", fmt(s.Pdc, 3) + " MW"],
-        ["Insulation to earth (model)", s.energized === false ? "\u2014" : "> 1 M\u03A9, healthy"],
+        ["Insulation to ground (model)", s.energized === false ? "\u2014" : "> 1 M\u03A9, healthy"],
         ["Busbar temperature (model)", fmt(30 + 25 * Math.pow(Math.abs(s.Idc || 0) / Math.max(1, Imax), 2), 0) + " \xB0C"],
         ["Switch", s.energized === false ? "open" : "closed"]
       ],
@@ -5443,7 +5444,7 @@ function partsOf13(p) {
         ["Cells monitored", `${p.racks * p.cellsSeries} voltages, ${p.racks * modules * 4} temperatures`],
         ["Voltage accuracy", "\xB1 2 mV"],
         ["Balancing", "passive, 100 mA per cell"],
-        ["Interfaces", "CAN to the racks; Modbus TCP / IEC 104 to the PCS and the EMS"]
+        ["Interfaces", "CAN to the racks; Modbus TCP to the PCS and the EMS"]
       ]
     }
   ];
@@ -5665,7 +5666,7 @@ function partsOf14(p) {
         ["IGBT modules", `${6 * R.par} \xD7 ${R.vces} V / ${R.modA} A`],
         ["Rated AC current", fmt(R.Iac, 0) + " A rms"],
         ["Switching frequency", "3 kHz (PWM)"],
-        ["Cooling", "forced air through aluminium heat sinks"]
+        ["Cooling", "forced air through aluminum heat sinks"]
       ]
     },
     {
@@ -5776,10 +5777,10 @@ function partsOf14(p) {
 var LV = 690;
 var mv_skid_default = defineEquipment({
   type: "mv-skid",
-  name: "MV power station (PCS + transformer + RMU)",
+  name: "MV power station (PCS + transformer + MV switchgear)",
   category: "conversion",
   role: "converter",
-  description: "PCS, step-up transformer and ring main unit on one skid. Battery DC goes in, medium-voltage AC comes out. Skids can be chained on one MV feeder through the RMU (mvIn \u2192 mvOut).",
+  description: "PCS, step-up transformer and loop-feed MV switchgear on one skid. Battery DC goes in, medium-voltage AC comes out. Skids can be chained on one MV feeder through the MV switchgear (mvIn \u2192 mvOut).",
   params: {
     pcsCount: { default: 2, min: 1, max: 4, integer: true, label: "PCS units" },
     pcsMW: { default: 2.5, min: 0.5, max: 5, unit: "MW", label: "Power per PCS" },
@@ -5787,7 +5788,7 @@ var mv_skid_default = defineEquipment({
     dcMin: { default: 1e3, min: 300, max: 1500, unit: "V", label: "Lowest DC voltage" },
     dcMax: { default: 1500, min: 500, max: 2e3, unit: "V", label: "Highest DC voltage" },
     eta: { default: 0.978, min: 0.9, max: 0.995, label: "Efficiency PCS + transformer" },
-    rmuCurrent: { default: 630, min: 200, max: 1250, unit: "A", label: "RMU rated current" }
+    rmuCurrent: { default: 630, min: 200, max: 1250, unit: "A", label: "MV switch rated current" }
   },
   derive: (p) => {
     const pMax = p.pcsCount * p.pcsMW;
@@ -5802,8 +5803,8 @@ var mv_skid_default = defineEquipment({
       out.push({ id: "dc" + (i + 1), kind: "dc", label: `DC input ${i + 1}`, voltage: (p.dcMin + p.dcMax) / 2, range: [p.dcMin, p.dcMax], ratedPowerMW: p.pcsMW, ratedCurrent: p.pcsMW * 1e6 / p.dcMin, position: [pcsX(p, i), 0.4, -1.35], normal: [0, 0, -1] });
     }
     const x = p.length / 2 - 0.35;
-    out.push({ id: "mvIn", kind: "ac", label: "RMU incoming (from the next skid)", voltage: p.mvVoltage, ratedCurrent: p.rmuCurrent, position: [x, 0.35, 0.5], normal: [1, 0, 0], optional: true });
-    out.push({ id: "mvOut", kind: "ac", label: "RMU outgoing (to the switchgear)", voltage: p.mvVoltage, ratedCurrent: p.rmuCurrent, position: [x, 0.35, -0.5], normal: [1, 0, 0] });
+    out.push({ id: "mvIn", kind: "ac", label: "MV switch incoming (from the next skid)", voltage: p.mvVoltage, ratedCurrent: p.rmuCurrent, position: [x, 0.35, 0.5], normal: [1, 0, 0], optional: true });
+    out.push({ id: "mvOut", kind: "ac", label: "MV switch outgoing (to the switchgear)", voltage: p.mvVoltage, ratedCurrent: p.rmuCurrent, position: [x, 0.35, -0.5], normal: [1, 0, 0] });
     out.push({ id: "data", kind: "data", label: "Control (EMS)", position: [pcsX(p, 0), 2.2, 0.63], normal: [0, 0, 1] });
     return out;
   },
@@ -5876,7 +5877,7 @@ function draw9(ctx, p, high) {
     ctx.rbox(0.03, 1.2, 0.4, "cabinetDoor", rx + 0.56, 1.1, z, { r: 8e-3 });
     ctx.box(0.01, 0.12, 0.2, k2 === 1 ? "screen" : "screenGreen", rx + 0.575, 1.85, z);
   }
-  ctx.plate(["RMU  " + fmtVoltage(p.mvVoltage)], 0.5, 0.1, rx + 0.575, 2.08, 0, Math.PI / 2, { bg: "#1d2329", fg: "#fff", center: true, border: false });
+  ctx.plate(["MV SWITCH  " + fmtVoltage(p.mvVoltage)], 0.5, 0.1, rx + 0.575, 2.08, 0, Math.PI / 2, { bg: "#1d2329", fg: "#fff", center: true, border: false });
   if (high) {
     ctx.sign(rx + 0.575, 0.55, 0.45, Math.PI / 2, 0.14);
     ctx.handle(rx + 0.58, 1.1, -0.3, { ry: Math.PI / 2 });
@@ -6005,7 +6006,7 @@ function partsOf15(p) {
     },
     {
       id: "rmu",
-      name: "Ring main unit (RMU)",
+      name: "Loop-feed MV switchgear",
       group: "switching",
       path: 3,
       breaker: "mvOut",
@@ -6091,10 +6092,10 @@ function rmu(ctx, p) {
   ctx.mark("Gas pressure gauge", 0.5, 1.33, fz - 5e-3);
   ctx.mark("Voltage presence indicators (VPIS)", -0.43, 1.3, fz - 0.015);
   ctx.mark("Self-powered protection relay", 0.12, 1.25, fz - 5e-3);
-  ctx.mark("Earthing switch shaft", 0.1, 0.94, fz);
+  ctx.mark("Grounding switch shaft", 0.1, 0.94, fz);
   ctx.mark("T-connector (screened, plug-in)", -0.4, 0.42, 0.2);
   ctx.mark("MV cable", 0, 0.15, 0.18);
-  ctx.mark("Earth bar", 0.3, 0.08, 0.22);
+  ctx.mark("Ground bar", 0.3, 0.08, 0.22);
 }
 
 // src/equipment/storage/dc-combiner.js
@@ -6256,7 +6257,7 @@ function partsOf16(p) {
       },
       specs: () => [
         ["Rating", `${swA} A, ${fuseV} V DC`],
-        ["Utilisation category", "DC-21B (switches load current)"],
+        ["Utilization category", "DC-21B (switches load current)"],
         ["Making capacity", "2 \xD7 rated current"],
         ["Operation", "rotary handle, padlockable in OFF, with auxiliary contacts"],
         ["Mechanical life", "10 000 operations"]
@@ -6761,7 +6762,7 @@ var CONNECTION_TYPES = Object.freeze({
   cable: { id: "cable", name: "Power cable", kinds: ["dc", "ac"] },
   busbar: { id: "busbar", name: "Busbar / busduct", kinds: ["dc", "ac"] },
   overhead: { id: "overhead", name: "Overhead line", kinds: ["ac"] },
-  data: { id: "data", name: "Data link (fibre or Ethernet)", kinds: ["data"] }
+  data: { id: "data", name: "Data link (fiber or Ethernet)", kinds: ["data"] }
 });
 var CU_AMPACITY = Object.freeze([
   [16, 100],
@@ -6794,7 +6795,7 @@ function defaultConnectionType(port) {
   return port.kind === "data" ? "data" : "cable";
 }
 function sizeConnection(type, vclass2, ratedCurrent, spec = {}) {
-  if (type === "data") return { conductor: "fibre", crossSection: 0, parallel: 1, ampacity: Infinity, rPerKm: 0, auto: false, text: spec.medium || "Fibre / Ethernet" };
+  if (type === "data") return { conductor: "fiber", crossSection: 0, parallel: 1, ampacity: Infinity, rPerKm: 0, auto: false, text: spec.medium || "Fiber / Ethernet" };
   const need = (ratedCurrent || 0) * (spec.margin ?? 1);
   if (type === "busbar") {
     const perBar = spec.ampacityPerBar || (vclass2 === "mv" || vclass2 === "hv" ? 1250 : 1800);
@@ -7013,7 +7014,7 @@ var EquipmentInstance = class {
     const m = this.toWorld(this.center);
     return { min: [m[0] - hx, m[1] - sy / 2, m[2] - hz], max: [m[0] + hx, m[1] + sy / 2, m[2] + hz] };
   }
-  /** World centre of the bounding box and the radius of its bounding sphere. */
+  /** World center of the bounding box and the radius of its bounding sphere. */
   sphere() {
     return { center: this.toWorld(this.center), radius: Math.hypot(...this.size) / 2 };
   }
@@ -7457,7 +7458,7 @@ var DESIGN_SPEC_SCHEMA = Object.freeze({
     architecture: {
       type: "string",
       enum: ["auto", "mv-skid", "pcs-string", "dc-coupled"],
-      description: "mv-skid: power blocks of containers + MV power station (PCS, transformer, RMU on one skid), for large sites. pcs-string: separate PCS cabinets and step-up transformers, for small sites. dc-coupled: several containers on a DC combiner and one central PCS. auto: pcs-string up to 20 MW, else mv-skid."
+      description: "mv-skid: power blocks of containers + MV power station (PCS, transformer, MV switchgear on one skid), for large sites. pcs-string: separate PCS cabinets and step-up transformers, for small sites. dc-coupled: several containers on a DC combiner and one central PCS. auto: pcs-string up to 20 MW, else mv-skid."
     },
     pcsMW: { type: "number", minimum: 0.5, maximum: 8, description: "Power of one PCS in MW (default 2.5; 5 for dc-coupled). Adjusted slightly so the total matches powerMW." },
     pcsPerSkid: { type: "integer", minimum: 1, maximum: 4, description: "PCS units per MV power station (mv-skid). Default 2." },
@@ -7465,7 +7466,7 @@ var DESIGN_SPEC_SCHEMA = Object.freeze({
     containers: { type: "integer", minimum: 1, maximum: 2e3, description: "Wanted number of battery containers (optional). Sets the container energy." },
     chemistry: { type: "string", enum: ["LFP", "NMC", "NaIon"], description: "Cell chemistry. Default LFP." },
     blocksPerFeeder: { type: "integer", minimum: 1, maximum: 10, description: "Power blocks chained on one MV feeder (mv-skid). Default from the feeder current, at most 5." },
-    svgMvar: { type: "number", minimum: 0, maximum: 500, description: "Size of an SVG/STATCOM for reactive power in Mvar. 0 = none (default)." },
+    svgMvar: { type: "number", minimum: 0, maximum: 500, description: 'Size of a STATCOM (static synchronous compensator, type "svg") for reactive power in Mvar. 0 = none (default).' },
     auxKVA: { type: "number", minimum: 0, maximum: 1e4, description: "Auxiliary (station service) transformer in kVA. Default from the number of containers." },
     frequencyHz: { type: "number", enum: [60, 50], description: "Grid frequency. Default 60 (North America); 50 is an option." },
     ems: { type: "boolean", description: "Add an EMS / SCADA cabinet. Default true." },
@@ -7849,7 +7850,7 @@ function designSkid(s, notes) {
     protection: s.protection,
     dcSystem: s.dcSystem
   };
-  const description = `${nSk} power blocks, each with ${nC} battery containers (${fmtN(bat.eC, 2)} MWh ${s.chemistry}) and one MV power station (${per} \xD7 ${fmtN(pcsMW, 2)} MW PCS, transformer, RMU), on ${nFeeders} ${s.mvKV} kV feeders` + (s.gridKV !== s.mvKV ? splitUsed ? `, ${nSec > 1 ? nSec + " split-winding main transformers" : "a split-winding main transformer"} ${s.mvKV}/${s.mvKV}/${s.gridKV} kV, each feeding two ${s.mvKV} kV busbar sections` : `, ${nSec > 1 ? nSec + " main transformers" : "a main transformer"} ${s.mvKV}/${s.gridKV} kV` : "") + (s.svgMvar ? `, an SVG of ${fmtN(s.svgMvar)} Mvar` : "") + extrasText(s) + `${s.ems ? ", the EMS" : ""} and a ${s.gridKV} kV grid connection${hvText(s)}.`;
+  const description = `${nSk} power blocks, each with ${nC} battery containers (${fmtN(bat.eC, 2)} MWh ${s.chemistry}) and one MV power station (${per} \xD7 ${fmtN(pcsMW, 2)} MW PCS, transformer, MV switchgear), on ${nFeeders} ${s.mvKV} kV feeders` + (s.gridKV !== s.mvKV ? splitUsed ? `, ${nSec > 1 ? nSec + " split-winding main transformers" : "a split-winding main transformer"} ${s.mvKV}/${s.mvKV}/${s.gridKV} kV, each feeding two ${s.mvKV} kV busbar sections` : `, ${nSec > 1 ? nSec + " main transformers" : "a main transformer"} ${s.mvKV}/${s.gridKV} kV` : "") + (s.svgMvar ? `, a STATCOM of ${fmtN(s.svgMvar)} Mvar` : "") + extrasText(s) + `${s.ems ? ", the EMS" : ""} and a ${s.gridKV} kV grid connection${hvText(s)}.`;
   return { equipment, connections, summary, description };
 }
 function hvText(s) {
@@ -8005,7 +8006,7 @@ function designString(s, notes) {
     protection: s.protection,
     dcSystem: s.dcSystem
   };
-  const description = `${bat.count} battery containers (${fmtN(bat.eC, 2)} MWh ${s.chemistry})${combine ? ` on ${nPCS} DC combiners` : ""}, ${nPCS} PCS of ${fmtN(pcsMW, 2)} MW, ${nTx} step-up transformer${nTx > 1 ? "s" : ""} 0.69/${s.mvKV} kV, a ${s.mvKV} kV switchgear` + (s.gridKV !== s.mvKV ? `, a main transformer ${s.mvKV}/${s.gridKV} kV` : "") + (hasSvg ? `, an SVG of ${fmtN(s.svgMvar)} Mvar` : "") + `, the auxiliary supply` + extrasText(s) + `${s.ems ? ", the EMS" : ""} and a ${s.gridKV} kV grid connection${hvText(s)}.`;
+  const description = `${bat.count} battery containers (${fmtN(bat.eC, 2)} MWh ${s.chemistry})${combine ? ` on ${nPCS} DC combiners` : ""}, ${nPCS} PCS of ${fmtN(pcsMW, 2)} MW, ${nTx} step-up transformer${nTx > 1 ? "s" : ""} 0.69/${s.mvKV} kV, a ${s.mvKV} kV switchgear` + (s.gridKV !== s.mvKV ? `, a main transformer ${s.mvKV}/${s.gridKV} kV` : "") + (hasSvg ? `, a STATCOM of ${fmtN(s.svgMvar)} Mvar` : "") + `, the auxiliary supply` + extrasText(s) + `${s.ems ? ", the EMS" : ""} and a ${s.gridKV} kV grid connection${hvText(s)}.`;
   return { equipment, connections, summary, description };
 }
 
@@ -8017,7 +8018,7 @@ var RULE_GROUPS = Object.freeze({
   control: "Control and grounding"
 });
 var STATION_RULES = Object.freeze([
-  { id: "L1", group: "library", title: "Every equipment type is a type from the library", codes: ["unknown-type", "type-error"], explain: "Only registered types (see the catalogue) may be placed. A type the library does not know has no 3D model, no ports and no electrical model." },
+  { id: "L1", group: "library", title: "Every equipment type is a type from the library", codes: ["unknown-type", "type-error"], explain: "Only registered types (see the catalog) may be placed. A type the library does not know has no 3D model, no ports and no electrical model." },
   { id: "L2", group: "library", title: "Every equipment id is unique", codes: ["duplicate-id"], explain: "Connections and slides find equipment by id." },
   { id: "L3", group: "library", title: "Parameters are known to the type and inside their limits", codes: ["param"], level: "warn", explain: "Unknown parameters are ignored and values outside the limits are clipped, so the model may differ from what was asked." },
   { id: "L4", group: "library", title: "The station holds only library data: no unknown fields, no hand-made objects", codes: ["repeat", "expr", "template", "exception", "layout"], explain: "A layout has only the fields of the station format (format, name, description, vars, defaults, templates, equipment, connections, control, site, generator). Geometry is never written by hand: it comes from the equipment type." },
@@ -8029,10 +8030,10 @@ var STATION_RULES = Object.freeze([
   { id: "C6", group: "connection", title: "No dangling ports: every required power port is connected", codes: ["unused-ports"], explain: "Ports marked optional (spare panels, auxiliary outputs) may stay free." },
   { id: "C7", group: "connection", title: "Cables are big enough for the current behind them", codes: [], warnCodes: ["cable-small"], explain: "Missing conductor sizes are chosen automatically; a size given by hand must carry the rated current." },
   { id: "P1", group: "path", title: "One grid connection, and every power device is connected to it (no islands)", codes: ["no-grid", "island"], warnCodes: ["multi-grid"], explain: "Equipment that cannot reach the grid carries no power." },
-  { id: "P2", group: "path", title: "Every battery is connected to a PCS, and every PCS has a battery", codes: ["battery-unconnected", "no-battery"], explain: "A PCS without a battery (except an SVG) cannot store energy; a battery without a PCS cannot reach the AC side." },
+  { id: "P2", group: "path", title: "Every battery is connected to a PCS, and every PCS has a battery", codes: ["battery-unconnected", "no-battery"], explain: "A PCS without a battery (except a STATCOM) cannot store energy; a battery without a PCS cannot reach the AC side." },
   { id: "P3", group: "path", title: "Order on every power path: battery \u2192 (DC combiner) \u2192 PCS \u2192 transformer \u2192 switchgear \u2192 \u2026 \u2192 grid, DC only before the PCS", codes: [], explain: "Each battery has exactly one PCS on its way to the grid. Everything before the PCS is DC, everything after it is AC." },
   { id: "P4", group: "path", title: "Voltage changes only inside a transformer, and rises toward the grid", codes: [], explain: "A bus or a cable never changes the voltage. On the way from the PCS to the grid the voltage goes up (for example 0.69 kV \u2192 34.5 kV \u2192 138 kV)." },
-  { id: "P5", group: "path", title: "A circuit breaker between every PCS (and SVG) and the grid", codes: [], explain: "Every converter can be switched off and protected: a switchgear panel or a switchyard bay breaker is on its way to the grid." },
+  { id: "P5", group: "path", title: "A circuit breaker between every PCS (and STATCOM) and the grid", codes: [], explain: "Every converter can be switched off and protected: a switchgear panel or a switchyard bay breaker is on its way to the grid." },
   { id: "P6", group: "path", title: "Transformers are not overloaded by the PCS below them", codes: [], warnCodes: ["transformer-overload"], explain: "The rated power of the PCS fed through a transformer should not exceed its MVA rating." },
   { id: "P7", group: "path", title: "No closed loops (a loop needs a normally-open point)", codes: [], warnCodes: ["loop"], explain: "Storage stations are radial networks." },
   { id: "G1", group: "control", title: "One EMS with a data link to every PCS", codes: [], warnCodes: ["no-ems", "multi-ems", "not-controlled"], explain: "The EMS sends the set-points; a PCS without a link only follows the station set-point." },
@@ -8126,7 +8127,7 @@ function checkPath(p) {
 function signature(p) {
   const out = [];
   p.nodes.forEach((n2, k2) => {
-    const t = passThrough(p, k2) ? `(RMU of other ${n2.type})` : n2.type;
+    const t = passThrough(p, k2) ? `(MV switch of other ${n2.type})` : n2.type;
     if (out[out.length - 1] !== t) out.push(t);
   });
   return out.join(" \u2192 ");
@@ -8240,7 +8241,7 @@ function runStationRules(model, o = {}) {
       }));
     }
     if (!gts.length && !ngr.length && grounded.length) results.get("G2").details.push(`Grounded star point: ${grounded.map((t) => `${t.id} (${t.params.vectorGroup})`).join(", ")}`);
-    else if (!gts.length && !ngr.length) hit("G2", "warn", `Every MV winding is delta (${main.map((t) => `${t.id} ${t.params.vectorGroup}`).join(", ")}) and there is no grounding transformer: an earth fault cannot be found or limited.`);
+    else if (!gts.length && !ngr.length) hit("G2", "warn", `Every MV winding is delta (${main.map((t) => `${t.id} ${t.params.vectorGroup}`).join(", ")}) and there is no grounding transformer: a ground fault cannot be found or limited.`);
   }
   const conns = model.connections.filter((c) => c.valid);
   const note = (id, text) => {
@@ -8419,7 +8420,7 @@ var Simulator = class {
     if (gt.type === "grounding-transformer") gt.state.status = "fault";
     return true;
   }
-  /** Ends an earth fault and closes the feeder breaker it tripped. */
+  /** Ends a ground fault and closes the feeder breaker it tripped. */
   clearEarthFault() {
     const ef = this.earthFault;
     if (ef && ef.tripped) this.setBreaker(ef.id, ef.port, true);
@@ -8795,7 +8796,7 @@ var Simulator = class {
       }
     }
     const ef = this.earthFault;
-    if (ef) alarms.push({ level: "alarm", ids: [ef.id, ef.gt], message: ef.tripped ? `Earth fault on ${ef.id}.${ef.port} cleared: the feeder breaker tripped` : `Earth fault on ${ef.id}.${ef.port}: ${Math.round(ef.current)} A in ${ef.where || "the neutral resistor"}` });
+    if (ef) alarms.push({ level: "alarm", ids: [ef.id, ef.gt], message: ef.tripped ? `Ground fault on ${ef.id}.${ef.port} cleared: the feeder breaker tripped` : `Ground fault on ${ef.id}.${ef.port}: ${Math.round(ef.current)} A in ${ef.where || "the neutral resistor"}` });
     for (const k2 of this.openPorts) alarms.push({ level: "note", ids: [k2.split(".")[0]], message: `Breaker ${k2} is open` });
     const off = this.model.byRole("converter").filter((c) => !c.state.energized).length;
     if (off) alarms.push({ level: "note", ids: [], message: `${off} PCS without grid voltage` });
@@ -8978,14 +8979,15 @@ var RECIPES = {
   terminal: () => ({ color: 12173508, roughness: 0.6, metalness: 0.05 }),
   terminalBlue: () => ({ color: 3108800, roughness: 0.6, metalness: 0.05 }),
   earthGreen: () => ({ color: 4168250, roughness: 0.5, metalness: 0.05 }),
-  phaseA: () => ({ color: 15254042, roughness: 0.45, metalness: 0.05 }),
-  phaseB: () => ({ color: 3120708, roughness: 0.45, metalness: 0.05 }),
-  phaseC: () => ({ color: 14165532, roughness: 0.45, metalness: 0.05 }),
+  // phase tags in the common US code: A brown, B orange, C yellow
+  phaseA: () => ({ color: 8014372, roughness: 0.45, metalness: 0.05 }),
+  phaseB: () => ({ color: 15759898, roughness: 0.45, metalness: 0.05 }),
+  phaseC: () => ({ color: 15254042, roughness: 0.45, metalness: 0.05 }),
   silica: () => ({ color: 15237418, roughness: 0.8, metalness: 0 }),
   rubber: () => ({ color: 1382170, roughness: 0.9, metalness: 0 }),
   aluminium: (L) => ({ color: 13159888, roughness: 0.35, metalness: 0.8, normalMap: L.normal("brush") }),
   dial: () => ({ color: 15921902, roughness: 0.4, metalness: 0.05 }),
-  // gas-insulated switchgear: cast aluminium enclosures, cast-resin spacers (barrier insulators)
+  // gas-insulated switchgear: cast aluminum enclosures, cast-resin spacers (barrier insulators)
   gisEnclosure: (L) => ({ color: 12042694, roughness: 0.38, metalness: 0.6, normalMap: L.normal("paint") }),
   gisFlange: () => ({ color: 9345439, roughness: 0.35, metalness: 0.7 }),
   resin: () => ({ color: 14205838, roughness: 0.45, metalness: 0.05 }),
@@ -9003,7 +9005,7 @@ var MaterialLibrary = class {
     this.cache = /* @__PURE__ */ new Map();
     this.textures = /* @__PURE__ */ new Map();
   }
-  /** Procedural colour texture by name. */
+  /** Procedural color texture by name. */
   tex(name) {
     if (this.textures.has(name)) return this.textures.get(name);
     const recipes = {
@@ -9026,7 +9028,7 @@ var MaterialLibrary = class {
   }
   /**
    * Returns a shared material by recipe name, or a MeshStandardMaterial for a
-   * colour number. Unknown names fall back to a grey material.
+   * color number. Unknown names fall back to a gray material.
    */
   get(name) {
     if (name && name.isMaterial) return name;
@@ -11986,7 +11988,7 @@ function diagramKit() {
       if (step * (W / T2) > 5) dots += `<circle cx="${f1(sx(ms))}" cy="${f1(sy(sig(ms)))}" r="3" class="dot" style="fill:var(--lv)"/>`;
     }
     s += `<path d="${q}" class="ln" style="stroke:var(--lv)"/>` + dots;
-    s += text(W - P.r - 4, P.t + 12, "grey: the real wave \xB7 blue: what the recorder stores", { anchor: "end", cls: "tm" });
+    s += text(W - P.r - 4, P.t + 12, "gray: the real wave \xB7 blue: what the recorder stores", { anchor: "end", cls: "tm" });
     return { svg: s, h: H };
   }
   function vectors(d, x) {
@@ -12938,7 +12940,7 @@ var DIAGRAM_KIT_JS = `(${diagramKit.toString()})()`;
 var K = diagramKit();
 var kinds = /* @__PURE__ */ new Map();
 var FORMULA = (description) => ({ type: "formula", description: `${description} A number, or a formula of x (slider value) and t (horizontal value) such as "0.5*x**2+3" (functions: sqrt, exp, log, log10, min, max, abs, sin, cos, sind, cosd, round, clamp \u2026; no other code).` });
-var COLOR = { type: "string", description: `A colour: ${K.COLORS.join(", ")} (voltage levels dc / lv / mv / hv, data green, dis amber, bad red \u2026) or "#rrggbb".` };
+var COLOR = { type: "string", description: `A color: ${K.COLORS.join(", ")} (voltage levels dc / lv / mv / hv, data green, dis amber, bad red \u2026) or "#rrggbb".` };
 var ACTION = { type: "any", description: 'In a lecture: the action a click on this element runs (a shorthand such as "P1:igbt", "explode:P1", "set:pq=2", "mark:sld:T1", a step object or a list), like a button.' };
 var SLIDER = {
   type: "object",
@@ -13274,7 +13276,7 @@ var waveDiagram = defineDiagram({
   kind: "wave",
   name: "Sampled wave",
   category: "electrical",
-  description: "A 60 / 50 Hz wave with harmonics and an optional switching spike (grey), and the samples a recorder or a relay stores of it at the slider's sampling rate (blue). For sampling, aliasing, harmonics and fault recorders.",
+  description: "A 60 / 50 Hz wave with harmonics and an optional switching spike (gray), and the samples a recorder or a relay stores of it at the slider's sampling rate (blue). For sampling, aliasing, harmonics and fault recorders.",
   fields: {
     x: { ...SLIDER, description: "The slider: samples per second." },
     ms: { type: "number", description: "Time shown in ms (default 40)." },
@@ -13466,13 +13468,13 @@ var trendDiagram = defineDiagram({
 });
 
 // src/diagrams/kinds/single-line.js
-var LEVEL = { type: "string", enum: K.LEVELS, description: "Voltage level and colour: dc, lv (AC \u2264 1 kV), mv (1\u201352 kV), hv (> 52 kV), data (control)." };
+var LEVEL = { type: "string", enum: K.LEVELS, description: "Voltage level and color: dc, lv (AC \u2264 1 kV), mv (1\u201352 kV), hv (> 52 kV), data (control)." };
 var STATE = { type: "string", enum: ["open", "closed"], description: "Starting state of a breaker or switch (default closed)." };
 var singleLineDiagram = defineDiagram({
   kind: "single-line",
   name: "Single-line diagram",
   category: "electrical",
-  description: `The electrical connections with standard symbols (${K.SYMBOLS.join(", ")}), wires coloured by voltage level, breakers that open and close, the parts that lose voltage greyed out, and moving dashes where power flows. In a lecture "from": "station" draws the lecture's own station (grid at the top, batteries at the bottom); a click on a unit flies the 3D model to it, a click on a breaker opens it in the model, and the model's state (open breakers, charge / discharge) shows in the diagram. Or give "nodes" and "links" for any scheme (a double busbar, a ring main, a protection zone): the layout is automatic (a tree from the first node), "at": [column, row] places a node by hand.`,
+  description: `The electrical connections with standard symbols (${K.SYMBOLS.join(", ")}), wires colored by voltage level, breakers that open and close, the parts that lose voltage greyed out, and moving dashes where power flows. In a lecture "from": "station" draws the lecture's own station (grid at the top, batteries at the bottom); a click on a unit flies the 3D model to it, a click on a breaker opens it in the model, and the model's state (open breakers, charge / discharge) shows in the diagram. Or give "nodes" and "links" for any scheme (a double busbar, a ring main, a protection zone): the layout is automatic (a tree from the first node), "at": [column, row] places a node by hand.`,
   fields: {
     from: { type: "string", enum: ["station"], description: "Lectures: draw the station of the lecture (no nodes or links needed)." },
     max: { type: "number", description: 'With from: "station": like branches shown per busbar before "+N more" (default 2).' },
@@ -14185,7 +14187,7 @@ var STORAGE_INTRO = {
     const maxChain = Math.floor(p.rmuCurrent / Imv);
     return {
       node: ["pcs", "transformer"],
-      role: `${p.pcsCount} PCS units, a ${fmt(p.ratedMVA, 2)} MVA transformer and a ring main unit on one skid: battery DC in, ${N(p.mvVoltage / 1e3)} kV AC out. Several skids are chained on one cable through their RMUs.`,
+      role: `${p.pcsCount} PCS units, a ${fmt(p.ratedMVA, 2)} MVA transformer and loop-feed MV switchgear on one skid: battery DC in, ${N(p.mvVoltage / 1e3)} kV AC out. Several skids are chained on one cable through their RMUs.`,
       main: [
         entry(
           "Rating of the skid",
@@ -14237,19 +14239,19 @@ var STORAGE_INTRO = {
           faultCurve({ S: p.ratedMVA / p.pcsCount, U: 0.69, uk, limit: 65, limitLabel: "AC breaker 65 kA", side: "690 V (one LV winding)" })
         ),
         rmu: entry(
-          "RMU rated current and the cable chain",
+          "MV switch rated current and the cable chain",
           `${p.rmuCurrent} A`,
-          `Skids are chained: the RMU of the first skid carries the current of every skid behind it. With ${fmt(Imv, 1)} A per skid, up to ${maxChain} skids could share one cable by the RMU rating, but the cable usually sets a lower limit.`,
-          "Current in the first RMU = number of skids \xD7 current per skid.",
+          `Skids are chained: the MV switchgear of the first skid carries the current of every skid behind it. With ${fmt(Imv, 1)} A per skid, up to ${maxChain} skids could share one cable by the MV switch rating, but the cable usually sets a lower limit.`,
+          "Current in the first MV switch = number of skids \xD7 current per skid.",
           bars({
-            title: "Current through the first RMU of a chain",
+            title: "Current through the first MV switch of a chain",
             x: { label: "Skids on one cable", unit: "", min: 1, max: Math.max(8, maxChain + 2), step: 1, value: 4, d: 0 },
             unit: "A",
-            items: [{ label: "Current in the first RMU", f: `x*${N(Imv)}`, color: "mv" }, { label: "Current of one skid", f: N(Imv), color: "lv" }],
-            limits: [{ v: N(p.rmuCurrent), label: `RMU rating ${p.rmuCurrent} A` }],
+            items: [{ label: "Current in the first MV switch", f: `x*${N(Imv)}`, color: "mv" }, { label: "Current of one skid", f: N(Imv), color: "lv" }],
+            limits: [{ v: N(p.rmuCurrent), label: `MV switch rating ${p.rmuCurrent} A` }],
             readouts: [
               { l: "Power on this cable", f: `x*${N(p.pMaxMW)}`, d: 1, u: "MW" },
-              { l: "Load of the first RMU", f: `100*x*${N(Imv)}/${p.rmuCurrent}`, d: 0, u: "%", warn: "t>100" }
+              { l: "Load of the first MV switch", f: `100*x*${N(Imv)}/${p.rmuCurrent}`, d: 0, u: "%", warn: "t>100" }
             ]
           })
         )
@@ -14532,7 +14534,7 @@ var GRID_INTRO = {
         "hv-bushing": entry(
           "Insulation level",
           `Um ${fmt(T2.umHV / 1e3, 1)} kV, BIL ${T2.bilHV} kV`,
-          "The bushing takes the HV conductor through the earthed tank lid. Lightning surges on the line can reach many times the normal voltage; the surge arresters cut them down, and the bushing insulation (BIL) must withstand what is left with a safety margin.",
+          "The bushing takes the HV conductor through the grounded tank lid. Lightning surges on the line can reach many times the normal voltage; the surge arresters cut them down, and the bushing insulation (BIL) must withstand what is left with a safety margin.",
           "Keep the BIL at least 20 % above the arrester protection level.",
           insulationBars({ Um: T2.umHV / 1e3, bil: T2.bilHV, ures: big ? hvKV * 2.4 : 1.38 * hvKV * 1.25 / SQ3 * 2.6 })
         ),
@@ -14577,7 +14579,7 @@ var GRID_INTRO = {
         ),
         conservator: entry(
           "Oil volume",
-          `${fmt(T2.oilT, 1)} t of oil`,
+          `${fmt(T2.oilT, 1)} t of oil (${fmt(T2.oilT * 1e3 / 0.88 * GAL, 0)} gal)`,
           "Oil expands when it warms up. The conservator gives it room, so the tank stays full at all temperatures. Its Buchholz relay catches gas from an internal fault and trips the transformer within about 0.1 s, before an arc can burst the tank; the station then leaves the grid.",
           "Mineral oil expands about 0.075 % per \xB0C.",
           curve({
@@ -14587,7 +14589,7 @@ var GRID_INTRO = {
             lines: [{ f: `40+100*${N(T2.oilT * 1e3 / 0.88)}*0.00075*(t-20)/${N(T2.oilT * 1e3 / 0.88 * 0.1)}`, label: "oil level", color: "dis" }],
             hmarks: [{ v: 100, label: "high level", color: "bad" }, { v: 0, label: "low level alarm", color: "bad" }],
             readouts: [
-              { l: "Oil volume change from 20 \xB0C", f: `${N(T2.oilT * 1e3 / 0.88)}*0.00075*(x-20)`, d: 0, u: "litres" },
+              { l: "Oil volume change from 20 \xB0C", f: `${N(T2.oilT * 1e3 / 0.88 * GAL)}*0.00075*(x-20)`, d: 0, u: "gal" },
               { l: "Conservator level", f: `40+100*${N(T2.oilT * 1e3 / 0.88)}*0.00075*(x-20)/${N(T2.oilT * 1e3 / 0.88 * 0.1)}`, d: 0, u: "%", warn: "t>100||t<0" }
             ]
           })
@@ -14670,7 +14672,7 @@ var GRID_INTRO = {
           "Fault clearing time",
           "relay ~20 ms + breaker ~50 ms (3 cycles)",
           "Until the breaker opens, everyone near the fault sees a deep voltage dip. Storage units and wind or solar plants must ride through it; if the fault lasts longer than the grid code curve allows, they trip and the grid loses their power too.",
-          "Fast clearing keeps the dip short, so neighbouring units stay connected.",
+          "Fast clearing keeps the dip short, so neighboring units stay connected.",
           lvrtCurve({ value: 0.12 })
         ),
         ct: entry(
@@ -14684,7 +14686,7 @@ var GRID_INTRO = {
           "Time grading",
           "feeder TMS 0.1, incomer TMS 0.3",
           "Only the breaker nearest the fault should open. The feeder relay is set faster than the incomer relay, so a cable fault takes out one storage block and the rest of the station keeps working. The time gap between the curves is the grading margin.",
-          "Keep at least 0.3 s between neighbouring relays at every fault current.",
+          "Keep at least 0.3 s between neighboring relays at every fault current.",
           tcc({
             title: "Feeder and incomer relays (IEC standard inverse)",
             x: { label: "Fault current", unit: "\xD7 pickup", min: 1.2, max: 30, step: 0.1, log: true, value: 8, d: 1 },
@@ -14909,7 +14911,7 @@ var GRID_INTRO = {
         entry(
           "Grid strength (short-circuit power)",
           `${fmt(p.scMVA, 0)} MVA`,
-          "A strong grid barely notices the station; a weak grid sees its voltage move when the station changes power. Reactive power moves the voltage about five times more than active power, which is why storage and SVGs control voltage with Q.",
+          "A strong grid barely notices the station; a weak grid sees its voltage move when the station changes power. Reactive power moves the voltage about five times more than active power, which is why storage and STATCOMs control voltage with Q.",
           "Short-circuit ratio SCR = grid short-circuit power \xF7 station power. Below 3 the grid is weak.",
           curve({
             title: "Voltage change caused by a 10 MW or 10 Mvar step",
@@ -14951,7 +14953,7 @@ var GRID_INTRO = {
       parts: {
         "cable-termination": entry(
           "Cable current rating",
-          "300 mm\xB2 XLPE aluminium",
+          "300 mm\xB2 XLPE aluminum",
           "The cable from the station to the grid heats up with current. XLPE insulation may run at 90 \xB0C; above that it ages fast. The cable rating, not only the transformer, can limit the power the station exports.",
           "Conductor temperature \u2248 ground + rise \xD7 (current \xF7 rated)\xB2.",
           thermalCurve({ title: "Cable conductor temperature against current", In: 480, rise: 65, amb: 25, limit: 90, label: "Current", limitLabel: "XLPE limit 90 \xB0C" })
@@ -14959,7 +14961,7 @@ var GRID_INTRO = {
         "surge-arrester": entry(
           "Protection level",
           `Ur ${fmt(ur, 1)} kV`,
-          "Lightning on the overhead line sends a steep voltage wave into the station. The arrester conducts it to earth and limits the voltage to its residual voltage, so cables, transformers and switchgear survive.",
+          "Lightning on the overhead line sends a steep voltage wave into the station. The arrester conducts it to ground and limits the voltage to its residual voltage, so cables, transformers and switchgear survive.",
           "BIL margin above the arrester residual voltage \u2265 20 %.",
           insulationBars({ Um: um / 1e3, bil, ures: ur * 2.6 })
         ),
@@ -15013,7 +15015,7 @@ var GRID_INTRO = {
         entry(
           "Reactive power rating",
           `\xB1${fmt(p.ratedMvar, 1)} Mvar`,
-          "Reactive power moves the voltage: giving Q raises it, absorbing Q lowers it. The rating sets how far the SVG can push the voltage, and the grid strength sets how much one Mvar moves it.",
+          "Reactive power moves the voltage: giving Q raises it, absorbing Q lowers it. The rating sets how far the STATCOM can push the voltage, and the grid strength sets how much one Mvar moves it.",
           `Voltage change \u2248 Q \xF7 grid short-circuit power (here ${Ssc} MVA as an example).`,
           curve({
             title: `Voltage change against reactive power (grid ${Ssc} MVA)`,
@@ -15029,7 +15031,7 @@ var GRID_INTRO = {
         entry(
           "Voltage control slope",
           "3 %",
-          "In voltage control the SVG gives more Q the lower the voltage is. The slope says how much: a small slope holds the voltage tightly but the SVG reaches its limit early; a larger slope shares the work with other plants.",
+          "In voltage control the STATCOM gives more Q the lower the voltage is. The slope says how much: a small slope holds the voltage tightly but the STATCOM reaches its limit early; a larger slope shares the work with other plants.",
           "Q = \u2212(U \u2212 U_ref) \xF7 slope \xD7 Q_rated, limited to \xB1Q_rated.",
           curve({
             title: "Reactive power against grid voltage",
@@ -15048,7 +15050,7 @@ var GRID_INTRO = {
         controller: entry(
           "Response time",
           "< 10 ms",
-          "The controller measures the voltage and changes the reactive current within one cycle. After a fault, a fast SVG pulls the voltage back up before motors stall and before other converters trip.",
+          "The controller measures the voltage and changes the reactive current within one cycle. After a fault, a fast STATCOM pulls the voltage back up before motors stall and before other converters trip.",
           "Time to 90 % \u2248 2.3 \xD7 time constant.",
           curve({
             title: "Reactive power after a voltage step",
@@ -15062,7 +15064,7 @@ var GRID_INTRO = {
         "power-modules": entry(
           "Cells per phase",
           `${cells} + 1 spare (${cellV} V each)`,
-          "Each phase is a chain of H-bridge cells in series: together they reach the grid voltage. If a cell fails it is bypassed; the spare keeps enough voltage for full output, so the SVG stays in service.",
+          "Each phase is a chain of H-bridge cells in series: together they reach the grid voltage. If a cell fails it is bypassed; the spare keeps enough voltage for full output, so the STATCOM stays in service.",
           "Chain voltage = working cells \xD7 cell voltage; it must stay above the grid peak voltage.",
           bars({
             title: "Chain voltage against failed cells",
@@ -15079,7 +15081,7 @@ var GRID_INTRO = {
         cooling: entry(
           "Air flow",
           `${fmt(p.ratedMvar * 10, 0)} kW of heat at full output`,
-          "The cells lose about 1 % of the reactive power as heat. The fans must carry it away; on a hot day or with a failed fan the SVG must reduce its output.",
+          "The cells lose about 1 % of the reactive power as heat. The fans must carry it away; on a hot day or with a failed fan the STATCOM must reduce its output.",
           "Air temperature rise = heat \xF7 (air density \xD7 heat capacity \xD7 air flow).",
           curve({
             title: "Air temperature rise against fan speed",
@@ -15093,11 +15095,11 @@ var GRID_INTRO = {
         reactor: entry(
           "Reactor impedance",
           `${fmt(X * 1e3 / (2 * Math.PI * HZ), 1)} mH (0.15 pu)`,
-          "The SVG makes reactive power by pushing its own voltage above or below the grid voltage across the reactor. The reactor turns that voltage difference into reactive current and smooths the switching ripple.",
+          "The STATCOM makes reactive power by pushing its own voltage above or below the grid voltage across the reactor. The reactor turns that voltage difference into reactive current and smooths the switching ripple.",
           "Q = U_grid \xD7 (U_svg \u2212 U_grid) \xF7 X.",
           curve({
-            title: "Reactive power against the SVG output voltage",
-            x: { label: "SVG voltage", unit: "pu of grid", min: 0.84, max: 1.16, step: 5e-3, value: 1.08, d: 3 },
+            title: "Reactive power against the STATCOM output voltage",
+            x: { label: "STATCOM voltage", unit: "pu of grid", min: 0.84, max: 1.16, step: 5e-3, value: 1.08, d: 3 },
             y: { label: "Reactive power", unit: "Mvar" },
             lines: [{ f: `${N(kv2 * kv2 / X)}*(t-1)`, label: "reactive power", color: "mv" }],
             readouts: [
@@ -15229,18 +15231,18 @@ var GRID_INTRO = {
         conductors: entry(
           "Conductor temperature",
           `${Math.ceil(p.ratedCurrent / 850)} \xD7 400 mm\xB2 ACSR`,
-          "The bay conductors heat up with current. Hot aluminium sags and loses strength; above about 80 \xB0C clearances to the ground shrink and the conductor ages.",
+          "The bay conductors heat up with current. Hot aluminum sags and loses strength; above about 80 \xB0C clearances to the ground shrink and the conductor ages.",
           "Rise \u221D current\xB2; sun and still air make it worse.",
           thermalCurve({ title: "Conductor temperature against current", In: p.ratedCurrent, rise: 45, amb: 35, limit: 80, limitLabel: "limit 80 \xB0C" })
         ),
         "control-cabinet": entry(
           "Switching sequence",
           "interlocked",
-          "To take the bay out for work the operator follows a fixed order: breaker, then disconnectors, then earthing switches. Interlocks block any wrong step (a disconnector cannot open under load). Motor drive times decide how fast the bay can be isolated or put back.",
-          "Breaker first, disconnectors next, earthing last; back in the reverse order.",
+          "To take the bay out for work the operator follows a fixed order: breaker, then disconnectors, then grounding switches. Interlocks block any wrong step (a disconnector cannot open under load). Motor drive times decide how fast the bay can be isolated or put back.",
+          "Breaker first, disconnectors next, grounding last; back in the reverse order.",
           timeline({
             title: "Taking the bay out of service",
-            steps: [["open breaker", 0.1, "dc"], ["open line disconnector", 12, "hv"], ["open transformer disconnector", 12, "hv"], ["close earthing switches", 10, "data"]],
+            steps: [["open breaker", 0.1, "dc"], ["open line disconnector", 12, "hv"], ["open transformer disconnector", 12, "hv"], ["close grounding switches", 10, "data"]],
             adj: 1,
             unit: "s",
             d: 1,
@@ -15257,15 +15259,15 @@ var GRID_INTRO = {
     const mc = p.faultCurrentA ** 2 * R * p.ratingSeconds / 760;
     return {
       node: "grounding",
-      role: `Gives the ${fmtV(p.voltage)} network a neutral point (the step-up transformers are delta on this side) and earths it through a ${fmt(R, 1)} \u03A9 resistor. An earth fault then gives a controlled ${p.faultCurrentA} A that the relays can find, with no dangerous overvoltages.`,
+      role: `Gives the ${fmtV(p.voltage)} network a neutral point (the step-up transformers are delta on this side) and grounds it through a ${fmt(R, 1)} \u03A9 resistor. A ground fault then gives a controlled ${p.faultCurrentA} A that the relays can find, with no dangerous overvoltages.`,
       main: [
         entry(
-          "Earth-fault current",
+          "Ground-fault current",
           `${p.faultCurrentA} A (${fmt(R, 1)} \u03A9)`,
           "A small resistor gives a large fault current: easy to detect, but more damage at the fault. A large resistor limits damage but must still give more current than the cable capacitance (here about 30 A) or arcing faults can cause high overvoltages.",
           "Resistor current should be at least the capacitive current of the network, usually 1\u20132 \xD7 more.",
           curve({
-            title: "Earth-fault current against resistor value",
+            title: "Ground-fault current against resistor value",
             x: { label: "Neutral resistor", unit: "\u03A9", min: 5, max: 1e3, step: 1, log: true, value: Math.round(R), d: 0 },
             y: { label: "Fault current", unit: "A", log: true, min: 10, max: 5e3 },
             lines: [
@@ -15286,7 +15288,7 @@ var GRID_INTRO = {
           "The resistor only has to carry the fault current until the protection clears the fault. The feeder relay should act first; the neutral relay is the backup. The rating time leaves room for both, with margin.",
           "Feeder relay < neutral backup relay < resistor rating time.",
           timeline({
-            title: "Who clears an earth fault, and when",
+            title: "Who clears a ground fault, and when",
             steps: [["feeder relay + breaker", 0.5, "lv"], ["grading margin", 0.4, "mute"], ["backup 51N + breaker", 0.1, "dis"]],
             adj: 0,
             unit: "s",
@@ -15301,11 +15303,11 @@ var GRID_INTRO = {
         "core-windings": entry(
           "Zig-zag winding",
           `${p.ratedKVA} kVA`,
-          "The zig-zag winding has a high impedance for normal (balanced) currents, so it takes almost no current in service. For an earth fault (zero-sequence current) its impedance is low, and the fault current splits equally into its three phases.",
-          "Each phase carries one third of the earth-fault current.",
+          "The zig-zag winding has a high impedance for normal (balanced) currents, so it takes almost no current in service. For a ground fault (zero-sequence current) its impedance is low, and the fault current splits equally into its three phases.",
+          "Each phase carries one third of the ground-fault current.",
           bars({
-            title: "Current in each winding phase during an earth fault",
-            x: { label: "Earth-fault current", unit: "A", min: 50, max: 1500, step: 10, value: p.faultCurrentA, d: 0 },
+            title: "Current in each winding phase during a ground fault",
+            x: { label: "Ground-fault current", unit: "A", min: 50, max: 1500, step: 10, value: p.faultCurrentA, d: 0 },
             unit: "A",
             items: ["A", "B", "C"].map((ph) => ({ label: `Phase ${ph}`, f: "x/3", color: "mv" })),
             limits: [{ v: N(p.faultCurrentA / 3), label: "short-time rating", color: "dis" }],
@@ -15315,14 +15317,14 @@ var GRID_INTRO = {
         "hv-bushing": entry(
           "Creepage distance",
           `${fmt(25 * umOf(p.voltage) / 1e3, 0)} mm`,
-          "During an earth fault the healthy phases rise to line voltage, so the bushings are stressed more than in normal service. Clean, long creepage paths keep them from flashing over.",
+          "During a ground fault the healthy phases rise to line voltage, so the bushings are stressed more than in normal service. Clean, long creepage paths keep them from flashing over.",
           "Creepage = Um \xD7 specific creepage of the pollution class.",
           creepageBars({ Um: umOf(p.voltage) / 1e3, have: 25 * umOf(p.voltage) / 1e3 })
         ),
         "neutral-bushing": entry(
           "Neutral voltage during a fault",
           `up to ${fmt(Uph / 1e3, 1)} kV`,
-          "In normal service the neutral is near earth potential. During an earth fault the neutral point rises toward the phase voltage; how far depends on the fault resistance. The neutral bushing and cable are insulated for the full phase voltage.",
+          "In normal service the neutral is near ground potential. During a ground fault the neutral point rises toward the phase voltage; how far depends on the fault resistance. The neutral bushing and cable are insulated for the full phase voltage.",
           "Neutral voltage \u2248 phase voltage \xD7 R_N \xF7 (R_N + R_fault).",
           curve({
             title: "Neutral voltage against fault resistance",
@@ -15383,16 +15385,16 @@ var GRID_INTRO = {
           "main protection < 30 ms + breaker 50 ms (3 cycles)",
           "The faster a fault is cleared, the shorter the voltage dip that every customer and every power plant nearby sees, and the less damage at the fault. Fast clearing keeps generators in step and inverter plants connected.",
           "Total clearing time = relay time + breaker time.",
-          lvrtCurve({ value: 0.09, where: "neighbouring storage and wind plants" })
+          lvrtCurve({ value: 0.09, where: "neighboring storage and wind plants" })
         ),
         entry(
           "Breaker failure backup",
           "50BF after 150 ms",
-          "If a breaker fails to open, the breaker-failure function trips all the neighbouring breakers. The delay must be long enough to be sure the breaker has failed, but short enough to clear the fault before the system loses stability.",
-          "Total = relay + breaker failure delay + neighbour breakers.",
+          "If a breaker fails to open, the breaker-failure function trips all the neighboring breakers. The delay must be long enough to be sure the breaker has failed, but short enough to clear the fault before the system loses stability.",
+          "Total = relay + breaker failure delay + neighbor breakers.",
           timeline({
             title: "Clearing a fault when the breaker fails to open",
-            steps: [["relay", 20, "lv"], ["breaker should open", 60, "dc"], ["50BF delay", 150, "dis"], ["neighbours open", 60, "bad"]],
+            steps: [["relay", 20, "lv"], ["breaker should open", 60, "dc"], ["50BF delay", 150, "dis"], ["neighbors open", 60, "bad"]],
             adj: 2,
             x: { label: "Breaker failure delay", unit: "ms", min: 80, max: 400, step: 5, value: 150, d: 0 },
             limit: 300,
@@ -15576,10 +15578,10 @@ var GRID_INTRO = {
         "insulation-monitor": entry(
           "Alarm setting",
           "25 k\u03A9 (pre-warning 100 k\u03A9)",
-          "The DC system is not earthed, so a single earth fault does no harm. But a second one can connect a trip coil to the supply through earth and open a breaker by itself. The insulation monitor finds the first fault while it is still harmless.",
-          "Find and fix the first earth fault before a second one appears.",
+          "The DC system is not grounded, so a single ground fault does no harm. But a second one can connect a trip coil to the supply through ground and open a breaker by itself. The insulation monitor finds the first fault while it is still harmless.",
+          "Find and fix the first ground fault before a second one appears.",
           curve({
-            title: "Current through a trip-coil input with an earth fault",
+            title: "Current through a trip-coil input with a ground fault",
             x: { label: "Insulation resistance", unit: "k\u03A9", min: 1, max: 1e3, step: 1, log: true, value: 50, d: 0 },
             y: { label: "Current into the coil input", unit: "mA", log: true, min: 0.05, max: 200 },
             lines: [{ f: `${p.voltage}/(t+2)`, label: "stray current", color: "dc" }],
@@ -15610,12 +15612,12 @@ var GRID_INTRO = {
     const icPerKm = p.voltage / SQ3 * 2 * Math.PI * HZ * 2e-7;
     return {
       node: "hv-bay",
-      role: `The ${fmtV(p.voltage)} switchyard packed into earthed metal tubes filled with SF6 gas, standing indoors in a GIS hall. It does the same job as an outdoor bay (busbar, disconnectors, circuit breakers, current and voltage transformers, surge arresters) between the main transformer and the grid line, in about a tenth of the space, safe from rain, dust and salt.`,
+      role: `The ${fmtV(p.voltage)} switchyard packed into grounded metal tubes filled with SF6 gas, standing indoors in a GIS hall. It does the same job as an outdoor bay (busbar, disconnectors, circuit breakers, current and voltage transformers, surge arresters) between the main transformer and the grid line, in about a tenth of the space, safe from rain, dust and salt.`,
       main: [
         entry(
           "Space against an outdoor bay",
           `${fmt(hallArea, 0)} m\xB2 hall for ${nb} bays`,
-          "In SF6 the insulation distances shrink from metres to centimetres, so a whole bay fits in a row of tubes a little more than one metre wide. This is why GIS is chosen in cities, on small sites, near the coast or in polluted areas, even though the equipment costs more than an outdoor switchyard.",
+          "In SF6 the insulation distances shrink from meters to centimeters, so a whole bay fits in a row of tubes a little more than one meter wide. This is why GIS is chosen in cities, on small sites, near the coast or in polluted areas, even though the equipment costs more than an outdoor switchyard.",
           "A GIS needs about 5 to 15 % of the area of an outdoor switchyard of the same voltage.",
           bars({
             title: "Area needed against the number of bays",
@@ -15673,7 +15675,7 @@ var GRID_INTRO = {
         busbar: entry(
           "Conductor temperature",
           `${p.ratedCurrent} A, contacts \u2264 105 \xB0C`,
-          "Current heats the aluminium conductor and its plug-in contacts. Inside a closed tube the heat can only leave through the gas and the enclosure, so the temperature limits of the contacts (105 \xB0C for silver-plated contacts in SF6) and of the enclosure (touchable, 70 \xB0C) set the rated current.",
+          "Current heats the aluminum conductor and its plug-in contacts. Inside a closed tube the heat can only leave through the gas and the enclosure, so the temperature limits of the contacts (105 \xB0C for silver-plated contacts in SF6) and of the enclosure (touchable, 70 \xB0C) set the rated current.",
           "Temperature rise \u221D current\xB2; the rating assumes 40 \xB0C room air.",
           thermalCurve({ title: "Contact temperature against busbar current", In: p.ratedCurrent, rise: 50, amb: 40, limit: 105, limitLabel: "contacts in SF6 105 \xB0C" })
         ),
@@ -15730,19 +15732,19 @@ var GRID_INTRO = {
           ctCurve({ ratio: `${p.ctPrimary} A`, alf: 20, rated: p.ctPrimary })
         ),
         "feeder-disconnector": entry(
-          "Induced current in the earthing switch",
+          "Induced current in the grounding switch",
           "class B: about 80 A",
-          "When a line is earthed for work while its neighbour on the same towers stays in service, the live circuit induces a current in the earthed one. The earthing switch must make and break this current. The fast earthing switch can also close onto a live conductor without damage.",
+          "When a line is grounded for work while its neighbor on the same towers stays in service, the live circuit induces a current in the grounded one. The grounding switch must make and break this current. The fast grounding switch can also close onto a live conductor without damage.",
           "Induced current \u2248 5 to 10 % of the current in the parallel line; class B is chosen for double-circuit lines.",
           curve({
-            title: "Current induced in the earthed line",
+            title: "Current induced in the grounded line",
             x: { label: "Current in the parallel line", unit: "A", min: 100, max: 4e3, step: 10, value: 1e3, d: 0 },
             y: { label: "Induced current", unit: "A", min: 0 },
             lines: [{ f: "0.06*t", label: "induced current", color: "hv" }],
             hmarks: [{ v: 50, label: "class A about 50 A", color: "mute" }, { v: 80, label: "class B about 80 A", color: "dis" }],
             readouts: [
               { l: "Induced current", f: "0.06*x", d: 0, u: "A", warn: "t>80" },
-              { l: "Earthing switch needed", f: "0.06*x<=50?'class A is enough':0.06*x<=80?'class B':'special design'", warn: "0.06*x>80" }
+              { l: "Grounding switch needed", f: "0.06*x<=50?'class A is enough':0.06*x<=80?'class B':'special design'", warn: "0.06*x>80" }
             ]
           })
         ),
@@ -15817,12 +15819,12 @@ var GRID_INTRO = {
         ),
         lcc: entry(
           "Interlocking",
-          "breaker \u2192 disconnectors \u2192 earthing",
-          'The local control cubicle shows the bay on a mimic diagram and lets the operator switch it on site. Its interlocks allow only the safe order: a disconnector never opens under load, and an earthing switch never closes onto a live conductor. Three-position switches cannot be in "connected" and "earthed" at the same time.',
-          "Breaker first, disconnectors next, earthing last; back in the reverse order.",
+          "breaker \u2192 disconnectors \u2192 grounding",
+          'The local control cubicle shows the bay on a mimic diagram and lets the operator switch it on site. Its interlocks allow only the safe order: a disconnector never opens under load, and a grounding switch never closes onto a live conductor. Three-position switches cannot be in "connected" and "grounded" at the same time.',
+          "Breaker first, disconnectors next, grounding last; back in the reverse order.",
           timeline({
             title: "Taking a GIS bay out of service",
-            steps: [["open breaker", 0.05, "dc"], ["open busbar disconnector", 4, "hv"], ["open feeder disconnector", 4, "hv"], ["check no voltage", 2, "mute"], ["close earthing switches", 4, "data"]],
+            steps: [["open breaker", 0.05, "dc"], ["open busbar disconnector", 4, "hv"], ["open feeder disconnector", 4, "hv"], ["check no voltage", 2, "mute"], ["close grounding switches", 4, "data"]],
             adj: 1,
             unit: "s",
             d: 1,
@@ -15845,7 +15847,7 @@ var GRID_INTRO = {
     const dp = `0.24*${N(p.faultKA)}*t/${N(V)}`;
     return {
       node,
-      role: `A see-through ${p.u.name.toLowerCase()} around ${roomText}. Indoors the equipment is safe from rain, dust, salt and sun, and the room stays inside the temperature range of its ratings. The building is part of the electrical design: it has an earthing ring for every metal part, cable trenches and trays${p.crane ? ", and a crane to lift heavy modules" : ""}.`,
+      role: `A see-through ${p.u.name.toLowerCase()} around ${roomText}. Indoors the equipment is safe from rain, dust, salt and sun, and the room stays inside the temperature range of its ratings. The building is part of the electrical design: it has a grounding ring for every metal part, cable trenches and trays${p.crane ? ", and a crane to lift heavy modules" : ""}.`,
       main: [
         entry(
           "Room temperature and current rating",
@@ -15865,13 +15867,13 @@ var GRID_INTRO = {
           })
         ),
         entry(
-          "Earthing conductor size",
+          "Grounding conductor size",
           `copper ${p.bar[0]} \xD7 ${p.bar[1]} mm (${p.barMM2} mm\xB2)`,
-          "The earthing ring must carry the earth-fault current until the protection clears it, without melting or loosening its joints. The heat has no time to leave, so the copper cross-section is set by the current and the time.",
+          "The grounding ring must carry the ground-fault current until the protection clears it, without melting or loosening its joints. The heat has no time to leave, so the copper cross-section is set by the current and the time.",
           "Copper: cross-section = I \xD7 \u221At \xF7 143 (mm\xB2, A, s), for 250 \xB0C at the end of the fault.",
           curve({
-            title: "Copper needed against the earth-fault current (1 s)",
-            x: { label: "Earth-fault current", unit: "kA", min: 5, max: 80, step: 0.5, value: p.faultKA, d: 1 },
+            title: "Copper needed against the ground-fault current (1 s)",
+            x: { label: "Ground-fault current", unit: "kA", min: 5, max: 80, step: 0.5, value: p.faultKA, d: 1 },
             y: { label: "Copper cross-section", unit: "mm\xB2", min: 0 },
             lines: [{ f: "t*1000/143", label: "needed for 1 s", color: "dc" }, { f: "t*1000*sqrt(3)/143", label: "needed for 3 s", color: "bad", dash: true }],
             hmarks: [{ v: p.barMM2, label: `ring ${p.barMM2} mm\xB2`, color: "data" }],
@@ -15900,20 +15902,20 @@ var GRID_INTRO = {
             ]
           })
         ),
-        earthing: entry(
+        "earthing": entry(
           "Touch voltage",
           "below about 680 V for a 0.5 s fault (IEEE 80, crushed rock)",
-          "During an earth fault part of the current flows into the soil and raises the whole earth grid against remote earth. The ring and the bonds keep every metal part in the room at almost the same voltage as the floor, so a person touching an enclosure feels only a small part of that rise.",
+          "During a ground fault part of the current flows into the soil and raises the whole ground grid against remote ground. The ring and the bonds keep every metal part in the room at almost the same voltage as the floor, so a person touching an enclosure feels only a small part of that rise.",
           "Touch voltage \u2248 10 % of the ground potential rise with a dense mesh; IEEE 80 allows (1000 + 1.5 \xD7 Cs \xD7 \u03C1s) \xD7 0.116 \xF7 \u221At \u2248 680 V for a 50 kg person, 0.5 s, on 3000 \u03A9\xB7m crushed rock.",
           curve({
-            title: "Touch voltage against the earth resistance of the station",
-            x: { label: "Earth resistance of the station", unit: "\u03A9", min: 0.05, max: 2, step: 0.01, log: true, value: 0.3, d: 2 },
+            title: "Touch voltage against the ground resistance of the station",
+            x: { label: "Ground resistance of the station", unit: "\u03A9", min: 0.05, max: 2, step: 0.01, log: true, value: 0.3, d: 2 },
             y: { label: "Touch voltage", unit: "V", min: 0 },
             lines: [{ f: `0.1*${N(Ie)}*t`, label: "touch voltage", color: "bad" }],
             hmarks: [{ v: 680, label: "allowed 680 V (IEEE 80, 0.5 s)", color: "dis" }],
             readouts: [
-              { l: "Current into the earth", f: N(Ie), d: 0, u: "A" },
-              { l: "Earth potential rise", f: `${N(Ie)}*x`, d: 0, u: "V" },
+              { l: "Current into the ground", f: N(Ie), d: 0, u: "A" },
+              { l: "Ground potential rise", f: `${N(Ie)}*x`, d: 0, u: "V" },
               { l: "Touch voltage", f: `0.1*${N(Ie)}*x`, d: 0, u: "V", warn: "t>680" }
             ]
           })
@@ -15937,7 +15939,7 @@ var GRID_INTRO = {
         crane: entry(
           "Crane capacity",
           `${crane} t`,
-          "The heaviest piece to lift is a breaker or a busbar module filled with gas. The crane must lift it with a margin, and the hall must be high enough for the hook to lift a module over its neighbours.",
+          "The heaviest piece to lift is a breaker or a busbar module filled with gas. The crane must lift it with a margin, and the hall must be high enough for the hook to lift a module over its neighbors.",
           "Heaviest module \u2248 0.8 t + 12 kg per kV (a rough guide; the maker gives the real mass).",
           bars({
             title: "Heaviest GIS module against crane capacity",
@@ -15975,11 +15977,11 @@ var MAIN_NAMES = Object.freeze({
   grid: { "Grid strength (short-circuit power)": "strength", "Connection voltage": "voltage" },
   svg: { "Reactive power rating": "rating", "Voltage control slope": "slope" },
   "aux-transformer": { "Rating against auxiliary load": "rating", Impedance: "impedance" },
-  "grounding-transformer": { "Earth-fault current": "fault-current", "Rating time": "rating-time" },
+  "grounding-transformer": { "Ground-fault current": "fault-current", "Rating time": "rating-time" },
   "protection-panels": { "Fault clearing time": "clearing-time", "Breaker failure backup": "breaker-failure" },
   "dc-system": { "Battery capacity": "capacity", "End-of-discharge voltage": "end-voltage" },
   ems: { "Response time": "response-time", "Frequency droop": "droop" },
-  building: { "Room temperature and current rating": "temperature", "Earthing conductor size": "earthing-conductor" }
+  building: { "Room temperature and current rating": "temperature", "Grounding conductor size": "earthing-conductor" }
 });
 var slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 var USE_FIELDS = Object.freeze({
@@ -16006,9 +16008,9 @@ defineTopicDiagram({
   id: "station/single-line",
   topic: "station",
   name: "The station on one line",
-  description: "The single-line diagram of the lecture's own station: grid at the top, batteries at the bottom, wires coloured by voltage level. Its breakers open and close the breakers of the 3D model; a click on a unit flies the model to it.",
+  description: "The single-line diagram of the lecture's own station: grid at the top, batteries at the bottom, wires colored by voltage level. Its breakers open and close the breakers of the 3D model; a click on a unit flies the model to it.",
   station: "needs",
-  build: () => ({ kind: "single-line", title: "The station on one line", from: "station", note: "Grey lines carry no voltage. Squares are breakers: click one to switch it." })
+  build: () => ({ kind: "single-line", title: "The station on one line", from: "station", note: "Gray lines carry no voltage. Squares are breakers: click one to switch it." })
 });
 defineTopicDiagram({
   id: "station/pq",
@@ -16381,7 +16383,7 @@ var LOOK = {
   "mv-skid": { symbol: "converter", name: "MV skid" },
   "battery-container": { symbol: "battery", name: "Battery" },
   "dc-combiner": { symbol: "bus", name: "DC combiner" },
-  svg: { symbol: "svg", name: "SVG" },
+  svg: { symbol: "svg", name: "STATCOM" },
   "aux-transformer": { symbol: "transformer", name: "Auxiliary" },
   "grounding-transformer": { symbol: "grounding", name: "Grounding" },
   ems: { symbol: "relay", name: "EMS" },
@@ -16835,7 +16837,7 @@ function diagramsMarkdown() {
   for (const [k2, f] of Object.entries(COMMON_FIELDS)) L.push(`| \`${k2}\` | ${(f.description || "").replace(/\|/g, "\\|")}${f.enum && f.enum.length < 14 ? ` (${f.enum.join(", ")})` : ""} |`);
   L.push("", 'Readouts: `{ "l": "label", "f": "formula", "d": decimals, "u": "unit", "warn": "t>100" }` (t is the value), `"k"` for a value the diagram computes, `"live"` for a live value of the station.', "");
   L.push("Live values (`follow`, readouts `live`, trends): " + Object.entries(K.LIVE).map(([k2, [l, u]]) => `\`${k2}\` ${l.toLowerCase()}${u ? ` (${u})` : ""}`).join(", ") + ".", "");
-  L.push(`Colours: ${K.COLORS.map((c) => `\`${c}\``).join(", ")} or \`#rrggbb\`. Voltage levels: \`dc\` orange, \`lv\` cyan (AC \u2264 1 kV), \`mv\` violet (1\u201352 kV), \`hv\` pink (> 52 kV), \`data\` green.`, "");
+  L.push(`Colors: ${K.COLORS.map((c) => `\`${c}\``).join(", ")} or \`#rrggbb\`. Voltage levels: \`dc\` orange, \`lv\` cyan (AC \u2264 1 kV), \`mv\` violet (1\u201352 kV), \`hv\` pink (> 52 kV), \`data\` green.`, "");
   L.push("## Kinds", "");
   for (const k2 of listDiagrams()) {
     L.push(`### \`${k2.kind}\`: ${k2.name}`, "", k2.description, "", "| Field | Meaning |", "|---|---|");
@@ -16988,7 +16990,7 @@ var DIAGRAM_PAGE_SCHEMA = {
           title: { type: "string" },
           text: { type: "string", description: "Text beside the diagram; [words](set:<id>=<value>) moves a slider, [words](mark:<id>:<part>) marks a part." },
           diagram: { type: "object", description: 'A ready-made diagram { "use": "<name>", "params": { \u2026 } } (pgl_diagram_library), or a diagram spec { "kind": \u2026 } (pgl_diagrams).' },
-          group: { type: "string", description: "A heading over this section and the next ones with the same group (a catalogue of many diagrams)." },
+          group: { type: "string", description: "A heading over this section and the next ones with the same group (a catalog of many diagrams)." },
           note: { type: "string", description: "A small note under the section." }
         },
         required: ["title"],
@@ -17247,7 +17249,7 @@ Use it as { "use": "${x.id}" }${x.type ? ' (in a lecture add "of": "<unit>")' : 
 }
 
 // src/core/version.js
-var VERSION = "0.13.1";
+var VERSION = "0.13.2";
 export {
   Builder,
   CHEMISTRIES,
@@ -17259,6 +17261,7 @@ export {
   EquipmentInstance,
   EquipmentRenderer,
   FlowRenderer,
+  GAL,
   HZ,
   KIND,
   LAYOUT_FIELDS,

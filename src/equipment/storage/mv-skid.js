@@ -8,17 +8,17 @@ import { SQRT3, HZ } from '../../core/units.js';
 const LV = 690; // PCS AC voltage on the LV side of the skid transformer
 
 /**
- * MV power station ("MV skid"): PCS units, a step-up transformer and a ring
- * main unit (RMU) on one steel skid, delivered as one block. Common in large
+ * MV power station ("MV skid"): PCS units, a step-up transformer and loop-feed
+ * MV switchgear on one steel skid, delivered as one block. Common in large
  * storage plants. Ports dc1 … dcN take one battery container each; mvIn and
  * mvOut let you chain several skids on one MV feeder (daisy chain).
  */
 export default defineEquipment({
   type: 'mv-skid',
-  name: 'MV power station (PCS + transformer + RMU)',
+  name: 'MV power station (PCS + transformer + MV switchgear)',
   category: 'conversion',
   role: 'converter',
-  description: 'PCS, step-up transformer and ring main unit on one skid. Battery DC goes in, medium-voltage AC comes out. Skids can be chained on one MV feeder through the RMU (mvIn → mvOut).',
+  description: 'PCS, step-up transformer and loop-feed MV switchgear on one skid. Battery DC goes in, medium-voltage AC comes out. Skids can be chained on one MV feeder through the MV switchgear (mvIn → mvOut).',
   params: {
     pcsCount: { default: 2, min: 1, max: 4, integer: true, label: 'PCS units' },
     pcsMW: { default: 2.5, min: 0.5, max: 5, unit: 'MW', label: 'Power per PCS' },
@@ -26,7 +26,7 @@ export default defineEquipment({
     dcMin: { default: 1000, min: 300, max: 1500, unit: 'V', label: 'Lowest DC voltage' },
     dcMax: { default: 1500, min: 500, max: 2000, unit: 'V', label: 'Highest DC voltage' },
     eta: { default: 0.978, min: 0.9, max: 0.995, label: 'Efficiency PCS + transformer' },
-    rmuCurrent: { default: 630, min: 200, max: 1250, unit: 'A', label: 'RMU rated current' },
+    rmuCurrent: { default: 630, min: 200, max: 1250, unit: 'A', label: 'MV switch rated current' },
   },
   derive: (p) => {
     const pMax = p.pcsCount * p.pcsMW;
@@ -41,8 +41,8 @@ export default defineEquipment({
       out.push({ id: 'dc' + (i + 1), kind: 'dc', label: `DC input ${i + 1}`, voltage: (p.dcMin + p.dcMax) / 2, range: [p.dcMin, p.dcMax], ratedPowerMW: p.pcsMW, ratedCurrent: (p.pcsMW * 1e6) / p.dcMin, position: [pcsX(p, i), 0.4, -1.35], normal: [0, 0, -1] });
     }
     const x = p.length / 2 - 0.35;
-    out.push({ id: 'mvIn', kind: 'ac', label: 'RMU incoming (from the next skid)', voltage: p.mvVoltage, ratedCurrent: p.rmuCurrent, position: [x, 0.35, 0.5], normal: [1, 0, 0], optional: true });
-    out.push({ id: 'mvOut', kind: 'ac', label: 'RMU outgoing (to the switchgear)', voltage: p.mvVoltage, ratedCurrent: p.rmuCurrent, position: [x, 0.35, -0.5], normal: [1, 0, 0] });
+    out.push({ id: 'mvIn', kind: 'ac', label: 'MV switch incoming (from the next skid)', voltage: p.mvVoltage, ratedCurrent: p.rmuCurrent, position: [x, 0.35, 0.5], normal: [1, 0, 0], optional: true });
+    out.push({ id: 'mvOut', kind: 'ac', label: 'MV switch outgoing (to the switchgear)', voltage: p.mvVoltage, ratedCurrent: p.rmuCurrent, position: [x, 0.35, -0.5], normal: [1, 0, 0] });
     out.push({ id: 'data', kind: 'data', label: 'Control (EMS)', position: [pcsX(p, 0), 2.2, 0.63], normal: [0, 0, 1] });
     return out;
   },
@@ -110,7 +110,7 @@ function draw(ctx, p, high) {
   const s = p.s;
   ctx.within(tg, () => transformerBody(ctx, { s, hvKV: p.mvVoltage / 1000, lvGroups: [-0.35 * s, 0.35 * s], hvZ: [-0.45 * s, 0, 0.45 * s], padY: 0, depthK: 0.75 }));
   if (!high) ctx.box(0.02, 0.4, 0.6, 'dark', txX(p) - 0.71 * s, 1.3, 0);
-  // ring main unit
+  // loop-feed MV switchgear
   const rx = L / 2 - 0.75;
   ctx.rbox(1.1, 1.9, 1.4, 'cabinet', rx, 1.25, 0, { r: 0.02 });
   for (let k = 0; k < 3; k++) {
@@ -118,7 +118,7 @@ function draw(ctx, p, high) {
     ctx.rbox(0.03, 1.2, 0.4, 'cabinetDoor', rx + 0.56, 1.1, z, { r: 0.008 });
     ctx.box(0.01, 0.12, 0.2, k === 1 ? 'screen' : 'screenGreen', rx + 0.575, 1.85, z);
   }
-  ctx.plate(['RMU  ' + fmtVoltage(p.mvVoltage)], 0.5, 0.1, rx + 0.575, 2.08, 0, Math.PI / 2, { bg: '#1d2329', fg: '#fff', center: true, border: false });
+  ctx.plate(['MV SWITCH  ' + fmtVoltage(p.mvVoltage)], 0.5, 0.1, rx + 0.575, 2.08, 0, Math.PI / 2, { bg: '#1d2329', fg: '#fff', center: true, border: false });
   if (high) {
     ctx.sign(rx + 0.575, 0.55, 0.45, Math.PI / 2, 0.14);
     ctx.handle(rx + 0.58, 1.1, -0.3, { ry: Math.PI / 2 });
@@ -164,7 +164,7 @@ function partsOf(p) {
           ctx.within(ctx.group(0, 1.45, 0), () => reactor3(ctx, 0.9, 0.6, 0.4, { caps: false }));
         });
         if (!ctx.low) {
-          // DC input bars, control board with fibre-optic gate links, AC output bars
+          // DC input bars, control board with fiber-optic gate links, AC output bars
           ctx.box(0.04, 0.32, 0.015, 'red', -0.5, 0.18, -0.3);
           ctx.box(0.04, 0.32, 0.015, 'dark', -0.44, 0.18, -0.3);
           ctx.box(0.02, 0.34, 0.26, 'pcb', 0.52, 1.0, 0.05);
@@ -245,7 +245,7 @@ function partsOf(p) {
       ],
     },
     {
-      id: 'rmu', name: 'Ring main unit (RMU)', group: 'switching', path: 3, breaker: 'mvOut',
+      id: 'rmu', name: 'Loop-feed MV switchgear', group: 'switching', path: 3, breaker: 'mvOut',
       description: 'Gas-insulated MV switchgear of the skid: two load-break switches for the incoming and outgoing feeder cables (daisy chain) and a circuit breaker that protects the transformer.',
       at: [rx, 0.32, 0], rot: 90, size: [1.2, 1.7, 0.9],
       build: (ctx) => rmu(ctx, p),
@@ -284,7 +284,7 @@ function drop(P, Q, Sr, uk, ur = 0.9) {
   return Math.abs(a + (b * b) / 200);
 }
 
-/** Ring main unit: sealed SF6 tank with three functional units, front facing +z, cable compartment below. */
+/** Loop-feed MV switchgear (ring main unit): sealed SF6 tank with three functional units, front facing +z, cable compartment below. */
 function rmu(ctx, p) {
   const W = 1.2;
   const fz = 0.3;
@@ -322,7 +322,7 @@ function rmu(ctx, p) {
     }
   });
   if (!ctx.low) {
-    // pressure gauge, padlock hasps, earth bar, protection relay of the breaker
+    // pressure gauge, padlock hasps, ground bar, protection relay of the breaker
     ctx.cyl(0.045, 0.045, 0.02, 'dial', 0.5, 1.33, fz - 0.02, { rx: Math.PI / 2, seg: 20 });
     ctx.box(0.008, 0.03, 0.004, 'red', 0.5, 1.34, fz - 0.008);
     ctx.box(W - 0.1, 0.02, 0.03, 'copper', 0, 0.08, 0.2);
@@ -335,8 +335,8 @@ function rmu(ctx, p) {
   ctx.mark('Gas pressure gauge', 0.5, 1.33, fz - 0.005);
   ctx.mark('Voltage presence indicators (VPIS)', -0.43, 1.3, fz - 0.015);
   ctx.mark('Self-powered protection relay', 0.12, 1.25, fz - 0.005);
-  ctx.mark('Earthing switch shaft', 0.1, 0.94, fz);
+  ctx.mark('Grounding switch shaft', 0.1, 0.94, fz);
   ctx.mark('T-connector (screened, plug-in)', -0.4, 0.42, 0.2);
   ctx.mark('MV cable', 0, 0.15, 0.18);
-  ctx.mark('Earth bar', 0.3, 0.08, 0.22);
+  ctx.mark('Ground bar', 0.3, 0.08, 0.22);
 }

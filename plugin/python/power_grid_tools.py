@@ -163,6 +163,6 @@ if __name__ == "__main__":
     import sys
     here = os.path.dirname(os.path.abspath(__file__))
     with PowerGridTools(os.path.join(here, "..", ".."), out_dir="power-grid-out") as pg:
-        text = " ".join(sys.argv[1:]) or "20 MW / 40 MWh storage station, 138 kV grid, with a 5 Mvar SVG"
+        text = " ".join(sys.argv[1:]) or "20 MW / 40 MWh storage station, 138 kV grid, with a 5 Mvar STATCOM"
         r = pg.run("pgl_build_lecture", {"text": text})
         print(r["file"], r["slides"], "slides")

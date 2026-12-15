@@ -9,7 +9,7 @@ export const CONNECTION_TYPES = Object.freeze({
   cable: { id: 'cable', name: 'Power cable', kinds: ['dc', 'ac'] },
   busbar: { id: 'busbar', name: 'Busbar / busduct', kinds: ['dc', 'ac'] },
   overhead: { id: 'overhead', name: 'Overhead line', kinds: ['ac'] },
-  data: { id: 'data', name: 'Data link (fibre or Ethernet)', kinds: ['data'] },
+  data: { id: 'data', name: 'Data link (fiber or Ethernet)', kinds: ['data'] },
 });
 
 /** Copper, XLPE insulated, single run, laid in ground: [mm², A]. */
@@ -39,7 +39,7 @@ export function defaultConnectionType(port) {
  * @returns {{conductor:string, crossSection:number, parallel:number, ampacity:number, rPerKm:number, auto:boolean, text:string}}
  */
 export function sizeConnection(type, vclass, ratedCurrent, spec = {}) {
-  if (type === 'data') return { conductor: 'fibre', crossSection: 0, parallel: 1, ampacity: Infinity, rPerKm: 0, auto: false, text: spec.medium || 'Fibre / Ethernet' };
+  if (type === 'data') return { conductor: 'fiber', crossSection: 0, parallel: 1, ampacity: Infinity, rPerKm: 0, auto: false, text: spec.medium || 'Fiber / Ethernet' };
   const need = (ratedCurrent || 0) * (spec.margin ?? 1.0);
   if (type === 'busbar') {
     const perBar = spec.ampacityPerBar || (vclass === 'mv' || vclass === 'hv' ? 1250 : 1800);

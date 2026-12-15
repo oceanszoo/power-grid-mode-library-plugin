@@ -42,7 +42,7 @@
               "kind": "single-line",
               "title": "Single-line diagram of the station (live)",
               "from": "station",
-              "note": "Grey lines carry no voltage. Squares are breakers: click one to switch it."
+              "note": "Gray lines carry no voltage. Squares are breakers: click one to switch it."
             }
           },
           {
@@ -58,7 +58,7 @@
                 "do": "mark:sld:T1;highlight:T1"
               },
               {
-                "label": "SVG",
+                "label": "STATCOM",
                 "do": "mark:sld:SVG;highlight:SVG"
               },
               {
@@ -73,7 +73,7 @@
             "label": "Open feeder 1",
             "do": {
               "open": "SWG.f1",
-              "say": "Feeder 1 is open: its transformer, PCS and batteries go grey."
+              "say": "Feeder 1 is open: its transformer, PCS and batteries go gray."
             }
           },
           {

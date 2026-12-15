@@ -57,7 +57,7 @@ One diagram, one idea. Two measures of a different scale go in two diagrams, nev
 - **Numbers** come from the tool results (`pgl_design_storage_station` summary, `pgl_catalog` rating plates, `pgl_station_diagram`), never from memory. In a lecture, `S: "station"` and `from: "station"` take them from the station itself.
 - **Formulas** are data in a small language: numbers, `t` (horizontal axis), `x` (slider), `s.<series>[i]` in a chart, `+ - * / ** %`, comparisons, `a ? b : c`, and functions such as `sqrt`, `exp`, `min`, `max`, `abs`, `sin`, `sind`, `cosd`, `clamp`, `round`. No other code runs.
 - **Slider** `x`: `{ "label", "unit", "min", "max", "step", "value", "d" }`. **Readouts** under the diagram: `{ "l": "Efficiency", "f": "…", "d": 1, "u": "%" }`, `"k"` for a value the diagram computes (`pq`: `S`, `Pmax`, `Qleft`; `nadir`: `nadirWith`, `nadirWithout`, `gain`, `rocof`), `"live"` for a station value.
-- **Colours** by meaning, not by taste: `dc` orange, `lv` cyan, `mv` violet, `hv` pink, `data` green; `dis` / `chg` for discharge / charge, `bad` / `ok` for limits, `mute` for references. Two or more lines get labels (they make the legend).
+- **Colors** by meaning, not by taste: `dc` orange, `lv` cyan, `mv` violet, `hv` pink, `data` green; `dis` / `chg` for discharge / charge, `bad` / `ok` for limits, `mute` for references. Two or more lines get labels (they make the legend).
 - **Short text**: a title under 90 characters, labels of a few words, at most 6 lines or 12 bars.
 
 ## 4. Put it where it helps
@@ -102,5 +102,5 @@ A diagram's name for `set` and `mark` is the block's `id` (or the diagram's own 
 - `reference/example-page.json`: a diagram page (phasor + P-Q circle) with links that move sliders.
 - `examples/pages/storage-and-grid.json` (`demos/diagram-page.html`): a page with nine kinds (feeder single-line with breakers, phasor, P-Q, losses, clearing budget, frequency dip, harmonics, EMS loop, day chart).
 - `reference/diagrams.md`: every kind with its fields and a working example.
-- `reference/library.md`, `demos/diagram-library.html`: every ready-made diagram by name, the catalogue page shows each one drawn.
+- `reference/library.md`, `demos/diagram-library.html`: every ready-made diagram by name, the catalog page shows each one drawn.
 - The last slide of the demo lecture uses `{ "use": "transformer/losses", "of": "MT" }` and `{ "use": "pcs:igbt", "of": "P1" }`.

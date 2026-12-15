@@ -18,7 +18,7 @@ Energy storage is the first module. Every piece of equipment is a parametric 3D 
 ```bash
 git clone https://github.com/oceanszoo/power-grid-mode-library-plugin power-grid-library && cd power-grid-library
 npm install && npm run build
-node bin/power-grid.js lecture "20 MW / 40 MWh storage station, 138 kV grid, with a 5 Mvar SVG" -o lecture.html
+node bin/power-grid.js lecture "20 MW / 40 MWh storage station, 138 kV grid, with a 5 Mvar STATCOM" -o lecture.html
 # open lecture.html in a browser: arrow keys change slides, N = speaker notes, G = all slides, F = full screen
 node bin/power-grid.js equipment pcs -o pcs-lecture.html    # one device and what is inside it
 node bin/power-grid.js intro pcs -o pcs-intro.html          # how each PCS parameter shapes the grid, with diagrams
@@ -26,7 +26,7 @@ node bin/power-grid.js intro pcs -o pcs-intro.html          # how each PCS param
 
 **Live demos:** [oceanszoo.github.io/power-grid-mode-library-plugin/demos](https://oceanszoo.github.io/power-grid-mode-library-plugin/demos/): an [interactive page](https://oceanszoo.github.io/power-grid-mode-library-plugin/demos/interactive-demo.html) where words, buttons and steps drive the model, a [lecture with diagrams](https://oceanszoo.github.io/power-grid-mode-library-plugin/demos/diagram-demo.html) (the station's single-line diagram drives the model's breakers) and a [page of diagrams](https://oceanszoo.github.io/power-grid-mode-library-plugin/demos/diagram-page.html), three full station lectures, one lecture for each of the 16 equipment types and [an intro page for each type](https://oceanszoo.github.io/power-grid-mode-library-plugin/demos/intro/) (how its parameters shape the grid), all built by this library (files in [`demos/`](demos/); [one-file sample](demos/sample-lecture-one-file.html) that also works offline).
 
-> Status: 0.13.1 (the main transformer grounds the 34.5 kV system through a neutral grounding reactor at its star point, YNyn0d1 with a buried delta tertiary, effectively grounded; the HV neutral is solidly grounded through a neutral CT). Before: 0.13.0 (North American defaults: 60 Hz, ANSI C84.1 voltages 34.5 / 138 / 230 kV, IEEE C57 / C37 / C57.13 ratings, ANSI C12.20 meters, 125 V DC, 480 V auxiliaries, NERC PRC-029 ride-through, IEEE 2800 droop; the text reader reads English only). Before: 0.12.0 (split-winding transformers: split factor, impedance to one half and between the halves, the load of each half, a split main transformer feeding two MV busbar sections; gas-insulated switchgear (GIS) with busbars, breakers, three-position switches, CTs, VTs, arresters, bushings or cables and gas monitoring, as an option instead of the outdoor HV bay; see-through buildings around indoor equipment: GIS hall with crane, MV switch room, control room; diagram library: 135 ready-made diagrams by name, one per main parameter and sub-device of every equipment type plus station and grid topics, filled in from the station's own units; 10 diagram kinds in a safe formula language, bound to the lecture and the 3D model, standalone diagram pages, checked by F1–F4 and a browser run R3, with its own sub-skill; interactive pages: a second library of page components (text boxes, buttons, captions, live values, step lists) and a dispatching engine that links text, buttons and clicks to the 3D model, checked by U1, U2 and a browser click-through R2; check, then ask the user, enforced for every kind of agent: MCP, tool calling, Python, CLI agents, Claude Code, Codex, Cursor and Gemini CLI hooks, chat-only; equipment intro pages with interactive diagrams; rating plates and callouts on every sub-device). The API can still change.
+> Status: 0.13.2 (US wording on every page: ground fault and grounding instead of earth fault and earthing, STATCOM instead of SVG, loop-feed MV switchgear instead of RMU, AGC and voltage schedule instead of AVC, DNP3, IEEE C57.13 CT classes, phase tags A, B, C, gallons and US spelling; ids such as the event "earth-fault" and the type "svg" stay). Before: 0.13.1 (the main transformer grounds the 34.5 kV system through a neutral grounding reactor at its star point, YNyn0d1 with a buried delta tertiary, effectively grounded; the HV neutral is solidly grounded through a neutral CT). Before: 0.13.0 (North American defaults: 60 Hz, ANSI C84.1 voltages 34.5 / 138 / 230 kV, IEEE C57 / C37 / C57.13 ratings, ANSI C12.20 meters, 125 V DC, 480 V auxiliaries, NERC PRC-029 ride-through, IEEE 2800 droop; the text reader reads English only). Before: 0.12.0 (split-winding transformers: split factor, impedance to one half and between the halves, the load of each half, a split main transformer feeding two MV busbar sections; gas-insulated switchgear (GIS) with busbars, breakers, three-position switches, CTs, VTs, arresters, bushings or cables and gas monitoring, as an option instead of the outdoor HV bay; see-through buildings around indoor equipment: GIS hall with crane, MV switch room, control room; diagram library: 135 ready-made diagrams by name, one per main parameter and sub-device of every equipment type plus station and grid topics, filled in from the station's own units; 10 diagram kinds in a safe formula language, bound to the lecture and the 3D model, standalone diagram pages, checked by F1–F4 and a browser run R3, with its own sub-skill; interactive pages: a second library of page components (text boxes, buttons, captions, live values, step lists) and a dispatching engine that links text, buttons and clicks to the 3D model, checked by U1, U2 and a browser click-through R2; check, then ask the user, enforced for every kind of agent: MCP, tool calling, Python, CLI agents, Claude Code, Codex, Cursor and Gemini CLI hooks, chat-only; equipment intro pages with interactive diagrams; rating plates and callouts on every sub-device). The API can still change.
 
 ---
 
@@ -56,7 +56,7 @@ node bin/power-grid.js intro pcs -o pcs-intro.html          # how each PCS param
 The agent does what it is good at (reading the request, writing the slide text). The library does the engineering and the three.js code, so the result is always a valid, working model.
 
 ```
-"50 MW / 100 MWh, 138 kV, with SVG"
+"50 MW / 100 MWh, 138 kV, with a STATCOM"
         │  agent reads the numbers (or pgl_parse_description)
         ▼
 pgl_design_storage_station  →  layout (equipment, wiring, ratings, positions) + check + simulation
@@ -94,7 +94,7 @@ agent shows the report and STOPS: the user says what happens next
 | `pgl_equipment_lecture` | one equipment type (+ params) → lecture about that unit and its sub-devices: inside, exploded, one slide per sub-device with live values |
 | `pgl_equipment_intro` | one equipment type (+ params), or `"all"` → intro page(s): how the main parameters and each sub-device's key parameter shape the grid, with interactive diagrams (no 3D, works offline) |
 | `pgl_design_storage_station` | spec (only `powerMW` required) → `layout_id`, summary, notes, check |
-| `pgl_parse_description` | rule-based reader for MW, MWh, hours, kV, containers, SVG, chemistry, architecture (English) |
+| `pgl_parse_description` | rule-based reader for MW, MWh, hours, kV, containers, STATCOM, chemistry, architecture (English) |
 | `pgl_default_deck` | full lecture outline for a station, as editable JSON |
 | `pgl_check_deck` | checks titles, focus ids and sub-device refs, `parts` modes, breakers, slide kinds, page components (U1) and every link, button, step and model click (U2) |
 | `pgl_components` | the page component library: slide layouts, components (text, list, buttons, caption, value, steps …) with fields and examples, link syntax, actions |
@@ -161,7 +161,7 @@ Every time an agent builds a lecture, the library tests it like a code test, and
   "ask_user": "STOP HERE. Show the user the self-check report …" }
 ```
 
-The report reads like a test run (`power-grid lecture "50 MW / 100 MWh, 138 kV, with a 10 Mvar SVG"`, shortened):
+The report reads like a test run (`power-grid lecture "50 MW / 100 MWh, 138 kV, with a 10 Mvar STATCOM"`, shortened):
 
 ```
 power-grid self-check: 50mw-lecture.html
@@ -285,7 +285,7 @@ A deck is JSON (`power-grid-library/deck@1`, full reference in [`skills/power-gr
 ```
 
 - **Kinds:** `title`, `split` (model left, text right), `full` (model fills the slide), `text`, `explore` (model with controls).
-- **Station control per slide:** camera `focus` (overview, an equipment id, a type, or a sub-device such as `"P1:igbt"`), `parts` (`whole`, `inside`, `exploded`) and `onlyParts`, `mode` (charge, idle, discharge), EMS `strategy` (manual, time-shift, frequency), `powerPct`, `speed`, `openBreakers`, `event` (`"frequency-drop"`, or `"earth-fault"`: a cable earth fault, the neutral resistor limits the current and the feeder relay trips), `labels`, `flow`, `data`, `lod`, `autoRotate`.
+- **Station control per slide:** camera `focus` (overview, an equipment id, a type, or a sub-device such as `"P1:igbt"`), `parts` (`whole`, `inside`, `exploded`) and `onlyParts`, `mode` (charge, idle, discharge), EMS `strategy` (manual, time-shift, frequency), `powerPct`, `speed`, `openBreakers`, `event` (`"frequency-drop"`, or `"earth-fault"`: a cable ground fault, the neutral resistor limits the current and the feeder relay trips), `labels`, `flow`, `data`, `lod`, `autoRotate`.
 - **Live card:** `live: "station"`, `"equipment"`, `"part"` (the focused sub-device) or a list of values (`P Q pf soc energy losses frequency clock target`), updated four times a second from the simulation.
 - **In the page:** arrow keys / Page Up / Page Down / space, swipe on phones, `#slide-5` links, N notes, G slide overview, F full screen, Charge / Idle / Discharge buttons, click any equipment or sub-device for its live values; the card of a clicked equipment has Whole / Inside / Exploded buttons. The **⋯** menu shows the lecture JSON: edit it and press Apply, or save a new HTML or JSON file.
 - **Empty file:** an exported deck with `null` data asks for JSON (layout, `{ layout, deck }` or a spec) or one line like "20 MW / 40 MWh at 138 kV", and builds the lecture in the browser.
@@ -355,7 +355,7 @@ Some things are explained better with a diagram than with a 3D model: how the st
 
 | Kind | Shows |
 |---|---|
-| `single-line` | the electrical connections with standard symbols, wires coloured by voltage level, breakers that open and close, dead parts greyed, power flow; `"from": "station"` draws the lecture's own station |
+| `single-line` | the electrical connections with standard symbols, wires colored by voltage level, breakers that open and close, dead parts greyed, power flow; `"from": "station"` draws the lecture's own station |
 | `pq` | the P-Q capability circle of a converter or the station (`"S": "station"`), with the reactive power left at the slider's P and the live operating point |
 | `curve` | lines `f(t, x)` over an axis with a slider: losses, efficiency, voltage against state of charge, protection time-current curves (log axes) |
 | `bars` | comparisons and time budgets (`stack: true`) with limits |
@@ -403,7 +403,7 @@ A lecture shows the equipment in 3D; an **intro page** explains its numbers. One
 - **Main parameters:** for each one (for a transformer: rated power, uk, losses, vector group …) the value of this unit, what it does to the grid, a rule of thumb and an **interactive diagram**: move the slider and the curve and the numbers follow.
 - **Sub-devices:** the key parameter of every sub-device (IGBT switching frequency, DC-link capacitance, breaker break time, CT accuracy limit, battery room temperature …) with its rating plate and its own diagram.
 
-Diagram kinds: curves (losses and efficiency against load, fault current against uk, hot-spot temperature, protection time-current curves on log axes), bars and limits (surge voltage against BIL, creepage against pollution), time budgets (fault clearing, auto-reclose, earth-fault clearing), the P-Q capability circle, the grid frequency after the loss of a power plant with and without storage (a swing-equation model), and sampled waveforms (fault recorder). All numbers come from the parameters you pass: `intro transformer --params '{"ratedMVA":50,"hvVoltage":110000,"lvVoltage":35000}'` gives the page of a 110 kV main transformer. The formulas are textbook models with typical values, made to show trends, not design calculations.
+Diagram kinds: curves (losses and efficiency against load, fault current against uk, hot-spot temperature, protection time-current curves on log axes), bars and limits (surge voltage against BIL, creepage against pollution), time budgets (fault clearing, auto-reclose, ground-fault clearing), the P-Q capability circle, the grid frequency after the loss of a power plant with and without storage (a swing-equation model), and sampled waveforms (fault recorder). All numbers come from the parameters you pass: `intro transformer --params '{"ratedMVA":50,"hvVoltage":110000,"lvVoltage":35000}'` gives the page of a 110 kV main transformer. The formulas are textbook models with typical values, made to show trends, not design calculations.
 
 ```bash
 power-grid intro pcs -o pcs-intro.html     # one page (picture of the model inside)
@@ -514,10 +514,10 @@ Sample layouts in `examples/layouts/`:
 | File | Station |
 |---|---|
 | `minimal.json` | 1 container, 1 PCS, 1 transformer: 2.5 MW / 5 MWh |
-| `lecture-10mw-20mwh.json` | 4 containers, 4 PCS, 2 transformers, 35 kV switchgear, auxiliary supply, EMS: 10 MW / 20 MWh |
+| `lecture-10mw-20mwh.json` | 4 containers, 4 PCS, 2 transformers, 34.5 kV switchgear, auxiliary supply, EMS: 10 MW / 20 MWh |
 | `dc-coupled-combiner.json` | 4 containers on a DC combiner and one central PCS, busbar to the transformer |
-| `utility-100mw-200mwh.json` | 20 power blocks (40 containers, 20 MV power stations), 5 feeders, SVG, 35/110 kV main transformer, overhead line |
-| `utility-300mw-600mwh.json` | Stress test: 120 containers, 60 MV power stations, two 35/220 kV transformers, built from a nested template |
+| `utility-100mw-200mwh.json` | 20 power blocks (40 containers, 20 MV power stations), 5 feeders, STATCOM, 34.5/138 kV main transformer, overhead line |
+| `utility-300mw-600mwh.json` | Stress test: 120 containers, 60 MV power stations, two 34.5/230 kV transformers, built from a nested template |
 
 ---
 
@@ -536,18 +536,18 @@ Equipment is grouped in modules, so new parts of the power grid can be added nex
 | `battery-container` | Battery container with racks and BMS | storage | `energyMWh`, `racks`, `cellsSeries`, `chemistry` (LFP, NMC, NaIon), `cRate`, `soc`, `socMin`, `socMax` | `dc`, `data` |
 | `pcs` | PCS (bidirectional inverter) | converter | `pMaxMW`, `ratedMVA`, `acVoltage`, `dcMin`, `dcMax`, `eta` | `dc`, `ac`, `data` |
 | `transformer` | Step-up or main transformer (oil, ONAN/ONAF); with `lvWindings: 2` a double-split LV winding (two PCS, or two MV busbar sections), each half loaded and shown on its own | transformer | `ratedMVA`, `hvVoltage`, `lvVoltage`, `lvWindings` (1 or 2), `uk`, `splitFactor` (Kf), `vectorGroup`, `lvNeutral` (none, reactor or resistor at the MV star point X0), `ngrOhms`, `cooling`, `noLoadKW`, `loadLossKW` | `lv` or `lv1`+`lv2`, `hv` |
-| `mv-skid` | MV power station: PCS + transformer + RMU on one skid | converter | `pcsCount`, `pcsMW`, `mvVoltage`, `dcMin`, `dcMax`, `eta`, `rmuCurrent` | `dc1…dcN`, `mvIn`, `mvOut`, `data` |
+| `mv-skid` | MV power station: PCS + transformer + loop-feed MV switchgear on one skid | converter | `pcsCount`, `pcsMW`, `mvVoltage`, `dcMin`, `dcMax`, `eta`, `rmuCurrent` | `dc1…dcN`, `mvIn`, `mvOut`, `data` |
 | `switchgear` | MV switchgear line-up | bus | `feeders`, `aux`, `pt`, `gnd`, `incomers`, `voltage`, `busbarCurrent`, `feederCurrent` | `f1…fN`, `aux`, `gnd`, `line` (or `line1`, `line2`) |
 | `aux-transformer` | Auxiliary (station service) transformer | load | `ratedKVA`, `hvVoltage`, `lvVoltage`, `loadKW`, `pf` | `hv` |
 | `ems` | EMS / SCADA cabinet with antenna | controller | `cabinets`, `mast` | `net` |
 | `grid` | Grid connection point (pole or gantry, line to the grid) | grid | `voltage`, `frequency`, `scMVA`, `style`, `span` | `line` |
 | `dc-combiner` | DC combiner cabinet | bus | `inputs`, `voltage`, `vMin`, `vMax`, `ratedCurrent` | `in1…inN`, `out` |
-| `svg` | SVG / STATCOM for reactive power | converter | `ratedMvar`, `voltage`, `eta` | `ac`, `data` |
-| `hv-bay` | HV switchyard bay (outdoor, air-insulated): SF6 breaker, disconnectors with earthing switches, CTs, CVTs, surge arresters | bus | `voltage`, `ratedCurrent`, `breakingKA`, `ctPrimary` | `tx` (breaker), `line` |
-| `gis` | Gas-insulated switchgear (GIS) in a hall: busbar(s), three-position disconnector and earthing switches, SF6 breakers, CTs, VTs, arresters, gas compartments with density monitors, local control cubicles; three phases in one tube up to 170 kV, one tube per phase above | bus | `voltage`, `busbars` (single, double + bus coupler), `transformerBays`, `lineBays` (1 or 2), `ratedCurrent`, `breakingKA`, `ctPrimary`, `outlet` (bushing, cable) | `tx` / `tx1`+`tx2` (breakers), `line` / `line1`+`line2` |
-| `building` | See-through building around indoor equipment: GIS hall (with crane), MV switch room, control room; steel frame, glass walls and roof, earthing ring, cable trench. Clicks pass through the glass to the equipment inside | passive | `use`, `length`, `width`, `height`, `crane`, `faultKA` | — |
+| `svg` | STATCOM (static var generator, "SVG") for reactive power | converter | `ratedMvar`, `voltage`, `eta` | `ac`, `data` |
+| `hv-bay` | HV switchyard bay (outdoor, air-insulated): SF6 breaker, disconnectors with grounding switches, CTs, CVTs, surge arresters | bus | `voltage`, `ratedCurrent`, `breakingKA`, `ctPrimary` | `tx` (breaker), `line` |
+| `gis` | Gas-insulated switchgear (GIS) in a hall: busbar(s), three-position disconnector and grounding switches, SF6 breakers, CTs, VTs, arresters, gas compartments with density monitors, local control cubicles; three phases in one tube up to 170 kV, one tube per phase above | bus | `voltage`, `busbars` (single, double + bus coupler), `transformerBays`, `lineBays` (1 or 2), `ratedCurrent`, `breakingKA`, `ctPrimary`, `outlet` (bushing, cable) | `tx` / `tx1`+`tx2` (breakers), `line` / `line1`+`line2` |
+| `building` | See-through building around indoor equipment: GIS hall (with crane), MV switch room, control room; steel frame, glass walls and roof, grounding ring, cable trench. Clicks pass through the glass to the equipment inside | passive | `use`, `length`, `width`, `height`, `crane`, `faultKA` | — |
 | `grounding-transformer` | Grounding (zig-zag) transformer with a neutral resistor for the MV system (when the main transformer MV winding is delta; the default grounds the MV neutral at the main transformer instead) | load | `voltage`, `faultCurrentA`, `ratingSeconds`, `ratedKVA` | `hv` |
-| `protection-panels` | Protection, metering and dispatch panels (line, transformer, busbar protection, fault recorder, revenue meters, AGC / AVC, PMU) | passive | `transformer`, `lineVoltage` | — |
+| `protection-panels` | Protection, metering and dispatch panels (line, transformer, busbar protection, fault recorder, revenue meters, AGC, voltage schedule, PMU) | passive | `transformer`, `lineVoltage` | — |
 | `dc-system` | Station DC power system: chargers, battery, DC feeders, insulation monitor | passive | `voltage` (125 V; 250, 110 or 220 V), `batteryAh`, `loadA`, `chargerModules` | — |
 
 Each type has three 3D models (high, medium, low detail), a size that follows its parameters, a status lamp, a nameplate, live values for the info panel, a rating table and its sub-devices. Run `listEquipmentTypes()` to get them in code, and open `examples/05-catalog.html` to see them.
@@ -561,7 +561,7 @@ Each type has three 3D models (high, medium, low detail), a size that follows it
 | `mv-skid` | `pcs` (one per PCS), `transformer` (core and windings), `rmu` |
 | `dc-combiner` | `fuses` (one per input), `busbar`, `dc-switch`, `monitor` |
 | `transformer` | `core`, `lv-winding` (two halves with a double split: current of each half, voltage left on one half when the other has a fault), `hv-winding` (per phase), `tap-changer` (on-load above 52 kV or from 20 MVA, else off-circuit), `hv-bushing`, `lv-bushing`, `radiators` (with fans for ONAF/OFAF), `conservator`, `neutral-device` (HV neutral H0 of a star winding above 52 kV, solidly grounded through a neutral CT), `mv-neutral` (neutral grounding reactor or resistor at the MV star point X0: ground-fault current, X0/X1, healthy-phase voltage) |
-| `switchgear` | `busbar`, `vcb` and `ct` (per power panel), `relay` (per panel, shows earth-fault trips), `vt` (PT panel) |
+| `switchgear` | `busbar`, `vcb` and `ct` (per power panel), `relay` (per panel, shows ground-fault trips), `vt` (PT panel) |
 | `svg` | `controller`, `power-modules` (per phase), `cooling`, `reactor` (per phase) |
 | `ems` | `ems-controller`, `ups`, `scada`, `rtu` (from 3 cabinets), `network`, `gps` |
 | `grid` | pole: `cable-termination`, `surge-arrester`, `insulators`, `meter`; gantry: `disconnector`, `surge-arrester`, `insulators`, `meter` |
@@ -578,7 +578,7 @@ The number of copies follows the parameters (12 racks, 4 breakers …). Each sub
 Since 0.6.0 every sub-device also has:
 
 - a **rating plate** (`specs`): 3–6 rows computed from the unit's parameters with standard values (IEEE / ANSI ratings such as the rated maximum voltage and BIL, standard current steps 630 / 800 / 1250 A …, fuse classes, IGBT voltage class, turns and volts per turn of a winding, cell counts …). It is shown under the live values on the slide card, returned by `describePart()` and listed in the catalog;
-- **callouts**: small yellow labels with a leader line that name the pieces inside the highlighted sub-device (for example *IGBT module (upper switch)*, *Snubber capacitor*, *Laminated DC busbar*, *Fibre-optic gate signals*). The 3D models have more pieces at the high detail level (terminals, clamps, LEDs, cable lugs, cooling ducts, spacers …);
+- **callouts**: small yellow labels with a leader line that name the pieces inside the highlighted sub-device (for example *IGBT module (upper switch)*, *Snubber capacitor*, *Laminated DC busbar*, *Fiber-optic gate signals*). The 3D models have more pieces at the high detail level (terminals, clamps, LEDs, cable lugs, cooling ducts, spacers …);
 - **more live values**: 4–7 rows instead of 2–4 (load in %, losses, temperatures, voltages on both sides, protection state …).
 
 ```js
@@ -599,7 +599,7 @@ buildPartModel('pcs', 'igbt', params);          // one sub-device as a THREE.Gro
 
 How an AI agent chooses (also in the skill): whole units for overviews, large sites and non-technical audiences; `inside` to explain how one unit works; `exploded` for its components and the order of the power path; a sub-device focus (`"pcs:igbt"`, `live: "part"`) for one function in detail.
 
-The colours follow one rule everywhere: **DC orange, AC up to 1 kV cyan, AC 1–52 kV violet, AC above 52 kV pink, EMS data green.**
+The colors follow one rule everywhere: **DC orange, AC up to 1 kV cyan, AC 1–52 kV violet, AC above 52 kV pink, EMS data green.**
 
 ---
 
@@ -632,7 +632,7 @@ A layout is one JSON object. Only `equipment` is required. The JSON Schema is in
 |---|---|
 | `id` | Unique id. With `repeat` and no `${…}` in it, the number is added: `B` → `B1`, `B2`, … |
 | `type` | An equipment type id (see the table above), **or** `use`: the name of a template. |
-| `at` | Position `[x, y, z]` or `[x, z]` in metres. y is up. |
+| `at` | Position `[x, y, z]` or `[x, z]` in meters. y is up. |
 | `rot` | Rotation about the vertical axis, in degrees. |
 | `params` | Parameters of the type. Missing ones use the type's defaults, then `defaults` of the layout. Bad values are clamped and reported. |
 | `label` | Name shown in labels and panels (the id is used when missing). |
@@ -750,7 +750,7 @@ Sites with hundreds of containers must still run smoothly in a browser. power-gr
 1. **Three detail levels per type.** High (doors, vents, bushings, nameplates), medium (main shapes) and low (a few boxes). The level is chosen from the camera distance and the size of the equipment. `lodBias` moves the switch distances (`> 1` keeps detail further away).
 2. **Merged geometry.** Each model is baked into one mesh per material, so a container is a handful of draw calls, not hundreds.
 3. **Instancing.** Equal equipment (same type and parameters) that appears 12 times or more is drawn with one `InstancedMesh` per material and level. Each instance still picks its own detail level, and instances outside the view are skipped.
-4. **Merged cables and particles.** All cables of one colour are one mesh. Power-flow particles have a total budget and are only drawn near the camera.
+4. **Merged cables and particles.** All cables of one color are one mesh. Power-flow particles have a total budget and are only drawn near the camera.
 5. **Labels.** Only the nearest labels are shown, and labels that would overlap are hidden.
 
 Measured with software rendering (no GPU), so frame rates on a normal computer are much higher:
@@ -806,10 +806,10 @@ defineEquipment({
 
 Notes:
 
-- **Roles** decide the electrical behaviour. `storage` and `converter` types return their ratings from `electrical(params)` (for example `{ energyMWh, pMaxMW, ratedMVA, eta }`); see `src/equipment/` for each role.
+- **Roles** decide the electrical behavior. `storage` and `converter` types return their ratings from `electrical(params)` (for example `{ energyMWh, pMaxMW, ratedMVA, eta }`); see `src/equipment/` for each role.
 - `build` needs at least one level; missing levels use the nearest one. Materials are names from `MaterialLibrary` (`cabinet`, `containerWall`, `copper`, `porcelainBrown`, `galvanized`, …) or your own `THREE.Material`.
 - Optional hooks: `derive(params)` for computed values, `live(state, params)` for the info panel, `view` for the camera direction of "zoom to", `labelHeight`, `lodDistances`.
-- Sub-devices: `parts: (p) => [{ id: 'breaker', name: 'Circuit breaker', group: 'switching', description: '…', at: [x, y, z] or [[x, y, z], …], rot: 0, size: [w, h, d], build(ctx, p, i) { … }, live(state, p, inst, station, i) { return [['Current', '…']]; }, specs(p, i) { return [['Rated current', '630 A'], …]; } }]`. `build` draws one copy around its own origin (bottom centre, front +z); inside it, `ctx.mark('Arc chute', x, y, z)` names a piece for the callouts and `ctx.quiet(() => …)` hides the callouts of shared models drawn inside a bigger one. Optional: `specs` (rating plate), `labels`, `path` (step on the power path), `breaker` (port), `explode` (move in the exploded view, metres), `view` (close-up direction). Shared models such as `vcbTruck`, `igbtStack`, `winding` are exported as `subparts`.
+- Sub-devices: `parts: (p) => [{ id: 'breaker', name: 'Circuit breaker', group: 'switching', description: '…', at: [x, y, z] or [[x, y, z], …], rot: 0, size: [w, h, d], build(ctx, p, i) { … }, live(state, p, inst, station, i) { return [['Current', '…']]; }, specs(p, i) { return [['Rated current', '630 A'], …]; } }]`. `build` draws one copy around its own origin (bottom center, front +z); inside it, `ctx.mark('Arc chute', x, y, z)` names a piece for the callouts and `ctx.quiet(() => …)` hides the callouts of shared models drawn inside a bigger one. Optional: `specs` (rating plate), `labels`, `path` (step on the power path), `breaker` (port), `explode` (move in the exploded view, meters), `view` (close-up direction). Shared models such as `vcbTruck`, `igbtStack`, `winding` are exported as `subparts`.
 - Put several types in one file or package and import it once; that is a plugin.
 
 ---
@@ -838,13 +838,13 @@ Entry points: `power-grid-library` (everything), `power-grid-library/core` (no t
 ```
 src/core/            registry, ports, layout expansion, expressions, cable sizing, routing, station model, checks, designStation
 src/sim/             simulator, EMS strategies, battery curves
-src/equipment/grid/  grid module: transformer, switchgear, auxiliary transformer, grid connection, EMS, SVG
+src/equipment/grid/  grid module: transformer, switchgear, auxiliary transformer, grid connection, EMS, STATCOM
 src/equipment/storage/  storage module: battery container, PCS, MV power station, DC combiner
 src/equipment/subparts.js  shared sub-device models (racks, IGBT stacks, capacitors, breakers, windings …)
 src/three/           rendering: builder, materials, baking, LOD and instancing, sub-device views, cables, flow, labels, site, Station, Viewer
 src/agent/           AI plugin: catalog, check, parse, deck outline, deck runtime and styles, exporter, self-check and browser check, tools, MCP server
-src/ui/              page component library (second library): registry, components (text, list, buttons, caption, value, steps …), actions and links (dispatching engine data), catalogue, checks U1/U2
-src/diagrams/        diagram library (third library): ready-made diagrams by name (library.js), engine and formula language (kit.js), kinds, station single-line, checks F1–F3, diagram pages (F4), catalogue
+src/ui/              page component library (second library): registry, components (text, list, buttons, caption, value, steps …), actions and links (dispatching engine data), catalog, checks U1/U2
+src/diagrams/        diagram library (third library): ready-made diagrams by name (library.js), engine and formula language (kit.js), kinds, station single-line, checks F1–F3, diagram pages (F4), catalog
 src/agent/intro/     equipment intro pages: content per type, diagram kit, browser runtime, page builder and checker
 hooks/, .claude-plugin/  Claude Code plugin: self-check hooks, plugin and marketplace manifests
 plugin/hooks/        one hook script for Claude Code, Codex, Cursor and Gemini CLI (power-grid setup <agent>)
@@ -874,6 +874,6 @@ npm run serve   # static server for the examples and the demo
 
 Substation, solar and wind modules; more equipment (cable joint pits, hybrid GIS, outdoor HV busbars); a designer for hybrid PV + storage sites; import of real single-line diagrams; short-circuit and protection checks; glTF export.
 
-## Licence
+## License
 
 [MIT](LICENSE). three.js is MIT as well.

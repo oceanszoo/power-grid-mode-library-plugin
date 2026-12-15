@@ -1,6 +1,6 @@
 /**
  * Grid module: equipment shared by every kind of plant (transformers,
- * switchgear, grid connection, auxiliary supply, EMS / SCADA, SVG, HV switchyard
+ * switchgear, grid connection, auxiliary supply, EMS / SCADA, STATCOM, HV switchyard
  * bay, gas-insulated switchgear (GIS), grounding transformer, protection and
  * metering panels, DC system, and see-through buildings for indoor equipment).
  *   import 'power-grid-library/equipment/grid';

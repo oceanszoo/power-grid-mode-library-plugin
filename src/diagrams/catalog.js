@@ -1,5 +1,5 @@
 /**
- * Machine-readable catalogue of the diagram library, for AI agents and the
+ * Machine-readable catalog of the diagram library, for AI agents and the
  * docs (skills/power-grid-diagrams/reference/diagrams.md).
  */
 import { listDiagrams, getDiagram, COMMON_FIELDS, K } from './registry.js';
@@ -70,7 +70,7 @@ export function diagramsMarkdown() {
   for (const [k, f] of Object.entries(COMMON_FIELDS)) L.push(`| \`${k}\` | ${(f.description || '').replace(/\|/g, '\\|')}${f.enum && f.enum.length < 14 ? ` (${f.enum.join(', ')})` : ''} |`);
   L.push('', 'Readouts: `{ "l": "label", "f": "formula", "d": decimals, "u": "unit", "warn": "t>100" }` (t is the value), `"k"` for a value the diagram computes, `"live"` for a live value of the station.', '');
   L.push('Live values (`follow`, readouts `live`, trends): ' + Object.entries(K.LIVE).map(([k, [l, u]]) => `\`${k}\` ${l.toLowerCase()}${u ? ` (${u})` : ''}`).join(', ') + '.', '');
-  L.push(`Colours: ${K.COLORS.map((c) => `\`${c}\``).join(', ')} or \`#rrggbb\`. Voltage levels: \`dc\` orange, \`lv\` cyan (AC ≤ 1 kV), \`mv\` violet (1–52 kV), \`hv\` pink (> 52 kV), \`data\` green.`, '');
+  L.push(`Colors: ${K.COLORS.map((c) => `\`${c}\``).join(', ')} or \`#rrggbb\`. Voltage levels: \`dc\` orange, \`lv\` cyan (AC ≤ 1 kV), \`mv\` violet (1–52 kV), \`hv\` pink (> 52 kV), \`data\` green.`, '');
   L.push('## Kinds', '');
   for (const k of listDiagrams()) {
     L.push(`### \`${k.kind}\`: ${k.name}`, '', k.description, '', '| Field | Meaning |', '|---|---|');
