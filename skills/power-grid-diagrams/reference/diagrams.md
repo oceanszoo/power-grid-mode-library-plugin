@@ -180,7 +180,7 @@ Lectures only: the live values of the running station over the last seconds, lik
 
 ### `single-line`: Single-line diagram
 
-The electrical connections with standard symbols (grid, generator, transformer, breaker, disconnector, switch, battery, converter, svg, load, grounding, ct, meter, relay, box, bus), wires coloured by voltage level, breakers that open and close, the parts that lose voltage greyed out, and moving dashes where power flows. In a lecture "from": "station" draws the lecture's own station (grid at the top, batteries at the bottom); a click on a unit flies the 3D model to it, a click on a breaker opens it in the model, and the model's state (open breakers, charge / discharge) shows in the diagram. Or give "nodes" and "links" for any scheme (a double busbar, a ring main, a protection zone): the layout is automatic (a tree from the first node), "at": [column, row] places a node by hand.
+The electrical connections with standard symbols (grid, generator, transformer, breaker, disconnector, switch, battery, converter, svg, load, grounding, reactor, resistor, ct, meter, relay, box, bus), wires coloured by voltage level, breakers that open and close, the parts that lose voltage greyed out, and moving dashes where power flows. In a lecture "from": "station" draws the lecture's own station (grid at the top, batteries at the bottom); a click on a unit flies the 3D model to it, a click on a breaker opens it in the model, and the model's state (open breakers, charge / discharge) shows in the diagram. Or give "nodes" and "links" for any scheme (a double busbar, a ring main, a protection zone): the layout is automatic (a tree from the first node), "at": [column, row] places a node by hand.
 
 | Field | Meaning |
 |---|---|

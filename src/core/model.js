@@ -115,6 +115,14 @@ export class Connection {
  * @param {object} [options] { cableY, dataY, autoLinkData }
  */
 export class StationModel {
+  /**
+   * Equipment that grounds the MV system: grounding transformers, and transformers whose MV
+   * star point (X0) is grounded through a neutral reactor or resistor. A ground fault needs one.
+   */
+  mvNeutrals() {
+    return [...this.equipment.values()].filter((e) => e.type === 'grounding-transformer' || (e.type === 'transformer' && e.electrical.mvNeutral));
+  }
+
   constructor(layout, options = {}) {
     const expanded = layout && layout.expanded === true ? layout : expandLayout(layout);
     this.layout = expanded;

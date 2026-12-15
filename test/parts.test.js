@@ -9,6 +9,8 @@ import { listEquipmentTypes, getEquipmentType, resolveParams, resolveParts, pars
 import { Builder } from '../src/three/Builder.js';
 import { buildPartModel } from '../src/three/parts.js';
 import { splitImpedances } from '../src/equipment/grid/transformer.js';
+import { runStationRules } from '../src/core/rules.js';
+import { stationSingleLine } from '../src/diagrams/station.js';
 import { defaultDeck, checkDeck, equipmentDeck, partsOfType } from '../src/agent/deck.js';
 import { catalog, catalogMarkdown } from '../src/agent/catalog.js';
 import { createToolbox, stationFor } from '../src/agent/tools.js';
@@ -25,7 +27,7 @@ const run = (sim, seconds, dt = 1 / 30) => { for (let t = 0; t < seconds; t += d
 const okRow = (row) => Array.isArray(row) && row.length === 2 && row.every((v) => typeof v === 'string' && !/NaN|undefined|Infinity/.test(v));
 
 test('every equipment type has sub-devices that build at all levels', () => {
-  const variants = { transformer: [{ lvWindings: 1 }, { ratedMVA: 100, hvVoltage: 110000, lvVoltage: 35000, cooling: 'ONAF' }, { ratedMVA: 150, hvVoltage: 220000, lvVoltage: 35000, lvWindings: 2, vectorGroup: 'YNd11d11', uk: 0.12, splitFactor: 4 }, { splitFactor: 1 }], switchgear: [{ pt: false, aux: false, feeders: 1 }, { feeders: 12, incomers: 2 }], grid: [{ voltage: 220000 }], ems: [{ cabinets: 1 }, { cabinets: 5 }], 'battery-container': [{ racks: 4 }], gis: [{ outlet: 'cable' }, { busbars: 'double', transformerBays: 2, lineBays: 2 }, { voltage: 220000, busbars: 'double' }, { voltage: 500000, outlet: 'cable' }], building: [{ use: 'gis-hall' }, { use: 'control-room', crane: true }, { length: 3, width: 3, height: 2.8 }] };
+  const variants = { transformer: [{ lvWindings: 1 }, { ratedMVA: 100, hvVoltage: 110000, lvVoltage: 35000, cooling: 'ONAF' }, { ratedMVA: 150, hvVoltage: 220000, lvVoltage: 35000, lvWindings: 2, vectorGroup: 'YNd11d11', uk: 0.12, splitFactor: 4 }, { splitFactor: 1 }, { ratedMVA: 100, hvVoltage: 138000, lvVoltage: 34500, lvWindings: 1, vectorGroup: 'YNyn0d1', uk: 0.12, lvNeutral: 'reactor' }, { ratedMVA: 40, hvVoltage: 69000, lvVoltage: 34500, lvWindings: 1, vectorGroup: 'YNyn0d1', uk: 0.1, lvNeutral: 'resistor' }], switchgear: [{ pt: false, aux: false, feeders: 1 }, { feeders: 12, incomers: 2 }], grid: [{ voltage: 220000 }], ems: [{ cabinets: 1 }, { cabinets: 5 }], 'battery-container': [{ racks: 4 }], gis: [{ outlet: 'cable' }, { busbars: 'double', transformerBays: 2, lineBays: 2 }, { voltage: 220000, busbars: 'double' }, { voltage: 500000, outlet: 'cable' }], building: [{ use: 'gis-hall' }, { use: 'control-room', crane: true }, { length: 3, width: 3, height: 2.8 }] };
   for (const def of listEquipmentTypes()) {
     for (const given of [{}, ...(variants[def.type] || [])]) {
       const p = resolveParams(def, given);
@@ -308,7 +310,7 @@ test('GIS instead of an outdoor bay, and see-through buildings around indoor equ
 });
 
 test('switchyard bay, grounding, protection and DC system are designed and work', () => {
-  const { layout } = designStation({ powerMW: 20, energyMWh: 40, gridKV: 138, svgMvar: 5, architecture: 'pcs-string' });
+  const { layout } = designStation({ powerMW: 20, energyMWh: 40, gridKV: 138, svgMvar: 5, architecture: 'pcs-string', grounding: 'resistor' });
   const types = new Set(layout.equipment.map((e) => e.type));
   for (const t of ['hv-bay', 'grounding-transformer', 'protection-panels', 'dc-system']) assert.ok(types.has(t), `designed station has ${t}`);
   const mt = layout.equipment.find((e) => e.type === 'transformer' && e.params?.hvVoltage === 138000);
@@ -337,5 +339,64 @@ test('switchyard bay, grounding, protection and DC system are designed and work'
   assert.ok(deck.slides.some((s) => s.event === 'earth-fault'), 'the lecture has an earth-fault slide');
   assert.deepEqual(checkDeck(deck, layout), []);
   const bad = { ...deck, slides: [{ title: 'x', event: 'earth-fault' }] };
-  assert.ok(checkDeck(bad, off).some((m) => /earth/i.test(m)), 'earth-fault needs a grounding transformer');
+  assert.ok(checkDeck(bad, off).some((m) => /earth/i.test(m)), 'earth-fault needs a grounded MV neutral');
+});
+
+test('US default: the main transformer MV neutral is grounded through a reactor, and a ground fault works', () => {
+  const { layout, spec } = designStation({ powerMW: 20, energyMWh: 40, gridKV: 138, architecture: 'pcs-string' });
+  assert.equal(spec.grounding, 'neutral');
+  assert.ok(!layout.equipment.some((e) => e.type === 'grounding-transformer'), 'no zig-zag grounding transformer');
+  assert.ok(!layout.equipment.find((e) => e.type === 'switchgear').params?.gnd, 'no grounding panel on the switchgear');
+  const mt = layout.equipment.find((e) => e.id === 'MT');
+  assert.equal(mt.params.vectorGroup, 'YNyn0d1');
+  assert.equal(mt.params.lvNeutral, 'reactor');
+  const model = new StationModel(layout);
+  assert.deepEqual(model.mvNeutrals().map((e) => e.id), ['MT']);
+  const n = model.get('MT').electrical.mvNeutral;
+  assert.ok(n.effective && Math.abs(n.x0x1 - 2.5) < 1e-9, 'sized to stay effectively grounded');
+  assert.ok(n.ohms > 0.3 && n.ohms < 6, `reactor in the usual 0.5–3.5 Ω range (${n.ohms.toFixed(2)} Ω)`);
+  assert.ok(Math.abs(n.If / n.I3 - 2 / 3) < 1e-9, 'ground-fault current is 2/3 of the three-phase current');
+  assert.ok(n.factor > 1.15 && n.factor < 1.39, 'healthy phases below 1.39 pu');
+  const parts = model.get('MT').parts.map((x) => x.id);
+  assert.ok(parts.includes('mv-neutral') && parts.includes('neutral-device'));
+  const g2 = runStationRules(model).find((r) => r.id === 'G2');
+  assert.equal(g2.status, 'pass');
+  assert.ok(g2.details.some((d) => /MT \(YNyn0d1\): MV neutral grounded through a [\d.]+ Ω reactor.*effectively grounded/.test(d)), g2.details.join(' | '));
+
+  const sim = new Simulator(model);
+  sim.Ptarget = 0.8;
+  run(sim, 5);
+  assert.ok(sim.triggerEarthFault({ tripAfter: 1000 }));
+  const ef = sim.earthFault;
+  assert.equal(ef.gt, 'MT');
+  assert.equal(ef.id, 'SWG');
+  assert.ok(Math.abs(ef.current - n.If) < 1e-6);
+  run(sim, 0.2);
+  assert.ok(sim.alarms.some((a) => /neutral reactor of MT/.test(a.message)), 'the alarm names the neutral reactor');
+  const live = model.get('MT').parts.find((x) => x.id === 'mv-neutral').live(model.get('MT').state, model.get('MT').params, model.get('MT'), { sim });
+  assert.match(live[0][1], /A \(ground fault\)/);
+  ef.tripAfter = 0;
+  run(sim, 0.2);
+  assert.ok(ef.tripped, 'feeder relay trips');
+  sim.clearEarthFault();
+  assert.equal(sim.isBreakerClosed(ef.id, ef.port), true);
+
+  const deck = defaultDeck(layout);
+  assert.ok(deck.slides.some((s) => s.focus === 'MT:mv-neutral' && s.event === 'earth-fault'), 'the lecture shows a ground fault at the reactor');
+  assert.deepEqual(checkDeck(deck, layout), []);
+
+  // the one-line diagram shows the reactor under the main transformer
+  const sl = stationSingleLine(layout);
+  const x0 = sl.nodes.find((x) => x.id === 'MT.X0');
+  assert.equal(x0?.symbol, 'reactor');
+  assert.equal(x0.ref, 'MT:mv-neutral');
+  assert.ok(sl.links.some((l) => l.from === 'MT' && l.to === 'MT.X0'));
+
+  // a resistor at X0 limits the fault to 400 A but is not effectively grounded
+  const r = new StationModel({ ...layout, equipment: layout.equipment.map((e) => (e.id === 'MT' ? { ...e, params: { ...e.params, lvNeutral: 'resistor' } } : e)) }).get('MT').electrical.mvNeutral;
+  assert.ok(Math.abs(r.If - 400) < 2 && !r.effective && r.factor > 1.6);
+  // a split main transformer keeps a zig-zag grounding transformer on each section
+  const big = designStation({ powerMW: 300, energyMWh: 1200, mainSplit: true });
+  assert.equal(big.spec.grounding, 'resistor');
+  assert.ok(big.layout.equipment.filter((e) => e.type === 'grounding-transformer').length >= 2);
 });

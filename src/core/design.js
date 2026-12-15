@@ -44,7 +44,7 @@ export const DESIGN_SPEC_SCHEMA = Object.freeze({
     hvSwitchgear: { type: 'string', enum: ['ais', 'gis'], description: 'Kind of HV switchgear. ais (default): an outdoor air-insulated switchyard bay (SF6 breaker, disconnectors, CTs, CVTs, arresters on steel supports). gis: gas-insulated switchgear (busbar, breakers, three-position switches, CTs, VTs, arresters in SF6-filled tubes) in a GIS hall, with SF6/air bushings outside. Use gis for cities, small sites, salty or dusty air, or when the user asks for GIS.' },
     mainSplit: { type: 'boolean', description: 'Main transformer with a double-split MV winding (for example 230/34.5/34.5 kV): each half feeds its own MV switchgear (busbar section A and B) with its own grounding transformer. The halves are loosely coupled, so the MV fault current is lower and a fault on one section hardly disturbs the other. For stations with power blocks (mv-skid, above 20 MW). Default false.' },
     buildings: { type: 'boolean', description: 'Draw see-through buildings around the indoor equipment: the GIS hall, the MV switch room and the control room (EMS, protection panels, DC system). Default true.' },
-    grounding: { type: 'string', enum: ['auto', 'resistor', 'none'], description: 'MV system grounding. resistor: a grounding (zig-zag) transformer with a neutral resistor on its own switchgear panel, needed because the main transformer MV winding is delta. auto (default): resistor when there is a main transformer.' },
+    grounding: { type: 'string', enum: ['auto', 'neutral', 'resistor', 'none'], description: 'MV system grounding. neutral: the main transformer is a grounded wye-wye with a buried delta tertiary (YNyn0d1) and its MV star point (X0) is grounded through a neutral grounding reactor sized to keep the system effectively grounded (North American practice at storage and renewable plants). resistor: the main transformer MV winding is delta (YNd1) and a grounding (zig-zag) transformer with a 400 A neutral resistor sits on its own switchgear panel. auto (default): neutral when there is a main transformer, resistor with a split main transformer (each half needs its own neutral).' },
     protection: { type: 'boolean', description: 'Add the protection, metering and dispatch panels. Default true.' },
     dcSystem: { type: 'boolean', description: 'Add the station DC power system (chargers, battery, DC feeders) for relays and breaker coils. Default true.' },
     fence: { type: 'boolean', description: 'Draw a fence around the site. Default true from 20 MW.' },
@@ -122,7 +122,12 @@ export function normalizeSpec(input = {}) {
   delete s.gis;
   s.buildings = s.buildings !== false;
   s.mainSplit = hasMT && s.mainSplit === true;
-  s.grounding = hasMT && s.mvKV >= 6 ? (s.grounding === 'none' ? 'none' : 'resistor') : 'none';
+  const askedGnd = s.grounding;
+  if (!hasMT) s.grounding = 'none'; // the MV network belongs to the grid, which grounds it
+  else if (askedGnd === 'none') s.grounding = 'none';
+  else if ((askedGnd === 'resistor' || s.mainSplit) && s.mvKV >= 6) s.grounding = 'resistor'; // each half of a split winding needs its own zig-zag
+  else s.grounding = 'neutral';
+  if (askedGnd === 'neutral' && s.grounding !== 'neutral') notes.push('A split main transformer has two MV neutrals: each busbar section gets its own grounding transformer (grounding "resistor").');
   s.protection = s.protection !== false;
   s.dcSystem = s.dcSystem !== false;
   return { spec: s, notes };
@@ -208,7 +213,9 @@ function mainTx(s, mva, split = false) {
     hvVoltage: s.gridKV * 1000,
     lvVoltage: s.mvKV * 1000,
     lvWindings: split ? 2 : 1,
-    vectorGroup: (s.gridKV > 52 ? 'YNd1' : 'Dyn1') + (split ? 'd1' : ''), // ANSI C57.12.00: the LV side lags the HV side by 30°
+    // ANSI C57.12.00: the LV side lags the HV side by 30° (YNd1, Dyn1); YNyn0d1 = grounded wye-wye with a buried delta tertiary
+    vectorGroup: s.grounding === 'neutral' && !split ? (s.gridKV > 52 ? 'YNyn0d1' : 'Dyn1') : (s.gridKV > 52 ? 'YNd1' : 'Dyn1') + (split ? 'd1' : ''),
+    ...(s.grounding === 'neutral' && !split ? { lvNeutral: 'reactor' } : {}),
     uk: ratedMVA <= 20 ? 0.08 : ratedMVA <= 63 ? 0.105 : ratedMVA <= 180 ? 0.12 : 0.14,
     cooling: ratedMVA <= 40 ? 'ONAN' : 'ONAF',
   });
@@ -513,6 +520,7 @@ function addBuildings(s, equipment) {
 function extrasText(s) {
   const x = [];
   if (s.grounding === 'resistor') x.push('a grounding transformer with a neutral resistor');
+  if (s.grounding === 'neutral') x.push(`a neutral grounding reactor at the main transformer's ${fmtN(s.mvKV)} kV star point`);
   if (s.protection) x.push('protection and metering panels');
   if (s.dcSystem) x.push('a station DC system');
   return x.length ? ', ' + x.join(', ') : '';

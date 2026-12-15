@@ -40,7 +40,7 @@ export const STATION_RULES = Object.freeze([
   { id: 'P6', group: 'path', title: 'Transformers are not overloaded by the PCS below them', codes: [], warnCodes: ['transformer-overload'], explain: 'The rated power of the PCS fed through a transformer should not exceed its MVA rating.' },
   { id: 'P7', group: 'path', title: 'No closed loops (a loop needs a normally-open point)', codes: [], warnCodes: ['loop'], explain: 'Storage stations are radial networks.' },
   { id: 'G1', group: 'control', title: 'One EMS with a data link to every PCS', codes: [], warnCodes: ['no-ems', 'multi-ems', 'not-controlled'], explain: 'The EMS sends the set-points; a PCS without a link only follows the station set-point.' },
-  { id: 'G2', group: 'control', title: 'The MV network is grounded (a delta MV winding needs a grounding transformer)', codes: [], explain: 'When every MV winding is delta (for example YNd1 main transformer and Dyn1 unit transformers), the MV system has no neutral: a grounding transformer with a neutral resistor gives it one.' },
+  { id: 'G2', group: 'control', title: 'The MV network is grounded (a neutral reactor at the main transformer, or a grounding transformer)', codes: [], explain: 'The MV collection system needs a grounded neutral; the PCS cannot provide one. US practice: a grounded wye-wye main transformer with a buried delta tertiary (YNyn0d1) and a neutral grounding reactor at its MV star point (X0), sized to keep the system effectively grounded. When every MV winding is delta (for example a YNd1 main transformer and Dyn1 unit transformers), a grounding (zig-zag) transformer with a neutral resistor gives the system a neutral.' },
 ]);
 
 /** Allowed fields of the station format (schema/station.schema.json). */
@@ -255,9 +255,17 @@ export function runStationRules(model, o = {}) {
     const mvTx = tx.filter((t) => (t.params.hvVoltage >= mvLo && t.params.hvVoltage <= mvHi) || (t.params.lvVoltage >= mvLo && t.params.lvVoltage <= mvHi));
     const grounded = mvTx.filter((t) => mvWindingGrounded(t, mvLo, mvHi));
     const gts = eq.filter((e) => e.type === 'grounding-transformer' && topo.energized.has(e));
+    const ngr = main.filter((t) => t.electrical.mvNeutral && topo.energized.has(t));
     if (gts.length) results.get('G2').details.push(`Grounding transformer ${gts.map((g) => g.id).join(', ')} with ${gts.map((g) => `${g.params.faultCurrentA} A`).join(', ')} neutral resistor`);
-    else if (grounded.length) results.get('G2').details.push(`Grounded star point: ${grounded.map((t) => `${t.id} (${t.params.vectorGroup})`).join(', ')}`);
-    else hit('G2', 'warn', `Every MV winding is delta (${main.map((t) => `${t.id} ${t.params.vectorGroup}`).join(', ')}) and there is no grounding transformer: an earth fault cannot be found or limited.`);
+    if (ngr.length) {
+      results.get('G2').details.push(...ngr.map((t) => {
+        const n = t.electrical.mvNeutral;
+        const If = n.If >= 1000 ? `${(n.If / 1000).toFixed(1)} kA` : `${Math.round(n.If)} A`;
+        return `${t.id} (${t.params.vectorGroup}): MV neutral grounded through a ${n.ohms.toFixed(2)} Ω ${n.kind}, ground fault ${If}, X0/X1 ${n.x0x1.toFixed(1)}: ${n.effective ? 'effectively grounded' : 'not effectively grounded, healthy phases up to ' + n.factor.toFixed(2) + ' pu'}`;
+      }));
+    }
+    if (!gts.length && !ngr.length && grounded.length) results.get('G2').details.push(`Grounded star point: ${grounded.map((t) => `${t.id} (${t.params.vectorGroup})`).join(', ')}`);
+    else if (!gts.length && !ngr.length) hit('G2', 'warn', `Every MV winding is delta (${main.map((t) => `${t.id} ${t.params.vectorGroup}`).join(', ')}) and there is no grounding transformer: an earth fault cannot be found or limited.`);
   }
 
   // short "pass" notes

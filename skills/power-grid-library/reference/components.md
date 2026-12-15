@@ -206,7 +206,7 @@ Step objects use the same fields (several fields in one step apply together):
 | `close` | Close a breaker ("SWG.f1") or a list of them. |
 | `toggle` | Open a closed breaker or close an open one ("SWG.f1"). |
 | `openBreakers` | Exactly these breakers open, the others closed. |
-| `event` | Start a grid frequency dip (switches the EMS to frequency response) or an earth fault on a MV feeder (needs a grounding-transformer). |
+| `event` | Start a grid frequency dip (switches the EMS to frequency response) or a ground fault on a MV feeder (needs a grounded MV neutral: the main transformer's neutral reactor or a grounding-transformer). |
 | `live` | What the live-value card shows: auto, station, equipment, part, none, or station keys ["P","soc",…]. |
 | `labels` | Equipment labels and callouts on / off. |
 | `flow` | Animated power flow on / off. |

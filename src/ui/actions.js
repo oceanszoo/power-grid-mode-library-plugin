@@ -45,7 +45,7 @@ export const STEP_FIELDS = {
   close: { description: 'Close a breaker ("SWG.f1") or a list of them.' },
   toggle: { description: 'Open a closed breaker or close an open one ("SWG.f1").' },
   openBreakers: { type: 'array', items: { type: 'string' }, description: 'Exactly these breakers open, the others closed.' },
-  event: { type: 'string', enum: ['frequency-drop', 'earth-fault'], description: 'Start a grid frequency dip (switches the EMS to frequency response) or an earth fault on a MV feeder (needs a grounding-transformer).' },
+  event: { type: 'string', enum: ['frequency-drop', 'earth-fault'], description: 'Start a grid frequency dip (switches the EMS to frequency response) or a ground fault on a MV feeder (needs a grounded MV neutral: the main transformer\'s neutral reactor or a grounding-transformer).' },
   live: { description: 'What the live-value card shows: auto, station, equipment, part, none, or station keys ["P","soc",…].' },
   labels: { type: 'boolean', description: 'Equipment labels and callouts on / off.' },
   flow: { type: 'boolean', description: 'Animated power flow on / off.' },
@@ -305,7 +305,6 @@ export function checkInteractions(deck, layout) {
   if (layout) {
     try { m = layout instanceof StationModel ? layout : new StationModel(layout); } catch { m = null; }
   }
-  const types = m ? new Set([...m.equipment.values()].map((e) => e.type)) : null;
   const n = deck.slides.length;
   const listOf = (v) => (Array.isArray(v) ? v : [v]);
   const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
@@ -362,7 +361,7 @@ export function checkInteractions(deck, layout) {
       }
       const en = (k) => { if (st[k] != null && !STEP_FIELDS[k].enum.includes(st[k])) p.push(`"${k}" must be ${STEP_FIELDS[k].enum.join(', ')} (got "${st[k]}")`); };
       ['mode', 'strategy', 'event', 'angle', 'lod'].forEach(en);
-      if (m && st.event === 'earth-fault' && !types.has('grounding-transformer')) p.push('"earth-fault" needs a grounding-transformer in the station');
+      if (m && st.event === 'earth-fault' && !m.mvNeutrals().length) p.push('"earth-fault" needs a grounded MV neutral in the station (a grounding-transformer, or a main transformer with lvNeutral "reactor" or "resistor")');
       const range = (k, lo, hi) => { if (st[k] != null && !(typeof st[k] === 'number' && st[k] >= lo && st[k] <= hi)) p.push(`"${k}" must be a number from ${lo} to ${hi} (got ${JSON.stringify(st[k])})`); };
       range('powerPct', 0, 100); range('soc', 0, 100); range('speed', 0, 100000); range('wait', 0, 30);
       for (const k of ['labels', 'flow', 'data', 'autoRotate', 'reset']) if (st[k] != null && typeof st[k] !== 'boolean') p.push(`"${k}" must be true or false (got ${JSON.stringify(st[k])})`);

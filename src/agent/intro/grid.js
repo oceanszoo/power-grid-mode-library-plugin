@@ -3,7 +3,7 @@
  * switchyard bay, GIS, grounding, protection, auxiliary and control systems, buildings.
  */
 import { fmt, stdAmps, umOf, bilOf, HZ } from '../../core/units.js';
-import { transformerRatings, splitImpedances } from '../../equipment/grid/transformer.js';
+import { transformerRatings, splitImpedances, mvNeutral } from '../../equipment/grid/transformer.js';
 import { gasKg } from '../../equipment/grid/gis.js';
 import { dcCells } from '../../equipment/grid/dc-system.js';
 import { craneT } from '../../equipment/grid/building.js';
@@ -15,6 +15,42 @@ import {
 /* Top-oil and hot-spot temperature of an oil transformer at load factor K (IEEE C57.91 / IEC 60076-7, simplified, 30 °C air). */
 const topOil = (K, R, n = 0.8, rise = 55) => `${N(rise)}*((1+${N(R)}*(${K})**2)/(1+${N(R)}))**${n}`;
 const hotSpot = (K, R, n, rise) => `(30+${topOil(K, R, n, rise)}+23*(${K})**1.6)`;
+
+/**
+ * Neutral grounding reactor or resistor at the MV star point (X0) of a main transformer:
+ * ground-fault current and healthy-phase voltage against its impedance (same relations as mvNeutral()).
+ */
+function ngrEntry(n, lvKV) {
+  const X1 = N(n.X1);
+  const X0 = N(n.X0);
+  const V = N(n.Vph / 1000); // kV per phase
+  const reactor = n.kind === 'reactor';
+  // t (or x): the reactor or resistor in ohms
+  const den = (v) => (reactor ? `(${N(2 * n.X1 + n.X0)}+3*${v})` : `sqrt(9*${v}*${v}+${N((2 * n.X1 + n.X0) ** 2)})`);
+  const factor = (v) => (reactor
+    ? `sqrt(3)*sqrt(((${X0}+3*${v})/${X1})**2+(${X0}+3*${v})/${X1}+1)/((${X0}+3*${v})/${X1}+2)`
+    : `sqrt((-4.5*${v}+${N(0.866 * n.X0 + 1.732 * n.X1)})**2+(-2.598*${v}-${N(1.5 * n.X0)})**2)/${den(v)}`);
+  const max = reactor ? Math.max(2, Math.ceil(n.X1 * 4)) : Math.ceil((n.Vph / 150) / 10) * 10;
+  const If = n.If >= 1000 ? `${fmt(n.If / 1000, 1)} kA` : `${fmt(n.If, 0)} A`;
+  return entry(reactor ? 'Neutral grounding reactor' : 'Neutral grounding resistor', `${fmt(n.ohms, n.ohms < 10 ? 2 : 1)} Ω: ${If}, healthy phases ${fmt(n.factor, 2)} × normal`,
+    reactor
+      ? `The ${fmt(lvKV, 1)} kV collection system is grounded at the main transformer's star point (X0) through a reactor: the usual North American design for storage and renewable plants, because the PCS cannot ground the system. A larger reactor lowers the ground-fault current (smaller cable shields, less damage), but the healthy phases rise higher; above X0/X1 = 3 the system is no longer effectively grounded and the arresters and PCS see a large overvoltage.`
+      : `A resistor at the star point (X0) limits a ground fault to a few hundred amperes: little damage at the fault, but the healthy phases rise almost to the line-to-line voltage, so the arresters and cables must be rated for it.`,
+    'Effectively grounded (IEEE C62.92.1) when X0/X1 ≤ 3 and R0/X1 ≤ 1: the healthy phases stay below about 1.39 × normal.',
+    curve({
+      title: `Healthy-phase voltage during a ground fault against the neutral ${n.kind}`,
+      x: { label: reactor ? 'Neutral reactor' : 'Neutral resistor', unit: 'Ω', min: 0, max, step: reactor ? 0.01 : 0.5, value: Number(n.ohms.toFixed(2)), d: 2 },
+      y: { label: 'Healthy-phase voltage', unit: '× normal', min: 1, max: 1.8 },
+      lines: [{ f: factor('t'), label: 'healthy phases', color: 'mv' }],
+      hmarks: [{ v: 1.39, label: '1.39: effectively grounded limit', color: 'dis' }],
+      readouts: [
+        { l: 'Ground-fault current', f: `3*${V}/${den('x')}`, d: 2, u: 'kA' },
+        ...(reactor ? [{ l: 'X0/X1', f: `(${X0}+3*x)/${X1}`, d: 2, warn: 't>3' }] : [{ l: 'R0/X1', f: `3*x/${X1}`, d: 1, warn: 't>1' }]),
+        { l: 'Healthy phases', f: factor('x'), d: 2, u: '× normal', warn: 't>1.39' },
+        { l: 'Healthy-phase voltage', f: `${factor('x')}*${V}`, d: 1, u: 'kV' },
+      ],
+    }));
+}
 
 export const GRID_INTRO = {
   transformer: (p) => {
@@ -31,6 +67,8 @@ export const GRID_INTRO = {
     const ukF = split ? Z.half : p.uk; // impedance to a fault on one LV terminal, on the full rating
     const ikLV = (p.ratedMVA / (SQ3 * lvKV * ukF)); // kA at the LV terminals (strong grid)
     const halfWhat = big ? 'busbar section' : 'PCS';
+    // the main transformer's MV neutral reactor; a typical 138/34.5 kV one when this unit has none (for the diagram library)
+    const MN = mvNeutral(p) || mvNeutral({ ...p, ratedMVA: 100, hvVoltage: 138000, lvVoltage: 34500, lvWindings: 1, uk: 0.12, vectorGroup: 'YNyn0d1', lvNeutral: 'reactor', ngrOhms: 0 });
     return {
       node: big ? 'main-tx' : 'transformer',
       role: `Steps the voltage from ${fmtV(p.lvVoltage)} to ${fmtV(p.hvVoltage)} (${fmt(p.ratedMVA, 1)} MVA). Higher voltage means less current for the same power, so the cables and the network carry the station's power with small losses. Its impedance also sets how much fault current flows and how much the voltage drops.`,
@@ -195,20 +233,21 @@ export const GRID_INTRO = {
               { l: 'Conservator level', f: `40+100*${N((T.oilT * 1000) / 0.88)}*0.00075*(x-20)/${N((T.oilT * 1000) / 0.88 * 0.1)}`, d: 0, u: '%', warn: 't>100||t<0' },
             ],
           })),
-        'neutral-device': entry('Neutral earthing', `${fmtV(p.hvVoltage)} star point earthed`,
-          'Earthing the HV star point keeps the healthy phases close to normal voltage during an earth fault (an "effectively earthed" network), so the insulation can be smaller and the protection sees a clear fault current. The ratio X0/X1 of the network decides how high the healthy phases rise.',
-          'Effectively earthed when X0/X1 ≤ 3: healthy phases stay below 1.4 × normal.',
+        'neutral-device': entry('Neutral grounding', `${fmtV(p.hvVoltage)} star point (H0) solidly grounded`,
+          'Grounding the HV star point keeps the healthy phases close to normal voltage during a ground fault (an "effectively grounded" network, the rule on US transmission systems), so the insulation and arresters can be smaller and the protection sees a clear fault current. The ratio X0/X1 of the network decides how high the healthy phases rise.',
+          'Effectively grounded when X0/X1 ≤ 3 (IEEE C62.92.1): healthy phases stay below about 1.4 × normal.',
           curve({
-            title: 'Voltage of the healthy phases during an earth fault',
+            title: 'Voltage of the healthy phases during a ground fault',
             x: { label: 'Network ratio X0/X1', unit: '', min: 0.5, max: 20, step: 0.1, value: 2, d: 1 },
-            y: { label: 'Earth-fault factor', unit: '× normal', min: 0.9, max: 1.8 },
-            lines: [{ f: 'sqrt(3)*sqrt(t*t+t+1)/(t+2)', label: 'earth-fault factor', color: 'hv' }],
-            hmarks: [{ v: 1.4, label: '1.4: effectively earthed limit', color: 'dis' }],
+            y: { label: 'Ground-fault factor', unit: '× normal', min: 0.9, max: 1.8 },
+            lines: [{ f: 'sqrt(3)*sqrt(t*t+t+1)/(t+2)', label: 'ground-fault factor', color: 'hv' }],
+            hmarks: [{ v: 1.4, label: '1.4: effectively grounded limit', color: 'dis' }],
             readouts: [
-              { l: 'Earth-fault factor', f: 'sqrt(3)*sqrt(x*x+x+1)/(x+2)', d: 2, warn: 't>1.4' },
+              { l: 'Ground-fault factor', f: 'sqrt(3)*sqrt(x*x+x+1)/(x+2)', d: 2, warn: 't>1.4' },
               { l: 'Healthy-phase voltage', f: `sqrt(3)*sqrt(x*x+x+1)/(x+2)*${N(hvKV / SQ3)}`, d: 1, u: 'kV' },
             ],
           })),
+        'mv-neutral': ngrEntry(MN, MN.Vph * SQ3 / 1000),
       },
     };
   },

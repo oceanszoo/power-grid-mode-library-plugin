@@ -134,26 +134,48 @@ export class Simulator {
   }
 
   /**
-   * Starts a single-phase earth fault on a MV feeder cable. Needs a grounding
-   * transformer on the switchgear: the fault current flows back through its
-   * neutral resistor, the feeder relay (51N) sees it and trips the feeder
+   * The equipment that grounds the MV system and the switchgear it feeds: a grounding
+   * transformer on its switchgear panel, or a main transformer whose MV star point (X0)
+   * is grounded through a neutral reactor or resistor (transformer param lvNeutral).
+   * @returns {null|{gt: object, swg: object, current: number, where: string}}
+   */
+  neutralSource() {
+    const eq = [...this.model.equipment.values()];
+    const other = (inst, c) => (c.from.inst === inst ? c.to.inst : c.from.inst);
+    for (const g of eq) {
+      if (g.type !== 'grounding-transformer' || !g.state.energized) continue;
+      const c = this.model.connections.find((x) => x.valid && x.kind !== 'data' && (x.from.inst === g || x.to.inst === g));
+      if (c) return { gt: g, swg: other(g, c), current: g.electrical.faultCurrentA || 400, where: 'the neutral resistor' };
+    }
+    for (const t of eq) {
+      const n = t.type === 'transformer' && t.state.energized ? t.electrical.mvNeutral : null;
+      if (!n) continue;
+      const c = (t.links.get('lv') || []).find((x) => x.valid);
+      const swg = c ? other(t, c) : null;
+      if (swg && swg.type === 'switchgear') return { gt: t, swg, current: n.If, where: `the neutral ${n.kind} of ${t.id}` };
+    }
+    return null;
+  }
+
+  /**
+   * Starts a single-phase ground fault on a MV feeder cable. Needs a grounded MV
+   * neutral (see neutralSource): the fault current flows back through the neutral
+   * resistor or reactor, the feeder relay (51N) sees it and trips the feeder
    * breaker after o.tripAfter real seconds (default 3, slowed down to watch).
-   * Returns false when the station has no energised grounding transformer.
+   * Returns false when the MV system has no energised neutral to ground.
    */
   triggerEarthFault(o = {}) {
-    const gt = [...this.model.equipment.values()].find((g) => g.type === 'grounding-transformer' && g.state.energized);
-    if (!gt) return false;
-    const c = this.model.connections.find((x) => x.valid && x.kind !== 'data' && (x.from.inst === gt || x.to.inst === gt));
-    if (!c) return false;
-    const swg = c.from.inst === gt ? c.to.inst : c.from.inst;
+    const src = this.neutralSource();
+    if (!src) return false;
+    const { gt, swg } = src;
     const feeders = [...swg.ports.keys()].filter((k) => /^f\d+$/.test(k) && (swg.links.get(k) || []).length && this.isBreakerClosed(swg.id, k));
     const port = o.port && swg.ports.has(o.port) ? o.port : feeders[0];
     if (!port) return false;
     this.clearEarthFault();
     this.faultRecords = (this.faultRecords || 0) + 1;
     // timed on the wall clock: the trip must come after the same real delay whatever the frame rate
-    this.earthFault = { id: swg.id, port, gt: gt.id, phase: o.phase || 'A', t: 0, start: nowMs(), tripAfter: o.tripAfter ?? 3, tripped: false, current: gt.electrical.faultCurrentA || 400 };
-    gt.state.status = 'fault';
+    this.earthFault = { id: swg.id, port, gt: gt.id, phase: o.phase || 'A', t: 0, start: nowMs(), tripAfter: o.tripAfter ?? 3, tripped: false, current: src.current, where: src.where };
+    if (gt.type === 'grounding-transformer') gt.state.status = 'fault';
     return true;
   }
 
@@ -161,7 +183,7 @@ export class Simulator {
   clearEarthFault() {
     const ef = this.earthFault;
     if (ef && ef.tripped) this.setBreaker(ef.id, ef.port, true);
-    if (ef) { const gt = this.model.get(ef.gt); if (gt) gt.state.status = 'ok'; }
+    if (ef) { const gt = this.model.get(ef.gt); if (gt && gt.type === 'grounding-transformer') gt.state.status = 'ok'; }
     this.earthFault = null;
   }
 
@@ -173,7 +195,7 @@ export class Simulator {
       ef.tripped = true;
       ef.trippedAt = this.time;
       const gt = this.model.get(ef.gt);
-      if (gt) gt.state.status = 'ok';
+      if (gt && gt.type === 'grounding-transformer') gt.state.status = 'ok';
       this.setBreaker(ef.id, ef.port, false);
     }
   }
@@ -521,7 +543,7 @@ export class Simulator {
       }
     }
     const ef = this.earthFault;
-    if (ef) alarms.push({ level: 'alarm', ids: [ef.id, ef.gt], message: ef.tripped ? `Earth fault on ${ef.id}.${ef.port} cleared: the feeder breaker tripped` : `Earth fault on ${ef.id}.${ef.port}: ${Math.round(ef.current)} A in the neutral resistor` });
+    if (ef) alarms.push({ level: 'alarm', ids: [ef.id, ef.gt], message: ef.tripped ? `Earth fault on ${ef.id}.${ef.port} cleared: the feeder breaker tripped` : `Earth fault on ${ef.id}.${ef.port}: ${Math.round(ef.current)} A in ${ef.where || 'the neutral resistor'}` });
     for (const k of this.openPorts) alarms.push({ level: 'note', ids: [k.split('.')[0]], message: `Breaker ${k} is open` });
     const off = this.model.byRole('converter').filter((c) => !c.state.energized).length;
     if (off) alarms.push({ level: 'note', ids: [], message: `${off} PCS without grid voltage` });
