@@ -115,7 +115,7 @@ function partsOf(p) {
       description: 'Differential protection (87T) adds the currents that enter and leave the transformer, corrected for the ratio and the vector group. Inside a healthy transformer they balance; a winding fault makes a difference and trips both breakers in about 30 ms. Overcurrent, Buchholz and temperature trips are the backups.',
       specs: () => [
         ['Main', 'differential 87T, harmonic restraint for inrush'],
-        ['Backup', 'overcurrent 50/51 on both sides, neutral 51N'],
+        ['Backup', 'overcurrent 50/51 on both sides (U3 very inverse, above the MV incomer), neutral 51N'],
         ['Non-electrical', 'Buchholz, oil and winding temperature, pressure relief'],
         ['Trip time', '≈ 30 ms (both breakers)'],
       ],

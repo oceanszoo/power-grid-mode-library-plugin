@@ -1,5 +1,6 @@
 import { defineEquipment } from '../../core/registry.js';
 import { fmt, fmtVoltage, SQRT3, umOf, bilOf, vtRatio } from '../../core/units.js';
+import { RELAY_SETTINGS, relayText } from '../../core/relay.js';
 import { busbar3, vcbTruck, ctSet, relayUnit, vtSet } from '../subparts.js';
 
 /**
@@ -202,7 +203,7 @@ function partsOf(p) {
         return [
           ['Ratio', ctRatio(x) + ' / 5 A'],
           ['Protection core', 'C400 (IEEE C57.13: within 10 % up to 20 × rated current)'],
-          ['Metering core', '0.5S, 10 VA'],
+          ['Metering core', '0.3B-0.5 (IEEE C57.13 metering class)'],
           ['Thermal rating', '31.5 kA for 4 s'],
           ['Type', 'cast-resin ring type'],
         ];
@@ -230,6 +231,7 @@ function partsOf(p) {
         const x = p.panels[i] || p.panels[0];
         return [
           ['Functions', x.kind === 'pt' ? '27 / 59 / 59N (voltage)' : x.kind === 'line' ? '50/51, 50N/51N, 87L line differential' : '50/51, 50N/51N, 46 (unbalance)'],
+          ...(x.kind === 'pt' ? [] : [['Overcurrent curve (51)', relayText(RELAY_SETTINGS.curve, x.kind === 'line' ? RELAY_SETTINGS.incomerTD : RELAY_SETTINGS.feederTD)]]),
           ['Inputs', '4 × CT (5 A), 4 × VT (120 V), 16 binary inputs'],
           ['Trip output', 'trip coil of the breaker, < 10 ms relay time'],
           ['Communication', 'IEC 61850 (GOOSE between panels)'],

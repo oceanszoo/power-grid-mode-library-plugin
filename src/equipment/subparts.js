@@ -420,7 +420,7 @@ export function ctSet(ctx, w, h, d) {
   }
   if (!ctx.low) ctx.box(w, 0.02, d * 0.8, 'steel', 0, h * 0.28, 0);
   ctx.mark('Protection core (C400)', xs[0], h * 0.55, R + rr);
-  ctx.mark('Metering core (0.5S)', xs[0], h * 0.38, R + rr);
+  ctx.mark('Metering core (0.3B-0.5)', xs[0], h * 0.38, R + rr);
   ctx.mark('Primary conductor', xs[1], h * 0.9, 0.02);
   ctx.mark('Secondary terminals S1 / S2', xs[2], h * 0.47, R + rr + 0.03);
   ctx.mark('Mounting plate', w * 0.42, h * 0.28, d * 0.4);

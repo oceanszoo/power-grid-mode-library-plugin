@@ -4,6 +4,8 @@
  * of t (value on the horizontal axis) and x (slider value), with numbers baked in.
  */
 
+import { relayFormula } from '../../core/relay.js';
+
 export const SQ3 = Math.sqrt(3);
 /** A number for a formula: short but exact enough. */
 export const N = (v) => String(+(+v).toPrecision(6));
@@ -230,12 +232,12 @@ export function stairs({ title, period, axisMax, ramp, y, unit }) {
 }
 
 /** Trip time curves (log-log). lines: [{ f, label, color }] in seconds against current. */
-export function tcc({ title, x, axis, lines, readouts, vmarks, hmarks }) {
-  return curve({ title, x, axis, y: { label: 'Time to open', unit: 's', log: true, min: 0.001, max: 1000 }, lines, readouts, vmarks, hmarks, at: axis ? 'x' : undefined });
+export function tcc({ title, x, axis, lines, readouts, vmarks, hmarks, ymin = 0.001, ymax = 1000 }) {
+  return curve({ title, x, axis, y: { label: 'Time to open', unit: 's', log: true, min: ymin, max: ymax }, lines, readouts, vmarks, hmarks, at: axis ? 'x' : undefined });
 }
 
-/** IEC standard-inverse relay curve as a formula of the current multiple m (string). */
-export const idmt = (tms, m) => `(${m})>1.05?0.14*${N(tms)}/((${m})**0.02-1):1/0`;
+/** Inverse-time relay curve (IEEE C37.112 / US U1–U5, core/relay.js) as a formula of the current multiple m (string). */
+export const relayCurve = (curve, td, m) => relayFormula(curve, td, m);
 /** A fuse: melting time ≈ k·(Ia/I)^n (a simple model: n = 4 for gG / gBat, 6 for the faster aR). */
 export const fuseT = (ia, k, i, n = 4) => `(${i})>${N(ia * 0.9)}?${N(k)}*(${N(ia)}/(${i}))**${n}:1/0`;
 

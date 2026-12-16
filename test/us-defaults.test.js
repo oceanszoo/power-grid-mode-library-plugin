@@ -83,7 +83,7 @@ test('pages use US terms: ground fault, STATCOM, loop-feed switchgear, US spelli
     [/\bearth(ed|ing|s)?\b(?!-fault)|\bunearthed\b|\bearth fault/i, 'earth / earthing (US: ground / grounding; the event id earth-fault stays)'],
     [/\bRMU\b|\b[Rr]ing main unit\b(?!\))/, 'RMU (US: loop-feed MV switchgear)'],
     [/\bAVC\b/, 'AVC (US: voltage schedule)'],
-    [/\b0\.2S\b|\b5P\d\d\b|\bTN-S\b|\bIEC 104|IEC 60870-5-104/, 'IEC-only class or system name'],
+    [/\b0\.[25]S\b|\b5P\d\d\b|\bTN-S\b|\bIEC 104|IEC 60870-5-104|\bTMS\b|IEC standard inverse(?! \(option\))/, 'IEC-only class, setting or system name'],
     [/\blitres?\b|\bcolour|\bcentre|\bfibre|\baluminium\b|\bmetres?\b/i, 'British spelling or liters'],
   ];
   for (const f of files) {
@@ -123,4 +123,44 @@ test('rating plates fit the panel: long values wrap, the neutral CT relay picks 
   const css = fs.readFileSync(path.join(ROOT, 'src/agent/deck-style.js'), 'utf8');
   assert.match(runtime, /pgl-wrap/);
   assert.match(css, /td\.pgl-wrap\{white-space:normal/);
+});
+
+test('relay curves follow IEEE C37.112 and the US U1–U5 curves; feeder and incomer keep the CTI', async () => {
+  const { RELAY_CURVES, relayTime, relayFormula, RELAY_SETTINGS, CTI } = await import('../src/core/relay.js');
+  const near = (a, b, tol = 1e-3) => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(b)), `${a} vs ${b}`);
+  // IEEE C37.112-2018 at M = 10, TD = 1
+  near(relayTime('MI', 1, 10), 0.0515 / (10 ** 0.02 - 1) + 0.114);
+  near(relayTime('VI', 1, 10), 19.61 / 99 + 0.491);
+  near(relayTime('EI', 1, 10), 28.2 / 99 + 0.1217);
+  // US curves as numerical relays use them: U3 very inverse at M = 8
+  near(relayTime('U3', 1, 8), 3.88 / 63 + 0.0963);
+  near(relayTime('U4', 2, 5), 2 * (5.64 / 24 + 0.02434));
+  assert.equal(relayTime('U3', 1, 1), Infinity);
+  assert.throws(() => relayTime('SI', 1, 5), /Unknown relay curve/);
+  // every curve: slower at lower current, proportional to the time dial
+  for (const k of Object.keys(RELAY_CURVES)) {
+    assert.ok(relayTime(k, 1, 2) > relayTime(k, 1, 20), k);
+    near(relayTime(k, 3, 6), 3 * relayTime(k, 1, 6));
+  }
+  // the diagram formula gives the same numbers
+  const f = relayFormula('U3', 2, 'x');
+  for (const x of [1.2, 3, 8, 30]) near(Function('x', `return ${f}`)(x), relayTime('U3', 2, x));
+  // default settings: the incomer stays at least one CTI above the feeder over the whole range
+  const { curve, feederTD, incomerTD } = RELAY_SETTINGS;
+  assert.equal(curve, 'U3');
+  for (let m = 1.2; m <= 30; m *= 1.1) assert.ok(relayTime(curve, incomerTD, m) - relayTime(curve, feederTD, m) >= CTI - 1e-9, `CTI at M=${m.toFixed(2)}`);
+  // the switchgear intro page and rating plate show it
+  const { introData } = await import('../src/agent/index.js');
+  const json = JSON.stringify(introData('switchgear'));
+  assert.match(json, /U3 very inverse.*IEEE C37\.112/);
+  assert.doesNotMatch(json, /IEC standard inverse|TMS/);
+  // the CTI readout is the difference of the two trip times (each ternary in brackets)
+  const dg = introData('switchgear').parts.find((x) => x.id === 'relay').dg;
+  const cti = dg.readouts.find((r) => /Coordination/.test(r.l)).f;
+  near(Function('x', `return ${cti}`)(8), relayTime(curve, incomerTD, 8) - relayTime(curve, feederTD, 8));
+  const { resolveParams, resolveParts } = await import('../src/core/registry.js');
+  const def = getEquipmentType('switchgear');
+  const relay = resolveParts(def, resolveParams(def, {})).find((x) => x.id === 'relay');
+  const plate = relay.specs({}, 0).find(([k]) => /curve/.test(k));
+  assert.equal(plate[1], 'U3 very inverse (IEEE C37.112), TD 2');
 });
