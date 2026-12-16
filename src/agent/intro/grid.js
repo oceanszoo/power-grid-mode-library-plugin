@@ -9,8 +9,9 @@ import { dcCells } from '../../equipment/grid/dc-system.js';
 import { craneT } from '../../equipment/grid/building.js';
 import {
   entry, curve, bars, nadir, wave, N, SQ3, lossCurve, faultCurve, withstandCurve, thermalCurve, insulationBars, creepageBars,
-  ctCurve, backupCurve, timeline, lvrtCurve, stairs, tcc, idmt, fuseT,
+  ctCurve, backupCurve, timeline, lvrtCurve, stairs, tcc, relayCurve, fuseT,
 } from './kit.js';
+import { RELAY_CURVES, RELAY_SETTINGS, CTI } from '../../core/relay.js';
 
 /* Top-oil and hot-spot temperature of an oil transformer at load factor K (IEEE C57.91 / IEC 60076-7, simplified, 30 °C air). */
 const topOil = (K, R, n = 0.8, rise = 55) => `${N(rise)}*((1+${N(R)}*(${K})**2)/(1+${N(R)}))**${n}`;
@@ -254,6 +255,7 @@ export const GRID_INTRO = {
 
   switchgear: (p) => {
     const kv = p.voltage / 1000;
+    const { curve: RC, feederTD: FTD, incomerTD: ITD } = RELAY_SETTINGS;
     const um = umOf(p.voltage);
     const ka = 31.5;
     const Smax = (SQ3 * kv * p.busbarCurrent) / 1000;
@@ -304,21 +306,22 @@ export const GRID_INTRO = {
           'Relays see the grid only through current transformers. A protection CT must stay accurate up to its accuracy limit (here 20 × rated); above that the core saturates, the secondary current is too small, and a relay may trip late or not at all.',
           'C400 (IEEE C57.13): at most 10 % error up to 20 × rated current (100 A secondary) into a burden that needs up to 400 V.',
           ctCurve({ ratio: `${stdAmps(p.feederCurrent)} A`, alf: 20, rated: stdAmps(p.feederCurrent) })),
-        relay: entry('Time grading', 'feeder TMS 0.1, incomer TMS 0.3',
-          'Only the breaker nearest the fault should open. The feeder relay is set faster than the incomer relay, so a cable fault takes out one storage block and the rest of the station keeps working. The time gap between the curves is the grading margin.',
-          'Keep at least 0.3 s between neighboring relays at every fault current.',
+        relay: entry('Time grading', `${RELAY_CURVES[RC].name}: feeder TD ${FTD}, incomer TD ${ITD}`,
+          'Only the breaker nearest the fault should open. The feeder relay is set faster than the incomer relay, so a cable fault takes out one storage block and the rest of the station keeps working. The time gap between the two curves is the coordination time interval (CTI).',
+          `Trip time = TD × (A ÷ (M^p − 1) + B), M = current ÷ pickup (IEEE C37.112; ${RC}: A = ${RELAY_CURVES[RC].A}, B = ${RELAY_CURVES[RC].B}, p = ${RELAY_CURVES[RC].p}). Keep at least ${CTI} s between neighboring relays at every fault current (IEEE 242).`,
           tcc({
-            title: 'Feeder and incomer relays (IEC standard inverse)',
+            title: `Feeder and incomer relays (${RELAY_CURVES[RC].name}, IEEE C37.112)`,
+            ymin: 0.1, ymax: 30, // a short time axis: the two curves (a factor 2 apart) and their labels stay apart
             x: { label: 'Fault current', unit: '× pickup', min: 1.2, max: 30, step: 0.1, log: true, value: 8, d: 1 },
             axis: { label: 'Current', unit: '× pickup', min: 1.1, max: 30, log: true },
             lines: [
-              { f: idmt(0.1, 't'), label: 'feeder relay', color: 'lv' },
-              { f: idmt(0.3, 't'), label: 'incomer relay', color: 'mv' },
+              { f: relayCurve(RC, FTD, 't'), label: `feeder relay (TD ${FTD})`, color: 'lv', at: 25 },
+              { f: relayCurve(RC, ITD, 't'), label: `incomer relay (TD ${ITD})`, color: 'mv', at: 1.6 },
             ],
             readouts: [
-              { l: 'Feeder trips after', f: idmt(0.1, 'x'), d: 2, u: 's', inf: 'no trip' },
-              { l: 'Incomer trips after', f: idmt(0.3, 'x'), d: 2, u: 's', inf: 'no trip' },
-              { l: 'Grading margin', f: `${idmt(0.3, 'x')}-(${idmt(0.1, 'x')})`, d: 2, u: 's', warn: 't<0.3' },
+              { l: 'Feeder trips after', f: relayCurve(RC, FTD, 'x'), d: 2, u: 's', inf: 'no trip' },
+              { l: 'Incomer trips after', f: relayCurve(RC, ITD, 'x'), d: 2, u: 's', inf: 'no trip' },
+              { l: 'Coordination time interval', f: `(${relayCurve(RC, ITD, 'x')})-(${relayCurve(RC, FTD, 'x')})`, d: 2, u: 's', warn: `t<${CTI}` },
             ],
           })),
         vt: entry('Ground-fault detection (broken delta)', '3V0 setting 20 V',

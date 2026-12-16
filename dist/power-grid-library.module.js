@@ -1,4 +1,4 @@
-/*! power-grid-library 0.13.2 | MIT License */
+/*! power-grid-library 0.13.3 | MIT License */
 var __defProp = Object.defineProperty;
 var __export = (target, all) => {
   for (var name in all)
@@ -744,7 +744,7 @@ function ctSet(ctx, w, h, d) {
   }
   if (!ctx.low) ctx.box(w, 0.02, d * 0.8, "steel", 0, h * 0.28, 0);
   ctx.mark("Protection core (C400)", xs[0], h * 0.55, R + rr);
-  ctx.mark("Metering core (0.5S)", xs[0], h * 0.38, R + rr);
+  ctx.mark("Metering core (0.3B-0.5)", xs[0], h * 0.38, R + rr);
   ctx.mark("Primary conductor", xs[1], h * 0.9, 0.02);
   ctx.mark("Secondary terminals S1 / S2", xs[2], h * 0.47, R + rr + 0.03);
   ctx.mark("Mounting plate", w * 0.42, h * 0.28, d * 0.4);
@@ -2064,6 +2064,42 @@ function partsOf(p) {
   ];
 }
 
+// src/core/relay.js
+var RELAY_CURVES = Object.freeze({
+  U1: { name: "U1 moderately inverse", A: 0.0104, B: 0.0226, p: 0.02 },
+  U2: { name: "U2 inverse", A: 5.95, B: 0.18, p: 2 },
+  U3: { name: "U3 very inverse", A: 3.88, B: 0.0963, p: 2 },
+  U4: { name: "U4 extremely inverse", A: 5.64, B: 0.02434, p: 2 },
+  U5: { name: "U5 short-time inverse", A: 342e-5, B: 262e-5, p: 0.02 },
+  MI: { name: "IEEE moderately inverse", A: 0.0515, B: 0.114, p: 0.02 },
+  VI: { name: "IEEE very inverse", A: 19.61, B: 0.491, p: 2 },
+  EI: { name: "IEEE extremely inverse", A: 28.2, B: 0.1217, p: 2 },
+  "IEC-SI": { name: "IEC standard inverse (option)", A: 0.14, B: 0, p: 0.02 }
+});
+var RELAY_MIN_M = 1.05;
+var CTI = 0.2;
+var RELAY_SETTINGS = Object.freeze({
+  curve: "U3",
+  feederTD: 2,
+  incomerTD: 4
+});
+function relayTime(curve2, td, m) {
+  const c = RELAY_CURVES[curve2];
+  if (!c) throw new Error(`Unknown relay curve "${curve2}". Use ${Object.keys(RELAY_CURVES).join(", ")}.`);
+  if (!(m > RELAY_MIN_M)) return Infinity;
+  return td * (c.A / (m ** c.p - 1) + c.B);
+}
+function relayFormula(curve2, td, m) {
+  const c = RELAY_CURVES[curve2];
+  if (!c) throw new Error(`Unknown relay curve "${curve2}".`);
+  const n2 = (v) => String(+v.toPrecision(6));
+  return `(${m})>${RELAY_MIN_M}?${n2(td)}*(${n2(c.A)}/((${m})**${n2(c.p)}-1)+${n2(c.B)}):1/0`;
+}
+function relayText(curve2, td) {
+  const c = RELAY_CURVES[curve2];
+  return `${c.name}${curve2 === "IEC-SI" ? "" : " (IEEE C37.112)"}, TD ${td}`;
+}
+
 // src/equipment/grid/switchgear.js
 var switchgear_default = defineEquipment({
   type: "switchgear",
@@ -2271,7 +2307,7 @@ function partsOf2(p) {
         return [
           ["Ratio", ctRatio(x) + " / 5 A"],
           ["Protection core", "C400 (IEEE C57.13: within 10 % up to 20 \xD7 rated current)"],
-          ["Metering core", "0.5S, 10 VA"],
+          ["Metering core", "0.3B-0.5 (IEEE C57.13 metering class)"],
           ["Thermal rating", "31.5 kA for 4 s"],
           ["Type", "cast-resin ring type"]
         ];
@@ -2303,6 +2339,7 @@ function partsOf2(p) {
         const x = p.panels[i] || p.panels[0];
         return [
           ["Functions", x.kind === "pt" ? "27 / 59 / 59N (voltage)" : x.kind === "line" ? "50/51, 50N/51N, 87L line differential" : "50/51, 50N/51N, 46 (unbalance)"],
+          ...x.kind === "pt" ? [] : [["Overcurrent curve (51)", relayText(RELAY_SETTINGS.curve, x.kind === "line" ? RELAY_SETTINGS.incomerTD : RELAY_SETTINGS.feederTD)]],
           ["Inputs", "4 \xD7 CT (5 A), 4 \xD7 VT (120 V), 16 binary inputs"],
           ["Trip output", "trip coil of the breaker, < 10 ms relay time"],
           ["Communication", "IEC 61850 (GOOSE between panels)"],
@@ -3855,7 +3892,7 @@ function partsOf9(p) {
       description: "Differential protection (87T) adds the currents that enter and leave the transformer, corrected for the ratio and the vector group. Inside a healthy transformer they balance; a winding fault makes a difference and trips both breakers in about 30 ms. Overcurrent, Buchholz and temperature trips are the backups.",
       specs: () => [
         ["Main", "differential 87T, harmonic restraint for inrush"],
-        ["Backup", "overcurrent 50/51 on both sides, neutral 51N"],
+        ["Backup", "overcurrent 50/51 on both sides (U3 very inverse, above the MV incomer), neutral 51N"],
         ["Non-electrical", "Buchholz, oil and winding temperature, pressure relief"],
         ["Trip time", "\u2248 30 ms (both breakers)"]
       ],
@@ -13860,10 +13897,10 @@ function stairs({ title, period, axisMax, ramp, y, unit }) {
     ]
   });
 }
-function tcc({ title, x, axis, lines, readouts, vmarks, hmarks }) {
-  return curve({ title, x, axis, y: { label: "Time to open", unit: "s", log: true, min: 1e-3, max: 1e3 }, lines, readouts, vmarks, hmarks, at: axis ? "x" : void 0 });
+function tcc({ title, x, axis, lines, readouts, vmarks, hmarks, ymin = 1e-3, ymax = 1e3 }) {
+  return curve({ title, x, axis, y: { label: "Time to open", unit: "s", log: true, min: ymin, max: ymax }, lines, readouts, vmarks, hmarks, at: axis ? "x" : void 0 });
 }
-var idmt = (tms, m) => `(${m})>1.05?0.14*${N(tms)}/((${m})**0.02-1):1/0`;
+var relayCurve = (curve2, td, m) => relayFormula(curve2, td, m);
 var fuseT = (ia, k2, i, n2 = 4) => `(${i})>${N(ia * 0.9)}?${N(k2)}*(${N(ia)}/(${i}))**${n2}:1/0`;
 function fitRange(s) {
   if (!s) return;
@@ -14617,6 +14654,7 @@ var GRID_INTRO = {
   },
   switchgear: (p) => {
     const kv2 = p.voltage / 1e3;
+    const { curve: RC, feederTD: FTD, incomerTD: ITD } = RELAY_SETTINGS;
     const um = umOf(p.voltage);
     const ka = 31.5;
     const Smax = SQ3 * kv2 * p.busbarCurrent / 1e3;
@@ -14684,21 +14722,24 @@ var GRID_INTRO = {
         ),
         relay: entry(
           "Time grading",
-          "feeder TMS 0.1, incomer TMS 0.3",
-          "Only the breaker nearest the fault should open. The feeder relay is set faster than the incomer relay, so a cable fault takes out one storage block and the rest of the station keeps working. The time gap between the curves is the grading margin.",
-          "Keep at least 0.3 s between neighboring relays at every fault current.",
+          `${RELAY_CURVES[RC].name}: feeder TD ${FTD}, incomer TD ${ITD}`,
+          "Only the breaker nearest the fault should open. The feeder relay is set faster than the incomer relay, so a cable fault takes out one storage block and the rest of the station keeps working. The time gap between the two curves is the coordination time interval (CTI).",
+          `Trip time = TD \xD7 (A \xF7 (M^p \u2212 1) + B), M = current \xF7 pickup (IEEE C37.112; ${RC}: A = ${RELAY_CURVES[RC].A}, B = ${RELAY_CURVES[RC].B}, p = ${RELAY_CURVES[RC].p}). Keep at least ${CTI} s between neighboring relays at every fault current (IEEE 242).`,
           tcc({
-            title: "Feeder and incomer relays (IEC standard inverse)",
+            title: `Feeder and incomer relays (${RELAY_CURVES[RC].name}, IEEE C37.112)`,
+            ymin: 0.1,
+            ymax: 30,
+            // a short time axis: the two curves (a factor 2 apart) and their labels stay apart
             x: { label: "Fault current", unit: "\xD7 pickup", min: 1.2, max: 30, step: 0.1, log: true, value: 8, d: 1 },
             axis: { label: "Current", unit: "\xD7 pickup", min: 1.1, max: 30, log: true },
             lines: [
-              { f: idmt(0.1, "t"), label: "feeder relay", color: "lv" },
-              { f: idmt(0.3, "t"), label: "incomer relay", color: "mv" }
+              { f: relayCurve(RC, FTD, "t"), label: `feeder relay (TD ${FTD})`, color: "lv", at: 25 },
+              { f: relayCurve(RC, ITD, "t"), label: `incomer relay (TD ${ITD})`, color: "mv", at: 1.6 }
             ],
             readouts: [
-              { l: "Feeder trips after", f: idmt(0.1, "x"), d: 2, u: "s", inf: "no trip" },
-              { l: "Incomer trips after", f: idmt(0.3, "x"), d: 2, u: "s", inf: "no trip" },
-              { l: "Grading margin", f: `${idmt(0.3, "x")}-(${idmt(0.1, "x")})`, d: 2, u: "s", warn: "t<0.3" }
+              { l: "Feeder trips after", f: relayCurve(RC, FTD, "x"), d: 2, u: "s", inf: "no trip" },
+              { l: "Incomer trips after", f: relayCurve(RC, ITD, "x"), d: 2, u: "s", inf: "no trip" },
+              { l: "Coordination time interval", f: `(${relayCurve(RC, ITD, "x")})-(${relayCurve(RC, FTD, "x")})`, d: 2, u: "s", warn: `t<${CTI}` }
             ]
           })
         ),
@@ -17249,11 +17290,12 @@ Use it as { "use": "${x.id}" }${x.type ? ' (in a lecture add "of": "<unit>")' : 
 }
 
 // src/core/version.js
-var VERSION = "0.13.2";
+var VERSION = "0.13.3";
 export {
   Builder,
   CHEMISTRIES,
   CONNECTION_TYPES,
+  CTI,
   CU_AMPACITY,
   CableRenderer,
   Connection,
@@ -17272,6 +17314,9 @@ export {
   PART_GROUPS,
   PART_MODES,
   PartsView,
+  RELAY_CURVES,
+  RELAY_MIN_M,
+  RELAY_SETTINGS,
   ROLE_NAMES,
   RULE_GROUPS,
   SAMPLE_PRICE,
@@ -17331,6 +17376,9 @@ export {
   parsePartRef,
   partRef,
   pathLength,
+  relayFormula,
+  relayText,
+  relayTime,
   removeEquipmentType,
   resolveParams,
   resolveParts,

@@ -30,8 +30,8 @@ Role: `bus`. Collects the storage feeders on the MV busbar and connects the stat
 - Rating plates (default parameters):
   - `busbar`: Rated voltage: max. 38.0 kV, BIL 150 kV; Rated current: 1250 A; Copper per phase: 1 × 10 × 100 mm; Short-time withstand: 31.5 kA for 4 s, peak 80 kA; Phase marking: A, B, C tags: brown, orange, yellow
   - `vcb`: Rated voltage: max. 38.0 kV; Rated current: 630 A; Breaking current: 31.5 kA (short circuit); Operating sequence: O – 0.3 s – CO – 180 s – CO; Opening time: ≈ 40 ms; arc out at the next current zero; Mechanical life: 30 000 operations
-  - `ct`: Ratio: 700 / 5 A; Protection core: C400 (IEEE C57.13: within 10 % up to 20 × rated current); Metering core: 0.5S, 10 VA; Thermal rating: 31.5 kA for 4 s; Type: cast-resin ring type
-  - `relay`: Functions: 50/51, 50N/51N, 46 (unbalance); Inputs: 4 × CT (5 A), 4 × VT (120 V), 16 binary inputs; Trip output: trip coil of the breaker, < 10 ms relay time; Communication: IEC 61850 (GOOSE between panels); Auxiliary supply: 125 V DC from the station battery
+  - `ct`: Ratio: 700 / 5 A; Protection core: C400 (IEEE C57.13: within 10 % up to 20 × rated current); Metering core: 0.3B-0.5 (IEEE C57.13 metering class); Thermal rating: 31.5 kA for 4 s; Type: cast-resin ring type
+  - `relay`: Functions: 50/51, 50N/51N, 46 (unbalance); Overcurrent curve (51): U3 very inverse (IEEE C37.112), TD 2; Inputs: 4 × CT (5 A), 4 × VT (120 V), 16 binary inputs; Trip output: trip coil of the breaker, < 10 ms relay time; Communication: IEC 61850 (GOOSE between panels); Auxiliary supply: 125 V DC from the station battery
   - `vt`: Ratio: 34.5 kV : 120 V (288:1), broken-delta winding 3 × 69.3 V; Accuracy: 0.3 (metering), 1.2 (protection), IEEE C57.13; Burden: 30 VA per winding; HV fuses: 0.5 A, current-limiting; Open-delta winding: detects ground faults (3U0)
 
 ### aux-transformer: Auxiliary transformer
@@ -128,7 +128,7 @@ Role: `passive`. The secondary equipment: protection relays for the grid line, t
 - Sub-devices (focus `ID:part`, `ID:part#2` for one copy): `line-protection` Line protection (power path 1), `transformer-protection` Main transformer protection (power path 2), `busbar-protection` MV busbar and feeder protection (power path 3), `fault-recorder` Fault recorder, `metering` Revenue metering (power path 4), `dispatch` Dispatch: AGC, voltage schedule and PMU (power path 5)
 - Rating plates (default parameters):
   - `line-protection`: Main 1: distance protection 21, 4 zones; Main 2: line differential 87L over fiber; Auto-reclose: single and three pole, 1 shot; Trip time: < 30 ms in zone 1; Line: 138 kV to the grid substation
-  - `transformer-protection`: Main: differential 87T, harmonic restraint for inrush; Backup: overcurrent 50/51 on both sides, neutral 51N; Non-electrical: Buchholz, oil and winding temperature, pressure relief; Trip time: ≈ 30 ms (both breakers)
+  - `transformer-protection`: Main: differential 87T, harmonic restraint for inrush; Backup: overcurrent 50/51 on both sides (U3 very inverse, above the MV incomer), neutral 51N; Non-electrical: Buchholz, oil and winding temperature, pressure relief; Trip time: ≈ 30 ms (both breakers)
   - `busbar-protection`: Main: busbar differential 87B (low impedance); Ground faults: selects the faulty feeder (51N per feeder); Breaker failure: 50BF: trips the neighbors after 150 ms; Inputs: CTs of every MV panel
   - `fault-recorder`: Channels: 96 analog, 256 binary; Sampling: 10 kHz; Record: 0.5 s before to 5 s after the trigger; Time sync: GPS (IRIG-B), 1 µs
   - `metering`: Meters: main + check, ANSI C12.20 class 0.2; Inputs: metering cores of the CTs and VTs at the grid connection; Data: 15-minute load profile to the grid operator; Seals: sealed by the grid operator

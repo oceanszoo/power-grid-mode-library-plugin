@@ -112,7 +112,7 @@ Each one resolves to a diagram of one of the kinds (`reference/diagrams.md`), so
 | `switchgear:busbar` | curve | Short-time withstand | Until a breaker opens, the fault current heats the busbar and pushes the bars apart with large forces. The withstand rating says how long it survives; the protection must clear the fault well within that time. |
 | `switchgear:vcb` | curve | Fault clearing time | Until the breaker opens, everyone near the fault sees a deep voltage dip. Storage units and wind or solar plants must ride through it; if the fault lasts longer than the grid code curve allows, they trip and the grid los |
 | `switchgear:ct` | curve | Accuracy limit | Relays see the grid only through current transformers. A protection CT must stay accurate up to its accuracy limit (here 20 × rated); above that the core saturates, the secondary current is too small, and a relay may tri |
-| `switchgear:relay` | curve | Time grading | Only the breaker nearest the fault should open. The feeder relay is set faster than the incomer relay, so a cable fault takes out one storage block and the rest of the station keeps working. The time gap between the curv |
+| `switchgear:relay` | curve | Time grading | Only the breaker nearest the fault should open. The feeder relay is set faster than the incomer relay, so a cable fault takes out one storage block and the rest of the station keeps working. The time gap between the two  |
 | `switchgear:vt` | curve | Ground-fault detection (broken delta) | In a resistance-grounded network a ground fault shifts the neutral voltage. The broken-delta winding of the VTs (three 69.3 V windings in series) measures it (3V0): about 208 V for a solid fault, less when the fault has  |
 
 ## Auxiliary transformer (`aux-transformer`)
